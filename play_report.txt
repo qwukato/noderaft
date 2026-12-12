@@ -1,0 +1,72 @@
+btn-filled                     unit=Button items=0 container=Button changed=false back=false edit=false consumed=false feedback=true unit2=Button items2=0
+btn-tonal                      unit=Button items=0 container=Button changed=false back=false edit=false consumed=false feedback=true unit2=Button items2=0
+btn-outlined                   unit=Button items=0 container=Button changed=false back=false edit=false consumed=false feedback=true unit2=Button items2=0
+btn-elevated                   unit=Button items=0 container=Button changed=false back=false edit=false consumed=false feedback=true unit2=Button items2=0
+btn-text                       unit=Button items=0 container=- changed=false back=false edit=false consumed=false feedback=true unit2=Button items2=0
+btn-icon                       unit=Button items=0 container=Button changed=false back=false edit=false consumed=false feedback=true unit2=Button items2=0
+icon-buttons                   unit=Icon button items=4 container=Icon button changed=false back=false edit=false consumed=false feedback=true unit2=Icon button items2=4
+connected                      unit=Day items=3 container=Day changed=true back=false edit=false consumed=true feedback=true unit2=Day items2=3
+segmented                      unit=Albums items=3 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Albums items2=3
+fab                            unit=FAB items=0 container=FAB changed=false back=false edit=false consumed=false feedback=true unit2=FAB items2=0
+fab-small                      unit=FAB items=0 container=FAB changed=false back=false edit=false consumed=false feedback=true unit2=FAB items2=0
+fab-large                      unit=FAB items=0 container=FAB changed=false back=false edit=false consumed=false feedback=true unit2=FAB items2=0
+fab-extended                   unit=FAB items=0 container=FAB changed=false back=false edit=false consumed=false feedback=true unit2=FAB items2=0
+chip-assist                    unit=Chip items=0 container=Chip changed=false back=false edit=false consumed=false feedback=true unit2=Chip items2=0
+chip-filter                    unit=Filter chip items=2 container=Filter chip changed=true back=false edit=false consumed=true feedback=true unit2=Filter chip items2=2
+chip-input                     unit=Chip items=0 container=Chip changed=true back=false edit=false consumed=true feedback=true unit2=- items2=0
+chip-suggestion                unit=Chip items=0 container=Chip changed=false back=false edit=false consumed=false feedback=true unit2=Chip items2=0
+checkbox                       unit=Checkbox items=0 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Checkbox items2=0
+radio                          unit=Radio items=2 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Radio items2=2
+switch                         unit=Switch items=0 container=Switch changed=true back=false edit=false consumed=true feedback=true unit2=Switch items2=0
+slider                         unit=Slider items=0 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Slider items2=0
+tf-filled                      unit=Text field items=0 container=- changed=false back=false edit=true consumed=true feedback=true unit2=Text field items2=0
+tf-outlined                    unit=Text field items=0 container=- changed=false back=false edit=true consumed=true feedback=true unit2=Text field items2=0
+search                         unit=Search bar items=0 container=Search bar changed=false back=false edit=true consumed=true feedback=true unit2=Search bar items2=0
+topbar                         unit=Icon / ArrowBack items=3 container=- changed=false back=true edit=false consumed=true feedback=true unit2=Icon / ArrowBack items2=3
+topbar-large                   unit=Top app bar items=0 container=- changed=false back=false edit=false consumed=false feedback=false unit2=Top app bar items2=0
+navbar                         unit=Icon / Notifications items=4 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Icon / Notifications items2=4
+rail                           unit=Icon / Star items=3 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Icon / Star items2=3
+tabs                           unit=Tab items=3 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Tab items2=3
+bottom-app-bar                 unit=Icon / Mic items=4 container=- changed=false back=false edit=false consumed=false feedback=true unit2=Icon / Mic items2=4
+card-elevated                  unit=Button items=0 container=Button changed=false back=false edit=false consumed=false feedback=true unit2=Button items2=0
+card-filled                    unit=Card items=0 container=Card changed=false back=false edit=false consumed=false feedback=true unit2=Card items2=0
+card-outlined                  unit=Card items=0 container=Card changed=false back=false edit=false consumed=false feedback=true unit2=Card items2=0
+list                           unit=List item items=3 container=- changed=false back=false edit=false consumed=false feedback=true unit2=List item items2=3
+dialog                         unit=Confirm items=0 container=- changed=true back=false edit=false consumed=true feedback=true unit2=- items2=0
+sheet                          unit=Contact items=4 container=Contact changed=false back=false edit=false consumed=false feedback=true unit2=Contact items2=4
+divider                        unit=- items=0 container=- changed=false back=null edit=false consumed=null feedback=null unit2=- items2=0
+snackbar                       unit=Action items=0 container=- changed=true back=false edit=false consumed=true feedback=true unit2=- items2=0
+badges                         unit=Icon with badge items=2 container=- changed=false back=false edit=false consumed=false feedback=true unit2=Icon with badge items2=2
+progress-linear                unit=- items=0 container=- changed=false back=null edit=false consumed=null feedback=null unit2=- items2=0
+progress-circular              unit=- items=0 container=- changed=false back=null edit=false consumed=null feedback=null unit2=- items2=0
+tooltip                        unit=Action items=0 container=- changed=true back=false edit=false consumed=true feedback=true unit2=- items2=0
+banner                         unit=Banner items=0 container=Banner changed=true back=false edit=false consumed=true feedback=true unit2=- items2=0
+m3e-button-sizes               unit=Button L items=0 container=Button L changed=false back=false edit=false consumed=false feedback=true unit2=Button L items2=0
+m3e-square-buttons             unit=Button items=0 container=Button changed=false back=false edit=false consumed=false feedback=true unit2=Button items2=0
+m3e-toggle-buttons             unit=Button items=0 container=Button changed=true back=false edit=false consumed=true feedback=true unit2=Button items2=0
+m3e-split                      unit=Trailing items=2 container=Trailing changed=true back=false edit=false consumed=true feedback=true unit2=Trailing items2=2
+m3e-button-group               unit=Month items=3 container=Month changed=true back=false edit=false consumed=true feedback=true unit2=Month items2=3
+m3e-icon-button-sizes          unit=Icon button items=0 container=Icon button changed=false back=false edit=false consumed=false feedback=true unit2=Icon button items2=0
+m3e-fab-menu                   unit=Close items=4 container=Close changed=true back=false edit=false consumed=true feedback=true unit2=Close items2=0
+m3e-extended-fab-sizes         unit=FAB items=0 container=FAB changed=false back=false edit=false consumed=false feedback=true unit2=FAB items2=0
+m3e-floating-toolbar           unit=Icon button items=4 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Icon button items2=4
+m3e-floating-toolbar-vibrant   unit=Icon button items=4 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Icon button items2=4
+m3e-docked-toolbar             unit=Icon button items=4 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Icon button items2=4
+m3e-navbar                     unit=Item items=4 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Item items2=4
+m3e-rail-expanded              unit=Item items=3 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Item items2=3
+m3e-loading                    unit=- items=0 container=- changed=false back=null edit=false consumed=null feedback=null unit2=- items2=0
+m3e-wavy-linear                unit=- items=0 container=- changed=false back=null edit=false consumed=null feedback=null unit2=- items2=0
+m3e-wavy-circular              unit=- items=0 container=- changed=false back=null edit=false consumed=null feedback=null unit2=- items2=0
+m3e-wavy-slider                unit=Slider items=0 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Slider items2=0
+m3e-slider-inset               unit=Slider items=0 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Slider items2=0
+m3e-carousel                   unit=Item items=3 container=Item changed=false back=false edit=false consumed=false feedback=true unit2=Item items2=3
+m3e-segmented-list             unit=Privacy items=3 container=Privacy changed=true back=false edit=false consumed=true feedback=true unit2=Privacy items2=3
+m3e-search-app-bar             unit=Search items=0 container=Search changed=false back=false edit=true consumed=true feedback=true unit2=Search items2=0
+menu                           unit=Item items=3 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Item items2=3
+date-picker                    unit=Date items=31 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Date items2=31
+time-picker                    unit=Hour items=12 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Hour items2=12
+drawer                         unit=Item items=4 container=- changed=true back=false edit=false consumed=true feedback=true unit2=Item items2=4
+side-sheet                     unit=Switch items=0 container=Switch changed=true back=false edit=false consumed=true feedback=true unit2=Switch items2=0
+tf-error                       unit=Text field items=0 container=- changed=false back=false edit=true consumed=true feedback=true unit2=Text field items2=0
+p-icon-button                  unit=Icon button items=0 container=Icon button changed=false back=false edit=false consumed=false feedback=true unit2=Icon button items2=0
+p-chip-filter                  unit=Chip items=0 container=Chip changed=true back=false edit=false consumed=true feedback=true unit2=Chip items2=0
