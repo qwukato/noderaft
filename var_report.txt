@@ -1,0 +1,127 @@
+p-button default                         parts=1 passivePts=0 far=0 spill=0 :: Button[200]
+p-button style=tonal                     parts=1 passivePts=0 far=0 spill=0 :: Button[200]
+p-button style=outlined                  parts=1 passivePts=0 far=0 spill=0 :: Button[200]
+p-button style=elevated                  parts=1 passivePts=0 far=0 spill=0 :: Button[200]
+p-button style=text                      parts=1 passivePts=0 far=0 spill=0 :: Button[200]
+p-button size=xs                         parts=1 passivePts=0 far=0 spill=0 :: Button[144]
+p-button size=m                          parts=1 passivePts=0 far=0 spill=0 :: Button[350]
+p-button size=l                          parts=1 passivePts=0 far=0 spill=0 :: Button[1056]
+p-button size=xl                         parts=1 passivePts=0 far=0 spill=0 :: Button[2006]
+p-button shape=square                    parts=1 passivePts=0 far=0 spill=0 :: Button[200]
+p-button showIcon=true                   parts=1 passivePts=0 far=0 spill=0 :: Button[275]
+p-button toggle=true                     parts=1 passivePts=0 far=0 spill=0 :: Button[200] CHANGES
+p-icon-button default                    parts=1 passivePts=0 far=0 spill=0 :: Icon button[100]
+p-icon-button style=standard             parts=1 passivePts=0 far=0 spill=0 :: Icon button[100]
+p-icon-button style=filled               parts=1 passivePts=0 far=0 spill=0 :: Icon button[100]
+p-icon-button style=outlined             parts=1 passivePts=0 far=0 spill=0 :: Icon button[100]
+p-icon-button size=xs                    parts=1 passivePts=0 far=0 spill=0 :: Icon button[64]
+p-icon-button size=m                     parts=1 passivePts=0 far=0 spill=0 :: Icon button[196]
+p-icon-button size=l                     parts=1 passivePts=0 far=0 spill=0 :: Icon button[576]
+p-icon-button size=xl                    parts=1 passivePts=0 far=0 spill=0 :: Icon button[1156]
+p-icon-button width=narrow               parts=1 passivePts=0 far=0 spill=0 :: Icon button[80]
+p-icon-button width=wide                 parts=1 passivePts=0 far=0 spill=0 :: Icon button[130]
+p-icon-button shape=square               parts=1 passivePts=0 far=0 spill=0 :: Icon button[100]
+p-icon-button toggle=true                parts=1 passivePts=0 far=0 spill=0 :: Icon button[100] CHANGES
+p-fab default                            parts=1 passivePts=0 far=0 spill=0 :: FAB[196]
+p-fab size=s                             parts=1 passivePts=0 far=0 spill=0 :: FAB[100]
+p-fab size=l                             parts=1 passivePts=0 far=0 spill=0 :: FAB[400]
+p-fab size=xl                            parts=1 passivePts=0 far=0 spill=0 :: FAB[576]
+p-fab color=secondary                    parts=1 passivePts=0 far=0 spill=0 :: FAB[196]
+p-fab color=tertiary                     parts=1 passivePts=0 far=0 spill=0 :: FAB[196]
+p-fab color=surface                      parts=1 passivePts=0 far=0 spill=0 :: FAB[196]
+p-fab color=vibrant                      parts=1 passivePts=0 far=0 spill=0 :: FAB[196]
+p-fab extended=true                      parts=1 passivePts=0 far=0 spill=0 :: FAB[504]
+p-chip default                           parts=1 passivePts=0 far=0 spill=0 :: Chip[126]
+p-chip type=filter                       parts=1 passivePts=0 far=0 spill=0 :: Chip[126] CHANGES
+p-chip type=input                        parts=1 passivePts=0 far=0 spill=0 :: Chip[182] CHANGES
+p-chip type=suggestion                   parts=1 passivePts=0 far=0 spill=0 :: Chip[126]
+p-chip elevated=true                     parts=1 passivePts=0 far=0 spill=0 :: Chip[126]
+p-chip showIcon=false                    parts=1 passivePts=0 far=0 spill=0 :: Chip[112]
+p-switch default                         parts=1 passivePts=0 far=0 spill=0 :: Switch[104] CHANGES
+p-switch checked=false                   parts=1 passivePts=0 far=0 spill=0 :: Switch[104] CHANGES
+p-switch icons=true                      parts=1 passivePts=0 far=0 spill=0 :: Switch[104] CHANGES
+p-switch disabled=true                   parts=1 passivePts=0 far=0 spill=0 :: Switch[104]
+p-checkbox default                       parts=1 passivePts=0 far=0 spill=0 :: Checkbox[430] CHANGES
+p-checkbox state=indeterminate           parts=1 passivePts=0 far=0 spill=0 :: Checkbox[430] CHANGES
+p-checkbox state=off                     parts=1 passivePts=0 far=0 spill=0 :: Checkbox[430] CHANGES
+p-checkbox error=true                    parts=1 passivePts=0 far=0 spill=0 :: Checkbox[430] CHANGES
+p-progress default                       parts=0 passivePts=0 far=0 spill=0 :: 
+p-progress type=circular                 parts=0 passivePts=0 far=0 spill=0 :: 
+p-progress wavy=true                     parts=0 passivePts=0 far=0 spill=0 :: 
+p-progress thickness=8                   parts=0 passivePts=0 far=0 spill=0 :: 
+p-slider default                         parts=1 passivePts=0 far=0 spill=0 :: Slider[770] CHANGES
+p-slider size=s                          parts=1 passivePts=0 far=0 spill=0 :: Slider[770] CHANGES
+p-slider size=m                          parts=1 passivePts=0 far=0 spill=0 :: Slider[910] CHANGES
+p-slider size=l                          parts=1 passivePts=0 far=0 spill=0 :: Slider[1190] CHANGES
+p-slider size=xl                         parts=1 passivePts=0 far=0 spill=0 :: Slider[1890] CHANGES
+p-slider wavy=true                       parts=1 passivePts=0 far=0 spill=0 :: Slider[770] CHANGES
+p-slider stops=true                      parts=1 passivePts=0 far=0 spill=0 :: Slider[770] CHANGES
+p-toolbar default                        parts=5 passivePts=154 far=0 spill=0 :: FAB[240] ; Icon button[182] ; Icon button[182] CHANGES ; Icon button[182] CHANGES ; Icon button[196] CHANGES
+p-toolbar color=vibrant                  parts=5 passivePts=154 far=0 spill=0 :: FAB[240] ; Icon button[182] ; Icon button[182] CHANGES ; Icon button[182] CHANGES ; Icon button[196] CHANGES
+p-toolbar type=docked                    parts=5 passivePts=636 far=0 spill=0 :: FAB[256] ; Icon button[182] ; Icon button[196] CHANGES ; Icon button[182] CHANGES ; Icon button[196] CHANGES
+p-toolbar orientation=v                  parts=5 passivePts=154 far=0 spill=0 :: Icon button[182] ; Icon button[182] CHANGES ; Icon button[182] CHANGES ; Icon button[196] CHANGES ; FAB[240]
+p-toolbar fab=false                      parts=4 passivePts=138 far=0 spill=0 :: Icon button[182] ; Icon button[182] CHANGES ; Icon button[182] CHANGES ; Icon button[196] CHANGES
+p-loading default                        parts=0 passivePts=0 far=0 spill=0 :: 
+p-loading contained=false                parts=0 passivePts=0 far=0 spill=0 :: 
+p-loading shape=cookie                   parts=0 passivePts=0 far=0 spill=0 :: 
+p-loading shape=pentagon                 parts=0 passivePts=0 far=0 spill=0 :: 
+p-loading shape=pill                     parts=0 passivePts=0 far=0 spill=0 :: 
+p-loading shape=sunny                    parts=0 passivePts=0 far=0 spill=0 :: 
+p-navbar default                         parts=4 passivePts=0 far=1340 spill=0 :: Icon / Home[520] ; Icon / Search[500] CHANGES ; Icon / Notifications[520] CHANGES ; Icon / Person[520] CHANGES
+p-navbar style=flexible                  parts=4 passivePts=484 far=0 spill=0 :: Item[288] ; Item[300] CHANGES ; Item[276] CHANGES ; Item[300] CHANGES
+p-navbar labels=false                    parts=4 passivePts=0 far=928 spill=0 :: Icon / Home[416] ; Icon / Search[400] CHANGES ; Icon / Notifications[416] CHANGES ; Icon / Person[416] CHANGES
+p-navbar badge=true                      parts=4 passivePts=0 far=1340 spill=0 :: Icon / Home[520] ; Icon / Search[500] CHANGES ; Icon / Notifications[520] CHANGES ; Icon / Person[520] CHANGES
+p-button-group default                   parts=3 passivePts=0 far=0 spill=0 :: Day[150] CHANGES ; Week[240] ; Month[200] CHANGES
+p-button-group type=standard             parts=3 passivePts=0 far=0 spill=0 :: Day[160] CHANGES ; Week[200] ; Month[200] CHANGES
+p-button-group size=xs                   parts=3 passivePts=0 far=0 spill=0 :: Day[104] CHANGES ; Week[176] ; Month[144] CHANGES
+p-button-group size=m                    parts=3 passivePts=0 far=0 spill=0 :: Day[280] CHANGES ; Week[420] ; Month[350] CHANGES
+p-button-group size=l                    parts=3 passivePts=0 far=0 spill=0 :: Day[864] CHANGES ; Week[1128] ; Month[1056] CHANGES
+p-button-group icons=true                parts=3 passivePts=0 far=0 spill=0 :: Day[143] CHANGES ; Week[143] ; Month[154] CHANGES
+p-fab-menu default                       parts=4 passivePts=392 far=0 spill=0 :: Note[434] CHANGES ; Contact[555] CHANGES ; Favorite[577] CHANGES ; Close[225] CHANGES
+p-fab-menu color=secondary               parts=4 passivePts=392 far=0 spill=0 :: Note[434] CHANGES ; Contact[555] CHANGES ; Favorite[577] CHANGES ; Close[225] CHANGES
+p-fab-menu color=tertiary                parts=4 passivePts=392 far=0 spill=0 :: Note[434] CHANGES ; Contact[555] CHANGES ; Favorite[577] CHANGES ; Close[225] CHANGES
+p-card default                           parts=2 passivePts=0 far=0 spill=0 :: Card[5276] ; Button[274]
+p-card style=filled                      parts=2 passivePts=0 far=0 spill=0 :: Card[5276] ; Button[274]
+p-card style=outlined                    parts=2 passivePts=0 far=0 spill=0 :: Card[5276] ; Button[274]
+p-card media=false                       parts=2 passivePts=0 far=0 spill=0 :: Card[2499] ; Button[276]
+p-card button=false                      parts=1 passivePts=0 far=0 spill=0 :: Card[4650]
+p-text-field default                     parts=1 passivePts=0 far=0 spill=0 :: Text field[1120] EDIT
+p-text-field style=filled                parts=1 passivePts=0 far=0 spill=0 :: Text field[1120] EDIT
+p-text-field state=focused               parts=1 passivePts=0 far=0 spill=0 :: Text field[1120] EDIT
+p-text-field state=error                 parts=1 passivePts=0 far=0 spill=0 :: Text field[1120] EDIT
+p-text-field leading=true                parts=1 passivePts=0 far=0 spill=0 :: Text field[1120] EDIT
+p-text-field trailing=false              parts=1 passivePts=0 far=0 spill=0 :: Text field[1120] EDIT
+p-top-bar default                        parts=3 passivePts=1216 far=0 spill=0 :: Icon / ArrowBack[144] BACK ; Icon / Search[144] ; Icon / MoreVert[144]
+p-top-bar size=center                    parts=3 passivePts=1216 far=0 spill=0 :: Icon / ArrowBack[144] BACK ; Icon / Search[144] ; Icon / MoreVert[144]
+p-top-bar size=medium                    parts=3 passivePts=2452 far=0 spill=0 :: Icon / ArrowBack[144] BACK ; Icon / Search[144] ; Icon / MoreVert[144]
+p-top-bar size=large                     parts=3 passivePts=3482 far=0 spill=0 :: Icon / ArrowBack[144] BACK ; Icon / Search[144] ; Icon / MoreVert[144]
+p-top-bar nav=menu                       parts=3 passivePts=1216 far=0 spill=0 :: Icon / Menu[144] ; Icon / Search[144] ; Icon / MoreVert[144]
+p-top-bar nav=none                       parts=2 passivePts=1360 far=0 spill=0 :: Icon / Search[144] ; Icon / MoreVert[144]
+icon-buttons                             parts=4 passivePts=0 far=0 spill=0 :: Icon button[110] ; Icon button[120] ; Icon button[120] ; Icon button[110]
+segmented                                parts=3 passivePts=0 far=0 spill=0 :: Songs[250] ; Albums[210] CHANGES ; Artists[210] CHANGES
+chip-filter                              parts=2 passivePts=0 far=0 spill=0 :: Filter chip · selected[168] CHANGES ; Filter chip[140] CHANGES
+radio                                    parts=2 passivePts=0 far=0 spill=0 :: Radio[230] ; Radio[253] CHANGES
+search                                   parts=4 passivePts=0 far=0 spill=0 :: Search bar[928] EDIT ; Avatar[144] ; Icon / Mic[24] ; Icon / Menu[24]
+rail                                     parts=4 passivePts=584 far=840 spill=0 :: FAB[256] ; Icon / Home[456] ; Icon / Star[432] CHANGES ; Icon / Settings[432] CHANGES
+tabs                                     parts=3 passivePts=450 far=0 spill=0 :: Tab[325] ; Tab[150] CHANGES ; Tab[155] CHANGES
+bottom-app-bar                           parts=5 passivePts=1228 far=0 spill=0 :: FAB[256] ; Icon / Check[144] ; Icon / Edit[144] ; Icon / Mic[144] ; Icon / Share[144]
+list                                     parts=3 passivePts=180 far=0 spill=0 :: List item[1620] ; List item[1620] ; List item[1800]
+dialog                                   parts=2 passivePts=3514 far=0 spill=0 :: Cancel[154] CHANGES ; Confirm[154] CHANGES
+sheet                                    parts=4 passivePts=4367 far=450 spill=0 :: Contact[322] ; Contact[322] ; Contact[322] ; Contact[332]
+divider                                  parts=0 passivePts=0 far=0 spill=0 :: 
+snackbar                                 parts=1 passivePts=900 far=0 spill=0 :: Action[132] CHANGES
+badges                                   parts=3 passivePts=18 far=0 spill=0 :: Icon with badge[90] ; Icon / Person[18] ; Icon with dot[81]
+tooltip                                  parts=1 passivePts=2155 far=0 spill=0 :: Action[250] CHANGES
+banner                                   parts=1 passivePts=0 far=0 spill=0 :: Banner[1620] CHANGES
+m3e-button-sizes                         parts=4 passivePts=3647 far=32 spill=0 :: Button L[1050] ; Button M[384] ; Button XS[201] ; Button S[226]
+m3e-split                                parts=2 passivePts=0 far=0 spill=0 :: Leading[210] ; Trailing[120] CHANGES
+m3e-rail-expanded                        parts=5 passivePts=2052 far=0 spill=0 :: Icon / Menu[144] ; Extended FAB[592] ; Item[705] ; Item[705] CHANGES ; Item[752] CHANGES
+m3e-carousel                             parts=3 passivePts=620 far=0 spill=0 :: Item[2496] ; Item[1612] ; Item[780]
+m3e-segmented-list                       parts=3 passivePts=0 far=0 spill=0 :: Notifications[1620] CHANGES ; Privacy[1620] CHANGES ; About[1710] CHANGES
+m3e-search-app-bar                       parts=3 passivePts=500 far=0 spill=0 :: Search[1078] EDIT ; Icon / Menu[144] ; Avatar[132]
+menu                                     parts=3 passivePts=100 far=0 spill=0 :: Item[600] ; Item[600] CHANGES ; Item[700] CHANGES
+date-picker                              parts=31 passivePts=4833 far=0 spill=0 :: Date[126] CHANGES ; Date[108] CHANGES ; Date[126] CHANGES ; Date[99] CHANGES ; Date[99] CHANGES ; Date[99] CHANGES ; Date[99] CHANGES ; Date[99] CHANGES ; Date[108] CHANGES ; Date[126] CHANGES ; Date[99] CHANGES ; Date[99] CHANGES ; Date[99] CHANGES ; Date[99] CHANGES ; Date[99] CHANGES ; Date[108] CHANGES ; Date[126] ; Date[99] CHANGES ; Date[99] CHANGES ; Date[99] CHANGES ; Date[99] CHANGES ; Date[99] CHANGES ; Date[108] CHANGES ; Date[126] CHANGES ; Date[99] CHANGES ; Date[99] CHANGES ; Date[99] CHANGES ; Date[99] CHANGES ; Date[99] CHANGES ; Date[108] CHANGES ; Date[135] CHANGES
+time-picker                              parts=14 passivePts=6620 far=0 spill=0 :: Hours[556] ; Minutes[572] ; Hour[72] CHANGES ; Hour[72] CHANGES ; Hour[72] CHANGES ; Hour[72] CHANGES ; Hour[72] CHANGES ; Hour[72] CHANGES ; Hour[72] CHANGES ; Hour[72] CHANGES ; Hour[72] CHANGES ; Hour[72] ; Hour[72] CHANGES ; Hour[70] CHANGES
+drawer                                   parts=4 passivePts=2632 far=0 spill=0 :: Item[994] ; Item[994] CHANGES ; Item[994] CHANGES ; Item[1136] CHANGES
+side-sheet                               parts=5 passivePts=5920 far=22 spill=0 :: Icon / Close[144] CHANGES ; Switch[260] CHANGES ; Switch[281] CHANGES ; Switch[309] CHANGES ; Button[286] CHANGES
+TOTAL far=4952 spill=0 cases=126
