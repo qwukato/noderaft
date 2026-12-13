@@ -12,6 +12,8 @@ import app.maket.model.Pt
 import app.maket.model.flipped
 import app.maket.model.rotatePoint
 import app.maket.model.Reaction
+import app.maket.model.allInteractions
+import app.maket.model.hasInteractions
 import app.maket.model.StrokeStyle
 import app.maket.model.bounds
 import app.maket.model.descendantIds
@@ -44,8 +46,11 @@ class PlayHit(
     /** Whether pressing shows anything (state layer, squish): containers such as bars and sheets don't. */
     val feedback: Boolean = true,
 ) {
-    /** The interaction a tap runs: the part's own, or the nearest one on a layer above it. */
-    var reaction: Reaction? = null
+    /** The layer whose interactions run: the part itself, or the nearest one above it that has some. */
+    var actor: Node? = null
+
+    /** The first interaction of [actor] (what a tap usually runs). */
+    val reaction: Reaction? get() = actor?.allInteractions?.firstOrNull()
 
     /** Set when the component is turned or mirrored: the hit's parts are in its own upright space. */
     var space: CompSpace? = null
@@ -245,7 +250,7 @@ private fun playHitUpright(nodes: List<Node>, frameId: String, w: Offset): PlayH
     val chain = hitChain(nodes, frameId, w)
     if (chain.isEmpty()) return null
     val tree = buildTree(nodes)
-    val reactive = chain.firstOrNull { it.reaction != null }
+    val reactive = chain.firstOrNull { it.hasInteractions }
     // A component placed inside another (a switch in a sheet): the innermost one that reacts here
     val roots = chain.filter { it.libKey != null }
     var hit: PlayHit? = null
@@ -255,10 +260,15 @@ private fun playHitUpright(nodes: List<Node>, frameId: String, w: Offset): PlayH
         if (h.feedback) { hit = h; break }
     }
     if (roots.isEmpty()) hit = resolveHit(nodes, tree, chain, null, reactive, w)
+    if (hit == null && reactive == null) {
+        // A label or icon lying over a button: layers without interactions don't block the hotspot under them
+        val hs = hotspotAt(nodes, frameId, w) ?: return null
+        return PlayHit(null, hs, if (hs.hasShape() && hs.type != NodeType.TEXT && hs.type != NodeType.PATH) hs else null, emptyList()).also { it.actor = hs }
+    }
     if (hit == null) return null
     // The interaction that a tap runs: the part's own or the nearest one above it
     val from = chain.indexOfFirst { it.id == hit.unit.id }.coerceAtLeast(0)
-    hit.reaction = chain.drop(from).firstOrNull { it.reaction != null }?.reaction ?: reactive?.reaction
+    hit.actor = chain.drop(from).firstOrNull { it.hasInteractions } ?: reactive
     return hit
 }
 
@@ -975,6 +985,7 @@ fun List<Node>.withComponentProps(rootId: String, props: Map<String, String>, fi
         if (it.id == rootNew.id) it.copy(
             id = rootId, parentId = root.parentId, libKey = comp.id, libProps = props,
             rotation = 0f, opacity = root.opacity, name = root.name, visible = root.visible, reaction = root.reaction,
+            interactions = root.interactions, scrollFixed = root.scrollFixed,
         ) else if (it.parentId == rootNew.id) it.copy(parentId = rootId) else it
     }
     val fw = props["_w"]?.toFloatOrNull()
@@ -1117,4 +1128,96 @@ private fun tapComponentRaw(nodes: List<Node>, hit: PlayHit, w: Offset, fit: (Li
         }
         else -> tapStatic(nodes, hit)
     }
+}
+
+// ------------------------------------------------------------------ prototype: triggers and scrolling
+
+/** The top-most layer under [w] that has interactions of its own: layers without any don't block it (Figma's hotspots). */
+fun hotspotAt(nodes: List<Node>, frameId: String, w: Offset): Node? {
+    val tree = buildTree(nodes)
+    fun visit(list: List<Node>): Node? {
+        for (n in list.asReversed()) {
+            if (!n.visible || n.opacity <= 0.01f) continue
+            val kids = tree[n.id].orEmpty()
+            if (kids.isNotEmpty() && !(n.type == NodeType.FRAME && n.clip && !n.hitSelf(w, 0f))) visit(kids)?.let { return it }
+            if (n.hasInteractions && n.hitSelf(w, 3f)) return n
+        }
+        return null
+    }
+    return visit(tree[frameId].orEmpty())
+}
+
+/**
+ * The layers under [w], deepest first, ending with the screen itself (frame-level interactions). When
+ * nothing there reacts, the chain of the hotspot under it (a button under its label) is used instead.
+ */
+fun playChain(nodes: List<Node>, frameId: String, w: Offset): List<Node> {
+    val frame = listOfNotNull(nodes.firstOrNull { it.id == frameId })
+    val chain = hitChain(nodes, frameId, w)
+    if (chain.none { it.hasInteractions }) {
+        val hs = hotspotAt(nodes, frameId, w)
+        if (hs != null) {
+            val map = nodes.associateBy { it.id }
+            val out = ArrayList<Node>()
+            var n: Node? = hs
+            while (n != null && n.id != frameId) { out += n; n = n.parentId?.let { map[it] } }
+            return out + frame
+        }
+    }
+    return chain + frame
+}
+
+/** The first interaction along [chain] (deepest layer first) that [accept]s — events bubble up, like Figma. */
+fun firstInteraction(chain: List<Node>, accept: (Reaction) -> Boolean): Pair<Node, Reaction>? {
+    for (n in chain) n.allInteractions.firstOrNull(accept)?.let { return n to it }
+    return null
+}
+
+/**
+ * The page with frames scrolled: every layer inside a frame that has a scroll offset moves by it
+ * ([sign] -1 moves them back) — except layers set to stay fixed, which keep their place on screen.
+ */
+fun applyScroll(nodes: List<Node>, scrolls: Map<String, Offset>, sign: Float = 1f): List<Node> {
+    if (scrolls.isEmpty() || scrolls.values.all { it == Offset.Zero }) return nodes
+    val byId = nodes.associateBy { it.id }
+    val acc = HashMap<String, Offset>()
+    fun shift(n: Node): Offset {
+        acc[n.id]?.let { return it }
+        val p = n.parentId?.let { byId[it] }
+        val s = if (p == null) Offset.Zero else shift(p) + (if (n.scrollFixed) Offset.Zero else scrolls[p.id] ?: Offset.Zero)
+        acc[n.id] = s
+        return s
+    }
+    return nodes.map { n ->
+        val o = shift(n) * sign
+        if (o == Offset.Zero) n else n.copy(x = n.x - o.x, y = n.y - o.y).also {
+            // Same text, same layout: only the place changed
+            it.cachedLayout = n.cachedLayout
+            it.cachedLayoutBy = n.cachedLayoutBy
+        }
+    }
+}
+
+/** How far [frame]'s content can scroll (from 0): what sticks out past its right and bottom edges. */
+fun scrollRange(nodes: List<Node>, frame: Node): Offset {
+    if (frame.overflow == 0) return Offset.Zero
+    val byParent = nodes.groupBy { it.parentId }
+    var right = frame.x + frame.w
+    var bottom = frame.y + frame.h
+    fun visit(id: String) {
+        for (c in byParent[id].orEmpty()) {
+            if (!c.visible || c.scrollFixed) continue
+            right = max(right, c.x + c.w)
+            bottom = max(bottom, c.y + c.h)
+            if (!(c.type == NodeType.FRAME && c.clip)) visit(c.id)
+        }
+    }
+    visit(frame.id)
+    val l = frame.layout
+    if (right > frame.x + frame.w + 0.5f) right += l?.paddingH ?: 0f
+    if (bottom > frame.y + frame.h + 0.5f) bottom += l?.paddingV ?: 0f
+    return Offset(
+        if (frame.overflow == 2 || frame.overflow == 3) (right - frame.x - frame.w).coerceAtLeast(0f) else 0f,
+        if (frame.overflow == 1 || frame.overflow == 3) (bottom - frame.y - frame.h).coerceAtLeast(0f) else 0f,
+    )
 }

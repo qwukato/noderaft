@@ -223,6 +223,7 @@ fun EditorCanvas(
             }
             val f = selFade.value
             drawOverlays(state, measurer, colors.primary.copy(alpha = f), colors.onPrimary.copy(alpha = f), colors.tertiary, colors.onSurfaceVariant, colors.surface, labelStyle)
+            drawPrototype(state, measurer, colors.primary, colors.onPrimary, colors.surface, labelStyle)
         }
 
         // Inline text editor
@@ -331,7 +332,9 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.hoverAnd
                     if (ch.type == PointerType.Mouse && !e.buttons.isPrimaryPressed) {
                         val w = state.toWorld(ch.position)
                         if (state.tool == Tool.PEN) state.penHover = w
-                        state.hoverId = if (state.tool == Tool.SELECT) state.hitTest(w, false)?.let { state.selectable(it, e.keyboardModifiers.isCtrlPressed) }?.id else null
+                        // Prototype mode: the layer keeps its ⊕ while the pointer is on it
+                        val onHandle = state.prototypeMode && state.protoHandleNodes().any { (state.protoHandlePos(it) - ch.position).getDistance() <= 14f * state.density }
+                        if (!onHandle) state.hoverId = if (state.tool == Tool.SELECT) state.hitTest(w, false)?.let { state.selectable(it, e.keyboardModifiers.isCtrlPressed) }?.id else null
                     }
                 }
                 PointerEventType.Exit -> state.hoverId = null
@@ -590,6 +593,15 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                     state.guides = emptyList()
                     state.commit(state.nodes, record = false)
                 }
+                return@awaitEachGesture
+            }
+        }
+
+        // ---- Prototype mode: connections, the ⊕ handle, flow badges
+        if (state.prototypeMode && state.tool == Tool.SELECT && !state.spaceDown && !ev0.buttons.isTertiaryPressed) {
+            val ph = state.protoHitAt(startPos, touch)
+            if (ph != null) {
+                protoGesture(state, down, ph, touch)
                 return@awaitEachGesture
             }
         }
@@ -1078,7 +1090,8 @@ private fun DrawScope.drawOverlays(
         } else {
             polygon(single.corners().map { state.toScreen(it) }, primary, 1.5f * d)
         }
-        if (state.editingTextId == null && state.editingPathId == null && state.shapeBuilder == null) {
+        // Prototype mode: just the outline (the ⊕ handle to connect sits on the right edge)
+        if (state.editingTextId == null && state.editingPathId == null && state.shapeBuilder == null && !state.prototypeMode) {
             val locked = sel.any { map.isEffectivelyLocked(it) }
             if (!locked) {
                 val hs = state.handlePositions()

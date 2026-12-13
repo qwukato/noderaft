@@ -230,8 +230,16 @@ data class Node(
     val blend: LayerBlend = LayerBlend.NORMAL,
     // Auto layout (frames)
     val layout: AutoLayout? = null,
-    /** Prototype: what happens when this layer is tapped (or held) in Play mode. */
+    /** Prototype, older files: one interaction (see [interactions], which replaces it). */
     val reaction: Reaction? = null,
+    /** Prototype (Figma's interactions): what this layer does in Play mode, each with its own trigger. */
+    val interactions: List<Reaction> = emptyList(),
+    /** Prototype: how a frame scrolls when its content overflows it — 0 none, 1 vertical, 2 horizontal, 3 both. */
+    val overflow: Int = 0,
+    /** Prototype: stays in place while the frame around it scrolls (Figma "Fixed"). */
+    val scrollFixed: Boolean = false,
+    /** Prototype: how this frame shows when it is opened as an overlay. */
+    val overlay: OverlaySettings? = null,
 ) {
     val isContainer: Boolean get() = type == NodeType.FRAME || type == NodeType.GROUP
 
@@ -243,26 +251,78 @@ data class Node(
     @kotlinx.serialization.Transient internal var cachedFx: Any? = null
 }
 
-/** Prototype (Play mode) — Figma's interactions, kept simple. */
+/** Prototype (Play mode) — Figma's interactions. New values go at the end (files store names). */
 @Serializable
-enum class ProtoTrigger { TAP, LONG_PRESS }
+enum class ProtoTrigger { TAP, LONG_PRESS, DRAG, HOVER, PRESS, MOUSE_ENTER, MOUSE_LEAVE, TOUCH_DOWN, TOUCH_UP, AFTER_DELAY, KEY }
 
 @Serializable
-enum class ProtoAction { NAVIGATE, BACK, TOGGLE_LAYER, OPEN_URL }
+enum class ProtoAction { NAVIGATE, BACK, TOGGLE_LAYER, OPEN_URL, OPEN_OVERLAY, SWAP_OVERLAY, CLOSE_OVERLAY, SCROLL_TO }
 
+/** Transitions. SLIDE_LEFT, SLIDE_UP and SCALE come from older files (Slide in ← / ↑ and a zoom). */
 @Serializable
-enum class ProtoAnim { INSTANT, DISSOLVE, SLIDE_LEFT, SLIDE_UP, PUSH, SCALE, SMART }
+enum class ProtoAnim { INSTANT, DISSOLVE, SLIDE_LEFT, SLIDE_UP, PUSH, SCALE, SMART, MOVE_IN, MOVE_OUT, SLIDE_IN, SLIDE_OUT }
+
+/** Which way a Move / Push / Slide goes (the way the new screen travels). */
+@Serializable
+enum class ProtoDir { LEFT, RIGHT, UP, DOWN }
+
+/** Figma's easing curves and spring presets. */
+@Serializable
+enum class ProtoEasing { LINEAR, EASE_IN, EASE_OUT, EASE_IN_OUT, EASE_IN_BACK, EASE_OUT_BACK, EASE_IN_OUT_BACK, CUSTOM_BEZIER, GENTLE, QUICK, BOUNCY, SLOW, CUSTOM_SPRING }
 
 @Serializable
 data class Reaction(
     val trigger: ProtoTrigger = ProtoTrigger.TAP,
     val action: ProtoAction = ProtoAction.NAVIGATE,
-    /** Frame to open (NAVIGATE) or layer to show / hide (TOGGLE_LAYER). */
+    /** Frame to open (Navigate, overlays) or layer to show / hide or scroll to. */
     val target: String? = null,
     val url: String = "",
-    val anim: ProtoAnim = ProtoAnim.SLIDE_LEFT,
+    val anim: ProtoAnim = ProtoAnim.SLIDE_IN,
     val duration: Int = 300,
+    val dir: ProtoDir = ProtoDir.LEFT,
+    val easing: ProtoEasing = ProtoEasing.EASE_OUT,
+    /** Custom bezier: x1, y1, x2, y2. */
+    val bezier: List<Float> = emptyList(),
+    /** Custom spring: stiffness, damping, mass. */
+    val spring: List<Float> = emptyList(),
+    /** After delay: milliseconds. */
+    val delay: Int = 800,
+    /** Key / gamepad: the key's name ("A", "Enter", "ArrowLeft"…). */
+    val key: String = "",
 )
+
+/** The interaction as it plays: older Slide values become Slide in with a direction. */
+fun Reaction.canonical(): Reaction = when (anim) {
+    ProtoAnim.SLIDE_LEFT -> copy(anim = ProtoAnim.SLIDE_IN, dir = ProtoDir.LEFT)
+    ProtoAnim.SLIDE_UP -> copy(anim = ProtoAnim.SLIDE_IN, dir = ProtoDir.UP)
+    else -> this
+}
+
+/** Every interaction of a layer (an older file's single one included). */
+val Node.allInteractions: List<Reaction> get() = if (interactions.isNotEmpty()) interactions else listOfNotNull(reaction)
+
+/** Whether this layer does anything of its own in Play mode. */
+val Node.hasInteractions: Boolean get() = interactions.isNotEmpty() || reaction != null
+
+fun Node.withInteractions(list: List<Reaction>): Node = copy(interactions = list, reaction = null)
+
+@Serializable
+enum class OverlayPos { CENTER, TOP_LEFT, TOP_CENTER, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT, MANUAL }
+
+@Serializable
+data class OverlaySettings(
+    val position: OverlayPos = OverlayPos.CENTER,
+    /** Manual position: the overlay's top-left inside the screen. */
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val closeOutside: Boolean = true,
+    /** Colour shown behind the overlay (0 = none). */
+    val background: Long = 0L,
+)
+
+/** A flow: a named starting point of the prototype (Figma "Flow starting point"). */
+@Serializable
+data class Flow(val id: String, val name: String, val frameId: String, val description: String = "")
 
 @Serializable
 data class Page(
@@ -270,6 +330,10 @@ data class Page(
     val name: String,
     val nodes: List<Node> = emptyList(),
     val background: Long = 0L, // 0 = automatic (follows app theme)
+    /** Prototype: flow starting points on this page. */
+    val flows: List<Flow> = emptyList(),
+    /** Prototype: colour around the screen in Play mode (0 = default). */
+    val protoBg: Long = 0L,
 )
 
 @Serializable

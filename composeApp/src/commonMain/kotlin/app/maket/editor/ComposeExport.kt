@@ -6,6 +6,7 @@ import app.maket.model.LayoutDirection
 import app.maket.model.Node
 import app.maket.model.NodeType
 import app.maket.model.ProtoAction
+import app.maket.model.allInteractions
 import app.maket.model.TextAlignment
 import app.maket.model.allEffects
 import app.maket.model.descendantIds
@@ -19,7 +20,7 @@ fun EditorState.composeFor(rootId: String): String {
     val map = nodeMap
     val root = map[rootId] ?: return ""
     val kids = tree
-    val navigates = (setOf(rootId) + nodes.descendantIds(rootId)).mapNotNull { map[it]?.reaction }
+    val navigates = (setOf(rootId) + nodes.descendantIds(rootId)).flatMap { map[it]?.allInteractions.orEmpty() }
         .any { it.action == ProtoAction.NAVIGATE || it.action == ProtoAction.BACK }
     val fn = composeName(root.name)
     val out = StringBuilder()
@@ -87,7 +88,7 @@ fun EditorState.composeFor(rootId: String): String {
             }
             n.strokes.firstOrNull { it.visible && it.width > 0f }?.let { s -> m.append(".border(${dp(s.width)}, ${color(s.color)}${shape?.let { sh -> ", $sh" } ?: ""})") }
         }
-        n.reaction?.let { r ->
+        n.tapReaction()?.let { r ->
             when (r.action) {
                 ProtoAction.NAVIGATE -> map[r.target]?.let { t -> m.append(".clickable { onNavigate(\"${esc(t.name)}\") }") }
                 ProtoAction.BACK -> m.append(".clickable { onBack() }")
@@ -216,7 +217,7 @@ private var composeCounter = 0
 private fun counter(): Int = ++composeCounter
 
 private fun clickFor(n: Node, map: Map<String, Node>): String {
-    val r = n.reaction ?: return "{}"
+    val r = n.tapReaction() ?: return "{}"
     return when (r.action) {
         ProtoAction.NAVIGATE -> map[r.target]?.let { "{ onNavigate(\"${esc(it.name)}\") }" } ?: "{}"
         ProtoAction.BACK -> "{ onBack() }"
@@ -249,3 +250,7 @@ fun composeName(name: String): String {
         else -> ascii
     }
 }
+
+/** The interaction a tap runs (exported as a click). */
+private fun Node.tapReaction(): app.maket.model.Reaction? =
+    allInteractions.firstOrNull { it.trigger == app.maket.model.ProtoTrigger.TAP } ?: allInteractions.firstOrNull()

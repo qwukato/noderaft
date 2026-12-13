@@ -52,7 +52,7 @@ object Example {
         }
         text(h, tr("Card title", "Заголовок карточки"), 40f, 300f, tr("Design system", "Дизайн-система"), 24f, 0xFF21005D, 500)
         text(h, tr("Card body", "Текст карточки"), 40f, 338f, tr("Colors, type and components\nin one place", "Цвета, шрифты и компоненты\nв одном месте"), 14f, 0xFF4F378B)
-        rect(h, tr("Button", "Кнопка"), 40f, 404f, 112f, 40f, 0xFF6750A4, 20f)
+        val openButton = rect(h, tr("Button", "Кнопка"), 40f, 404f, 112f, 40f, 0xFF6750A4, 20f)
         text(h, tr("Button label", "Надпись кнопки"), 70f, 414f, tr("Open", "Открыть"), 14f, 0xFFFFFFFF, 500)
         Node(id(), NodeType.STAR, tr("Sparkle", "Звезда"), h, 300f, 380f, 64f, 64f, sides = 8, innerRatio = 0.55f, fills = listOf(Fill(0xFF7D5260))).also { nodes += it }
 
@@ -79,7 +79,7 @@ object Example {
         val profile = Node(id(), NodeType.FRAME, tr("Profile", "Профиль"), null, 492f, 0f, 412f, 917f, fills = listOf(Fill(0xFFFFFFFF)))
         nodes += profile
         val p = profile.id
-        rect(p, tr("Cover", "Обложка"), 492f, 0f, 412f, 220f, 0xFFE8DEF8)
+        val cover = rect(p, tr("Cover", "Обложка"), 492f, 0f, 412f, 220f, 0xFFE8DEF8)
         ellipse(p, tr("Photo", "Фото"), 492f + 146f, 150f, 120f, 0xFFD0BCFF)
         text(p, tr("Name", "Имя"), 492f + 56f, 290f, tr("Anna Smirnova", "Анна Смирнова"), 24f, 0xFF1D1B20, 500, w = 300f).let { n ->
             nodes[nodes.indexOf(n)] = n.copy(textAlign = TextAlignment.CENTER)
@@ -124,11 +124,18 @@ object Example {
             text(note.id, tr("Tip", "Совет") + " ${i + 1}", 0f, 0f, "${i + 1}.  $t", 16f, 0xFFEADDFF, w = 304f)
         }
 
+        // A small prototype to try with Play: "Open" goes to the profile, a tap on its cover comes back
+        val links = mapOf(
+            openButton.id to Reaction(ProtoTrigger.TAP, ProtoAction.NAVIGATE, target = profile.id, anim = ProtoAnim.SMART, easing = ProtoEasing.GENTLE),
+            cover.id to Reaction(ProtoTrigger.TAP, ProtoAction.BACK),
+        )
+        val linked = nodes.map { n -> links[n.id]?.let { n.withInteractions(listOf(it)) } ?: n }
+
         return Document(
             id = newId(),
             name = tr("Getting started", "Начало работы"),
             pages = listOf(
-                Page(newId(), tr("Screens", "Экраны"), nodes.normalized()),
+                Page(newId(), tr("Screens", "Экраны"), linked.normalized(), flows = listOf(Flow(newId(), tr("Main flow", "Основной поток"), home.id))),
                 Page(newId(), tr("Components", "Компоненты")),
             ),
             createdAt = now,

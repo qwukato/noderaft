@@ -217,7 +217,6 @@ fun sectionsFor(sel: List<Node>): List<Section> {
     // Figma's "Selection colors": every colour inside a group, frame, component or multi-selection
     if (sel.size > 1 || n.isContainer) out += Section.COLORS
     if ((n.type == NodeType.PATH || n.type == NodeType.LINE) && n.libKey == null) out += Section.VECTOR
-    if (sel.size == 1) out += Section.PROTOTYPE
     out += Section.EXPORT
     out += Section.ARRANGE
     // Skew & perspective (the Figma "Skew" plugin, built in)
@@ -502,7 +501,15 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
     var colorTarget by remember { mutableStateOf<ColorTarget?>(null) }
     val sel = state.selectedNodes
     val n = sel.firstOrNull()
-    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+    Column(modifier) {
+    // Design | Prototype (Figma's tabs)
+    ModeTabs(state)
+    if (state.prototypeMode) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp)) {
+            PrototypePanel(state, compact = false)
+        }
+    } else
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         if (n == null) {
             PageSection(state) { colorTarget = it }
         } else {
@@ -573,6 +580,7 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
                 }
             }
         }
+    }
     }
     ColorPickerFor(state, colorTarget, compact) { colorTarget = null }
 }
@@ -2532,87 +2540,16 @@ private fun DockAction(icon: ImageVector, label: String, shape: androidx.compose
 }
 
 
-/** Prototype: what tapping this layer does in Play mode (Figma's interactions, kept simple). */
+/** Interactions now live in Prototype mode: a way there from older shortcuts. */
 @Composable
 private fun PrototypeBody(state: EditorState, n: Node) {
-    val r = n.reaction
-    fun set(nr: app.maket.model.Reaction?) = state.updateSelected("reaction") { it.copy(reaction = nr) }
-    GroupLabel(tr("On tap", "При нажатии"))
-    ChipRow(
-        listOf<Pair<app.maket.model.ProtoAction?, String>>(
-            null to tr("Nothing", "Ничего"),
-            app.maket.model.ProtoAction.NAVIGATE to tr("Open frame", "Открыть фрейм"),
-            app.maket.model.ProtoAction.BACK to tr("Back", "Назад"),
-            app.maket.model.ProtoAction.TOGGLE_LAYER to tr("Show / hide layer", "Показать / скрыть слой"),
-            app.maket.model.ProtoAction.OPEN_URL to tr("Open link", "Открыть ссылку"),
-        ),
-        r?.action,
-    ) { a -> set(if (a == null) null else (r ?: app.maket.model.Reaction()).copy(action = a, target = if (a == r?.action) r.target else null)) }
-    if (r == null) {
-        Text(
-            tr("Switches, sliders, checkboxes, chips and text fields from Components already work when you press Play.",
-                "Переключатели, слайдеры, флажки, чипы и поля ввода из компонентов работают в запуске сами."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = H, vertical = 4.dp),
-        )
-        return
-    }
-    val map = state.nodeMap
-    var top: Node = n
-    while (top.parentId != null) top = map[top.parentId] ?: break
-    when (r.action) {
-        app.maket.model.ProtoAction.NAVIGATE -> {
-            GroupLabel(tr("Frame", "Фрейм"))
-            val frames = state.topFrames().filter { it.id != top.id }
-            if (frames.isEmpty()) Text(
-                tr("Add another top-level frame to go to.", "Добавьте ещё один фрейм верхнего уровня, чтобы было куда перейти."),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = H),
-            ) else ChipRow(frames.map { it.id to it.name }, r.target) { set(r.copy(target = it)) }
-        }
-        app.maket.model.ProtoAction.TOGGLE_LAYER -> {
-            GroupLabel(tr("Layer", "Слой"))
-            val ids = state.nodes.descendantIds(top.id)
-            val layers = state.nodes.filter { it.id in ids && it.id != n.id }.take(60)
-            ChipRow(layers.map { it.id to it.name }, r.target) { set(r.copy(target = it)) }
-        }
-        app.maket.model.ProtoAction.OPEN_URL -> {
-            var url by remember(n.id) { mutableStateOf(r.url) }
-            androidx.compose.material3.OutlinedTextField(
-                value = url, onValueChange = { url = it; set(r.copy(url = it)) }, singleLine = true,
-                placeholder = { Text("t.me/noderaft") }, shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = H),
-            )
-        }
-        app.maket.model.ProtoAction.BACK -> {}
-    }
-    GroupLabel(tr("Gesture", "Жест"))
-    ChipRow(
-        listOf(app.maket.model.ProtoTrigger.TAP to tr("Tap", "Нажатие"), app.maket.model.ProtoTrigger.LONG_PRESS to tr("Hold", "Удержание")),
-        r.trigger,
-    ) { set(r.copy(trigger = it)) }
-    if (r.action == app.maket.model.ProtoAction.NAVIGATE || r.action == app.maket.model.ProtoAction.BACK) {
-        GroupLabel(tr("Animation", "Анимация"))
-        ChipRow(
-            listOf(
-                app.maket.model.ProtoAnim.SMART to tr("Smart animate", "Умная"),
-                app.maket.model.ProtoAnim.SLIDE_LEFT to tr("Slide in", "Выезд"),
-                app.maket.model.ProtoAnim.PUSH to tr("Push", "Сдвиг"),
-                app.maket.model.ProtoAnim.SLIDE_UP to tr("Slide up", "Снизу"),
-                app.maket.model.ProtoAnim.SCALE to tr("Zoom", "Масштаб"),
-                app.maket.model.ProtoAnim.DISSOLVE to tr("Dissolve", "Растворение"),
-                app.maket.model.ProtoAnim.INSTANT to tr("Instant", "Сразу"),
-            ),
-            r.anim,
-        ) { set(r.copy(anim = it)) }
-        ChipRow(listOf(150 to tr("Fast", "Быстро"), 300 to tr("Normal", "Обычно"), 500 to tr("Gentle", "Плавно")), r.duration) { set(r.copy(duration = it)) }
-    }
+    Hint(tr("Interactions are set up in Prototype mode.", "Взаимодействия настраиваются в режиме прототипа."))
     androidx.compose.material3.FilledTonalButton(
-        onClick = { state.finishTextEditing(); state.presenting = true },
+        onClick = { state.setPrototypeMode(true); state.dockOpen = true },
         modifier = Modifier.padding(horizontal = H, vertical = 8.dp),
     ) {
-        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp))
+        Icon(Icons.Outlined.TouchApp, null, Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text(tr("Play", "Запустить"))
+        Text(tr("Open Prototype mode", "Открыть режим прототипа"))
     }
 }

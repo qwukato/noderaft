@@ -69,6 +69,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Done
 import androidx.compose.material3.FilledTonalButton
@@ -455,6 +456,8 @@ private fun SelectionActions(
             }
         }
         item { ToolButton(Icons.Outlined.Tune, tr("Properties", "Свойства"), false, { state.openDock() }) }
+        // Prototype: connect this layer to a screen (opens Prototype mode with its interactions)
+        item { ToolButton(Icons.Outlined.TouchApp, tr("Prototype", "Прототип"), false, { state.setPrototypeMode(true); state.dockOpen = true }) }
         item { ToolButton(Icons.Outlined.ContentCopy, tr("Duplicate", "Дублировать"), false, { state.duplicate() }) }
         item { ToolButton(Icons.Outlined.Delete, tr("Delete", "Удалить"), false, { state.deleteSelection() }) }
         // Styles after Properties, Duplicate and Delete: a whole look in one tap

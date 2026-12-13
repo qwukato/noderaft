@@ -216,6 +216,18 @@ class EditorState(initial: Document) {
     var editingPoints by mutableStateOf<Set<Int>>(emptySet())
     /** Skew / perspective session for the current selection (rebuilt from its starting shapes). */
     var distort: DistortSession? = null
+    /** Prototype mode (Figma's Prototype tab): connections on the canvas, interactions in the panel. */
+    var prototypeMode by mutableStateOf(false)
+    /** The interaction open in the details editor: its layer and index. */
+    var protoOpen by mutableStateOf<Pair<String, Int>?>(null)
+    /** A connection being dragged out on the canvas. */
+    var protoDrag by mutableStateOf<ProtoDrag?>(null)
+    /** Where on screen the canvas draws its prototype badges (flow starts), for taps on them. */
+    var protoBadges: List<Pair<androidx.compose.ui.geometry.Rect, String>> = emptyList()
+    /** Play mode starts from this frame (a flow's start) — used once. */
+    var playStart: String? = null
+    /** The last interaction set up: a new one starts as a copy of it (like Figma). */
+    var protoTemplate: app.maket.model.Reaction? = null
     /** Dev mode: code (CSS / HTML) in the properties instead of design controls. */
     var devMode by mutableStateOf(false)
     var devAdaptive by mutableStateOf(true)

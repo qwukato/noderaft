@@ -110,6 +110,23 @@ import app.maket.model.hitSelf
 import app.maket.model.normalized
 import app.maket.model.resizeComponent
 import app.maket.model.rotateSubtree
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.material.icons.outlined.PlayArrow
+import app.maket.model.OverlayPos
+import app.maket.model.OverlaySettings
+import app.maket.model.ProtoDir
+import app.maket.model.ProtoEasing
+import app.maket.model.allInteractions
+import app.maket.model.canonical
+import app.maket.model.hasInteractions
+import kotlinx.coroutines.Job
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.roundToInt
 import app.maket.platform.PlatformBackHandler
 import app.maket.ui.Haptic
 import app.maket.ui.Haptics
@@ -132,7 +149,7 @@ private const val PLAY_CANVAS = "__play_canvas"
 private val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 /** Whether [n] reacts in Play mode: its own interaction, or any component from the library. */
-private fun Node.isHotspot() = reaction != null || libKey != null
+private fun Node.isHotspot() = hasInteractions || libKey != null
 
 // ------------------------------------------------------------------ smart animate
 
@@ -276,18 +293,48 @@ fun PlayOverlay(state: EditorState) {
     } else body()
 }
 
-private class Trans(val from: String, val to: String, val anim: ProtoAnim, val forward: Boolean)
+private class Trans(val from: String, val to: String, val anim: ProtoAnim, val dir: ProtoDir, val r: Reaction, val back: Boolean)
 
+/** Where a frame is on screen: screen = (world − frame's corner) × [s] + ([ox], [oy]). */
 private class Placement(val s: Float, val ox: Float, val oy: Float)
 
-private enum class Nav { PUSH, REPLACE, POP }
+private enum class Nav { PUSH, REPLACE }
+
+/** A screen visited in Play mode and the interaction that led to it (Back plays that in reverse). */
+private class Visit(val frame: String, val via: Reaction?)
+
+/** A frame opened over the screen (Figma's Open overlay). */
+private class Overlay(val frame: String, val via: Reaction, val settings: OverlaySettings) {
+    val prog = Animatable(0f)
+    var closing by mutableStateOf(false)
+}
+
+/** One screen on view — the current one or an overlay — and where it is drawn. */
+private class Surf(val frame: Node, val pl: Placement, val overlay: Overlay?) {
+    fun toWorld(p: Offset) = Offset((p.x - pl.ox) / pl.s + frame.x, (p.y - pl.oy) / pl.s + frame.y)
+    val rect: Rect get() = Rect(pl.ox, pl.oy, pl.ox + frame.w * pl.s, pl.oy + frame.h * pl.s)
+    fun rectOf(n: Node) = Rect(pl.ox + (n.x - frame.x) * pl.s, pl.oy + (n.y - frame.y) * pl.s, pl.ox + (n.x + n.w - frame.x) * pl.s, pl.oy + (n.y + n.h - frame.y) * pl.s)
+}
+
+/** What an interaction did, so "While hovering" / "While pressing" can undo it. */
+private sealed interface Done {
+    class Went(val visit: Visit) : Done
+    class Opened(val overlay: Overlay) : Done
+    class Toggled(val id: String) : Done
+}
+
+/** Built-in moves: the ‹ › buttons (an M3 emphasized push) and picking a frame from the list. */
+private val StepNav = Reaction(anim = ProtoAnim.PUSH, dir = ProtoDir.LEFT, easing = ProtoEasing.CUSTOM_BEZIER, bezier = listOf(0.2f, 0f, 0f, 1f), duration = 420)
+private val PickNav = Reaction(anim = ProtoAnim.DISSOLVE, easing = ProtoEasing.EASE_OUT, duration = 240)
+
+/** Triggers that make a layer show a hand cursor. */
+private val Clicky = setOf(ProtoTrigger.TAP, ProtoTrigger.PRESS, ProtoTrigger.LONG_PRESS, ProtoTrigger.TOUCH_DOWN, ProtoTrigger.TOUCH_UP, ProtoTrigger.DRAG)
 
 @Composable
 fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     val measurer = rememberTextMeasurer(cacheSize = 256)
     val uri = LocalUriHandler.current
     val scope = rememberCoroutineScope()
-    val colors = MaterialTheme.colorScheme
 
     // --- the play copy of the page
     // Parts lying on the canvas outside any screen (a component dropped to try it) run in a stand-in
@@ -300,7 +347,11 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         val loose = state.nodes.filter { it.parentId == null && it.visible && real.none { f -> f.id == it.id } }
         val looseStart = top != null && real.none { it.id == top.id }
         val b = if (loose.isNotEmpty() && (real.isEmpty() || looseStart)) app.maket.model.unionBounds(loose) else null
-        if (b == null) Triple(state.nodes, real, (top?.takeIf { t -> real.any { it.id == t.id } } ?: real.firstOrNull())?.id)
+        // Where it starts: the flow it was started from, the selected screen, the first flow, the first screen
+        val asked = state.playStart?.takeIf { id -> real.any { it.id == id } }
+        state.playStart = null
+        val firstFlow = state.liveFlows().map { it.frameId }.firstOrNull { id -> real.any { it.id == id } }
+        if (b == null) Triple(state.nodes, real, asked ?: top?.takeIf { t -> real.any { it.id == t.id } }?.id ?: firstFlow ?: real.firstOrNull()?.id)
         else {
             val pad = 24f
             val vf = Node(
@@ -308,15 +359,21 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                 fills = listOf(Fill(0xFFFFFFFF)), clip = true,
             )
             val looseIds = loose.map { it.id }.toSet()
-            Triple(listOf(vf) + state.nodes.map { if (it.id in looseIds) it.copy(parentId = PLAY_CANVAS) else it }, real + vf, PLAY_CANVAS)
+            Triple(listOf(vf) + state.nodes.map { if (it.id in looseIds) it.copy(parentId = PLAY_CANVAS) else it }, real + vf, asked ?: PLAY_CANVAS)
         }
     }
+    val flows = remember(state.pageId) { state.liveFlows().filter { f -> setup.second.any { it.id == f.frameId } } }
     var nodes by remember { mutableStateOf(setup.first) }
     val nodesNow = rememberUpdatedState(nodes)
     val frames = setup.second
-    val start = setup.third
-    val stack = remember { mutableStateListOf<String>().apply { start?.let { add(it) } } }
-    val current = stack.lastOrNull()
+    var startId by remember { mutableStateOf(setup.third) }
+    val stack = remember { mutableStateListOf<Visit>().apply { setup.third?.let { add(Visit(it, null)) } } }
+    val current = stack.lastOrNull()?.frame
+    fun cur(): String? = stack.lastOrNull()?.frame
+    val overlays = remember { mutableStateListOf<Overlay>() }
+    // Scroll offsets of frames that scroll (Figma's overflow), by frame id
+    var scrolls by remember { mutableStateOf<Map<String, Offset>>(emptyMap()) }
+    val flingJob = remember { arrayOfNulls<Job>(1) }
 
     // --- screen transitions
     var trans by remember { mutableStateOf<Trans?>(null) }
@@ -329,12 +386,16 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     // screen — so after a tap rebuilds the component, the layer still fits the part as it is now
     var pressAt by remember { mutableStateOf<Offset?>(null) }
     var pressUnit by remember { mutableStateOf<String?>(null) }
+    var pressFrame by remember { mutableStateOf<String?>(null) }
     val pressProg = remember { Animatable(0f) }
     var rippleAt by remember { mutableStateOf(Offset.Zero) }
     val rippleGrow = remember { Animatable(0f) }
     val rippleAlpha = remember { Animatable(0f) }
     var hoverAt by remember { mutableStateOf<Offset?>(null) }
+    var hoverFrame by remember { mutableStateOf<String?>(null) }
     var hoverHand by remember { mutableStateOf(false) }
+    val hoverIds = remember { HashSet<String>() }
+    val hoverDone = remember { ArrayList<Pair<Rect, Done>>() }
     var showHotspots by remember { mutableStateOf(false) }
     val flash = remember { Animatable(0f) }
     // --- typing (a text field component, or any text layer of a search bar etc.)
@@ -357,6 +418,19 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
 
     fun fit(list: List<Node>) = fitTextNodes(list, measurer)
     val idKey: (List<Node>) -> Map<String, String> = { l -> l.associate { it.id to it.id } }
+
+    // The page as seen, frames scrolled (worked out once per change, not every frame)
+    val scrollMemo = remember { arrayOfNulls<Any>(3) }
+    fun scrolledOf(list: List<Node>): List<Node> {
+        val sc = scrolls
+        if (sc.isEmpty()) return list
+        @Suppress("UNCHECKED_CAST")
+        if (scrollMemo[0] === list && scrollMemo[1] === sc) return scrollMemo[2] as List<Node>
+        val r = applyScroll(list, sc, 1f)
+        scrollMemo[0] = list; scrollMemo[1] = sc; scrollMemo[2] = r
+        return r
+    }
+    fun unscroll(list: List<Node>) = if (scrolls.isEmpty()) list else applyScroll(list, scrolls, -1f)
 
     /** What is on screen: the play copy, mid-way through a change if one is gliding. */
     // Scales of layers fading in or out this frame (filled by settled())
@@ -383,34 +457,161 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         }
     }
 
-    fun navigate(to: String, anim: ProtoAnim, duration: Int, forward: Boolean, mode: Nav = Nav.PUSH) {
-        val from = stack.lastOrNull() ?: return
-        if (from == to) return
-        when (mode) {
-            Nav.PUSH -> stack.add(to)
-            Nav.REPLACE -> stack[stack.lastIndex] = to
-            Nav.POP -> if (stack.size > 1) stack.removeAt(stack.lastIndex) else stack[stack.lastIndex] = to
+    fun placement(f: Node, size: Size): Placement {
+        val pad = 16f * dens.density
+        val top = topInsetPx + pad
+        val bottom = max(barPx, 96f * dens.density) + 8f * dens.density
+        val vw = size.width - pad * 2
+        val vh = (size.height - top - bottom).coerceAtLeast(1f)
+        val s = min(vw / f.w.coerceAtLeast(1f), vh / f.h.coerceAtLeast(1f)).coerceAtMost(4f)
+        return Placement(s, (size.width - f.w * s) / 2f, top + (vh - f.h * s) / 2f)
+    }
+
+    /** Where an overlay sits over the screen: one of eight spots, or where it was put by hand. */
+    fun overlayPlacement(base: Placement, bf: Node, of: Node, st: OverlaySettings): Placement {
+        val cx = (bf.w - of.w) / 2f
+        val r = bf.w - of.w
+        val b = bf.h - of.h
+        val (x, y) = when (st.position) {
+            OverlayPos.CENTER -> cx to b / 2f
+            OverlayPos.TOP_LEFT -> 0f to 0f
+            OverlayPos.TOP_CENTER -> cx to 0f
+            OverlayPos.TOP_RIGHT -> r to 0f
+            OverlayPos.BOTTOM_LEFT -> 0f to b
+            OverlayPos.BOTTOM_CENTER -> cx to b
+            OverlayPos.BOTTOM_RIGHT -> r to b
+            OverlayPos.MANUAL -> st.x to st.y
         }
-        hoverAt = null
-        if (anim == ProtoAnim.INSTANT) { trans = null; return }
-        trans = Trans(from, to, anim, forward)
+        return Placement(base.s, base.ox + x * base.s, base.oy + y * base.s)
+    }
+
+    /** The screens on view, bottom to top: the current one and the overlays over it. */
+    fun surfaces(list: List<Node>, withClosing: Boolean = false): List<Surf> {
+        val f = list.firstOrNull { it.id == cur() } ?: return emptyList()
+        val pl = placement(f, canvasSize)
+        val out = arrayListOf(Surf(f, pl, null))
+        overlays.forEach { o ->
+            if (o.closing && !withClosing) return@forEach
+            list.firstOrNull { it.id == o.frame }?.let { of -> out += Surf(of, overlayPlacement(pl, f, of, o.settings), o) }
+        }
+        return out
+    }
+
+    /** The screen a pointer at [p] belongs to: the overlay on top (null outside it), else the current screen. */
+    fun surfaceAt(list: List<Node>, p: Offset): Surf? {
+        val ss = surfaces(list)
+        val top = ss.lastOrNull() ?: return null
+        return if (top.overlay == null || top.rect.contains(p)) top else null
+    }
+
+    // ------------------------------------------------ navigation
+
+    fun runTrans(t: Trans) {
+        trans = t
+        val ms = t.r.motionMillis().coerceAtLeast(1)
         scope.launch {
             tProg.snapTo(0f)
-            if (anim == ProtoAnim.SMART) tProg.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = when { duration <= 200 -> 700f; duration >= 450 -> 220f; else -> 380f }))
-            else tProg.animateTo(1f, tween(duration, easing = Emphasized))
-            trans = null
+            tProg.animateTo(1f, tween(ms, easing = LinearEasing))
+            if (trans === t) trans = null
         }
     }
-    fun back(anim: ProtoAnim = ProtoAnim.SLIDE_LEFT, duration: Int = 300) {
-        if (stack.size < 2) return
-        navigate(stack[stack.lastIndex - 1], anim, duration, forward = false, mode = Nav.POP)
+
+    fun closeOverlay(o: Overlay, instant: Boolean = false) {
+        if (o.closing) return
+        o.closing = true
+        scope.launch {
+            val ms = o.via.motionMillis()
+            if (!instant && ms > 0 && o.prog.value > 0f) o.prog.animateTo(0f, tween((ms * o.prog.value).roundToInt().coerceAtLeast(1), easing = LinearEasing))
+            overlays.remove(o)
+        }
     }
+
+    fun closeAllOverlays(instant: Boolean = false) = overlays.toList().forEach { closeOverlay(it, instant) }
+
+    /** A new screen (or overlay) starts scrolled to the top. */
+    fun resetScroll(frameId: String) {
+        val ids = nodes.descendantIds(frameId) + frameId
+        if (scrolls.keys.any { it in ids }) scrolls = scrolls.filterKeys { it !in ids }
+    }
+
+    fun navigate(to: String, r: Reaction, mode: Nav = Nav.PUSH): Visit? {
+        val from = cur() ?: return null
+        if (from == to) return null
+        // Leaving the screen closes what was open over it
+        if (overlays.isNotEmpty()) closeAllOverlays(instant = true)
+        val rc = r.canonical()
+        val v = Visit(to, rc)
+        when (mode) {
+            Nav.PUSH -> stack.add(v)
+            Nav.REPLACE -> stack[stack.lastIndex] = v
+        }
+        resetScroll(to)
+        hoverAt = null
+        if (rc.anim == ProtoAnim.INSTANT) trans = null else runTrans(Trans(from, to, rc.anim, rc.dir, rc, back = false))
+        return v
+    }
+
+    /** Back: closes the overlay on top, else returns to the previous screen the way it came, reversed. */
+    fun back() {
+        overlays.lastOrNull { !it.closing }?.let { closeOverlay(it); return }
+        if (stack.size < 2) return
+        val leaving = stack.removeAt(stack.lastIndex)
+        val to = stack.last().frame
+        hoverAt = null
+        val via = leaving.via
+        if (via == null || via.anim == ProtoAnim.INSTANT) { trans = null; return }
+        val (a, d) = reverseOf(via.anim, via.dir)
+        runTrans(Trans(leaving.frame, to, a, d, via, back = true))
+    }
+
     fun step(dir: Int) {
-        val i = frames.indexOfFirst { it.id == stack.lastOrNull() }
+        val i = frames.indexOfFirst { it.id == cur() }
         val j = i + dir
         if (i < 0 || j !in frames.indices) return
-        navigate(frames[j].id, ProtoAnim.PUSH, 320, forward = dir > 0, mode = if (dir > 0) Nav.PUSH else Nav.REPLACE)
+        navigate(frames[j].id, StepNav.copy(dir = if (dir > 0) ProtoDir.LEFT else ProtoDir.RIGHT), if (dir > 0) Nav.PUSH else Nav.REPLACE)
     }
+
+    fun openOverlay(to: String, r: Reaction): Overlay? {
+        val of = nodes.firstOrNull { it.id == to } ?: return null
+        if (to == cur() || overlays.any { it.frame == to && !it.closing }) return null
+        val o = Overlay(to, r.canonical(), of.overlay ?: OverlaySettings())
+        overlays.add(o)
+        resetScroll(to)
+        hoverAt = null
+        scope.launch {
+            val ms = o.via.motionMillis()
+            if (ms <= 0) o.prog.snapTo(1f) else o.prog.animateTo(1f, tween(ms, easing = LinearEasing))
+        }
+        return o
+    }
+
+    fun scrollTo(id: String, r: Reaction) {
+        val list = nodes
+        val map = list.associateBy { it.id }
+        val t = map[id] ?: return
+        var p = t.parentId?.let { map[it] }
+        while (p != null && p.overflow == 0) p = p.parentId?.let { map[it] }
+        val sc = p ?: return
+        val range = scrollRange(list, sc)
+        val from = scrolls[sc.id] ?: Offset.Zero
+        val goal = Offset(
+            if (range.x > 0f) (t.x - sc.x).coerceIn(0f, range.x) else from.x,
+            if (range.y > 0f) (t.y - sc.y).coerceIn(0f, range.y) else from.y,
+        )
+        val rc = r.canonical()
+        if (rc.anim == ProtoAnim.INSTANT || rc.motionMillis() <= 0) { scrolls = scrolls + (sc.id to goal); return }
+        flingJob[0]?.cancel()
+        flingJob[0] = scope.launch {
+            val a = Animatable(0f)
+            a.animateTo(1f, tween(rc.motionMillis(), easing = LinearEasing)) {
+                val k = rc.ease(value)
+                scrolls = scrolls + (sc.id to (from + (goal - from) * k))
+            }
+        }
+    }
+
+    // ------------------------------------------------ typing
+
     fun setText(id: String, text: String, focused: Boolean) {
         val n = nodes.firstOrNull { it.id == id } ?: return
         nodes = if (editingComponent) {
@@ -436,35 +637,154 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         typed = if (editingComponent) editingOriginal else ""
         editing = id
     }
-    fun perform(r: Reaction) {
-        when (r.action) {
-            ProtoAction.NAVIGATE -> r.target?.takeIf { t -> nodes.any { it.id == t } }?.let { navigate(it, r.anim, r.duration, forward = true) }
-            ProtoAction.BACK -> back(r.anim, r.duration)
-            ProtoAction.TOGGLE_LAYER -> {
-                val t = r.target ?: return
-                val n = nodes.firstOrNull { it.id == t } ?: return
-                if (!n.visible) {
-                    val shown = nodes.map { if (it.id == t) it.copy(visible = true) else it }
-                    val before = settled().map { if (it.id == t) it.copy(visible = true, opacity = 0f) else it }
-                    nodes = shown; compFrom = before
-                    scope.launch { cProg.snapTo(0f); cProg.animateTo(1f, tween(240, easing = Emphasized)); compFrom = null }
-                } else change(nodes.map { if (it.id == t) it.copy(opacity = 0f) else it }, fade = 220) {
-                    nodes = nodes.map { if (it.id == t) it.copy(visible = false, opacity = n.opacity) else it }
-                }
-            }
-            ProtoAction.OPEN_URL -> r.url.takeIf { it.isNotBlank() }?.let { u -> runCatching { uri.openUri(if ("://" in u) u else "https://$u") } }
+
+    // ------------------------------------------------ interactions
+
+    fun toggleLayer(t: String): Done? {
+        val n = nodes.firstOrNull { it.id == t } ?: return null
+        if (!n.visible) {
+            val shown = nodes.map { if (it.id == t) it.copy(visible = true) else it }
+            val before = settled().map { if (it.id == t) it.copy(visible = true, opacity = 0f) else it }
+            nodes = shown; compFrom = before
+            scope.launch { cProg.snapTo(0f); cProg.animateTo(1f, tween(240, easing = Emphasized)); compFrom = null }
+        } else change(nodes.map { if (it.id == t) it.copy(opacity = 0f) else it }, fade = 220) {
+            nodes = nodes.map { if (it.id == t) it.copy(visible = false, opacity = n.opacity) else it }
         }
-    }
-    fun restart() {
-        stopEditing()
-        nodes = setup.first
-        compFrom = null
-        val first = start ?: return
-        if (stack.lastOrNull() != first) navigate(first, ProtoAnim.DISSOLVE, 260, forward = false, mode = Nav.REPLACE)
-        stack.clear(); stack.add(first)
+        return Done.Toggled(t)
     }
 
-    PlatformBackHandler(true) { if (editing != null) stopEditing() else if (stack.size > 1) back() else onClose() }
+    /** Runs an interaction of layer [sourceId]; returns what it did (for the "while…" triggers to undo). */
+    fun perform(r0: Reaction, sourceId: String?): Done? {
+        val r = r0.canonical()
+        val list = nodes
+        fun screen(id: String?) = id?.takeIf { t -> list.any { it.id == t && it.parentId == null } }
+        return when (r.action) {
+            ProtoAction.NAVIGATE -> screen(r.target)?.let { t -> navigate(t, r)?.let { Done.Went(it) } }
+            ProtoAction.BACK -> { back(); null }
+            ProtoAction.OPEN_URL -> { r.url.takeIf { it.isNotBlank() }?.let { u -> runCatching { uri.openUri(if ("://" in u) u else "https://$u") } }; null }
+            ProtoAction.TOGGLE_LAYER -> r.target?.let { toggleLayer(it) }
+            ProtoAction.OPEN_OVERLAY -> screen(r.target)?.let { t -> openOverlay(t, r)?.let { Done.Opened(it) } }
+            ProtoAction.SWAP_OVERLAY -> screen(r.target)?.let { t ->
+                overlays.lastOrNull { !it.closing }?.let { closeOverlay(it, instant = r.anim == ProtoAnim.INSTANT) }
+                openOverlay(t, r)?.let { Done.Opened(it) }
+            }
+            ProtoAction.CLOSE_OVERLAY -> {
+                // The overlay this layer sits on, else the one on top
+                val o = sourceId?.let { sid -> overlays.lastOrNull { !it.closing && (it.frame == sid || sid in list.descendantIds(it.frame)) } }
+                    ?: overlays.lastOrNull { !it.closing }
+                o?.let { closeOverlay(it) }
+                null
+            }
+            ProtoAction.SCROLL_TO -> { r.target?.let { scrollTo(it, r) }; null }
+        }
+    }
+
+    fun undo(d: Done) {
+        when (d) {
+            is Done.Went -> if (stack.lastOrNull() === d.visit) back()
+            is Done.Opened -> closeOverlay(d.overlay)
+            is Done.Toggled -> toggleLayer(d.id)
+        }
+    }
+
+    fun restart(to: String? = startId) {
+        stopEditing()
+        closeAllOverlays(instant = true)
+        flingJob[0]?.cancel()
+        nodes = setup.first
+        compFrom = null
+        scrolls = emptyMap()
+        val first = to ?: return
+        startId = first
+        val was = cur()
+        stack.clear(); stack.add(Visit(first, null))
+        if (was != null && was != first) runTrans(Trans(was, first, ProtoAnim.DISSOLVE, ProtoDir.LEFT, PickNav, back = false))
+    }
+
+    // ------------------------------------------------ scrolling
+
+    /** Frames under [w] that scroll (deepest first), as laid out (not scrolled). */
+    fun scrollersAt(chain: List<Node>): List<Node> {
+        val orig = nodesNow.value.associateBy { it.id }
+        return chain.filter { it.type == NodeType.FRAME && it.overflow != 0 }.mapNotNull { orig[it.id] }
+    }
+
+    /** Scrolls [sc] by [d] (world units); returns what it couldn't take (for the frame around it). */
+    fun scrollBy(sc: Node, d: Offset): Offset {
+        val range = scrollRange(nodesNow.value, sc)
+        val old = scrolls[sc.id] ?: Offset.Zero
+        val nw = Offset((old.x + d.x).coerceIn(0f, range.x), (old.y + d.y).coerceIn(0f, range.y))
+        if (nw != old) scrolls = scrolls + (sc.id to nw)
+        return d - (nw - old)
+    }
+
+    fun scrollChain(scs: List<Node>, d0: Offset): Offset {
+        var d = d0
+        for (sc in scs) {
+            d = scrollBy(sc, d)
+            if (abs(d.x) < 0.01f && abs(d.y) < 0.01f) return Offset.Zero
+        }
+        return d
+    }
+
+    /** A flick keeps the content going and slows it down, like a phone list. */
+    fun fling(scs: List<Node>, v0: Offset) {
+        flingJob[0]?.cancel()
+        if (v0.getDistance() < 60f) return
+        flingJob[0] = scope.launch {
+            var v = v0
+            var last = withFrameNanos { it }
+            while (v.getDistance() > 25f) {
+                val now = withFrameNanos { it }
+                val dt = ((now - last) / 1e9f).coerceIn(0.001f, 0.05f)
+                last = now
+                val left = scrollChain(scs, v * dt)
+                // Hit an end: stop that way
+                v = Offset(if (abs(left.x) > 0.01f) 0f else v.x, if (abs(left.y) > 0.01f) 0f else v.y) * exp(-dt * 4.2f)
+            }
+        }
+    }
+
+    // ------------------------------------------------ hover (mouse)
+
+    fun hoverMove(surf: Surf?, chain: List<Node>, p: Offset?) {
+        // "While hovering" ends once the pointer leaves the layer it started on
+        hoverDone.toList().forEach { pair -> if (p == null || !pair.first.contains(p)) { hoverDone.remove(pair); undo(pair.second) } }
+        val now = chain.map { it.id }.toSet()
+        val byId = nodesNow.value.associateBy { it.id }
+        val left = hoverIds.filter { it !in now }
+        val entered = chain.filter { it.id !in hoverIds }
+        hoverIds.clear(); hoverIds.addAll(now)
+        for (id in left) byId[id]?.allInteractions?.firstOrNull { it.trigger == ProtoTrigger.MOUSE_LEAVE }?.let { perform(it, id) }
+        for (n in entered) {
+            n.allInteractions.firstOrNull { it.trigger == ProtoTrigger.MOUSE_ENTER }?.let { perform(it, n.id) }
+            n.allInteractions.firstOrNull { it.trigger == ProtoTrigger.HOVER }?.let { r ->
+                val rect = surf?.rectOf(n)
+                val d = perform(r, n.id)
+                if (d != null && rect != null) hoverDone += rect to d
+            }
+        }
+    }
+
+    PlatformBackHandler(true) { if (editing != null) stopEditing() else if (stack.size > 1 || overlays.any { !it.closing }) back() else onClose() }
+
+    // After delay: a screen (or an overlay) that stays long enough runs its timed interaction
+    val topVisit = stack.lastOrNull()
+    LaunchedEffect(topVisit) {
+        val v = topVisit ?: return@LaunchedEffect
+        val f = nodesNow.value.firstOrNull { it.id == v.frame } ?: return@LaunchedEffect
+        val r = f.allInteractions.firstOrNull { it.trigger == ProtoTrigger.AFTER_DELAY } ?: return@LaunchedEffect
+        delay((v.via?.motionMillis() ?: 0).toLong() + r.delay.toLong())
+        if (stack.lastOrNull() === v) perform(r, f.id)
+    }
+    val topOverlay = overlays.lastOrNull { !it.closing }
+    LaunchedEffect(topOverlay) {
+        val o = topOverlay ?: return@LaunchedEffect
+        val f = nodesNow.value.firstOrNull { it.id == o.frame } ?: return@LaunchedEffect
+        val r = f.allInteractions.firstOrNull { it.trigger == ProtoTrigger.AFTER_DELAY } ?: return@LaunchedEffect
+        delay(o.via.motionMillis().toLong() + r.delay.toLong())
+        if (overlays.lastOrNull { !it.closing } === o) perform(r, f.id)
+    }
 
     // Typing: the text (with a blinking caret) is written into the layer itself
     LaunchedEffect(editing) {
@@ -473,7 +793,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     }
     LaunchedEffect(editing, caretOn, typed) {
         val id = editing ?: return@LaunchedEffect
-        setText(id, typed + if (caretOn) "|" else " ", focused = true)
+        setText(id, typed + if (caretOn) "|" else " ", focused = true)
     }
     // Clock for loading indicators (runs only while one is on the page)
     val hasLoading = remember(nodes) { hasLiveMotion(nodes) }
@@ -483,40 +803,46 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         while (true) withFrameNanos { clock = (it - t0) / 1e9f }
     }
 
-    fun placement(f: Node, size: Size): Placement {
-        val pad = 16f * dens.density
-        val top = topInsetPx + pad
-        val bottom = max(barPx, 96f * dens.density) + 8f * dens.density
-        val vw = size.width - pad * 2
-        val vh = (size.height - top - bottom).coerceAtLeast(1f)
-        val s = min(vw / f.w.coerceAtLeast(1f), vh / f.h.coerceAtLeast(1f)).coerceAtMost(4f)
-        return Placement(s, (size.width - f.w * s) / 2f, top + (vh - f.h * s) / 2f)
-    }
-
     fun pressNow(list: List<Node>): PlayHit? {
         val at = pressAt ?: return null
         val u = pressUnit ?: return null
-        val f = stack.lastOrNull() ?: return null
+        val f = pressFrame ?: return null
         return playHit(list, f, at)?.takeIf { it.unit.id == u }
     }
 
-    /** Everything as drawn this frame (glides, spinning indicators, the pressed look) and what's pressed. */
+    /** Everything as drawn this frame (glides, scrolling, spinning indicators, the pressed look) and what's pressed. */
     fun shown(): Pair<List<Node>, PlayHit?> {
-        var list = settled()
+        var list = scrolledOf(settled())
         if (hasLoading) list = liveMotion(list, clock)
         val ph = pressNow(list)
         if (ph != null) list = pressedLook(list, ph, pressProg.value.coerceIn(0f, 1f))
         return list to ph
     }
 
+    val bg = state.page.protoBg.let { if (it == 0L) Color(0xFF121016) else Color(it) }
+    val onBg = if (bg.red * 0.3f + bg.green * 0.59f + bg.blue * 0.11f > 0.5f) Color.Black else Color.White
+
     Box(
-        Modifier.fillMaxSize().background(Color(0xFF121016)).focusRequester(fr).focusable()
+        Modifier.fillMaxSize().background(bg).focusRequester(fr).focusable()
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown || editing != null) return@onKeyEvent false
+                // The prototype's own keys first: Key / gamepad interactions of the screen on top
+                val name = keyName(e.key)
+                val topFrame = overlays.lastOrNull { !it.closing }?.frame ?: cur()
+                if (name != null && topFrame != null && trans == null) {
+                    val list = nodesNow.value
+                    val ids = list.descendantIds(topFrame) + topFrame
+                    for (n in list) {
+                        if (n.id !in ids) continue
+                        val r = n.allInteractions.firstOrNull { it.trigger == ProtoTrigger.KEY && it.key == name } ?: continue
+                        perform(r, n.id)
+                        return@onKeyEvent true
+                    }
+                }
                 when (e.key) {
-                    Key.Escape -> { onClose(); true }
+                    Key.Escape -> { if (overlays.any { !it.closing }) back() else onClose(); true }
                     Key.Backspace -> { back(); true }
-                    Key.DirectionLeft -> { if (stack.size > 1) back() else step(-1); true }
+                    Key.DirectionLeft -> { if (stack.size > 1 || overlays.any { !it.closing }) back() else step(-1); true }
                     Key.DirectionRight -> { step(1); true }
                     Key.R -> { restart(); true }
                     Key.H -> { showHotspots = !showHotspots; true }
@@ -525,57 +851,105 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             },
     ) {
         if (current == null) {
-            Text(tr("No frames to play", "Нет фреймов для запуска"), Modifier.align(Alignment.Center), color = Color.White, style = MaterialTheme.typography.titleLarge)
+            Text(tr("No frames to play", "Нет фреймов для запуска"), Modifier.align(Alignment.Center), color = onBg, style = MaterialTheme.typography.titleLarge)
         } else {
             Canvas(
                 Modifier.fillMaxSize()
                     .onSizeChanged { canvasSize = Size(it.width.toFloat(), it.height.toFloat()) }
                     .pointerHoverIcon(if (hoverHand) PointerIcon.Hand else PointerIcon.Default)
-                    // Hover (mouse only): the M3 hover state on what can be pressed. Touch never hovers —
-                    // a finger's moves must not leave a layer behind after it lifts.
+                    // Hover (mouse only): the M3 hover state on what can be pressed, mouse enter / leave and
+                    // "while hovering"; the wheel scrolls frames that scroll. Touch never hovers — a finger's
+                    // moves must not leave a layer behind after it lifts.
                     .pointerInput(Unit) {
                         awaitPointerEventScope {
                             while (true) {
                                 val e = awaitPointerEvent()
                                 val c = e.changes.firstOrNull() ?: continue
-                                if (c.type != PointerType.Mouse || e.type == PointerEventType.Exit) { hoverAt = null; hoverHand = false; continue }
+                                if (c.type != PointerType.Mouse || e.type == PointerEventType.Exit) {
+                                    hoverAt = null; hoverHand = false
+                                    if (c.type == PointerType.Mouse) hoverMove(null, emptyList(), null)
+                                    continue
+                                }
+                                val listS = scrolledOf(nodesNow.value)
+                                if (e.type == PointerEventType.Scroll) {
+                                    val surf = if (trans != null) null else surfaceAt(listS, c.position)
+                                    if (surf != null) {
+                                        val sd = c.scrollDelta
+                                        val fine = sd.x != kotlin.math.round(sd.x) || sd.y != kotlin.math.round(sd.y)
+                                        val k = (if (fine) 40f else 64f) * dens.density / surf.pl.s
+                                        val d = if (e.keyboardModifiers.isShiftPressed) Offset(if (abs(sd.x) >= abs(sd.y)) sd.x else sd.y, 0f) else sd
+                                        val scs = scrollersAt(playChain(listS, surf.frame.id, surf.toWorld(c.position)))
+                                        if (scs.isNotEmpty()) { flingJob[0]?.cancel(); scrollChain(scs, d * k); c.consume() }
+                                    }
+                                    continue
+                                }
                                 if (e.type != PointerEventType.Move && e.type != PointerEventType.Enter) continue
-                                val f = stack.lastOrNull()?.let { i -> nodesNow.value.firstOrNull { it.id == i } }
-                                if (f == null || trans != null) { hoverAt = null; hoverHand = false; continue }
-                                val pl = placement(f, canvasSize)
-                                val w = Offset((c.position.x - pl.ox) / pl.s + f.x, (c.position.y - pl.oy) / pl.s + f.y)
+                                val surf = if (trans != null) null else surfaceAt(listS, c.position)
+                                if (surf == null) { hoverAt = null; hoverHand = false; hoverMove(null, emptyList(), c.position); continue }
+                                val w = surf.toWorld(c.position)
                                 hoverAt = w
-                                hoverHand = playHit(nodesNow.value, f.id, w)?.let { it.feedback || it.unit.reaction != null } == true
+                                hoverFrame = surf.frame.id
+                                val chain = playChain(listS, surf.frame.id, w)
+                                hoverHand = playHit(listS, surf.frame.id, w)?.feedback == true || chain.any { n -> n.allInteractions.any { it.trigger in Clicky } }
+                                hoverMove(surf, chain, c.position)
                             }
                         }
                     }
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown()
+                            flingJob[0]?.cancel()
                             if (trans != null) return@awaitEachGesture
-                            val f = stack.lastOrNull()?.let { i -> nodesNow.value.firstOrNull { it.id == i } } ?: return@awaitEachGesture
-                            val pl = placement(f, canvasSize)
-                            fun toWorld(p: Offset) = Offset((p.x - pl.ox) / pl.s + f.x, (p.y - pl.oy) / pl.s + f.y)
-                            val w0 = toWorld(down.position)
-                            val hit = playHit(nodesNow.value, f.id, w0)
-                            if (hit == null) {
-                                // Like Figma: a tap on nothing shows what can be tapped
-                                stopEditing()
-                                scope.launch { flash.snapTo(1f); delay(350); flash.animateTo(0f, tween(450)) }
+                            val listS = scrolledOf(nodesNow.value)
+                            val surf = surfaceAt(listS, down.position)
+                            if (surf == null) {
+                                // Outside the overlay on top: closes it when it's set to; never reaches what's under it
+                                overlays.lastOrNull { !it.closing }?.let { o -> if (o.settings.closeOutside) { Haptics.play(Haptic.TICK); closeOverlay(o) } }
+                                while (true) { val ev = awaitPointerEvent(); if (ev.changes.none { it.pressed }) break }
                                 return@awaitEachGesture
                             }
+                            val f = surf.frame
+                            val pl = surf.pl
+                            fun toWorld(p: Offset) = surf.toWorld(p)
+                            val w0 = toWorld(down.position)
+                            val hit = playHit(listS, f.id, w0)
+                            val chain = playChain(listS, f.id, w0)
+                            fun reactor(t: ProtoTrigger) = firstInteraction(chain) { it.trigger == t }
+                            reactor(ProtoTrigger.TOUCH_DOWN)?.let { (n, r) -> perform(r, n.id) }
+                            val whilePress = reactor(ProtoTrigger.PRESS)?.let { (n, r) -> perform(r, n.id) }
+                            val dragR = reactor(ProtoTrigger.DRAG)
+                            val longR = reactor(ProtoTrigger.LONG_PRESS)
+                            val scs = scrollersAt(chain)
                             // Press: squish + morph in, ripple from the finger
-                            pressAt = w0
-                            pressUnit = hit.unit.id
-                            rippleAt = w0
-                            val pressJob = scope.launch { pressProg.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 1500f)) }
-                            scope.launch { rippleAlpha.snapTo(1f); rippleGrow.snapTo(0f); rippleGrow.animateTo(1f, tween(450, easing = Emphasized)) }
-                            val slider = hit.root?.libKey == "p-slider"
+                            var pressJob: Job? = null
+                            if (hit != null) {
+                                pressAt = w0
+                                pressUnit = hit.unit.id
+                                pressFrame = f.id
+                                rippleAt = w0
+                                pressJob = scope.launch { pressProg.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 1500f)) }
+                                scope.launch { rippleAlpha.snapTo(1f); rippleGrow.snapTo(0f); rippleGrow.animateTo(1f, tween(450, easing = Emphasized)) }
+                            }
+                            fun release() {
+                                // Springs back with a little bounce (M3 Expressive), the ripple fades, nothing stays behind
+                                val job = pressJob ?: return
+                                pressJob = null
+                                scope.launch {
+                                    kotlinx.coroutines.withTimeoutOrNull(110) { job.join() }
+                                    if (pressAt != w0) return@launch
+                                    job.cancel()
+                                    pressProg.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 600f))
+                                    if (pressAt == w0) { pressAt = null; pressUnit = null; pressProg.snapTo(0f) }
+                                }
+                                scope.launch { delay(90); rippleAlpha.animateTo(0f, tween(300)) }
+                            }
+                            val slider = hit?.root?.libKey == "p-slider"
                             fun sliderTo(p: Offset, glide: Boolean) {
-                                val root = hit.root ?: return
+                                val root = hit?.root ?: return
                                 val now = nodesNow.value.firstOrNull { it.id == root.id } ?: return
+                                val seen = scrolledOf(nodesNow.value).firstOrNull { it.id == root.id } ?: now
                                 val comp = componentFor(now.libKey) ?: return
-                                val l = (toWorld(p).x - now.x) / now.w.coerceAtLeast(1f)
+                                val l = (toWorld(p).x - seen.x) / now.w.coerceAtLeast(1f)
                                 val v = (l * 100f).coerceIn(0f, 100f).toInt().toString()
                                 if (now.libProps["value"] == v) return
                                 val updated = nodes.withComponentProps(root.id, comp.defaults + now.libProps + ("value" to v), ::fit)
@@ -583,50 +957,81 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             }
                             if (slider) sliderTo(down.position, glide = true)
                             val longAt = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
+                            val tracker = VelocityTracker()
                             var long = false
                             var moved = false
+                            var scrolling = false
                             var cancelled = true
+                            var last = down.position
                             try {
                                 while (true) {
                                     val ev = awaitPointerEvent()
                                     val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                    if ((ch.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                                    tracker.addPosition(ch.uptimeMillis, ch.position)
+                                    if (!moved && (ch.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                        moved = true
+                                        if (!slider && dragR != null) {
+                                            // On drag: the interaction runs as soon as the finger moves
+                                            Haptics.play(Haptic.TICK)
+                                            perform(dragR.second, dragR.first.id)
+                                        } else if (!slider && scs.isNotEmpty()) {
+                                            scrolling = true
+                                            release()
+                                        }
+                                    }
                                     if (slider && ch.pressed && moved) { sliderTo(ch.position, glide = false); ch.consume() }
+                                    if (scrolling && ch.pressed) {
+                                        scrollChain(scs, (last - ch.position) / pl.s)
+                                        ch.consume()
+                                    }
+                                    last = ch.position
                                     if (!long && !moved && ch.uptimeMillis >= longAt) {
                                         long = true
-                                        hit.unit.reaction?.takeIf { it.trigger == ProtoTrigger.LONG_PRESS }?.let { Haptics.play(Haptic.LONG_PRESS); perform(it) }
+                                        longR?.let { (n, r) -> Haptics.play(Haptic.LONG_PRESS); perform(r, n.id) }
                                     }
                                     if (!ch.pressed) break
                                 }
                                 cancelled = false
                             } finally {
-                                // Release (always, even if the gesture is cut short): springs back with a
-                                // little bounce (M3 Expressive), the ripple fades, nothing stays behind
-                                scope.launch {
-                                    kotlinx.coroutines.withTimeoutOrNull(110) { pressJob.join() }
-                                    if (pressAt != w0) return@launch
-                                    pressJob.cancel()
-                                    pressProg.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 600f))
-                                    if (pressAt == w0) { pressAt = null; pressUnit = null; pressProg.snapTo(0f) }
-                                }
-                                scope.launch { delay(90); rippleAlpha.animateTo(0f, tween(300)) }
+                                // Always, even if the gesture is cut short
+                                release()
+                            }
+                            whilePress?.let { undo(it) }
+                            if (scrolling) {
+                                val v = tracker.calculateVelocity()
+                                fling(scs, Offset(-v.x, -v.y) / pl.s)
                             }
                             if (cancelled) return@awaitEachGesture
+                            reactor(ProtoTrigger.TOUCH_UP)?.let { (n, r) -> perform(r, n.id) }
                             if (long || moved) return@awaitEachGesture
+                            val tapR = reactor(ProtoTrigger.TAP)
+                            if (hit == null) {
+                                stopEditing()
+                                if (tapR != null) { Haptics.play(Haptic.CLICK); perform(tapR.second, tapR.first.id) }
+                                else if (whilePress == null && longR == null) {
+                                    // Like Figma: a tap on nothing shows what can be tapped
+                                    scope.launch { flash.snapTo(1f); delay(350); flash.animateTo(0f, tween(450)) }
+                                }
+                                return@awaitEachGesture
+                            }
                             Haptics.play(Haptic.CLICK)
                             changeFocus = w0
-                            val out = tapComponent(nodesNow.value, hit, w0, ::fit)
-                            if (out.nodes !== nodesNow.value) change(out.nodes)
+                            val out = tapComponent(listS, hit, w0, ::fit)
+                            if (out.nodes !== listS) change(unscroll(out.nodes))
                             // A field's ✕ cleared it while typing: start over from empty
                             if (out.edit != null && out.edit == editing && out.nodes.firstOrNull { it.id == out.edit }?.libProps?.get("value").isNullOrEmpty()) typed = ""
                             out.edit?.let { startEditing(it) } ?: stopEditing()
                             if (out.back) back()
-                            // The tapped part's own interaction always runs. Otherwise the nearest one above it does —
-                            // for a component pressed as a whole (a button, a switch) always, for a container
-                            // (a navigation bar, tabs) only when the tap didn't just pick something inside it.
-                            val whole = hit.root == null || hit.unit.id == hit.root.id
-                            (hit.unit.reaction ?: hit.reaction?.takeIf { whole || !out.consumed })
-                                ?.takeIf { it.trigger == ProtoTrigger.TAP }?.let { perform(it) }
+                            // The tapped part's own interaction always runs. One on a layer above it does — for a
+                            // component pressed as a whole always, for a container (a navigation bar, tabs) only when
+                            // the tap didn't just pick something inside it.
+                            if (tapR != null) {
+                                val ui = chain.indexOfFirst { it.id == hit.unit.id }
+                                val ri = chain.indexOfFirst { it.id == tapR.first.id }
+                                val own = ui < 0 || ri <= ui
+                                val whole = hit.root == null || hit.unit.id == hit.root.id
+                                if (own || whole || !out.consumed) perform(tapR.second, tapR.first.id)
+                            }
                         }
                     },
             ) {
@@ -636,19 +1041,17 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                 val sq = sq0?.let { (id, k) -> id to (1f - (1f - k) * pressProg.value) }
                 val allScales = if (sq != null && sq.second != 1f) blendScales + sq else blendScales.toMap()
                 val env = RenderEnv(measurer, state.document.images, state.imageCache, scales = allScales)
-                val tr0 = trans
-                if (tr0 == null) {
-                    val f = base.firstOrNull { it.id == current } ?: return@Canvas
-                    val pl = placement(f, size)
-                    drawFrame(f, tree, env, pl)
-                    // Feedback on the current frame: hover and press state layers, ripple, hotspot flash
+                val plain = RenderEnv(measurer, state.document.images, state.imageCache)
+
+                // Feedback on a screen: hover and press state layers, ripple, the hotspot flash
+                fun feedback(f: Node, pl: Placement) {
                     withTransform({ translate(pl.ox, pl.oy); scale(pl.s, pl.s, Offset.Zero); translate(-f.x, -f.y) }) {
                         fun layer(h: PlayHit, alpha: Float, ripple: Boolean) {
                             drawStateLayer(base, h, alpha, if (ph != null && h.unit.id == ph.unit.id) sq else null,
                                 ripple = if (ripple) rippleAt else null, rippleGrow = rippleGrow.value, rippleAlpha = rippleAlpha.value)
                         }
-                        val hh = hoverAt?.let { playHit(base, f.id, it) }
-                        if (ph != null && (rippleAlpha.value > 0.01f || pressProg.value > 0.01f)) layer(ph, 0.10f * pressProg.value.coerceIn(0f, 1f), ripple = true)
+                        val hh = if (hoverFrame == f.id) hoverAt?.let { playHit(base, f.id, it) } else null
+                        if (ph != null && pressFrame == f.id && (rippleAlpha.value > 0.01f || pressProg.value > 0.01f)) layer(ph, 0.10f * pressProg.value.coerceIn(0f, 1f), ripple = true)
                         else if (hh != null) layer(hh, 0.08f, ripple = false)
                         val fl = max(flash.value, if (showHotspots) 1f else 0f)
                         if (fl > 0.01f) {
@@ -661,48 +1064,76 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             }
                         }
                     }
+                }
+
+                val tr0 = trans
+                val baseNow = base.firstOrNull { it.id == cur() } ?: return@Canvas
+                val basePl = placement(baseNow, size)
+                if (tr0 == null) {
+                    drawFrame(baseNow, tree, env, basePl)
+                    feedback(baseNow, basePl)
                 } else {
-                    val t = tProg.value
+                    val t = tr0.r.ease(tProg.value)
                     val from = base.firstOrNull { it.id == tr0.from } ?: return@Canvas
                     val to = base.firstOrNull { it.id == tr0.to } ?: return@Canvas
-                    val dir = if (tr0.forward) 1f else -1f
                     val pf = placement(from, size)
                     val pt = placement(to, size)
-                    val plain = RenderEnv(measurer, state.document.images, state.imageCache)
-                    when (tr0.anim) {
-                        ProtoAnim.SMART -> {
-                            // Layers with the same name glide from where they were to where they are
-                            val fromIds = setOf(from.id) + base.descendantIds(from.id)
-                            val toIds = setOf(to.id) + base.descendantIds(to.id)
-                            val fromList = base.filter { it.id in fromIds }.map { if (it.id == from.id) it.copy(id = to.id) else if (it.parentId == from.id) it.copy(parentId = to.id) else it }
-                            val toList = base.filter { it.id in toIds }
-                            val anchor: (Node) -> String? = { n -> if (n.id == to.id) "frame" else null }
-                            val mid = blend(fromList, toList, t, keysOf(fromList, anchor), keysOf(toList, anchor), shift = Offset(to.x - from.x, to.y - from.y))
-                            val midFrame = to.copy(fills = lerpFills(from.fills, to.fills, t), w = lerp(from.w, to.w, t), h = lerp(from.h, to.h, t))
-                            val list = mid.map { if (it.id == to.id) midFrame else it }
-                            drawFrame(midFrame, buildTree(list), plain, Placement(lerp(pf.s, pt.s, t), lerp(pf.ox, pt.ox, t), lerp(pf.oy, pt.oy, t)))
+                    // Screens move inside the device's window (the larger of the two), like Figma's prototype view
+                    val win = Rect(min(pf.ox, pt.ox), min(pf.oy, pt.oy), max(pf.ox + from.w * pf.s, pt.ox + to.w * pt.s), max(pf.oy + from.h * pf.s, pt.oy + to.h * pt.s))
+                    if (tr0.anim == ProtoAnim.SMART) {
+                        // Layers with the same name glide from where they were to where they are
+                        val fromIds = setOf(from.id) + base.descendantIds(from.id)
+                        val toIds = setOf(to.id) + base.descendantIds(to.id)
+                        val fromList = base.filter { it.id in fromIds }.map { if (it.id == from.id) it.copy(id = to.id) else if (it.parentId == from.id) it.copy(parentId = to.id) else it }
+                        val toList = base.filter { it.id in toIds }
+                        val anchor: (Node) -> String? = { n -> if (n.id == to.id) "frame" else null }
+                        val mid = blend(fromList, toList, t, keysOf(fromList, anchor), keysOf(toList, anchor), shift = Offset(to.x - from.x, to.y - from.y))
+                        val te = t.coerceIn(0f, 1f)
+                        val midFrame = to.copy(fills = lerpFills(from.fills, to.fills, te), w = lerp(from.w, to.w, t), h = lerp(from.h, to.h, t))
+                        val list = mid.map { if (it.id == to.id) midFrame else it }
+                        drawFrame(midFrame, buildTree(list), plain, Placement(lerp(pf.s, pt.s, t), lerp(pf.ox, pt.ox, t), lerp(pf.oy, pt.oy, t)))
+                    } else {
+                        val ps = posesOf(tr0.anim, tr0.dir, t, win.width, win.height, back = tr0.back)
+                        clipRect(win.left, win.top, win.right, win.bottom) {
+                            fun drawTo() = drawFrame(to, tree, plain, pt, dx = ps.to.dx, dy = ps.to.dy, scale = ps.to.scale, alpha = ps.to.alpha.coerceIn(0f, 1f), pivot = win.center)
+                            if (!ps.toOnTop) drawTo()
+                            ps.from?.let { p -> drawFrame(from, tree, plain, pf, dx = p.dx, dy = p.dy, scale = p.scale, alpha = p.alpha.coerceIn(0f, 1f), pivot = win.center) }
+                            if (ps.toOnTop) drawTo()
                         }
-                        ProtoAnim.DISSOLVE -> {
-                            drawFrame(from, tree, plain, pf, alpha = 1f - t)
-                            drawFrame(to, tree, plain, pt, alpha = t)
+                    }
+                }
+
+                // Overlays over the screen, each with the background behind it
+                val bRect = Rect(basePl.ox, basePl.oy, basePl.ox + baseNow.w * basePl.s, basePl.oy + baseNow.h * basePl.s)
+                overlays.forEach { o ->
+                    val of = base.firstOrNull { it.id == o.frame } ?: return@forEach
+                    val opl = overlayPlacement(basePl, baseNow, of, o.settings)
+                    val t = o.via.ease(o.prog.value)
+                    val te = t.coerceIn(0f, 1f)
+                    clipRect(bRect.left, bRect.top, bRect.right, bRect.bottom) {
+                        if (o.settings.background != 0L) {
+                            val c = Color(o.settings.background)
+                            drawRect(c.copy(alpha = c.alpha * te), bRect.topLeft, bRect.size)
                         }
-                        ProtoAnim.SLIDE_LEFT -> {
-                            drawFrame(from, tree, plain, pf, dx = -size.width * 0.15f * t * dir, alpha = 1f - 0.4f * t)
-                            drawFrame(to, tree, plain, pt, dx = size.width * (1f - t) * dir)
+                        val oRect = Rect(opl.ox, opl.oy, opl.ox + of.w * opl.s, opl.oy + of.h * opl.s)
+                        var anim = o.via.anim
+                        var dir = o.via.dir
+                        if (anim == ProtoAnim.MOVE_OUT || anim == ProtoAnim.SLIDE_OUT) { anim = ProtoAnim.MOVE_IN; dir = dir.opposite() }
+                        val k = 1f - t
+                        val pose = when (anim) {
+                            ProtoAnim.INSTANT -> Pose()
+                            ProtoAnim.DISSOLVE, ProtoAnim.SMART -> Pose(alpha = te)
+                            ProtoAnim.SCALE -> Pose(alpha = te, scale = 0.9f + 0.1f * t)
+                            // Move in / Push / Slide in: from just outside the screen's edge
+                            else -> when (dir) {
+                                ProtoDir.LEFT -> Pose(dx = (bRect.right - oRect.left) * k)
+                                ProtoDir.RIGHT -> Pose(dx = -(oRect.right - bRect.left) * k)
+                                ProtoDir.UP -> Pose(dy = (bRect.bottom - oRect.top) * k)
+                                ProtoDir.DOWN -> Pose(dy = -(oRect.bottom - bRect.top) * k)
+                            }
                         }
-                        ProtoAnim.PUSH -> {
-                            drawFrame(from, tree, plain, pf, dx = -size.width * t * dir)
-                            drawFrame(to, tree, plain, pt, dx = size.width * (1f - t) * dir)
-                        }
-                        ProtoAnim.SLIDE_UP -> {
-                            drawFrame(from, tree, plain, pf, alpha = 1f - 0.4f * t)
-                            drawFrame(to, tree, plain, pt, dy = size.height * (1f - t) * dir)
-                        }
-                        ProtoAnim.SCALE -> {
-                            drawFrame(from, tree, plain, pf, scale = 1f + (if (tr0.forward) 0.08f else -0.08f) * t, alpha = 1f - t)
-                            drawFrame(to, tree, plain, pt, scale = (if (tr0.forward) 0.9f else 1.1f) + (if (tr0.forward) 0.1f else -0.1f) * t, alpha = t)
-                        }
-                        ProtoAnim.INSTANT -> drawFrame(to, tree, plain, pt)
+                        drawFrame(of, tree, env, opl, dx = pose.dx, dy = pose.dy, scale = pose.scale, alpha = pose.alpha.coerceIn(0f, 1f), pivot = oRect.center)
+                        if (!o.closing && tr0 == null) feedback(of, opl)
                     }
                 }
             }
@@ -727,11 +1158,13 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             )
         }
 
+        val canBack = stack.size > 1 || overlays.any { !it.closing }
         PlayControls(
             frames = frames, current = current, name = nodes.firstOrNull { it.id == current }?.name.orEmpty(),
-            canBack = stack.size > 1, showHotspots = showHotspots, framesMenu = framesMenu,
-            onFramesMenu = { framesMenu = it }, onClose = onClose, onPrev = { if (stack.size > 1) back() else step(-1) },
-            onPick = { id -> if (id != current) navigate(id, ProtoAnim.DISSOLVE, 240, forward = true) },
+            canBack = canBack, showHotspots = showHotspots, framesMenu = framesMenu,
+            flows = flows, onFlow = { f -> restart(f.frameId) },
+            onFramesMenu = { framesMenu = it }, onClose = onClose, onPrev = { if (canBack) back() else step(-1) },
+            onPick = { id -> if (id != cur()) navigate(id, PickNav) },
             onNext = { step(1) }, onHotspots = { showHotspots = !showHotspots }, onRestart = { restart() },
             modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { barPx = it.height.toFloat() },
         )
@@ -746,6 +1179,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
 @Composable
 private fun PlayControls(
     frames: List<Node>, current: String?, name: String, canBack: Boolean, showHotspots: Boolean, framesMenu: Boolean,
+    flows: List<app.maket.model.Flow>, onFlow: (app.maket.model.Flow) -> Unit,
     onFramesMenu: (Boolean) -> Unit, onClose: () -> Unit, onPrev: () -> Unit, onPick: (String) -> Unit,
     onNext: () -> Unit, onHotspots: () -> Unit, onRestart: () -> Unit, modifier: Modifier = Modifier,
 ) {
@@ -784,6 +1218,25 @@ private fun PlayControls(
                             Icon(Icons.Outlined.ExpandMore, null, Modifier.size(20.dp), tint = colors.onSecondaryContainer)
                         }
                         DropdownMenu(framesMenu, { onFramesMenu(false) }, shape = RoundedCornerShape(20.dp), containerColor = colors.surfaceContainerHigh) {
+                            // Flows first (start over from one), then every frame
+                            if (flows.isNotEmpty()) {
+                                Text(tr("Flows", "Потоки"), style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 4.dp))
+                                flows.forEach { fl ->
+                                    Row(
+                                        Modifier.widthIn(min = 240.dp).padding(horizontal = 6.dp).clip(RoundedCornerShape(14.dp))
+                                            .clickable { onFramesMenu(false); onFlow(fl) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box(Modifier.size(24.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp), tint = colors.onPrimary)
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(fl.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(colors.outlineVariant))
+                                Text(tr("Frames", "Фреймы"), style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 4.dp))
+                            }
                             frames.forEachIndexed { i, item ->
                                 val on = item.id == current
                                 Row(
@@ -871,10 +1324,10 @@ internal fun DrawScope.drawStateLayer(
 /** One frame at its place on screen, optionally moved / scaled / faded for a transition. */
 private fun DrawScope.drawFrame(
     f: Node, tree: Map<String?, List<Node>>, env: RenderEnv, pl: Placement,
-    dx: Float = 0f, dy: Float = 0f, scale: Float = 1f, alpha: Float = 1f,
+    dx: Float = 0f, dy: Float = 0f, scale: Float = 1f, alpha: Float = 1f, pivot: Offset? = null,
 ) {
     if (alpha <= 0.001f) return
-    val c = Offset(size.width / 2f, size.height / 2f)
+    val c = pivot ?: Offset(size.width / 2f, size.height / 2f)
     withTransform({
         translate(dx, dy)
         if (scale != 1f) scale(scale, scale, c)

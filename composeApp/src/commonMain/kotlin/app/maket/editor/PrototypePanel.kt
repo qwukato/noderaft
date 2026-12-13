@@ -1,0 +1,1323 @@
+package app.maket.editor
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Mouse
+import androidx.compose.material.icons.outlined.PanTool
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.Timeline
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import app.maket.model.Flow
+import app.maket.model.Node
+import app.maket.model.NodeType
+import app.maket.model.OverlayPos
+import app.maket.model.OverlaySettings
+import app.maket.model.ProtoAction
+import app.maket.model.ProtoAnim
+import app.maket.model.ProtoDir
+import app.maket.model.ProtoEasing
+import app.maket.model.ProtoTrigger
+import app.maket.model.Reaction
+import app.maket.model.allInteractions
+import app.maket.model.canonical
+import app.maket.model.descendantIds
+import app.maket.platform.isDesktopPlatform
+import app.maket.ui.Haptic
+import app.maket.ui.Haptics
+import app.maket.ui.Motion
+import app.maket.ui.components.DropdownMenu
+import app.maket.ui.components.NumberField
+import app.maket.ui.components.Tip
+import app.maket.ui.pressScale
+import app.maket.ui.tr
+import kotlin.math.roundToInt
+
+// The Prototype panel (Figma's Prototype tab): flows and play settings when nothing is selected; for a
+// layer — its interactions (trigger → action → destination, animation with direction, easing curve or
+// spring, duration, a live preview), overlay settings and scrolling.
+
+// ------------------------------------------------------------------ names and icons
+
+fun ProtoTrigger.title(): String = when (this) {
+    ProtoTrigger.TAP -> tr("On tap", "При нажатии")
+    ProtoTrigger.DRAG -> tr("On drag", "При перетаскивании")
+    ProtoTrigger.HOVER -> tr("While hovering", "Пока наведён курсор")
+    ProtoTrigger.PRESS -> tr("While pressing", "Пока нажато")
+    ProtoTrigger.LONG_PRESS -> tr("Long press", "Долгое нажатие")
+    ProtoTrigger.MOUSE_ENTER -> tr("Mouse enter", "Курсор наведён")
+    ProtoTrigger.MOUSE_LEAVE -> tr("Mouse leave", "Курсор убран")
+    ProtoTrigger.TOUCH_DOWN -> if (isDesktopPlatform) tr("Mouse down", "Кнопка мыши нажата") else tr("Touch down", "Касание")
+    ProtoTrigger.TOUCH_UP -> if (isDesktopPlatform) tr("Mouse up", "Кнопка мыши отпущена") else tr("Touch up", "Отпускание")
+    ProtoTrigger.AFTER_DELAY -> tr("After delay", "Через время")
+    ProtoTrigger.KEY -> tr("Key / gamepad", "Клавиша / геймпад")
+}
+
+fun ProtoTrigger.icon(): ImageVector = when (this) {
+    ProtoTrigger.TAP -> Icons.Outlined.TouchApp
+    ProtoTrigger.DRAG -> Icons.Outlined.Gesture
+    ProtoTrigger.HOVER, ProtoTrigger.MOUSE_ENTER, ProtoTrigger.MOUSE_LEAVE -> Icons.Outlined.Mouse
+    ProtoTrigger.PRESS -> Icons.Outlined.PanTool
+    ProtoTrigger.LONG_PRESS -> Icons.Outlined.Timer
+    ProtoTrigger.TOUCH_DOWN -> Icons.Outlined.ArrowDownward
+    ProtoTrigger.TOUCH_UP -> Icons.Outlined.ArrowUpward
+    ProtoTrigger.AFTER_DELAY -> Icons.Outlined.Schedule
+    ProtoTrigger.KEY -> Icons.Outlined.Keyboard
+}
+
+fun ProtoAction.title(): String = when (this) {
+    ProtoAction.NAVIGATE -> tr("Navigate to", "Перейти к")
+    ProtoAction.BACK -> tr("Back", "Назад")
+    ProtoAction.SCROLL_TO -> tr("Scroll to", "Прокрутить к")
+    ProtoAction.OPEN_URL -> tr("Open link", "Открыть ссылку")
+    ProtoAction.OPEN_OVERLAY -> tr("Open overlay", "Открыть оверлей")
+    ProtoAction.SWAP_OVERLAY -> tr("Swap overlay", "Заменить оверлей")
+    ProtoAction.CLOSE_OVERLAY -> tr("Close overlay", "Закрыть оверлей")
+    ProtoAction.TOGGLE_LAYER -> tr("Show / hide layer", "Показать / скрыть слой")
+}
+
+fun ProtoAction.icon(): ImageVector = when (this) {
+    ProtoAction.NAVIGATE -> Icons.AutoMirrored.Outlined.ArrowForward
+    ProtoAction.BACK -> Icons.AutoMirrored.Outlined.ArrowBack
+    ProtoAction.SCROLL_TO -> Icons.Outlined.SwapVert
+    ProtoAction.OPEN_URL -> Icons.Outlined.Link
+    ProtoAction.OPEN_OVERLAY -> Icons.Outlined.Layers
+    ProtoAction.SWAP_OVERLAY -> Icons.Outlined.SwapHoriz
+    ProtoAction.CLOSE_OVERLAY -> Icons.Outlined.Close
+    ProtoAction.TOGGLE_LAYER -> Icons.Outlined.Visibility
+}
+
+fun ProtoAnim.title(): String = when (this) {
+    ProtoAnim.INSTANT -> tr("Instant", "Мгновенно")
+    ProtoAnim.DISSOLVE -> tr("Dissolve", "Растворение")
+    ProtoAnim.SMART -> tr("Smart animate", "Умная анимация")
+    ProtoAnim.MOVE_IN -> tr("Move in", "Въезд поверх")
+    ProtoAnim.MOVE_OUT -> tr("Move out", "Выезд")
+    ProtoAnim.PUSH -> tr("Push", "Сдвиг")
+    ProtoAnim.SLIDE_IN, ProtoAnim.SLIDE_LEFT, ProtoAnim.SLIDE_UP -> tr("Slide in", "Наплыв")
+    ProtoAnim.SLIDE_OUT -> tr("Slide out", "Уплыв")
+    ProtoAnim.SCALE -> tr("Zoom", "Масштаб")
+}
+
+fun ProtoEasing.title(): String = when (this) {
+    ProtoEasing.LINEAR -> tr("Linear", "Линейно")
+    ProtoEasing.EASE_IN -> tr("Ease in", "Разгон")
+    ProtoEasing.EASE_OUT -> tr("Ease out", "Торможение")
+    ProtoEasing.EASE_IN_OUT -> tr("Ease in and out", "Разгон и торможение")
+    ProtoEasing.EASE_IN_BACK -> tr("Ease in back", "Разгон с замахом")
+    ProtoEasing.EASE_OUT_BACK -> tr("Ease out back", "Торможение с перелётом")
+    ProtoEasing.EASE_IN_OUT_BACK -> tr("Ease in and out back", "С замахом и перелётом")
+    ProtoEasing.CUSTOM_BEZIER -> tr("Custom bezier", "Своя кривая")
+    ProtoEasing.GENTLE -> tr("Gentle", "Мягкая пружина")
+    ProtoEasing.QUICK -> tr("Quick", "Быстрая пружина")
+    ProtoEasing.BOUNCY -> tr("Bouncy", "Упругая пружина")
+    ProtoEasing.SLOW -> tr("Slow", "Медленная пружина")
+    ProtoEasing.CUSTOM_SPRING -> tr("Custom spring", "Своя пружина")
+}
+
+fun ProtoDir.arrow(): ImageVector = when (this) {
+    ProtoDir.LEFT -> Icons.AutoMirrored.Outlined.ArrowBack
+    ProtoDir.RIGHT -> Icons.AutoMirrored.Outlined.ArrowForward
+    ProtoDir.UP -> Icons.Outlined.ArrowUpward
+    ProtoDir.DOWN -> Icons.Outlined.ArrowDownward
+}
+
+fun ProtoDir.title(): String = when (this) {
+    ProtoDir.LEFT -> tr("Left", "Влево")
+    ProtoDir.RIGHT -> tr("Right", "Вправо")
+    ProtoDir.UP -> tr("Up", "Вверх")
+    ProtoDir.DOWN -> tr("Down", "Вниз")
+}
+
+fun OverlayPos.title(): String = when (this) {
+    OverlayPos.CENTER -> tr("Centered", "По центру")
+    OverlayPos.TOP_LEFT -> tr("Top left", "Сверху слева")
+    OverlayPos.TOP_CENTER -> tr("Top center", "Сверху по центру")
+    OverlayPos.TOP_RIGHT -> tr("Top right", "Сверху справа")
+    OverlayPos.BOTTOM_LEFT -> tr("Bottom left", "Снизу слева")
+    OverlayPos.BOTTOM_CENTER -> tr("Bottom center", "Снизу по центру")
+    OverlayPos.BOTTOM_RIGHT -> tr("Bottom right", "Снизу справа")
+    OverlayPos.MANUAL -> tr("Manual", "Вручную")
+}
+
+/** "→ Profile", "Back", "Open link t.me/…" — what an interaction does, in a few words. */
+fun EditorState.summaryOf(r: Reaction): String {
+    val t = r.target?.let { nodeMap[it] }
+    return when (r.action) {
+        ProtoAction.NAVIGATE, ProtoAction.OPEN_OVERLAY, ProtoAction.SWAP_OVERLAY, ProtoAction.SCROLL_TO, ProtoAction.TOGGLE_LAYER ->
+            r.action.title() + " " + (t?.name ?: tr("—", "—"))
+        ProtoAction.OPEN_URL -> r.action.title() + (if (r.url.isNotBlank()) " " + r.url else "")
+        else -> r.action.title()
+    }
+}
+
+private val TriggerGroups = listOf(
+    listOf(ProtoTrigger.TAP, ProtoTrigger.DRAG, ProtoTrigger.PRESS, ProtoTrigger.LONG_PRESS),
+    listOf(ProtoTrigger.HOVER, ProtoTrigger.MOUSE_ENTER, ProtoTrigger.MOUSE_LEAVE, ProtoTrigger.TOUCH_DOWN, ProtoTrigger.TOUCH_UP),
+    listOf(ProtoTrigger.KEY, ProtoTrigger.AFTER_DELAY),
+)
+
+private val ActionGroups = listOf(
+    listOf(ProtoAction.NAVIGATE, ProtoAction.BACK, ProtoAction.SCROLL_TO, ProtoAction.OPEN_URL),
+    listOf(ProtoAction.OPEN_OVERLAY, ProtoAction.SWAP_OVERLAY, ProtoAction.CLOSE_OVERLAY),
+    listOf(ProtoAction.TOGGLE_LAYER),
+)
+
+private val AnimOptions = listOf(
+    ProtoAnim.INSTANT, ProtoAnim.DISSOLVE, ProtoAnim.SMART, ProtoAnim.MOVE_IN, ProtoAnim.MOVE_OUT,
+    ProtoAnim.PUSH, ProtoAnim.SLIDE_IN, ProtoAnim.SLIDE_OUT,
+)
+
+private val EasingGroups = listOf(
+    listOf(ProtoEasing.LINEAR, ProtoEasing.EASE_IN, ProtoEasing.EASE_OUT, ProtoEasing.EASE_IN_OUT, ProtoEasing.EASE_IN_BACK, ProtoEasing.EASE_OUT_BACK, ProtoEasing.EASE_IN_OUT_BACK, ProtoEasing.CUSTOM_BEZIER),
+    listOf(ProtoEasing.GENTLE, ProtoEasing.QUICK, ProtoEasing.BOUNCY, ProtoEasing.SLOW, ProtoEasing.CUSTOM_SPRING),
+)
+
+// ------------------------------------------------------------------ building blocks
+
+private val PH = 16.dp
+
+/** A titled card, like the panel's other groups. */
+@Composable
+private fun ProtoGroup(
+    title: String,
+    compact: Boolean,
+    trailing: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.weight(1f))
+            trailing?.invoke()
+        }
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(if (compact) colors.surfaceContainerHigh else colors.surfaceContainer)
+                .animateContentSize(Motion.intSizeSmooth)
+                .padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun ProtoHint(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier.padding(horizontal = PH, vertical = 4.dp))
+}
+
+/** A labelled pick-one field (tonal box with the value and a ▾) that opens a menu. */
+@Composable
+private fun <T> SelectField(
+    label: String,
+    value: T,
+    groups: List<List<T>>,
+    text: (T) -> String,
+    icon: ((T) -> ImageVector?)? = null,
+    preview: (@Composable (T) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    enabled: (T) -> Boolean = { true },
+    onPick: (T) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Box(modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp))
+                .background(if (open) colors.secondaryContainer else colors.surfaceContainerHighest)
+                .clickable { Haptics.play(Haptic.TICK); open = true }
+                .padding(start = 12.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val ic = icon?.invoke(value)
+            if (ic != null) {
+                Icon(ic, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                Spacer(Modifier.width(12.dp))
+            } else if (preview != null) {
+                preview(value)
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1)
+                Text(text(value), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+        }
+        DropdownMenu(open, { open = false }, shape = RoundedCornerShape(20.dp), containerColor = colors.surfaceContainerHigh) {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                groups.forEachIndexed { gi, g ->
+                    if (gi > 0) HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = colors.outlineVariant)
+                    g.forEach { opt ->
+                        val on = opt == value
+                        DropdownMenuItem(
+                            text = { Text(text(opt), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            enabled = enabled(opt),
+                            leadingIcon = {
+                                val oi = icon?.invoke(opt)
+                                when {
+                                    oi != null -> Icon(oi, null, Modifier.size(20.dp))
+                                    preview != null -> preview(opt)
+                                    else -> Spacer(Modifier.size(20.dp))
+                                }
+                            },
+                            trailingIcon = { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(18.dp), tint = colors.primary) },
+                            modifier = Modifier.widthIn(min = 240.dp).padding(horizontal = 6.dp).clip(RoundedCornerShape(12.dp))
+                                .background(if (on) colors.secondaryContainer else Color.Transparent),
+                            onClick = { open = false; Haptics.play(Haptic.TICK); onPick(opt) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProtoSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { Haptics.play(Haptic.TICK); onChange(!checked) }.padding(horizontal = PH, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked, { Haptics.play(Haptic.TICK); onChange(it) }, Modifier.graphicsLayer { scaleX = 0.85f; scaleY = 0.85f })
+    }
+}
+
+/** M3 Expressive connected toggle buttons (the selected one fully rounded). */
+@Composable
+private fun <T> Connected(options: List<T>, value: T?, icon: (T) -> ImageVector, label: (T) -> String, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        options.forEachIndexed { i, o ->
+            val on = o == value
+            val outer = 20.dp
+            val inner = if (on) 20.dp else 6.dp
+            val start by animateDpAsState(if (i == 0) outer else inner, Motion.fastSpatial(), label = "cs")
+            val end by animateDpAsState(if (i == options.lastIndex) outer else inner, Motion.fastSpatial(), label = "ce")
+            val bg by animateColorAsState(if (on) colors.primary else colors.surfaceContainerHighest, label = "cb")
+            val fg by animateColorAsState(if (on) colors.onPrimary else colors.onSurface, label = "cf")
+            val interaction = remember { MutableInteractionSource() }
+            Box(Modifier.weight(1f)) { Tip(label(o)) {
+                Box(
+                    Modifier.fillMaxWidth().height(44.dp).pressScale(interaction, 0.92f)
+                        .clip(RoundedCornerShape(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end))
+                        .background(bg)
+                        .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple()) { Haptics.play(Haptic.TICK); onPick(o) }
+                        .semantics { contentDescription = label(o) },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(icon(o), null, Modifier.size(20.dp), tint = fg) }
+            } }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ mode tabs (desktop panel)
+
+/** Design | Prototype at the top of the properties panel (Figma's tabs; Alt+8 / Alt+9). */
+@Composable
+fun ModeTabs(state: EditorState, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(
+        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp)
+            .height(48.dp).clip(CircleShape).background(colors.surfaceContainerHighest).padding(4.dp),
+    ) {
+        val half = maxWidth / 2
+        val x by animateDpAsState(if (state.prototypeMode) half else 0.dp, Motion.fastSpatial(), label = "tab")
+        Box(Modifier.offset(x = x).width(half).fillMaxSize().clip(CircleShape).background(colors.primary))
+        Row(Modifier.fillMaxSize()) {
+            listOf(false to (tr("Design", "Дизайн") to Icons.Outlined.Tune), true to (tr("Prototype", "Прототип") to Icons.Outlined.TouchApp)).forEach { (proto, p) ->
+                val on = state.prototypeMode == proto
+                val fg by animateColorAsState(if (on) colors.onPrimary else colors.onSurfaceVariant, label = "tf")
+                Box(Modifier.weight(1f).fillMaxSize()) { Tip(if (proto) tr("Prototype · Alt+9", "Прототип · Alt+9") else tr("Design · Alt+8", "Дизайн · Alt+8")) {
+                    Row(
+                        Modifier.fillMaxSize().clip(CircleShape)
+                            .clickable { if (!on) { Haptics.play(Haptic.TICK); state.setPrototypeMode(proto) } },
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(p.second, null, Modifier.size(18.dp), tint = fg)
+                        Spacer(Modifier.width(8.dp))
+                        Text(p.first, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+                    }
+                } }
+            }
+        }
+    }
+}
+
+/** Switches between designing and prototyping. */
+fun EditorState.setPrototypeMode(on: Boolean) {
+    if (prototypeMode == on) return
+    finishTextEditing()
+    prototypeMode = on
+    protoOpen = null
+    protoDrag = null
+    dockOpen = false
+    cursorVariants = false
+    if (on) {
+        tool = Tool.SELECT
+        editingPathId = null
+    }
+}
+
+// ------------------------------------------------------------------ the panel
+
+/** Everything the Prototype tab shows for the current selection. */
+@Composable
+fun PrototypePanel(state: EditorState, compact: Boolean) {
+    val sel = state.selectedNodes
+    val n = sel.singleOrNull()
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        when {
+            sel.size > 1 -> ProtoGroup(tr("Interactions", "Взаимодействия"), compact) {
+                ProtoHint(tr("Pick one layer to give it interactions.", "Выберите один слой, чтобы настроить его взаимодействия."))
+            }
+            n == null -> {
+                FlowsGroup(state, compact)
+                PlaySettingsGroup(state, compact)
+                HowToGroup(compact)
+            }
+            else -> {
+                if (n.parentId == null && n.type == NodeType.FRAME && n.libKey == null) FlowStartGroup(state, n, compact)
+                InteractionsGroup(state, n, compact)
+                if (n.isContainer) ScrollGroup(state, n, compact)
+                val map = state.nodeMap
+                var p = n.parentId?.let { map[it] }
+                var scroller: Node? = null
+                while (p != null) { if (p.overflow != 0) { scroller = p; break }; p = p.parentId?.let { map[it] } }
+                if (scroller != null) PositionGroup(state, n, scroller, compact)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlowsGroup(state: EditorState, compact: Boolean) {
+    val flows = state.liveFlows()
+    val colors = MaterialTheme.colorScheme
+    ProtoGroup(tr("Flows", "Потоки"), compact) {
+        if (flows.isEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = PH, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Flag, null, Modifier.size(20.dp), tint = colors.onSecondaryContainer)
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    tr("A flow is where the prototype starts. Select a frame and add a flow starting point.",
+                        "Поток — это откуда начинается прототип. Выберите фрейм и добавьте начало потока."),
+                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f),
+                )
+            }
+            val first = state.topFrames().minWithOrNull(compareBy({ it.y }, { it.x }))
+            if (first != null) Row(Modifier.padding(horizontal = 8.dp)) {
+                androidx.compose.material3.TextButton(onClick = { state.addFlow(first.id); state.selection = setOf(first.id) }) {
+                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr("Start a flow at “${first.name}”", "Начать поток с «${first.name}»"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        } else flows.forEach { f -> FlowRow(state, f) }
+    }
+}
+
+@Composable
+private fun FlowRow(state: EditorState, f: Flow) {
+    val colors = MaterialTheme.colorScheme
+    val frame = state.nodeMap[f.frameId]
+    Row(
+        Modifier.fillMaxWidth().clickable { state.selection = setOf(f.frameId); state.zoomToSelection() }.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val interaction = remember { MutableInteractionSource() }
+        Tip(tr("Play this flow", "Запустить поток")) {
+            Box(
+                Modifier.size(40.dp).pressScale(interaction, 0.88f).clip(CircleShape).background(colors.primary)
+                    .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple()) { Haptics.play(Haptic.CLICK); state.playFlow(f) },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), Modifier.size(22.dp), tint = colors.onPrimary) }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(f.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                (frame?.name ?: "—") + (if (f.description.isNotBlank()) " · " + f.description else ""),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        app.maket.ui.components.TipIconButton(Icons.Outlined.Remove, tr("Remove flow", "Убрать поток"), { state.removeFlow(f.id) })
+    }
+}
+
+private val PlayBackgrounds = listOf(0L, 0xFF1E1E1EL, 0xFF000000L, 0xFFF3EDF7L, 0xFFFFFFFFL, 0xFF2B2930L)
+
+@Composable
+private fun PlaySettingsGroup(state: EditorState, compact: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    ProtoGroup(tr("Prototype settings", "Настройки прототипа"), compact) {
+        Text(tr("Background", "Фон"), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = PH))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlayBackgrounds.forEach { c ->
+                val on = state.page.protoBg == c
+                val shown = if (c == 0L) Color(0xFF121016) else Color(c)
+                Tip(if (c == 0L) tr("Default", "По умолчанию") else "#" + (c and 0xFFFFFFL).toString(16).padStart(6, '0').uppercase()) {
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape).background(shown)
+                            .border(if (on) 3.dp else 1.dp, if (on) colors.primary else colors.outlineVariant, CircleShape)
+                            .clickable { Haptics.play(Haptic.TICK); state.updatePage("protoBg") { it.copy(protoBg = c) } },
+                        contentAlignment = Alignment.Center,
+                    ) { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = if (shown.red + shown.green + shown.blue > 1.5f) Color.Black else Color.White) }
+                }
+            }
+        }
+        Row(Modifier.padding(horizontal = 8.dp)) {
+            androidx.compose.material3.FilledTonalButton(onClick = { Haptics.play(Haptic.CLICK); state.play() }) {
+                Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(tr("Play prototype", "Запустить прототип"))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HowToGroup(compact: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    ProtoGroup(tr("How to connect screens", "Как связать экраны"), compact) {
+        listOf(
+            Icons.Outlined.TouchApp to tr("Select a button, card or any layer", "Выберите кнопку, карточку или любой слой"),
+            Icons.Outlined.Add to tr("Drag the ⊕ on its right edge onto a frame", "Перетащите ⊕ с его правого края на фрейм"),
+            Icons.Outlined.Tune to tr("Set the trigger and animation here", "Здесь настройте триггер и анимацию"),
+            Icons.Outlined.PlayArrow to tr("Press Play and try it", "Нажмите «Запустить» и попробуйте"),
+        ).forEachIndexed { i, (ic, t) ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = PH, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(28.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
+                    Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = colors.onSecondaryContainer)
+                }
+                Spacer(Modifier.width(12.dp))
+                Icon(ic, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                Spacer(Modifier.width(8.dp))
+                Text(t, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlowStartGroup(state: EditorState, frame: Node, compact: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val flow = state.flowOf(frame.id)
+    ProtoGroup(
+        tr("Flow starting point", "Начало потока"), compact,
+        trailing = {
+            if (flow == null) app.maket.ui.components.TipIconButton(Icons.Outlined.Add, tr("Add flow starting point", "Добавить начало потока"), { state.addFlow(frame.id) })
+            else app.maket.ui.components.TipIconButton(Icons.Outlined.Remove, tr("Remove flow", "Убрать поток"), { state.removeFlow(flow.id) })
+        },
+    ) {
+        if (flow == null) {
+            ProtoHint(tr("Make this frame a place the prototype can start from.", "Сделайте этот фрейм точкой, с которой можно начать прототип."))
+        } else {
+            var name by remember(flow.id) { mutableStateOf(flow.name) }
+            var desc by remember(flow.id) { mutableStateOf(flow.description) }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    name, { name = it; state.updateFlow(flow.id, "name") { f -> f.copy(name = it) } },
+                    singleLine = true, shape = RoundedCornerShape(14.dp), label = { Text(tr("Name", "Название")) },
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                val interaction = remember { MutableInteractionSource() }
+                Tip(tr("Play this flow", "Запустить поток")) {
+                    Box(
+                        Modifier.size(48.dp).pressScale(interaction, 0.88f).clip(CircleShape).background(colors.primary)
+                            .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple()) { Haptics.play(Haptic.CLICK); state.playFlow(flow) },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), tint = colors.onPrimary) }
+                }
+            }
+            OutlinedTextField(
+                desc, { desc = it; state.updateFlow(flow.id, "desc") { f -> f.copy(description = it) } },
+                shape = RoundedCornerShape(14.dp), label = { Text(tr("Description", "Описание")) }, maxLines = 3,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun InteractionsGroup(state: EditorState, n: Node, compact: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val list = n.allInteractions
+    ProtoGroup(
+        tr("Interactions", "Взаимодействия"), compact,
+        trailing = { app.maket.ui.components.TipIconButton(Icons.Outlined.Add, tr("Add interaction", "Добавить взаимодействие"), { Haptics.play(Haptic.CLICK); state.addInteraction(n.id) }) },
+    ) {
+        if (list.isEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = PH, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(48.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.TouchApp, null, tint = colors.onSecondaryContainer)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    tr("Drag the ⊕ on the layer's edge onto a frame, or press + to add an interaction.",
+                        "Перетащите ⊕ с края слоя на фрейм или нажмите +, чтобы добавить взаимодействие."),
+                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                if (n.libKey != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        tr("This component already works by itself in Play mode.", "Этот компонент и так работает в запуске."),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
+            }
+        }
+        list.forEachIndexed { i, r ->
+            val open = state.protoOpen == (n.id to i)
+            InteractionItem(state, n, i, r, open, conflict = list.count { it.trigger == r.trigger && (r.trigger != ProtoTrigger.KEY || it.key == r.key) } > 1)
+        }
+    }
+}
+
+@Composable
+private fun InteractionItem(state: EditorState, n: Node, i: Int, r: Reaction, open: Boolean, conflict: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val bg by animateColorAsState(if (open) colors.secondaryContainer else Color.Transparent, label = "ib")
+    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(16.dp)).background(bg)) {
+        Row(
+            Modifier.fillMaxWidth().clickable { Haptics.play(Haptic.TICK); state.protoOpen = if (open) null else n.id to i }
+                .padding(start = 10.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(36.dp).clip(CircleShape).background(if (open) colors.primary else colors.primaryContainer), contentAlignment = Alignment.Center) {
+                Icon(r.trigger.icon(), null, Modifier.size(18.dp), tint = if (open) colors.onPrimary else colors.onPrimaryContainer)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        r.trigger.title() + when (r.trigger) {
+                            ProtoTrigger.AFTER_DELAY -> " · ${r.delay} ms"
+                            ProtoTrigger.KEY -> if (r.key.isNotEmpty()) " · ${r.key}" else ""
+                            else -> ""
+                        },
+                        style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (conflict) Tip(tr("Another interaction has the same trigger: only the first one runs", "Другое взаимодействие с тем же триггером: сработает только первое")) {
+                        Icon(Icons.Outlined.Warning, null, Modifier.padding(start = 6.dp).size(16.dp), tint = colors.error)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(r.action.icon(), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
+                    Spacer(Modifier.width(4.dp))
+                    Text(state.summaryOf(r), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            app.maket.ui.components.TipIconButton(Icons.Outlined.Remove, tr("Remove interaction", "Удалить взаимодействие"), { Haptics.play(Haptic.CLICK); state.removeInteraction(n.id, i) })
+        }
+        AnimatedVisibility(
+            open,
+            enter = fadeIn(Motion.effects()) + expandVertically(Motion.intSizeSmooth),
+            exit = fadeOut(Motion.effects()) + shrinkVertically(Motion.intSizeSmooth),
+        ) {
+            InteractionDetails(state, n, i, r)
+        }
+    }
+}
+
+// ------------------------------------------------------------------ interaction details
+
+@Composable
+private fun InteractionDetails(state: EditorState, n: Node, i: Int, r0: Reaction) {
+    val r = r0.canonical()
+    val colors = MaterialTheme.colorScheme
+    fun set(key: String? = null, f: (Reaction) -> Reaction) = state.updateInteraction(n.id, i, key) { f(it.canonical()) }
+    val top = state.topFrameOf(n.id)
+    Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Trigger
+        SelectField(
+            tr("Trigger", "Триггер"), r.trigger, TriggerGroups.map { g -> g.filter { it != ProtoTrigger.AFTER_DELAY || n.parentId == null || it == r.trigger } },
+            { it.title() }, icon = { it.icon() },
+        ) { t -> set { it.copy(trigger = t) } }
+        when (r.trigger) {
+            ProtoTrigger.AFTER_DELAY -> Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Delay", "Задержка"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                NumberField("", r.delay.toFloat(), { v -> set("delay") { it.copy(delay = v.roundToInt()) } }, Modifier.width(120.dp), min = 0f, max = 60000f, step = 50f, suffix = "ms")
+            }
+            ProtoTrigger.KEY -> KeyCapture(r.key) { k -> set { it.copy(key = k) } }
+            else -> {}
+        }
+        // Action
+        SelectField(tr("Action", "Действие"), r.action, ActionGroups, { it.title() }, icon = { it.icon() }) { a ->
+            set { old ->
+                old.copy(
+                    action = a,
+                    target = when {
+                        a.toFrame && old.action.toFrame -> old.target
+                        a.toLayer && old.action.toLayer -> old.target
+                        else -> null
+                    },
+                    anim = if (a.toLayer && old.anim !in listOf(ProtoAnim.INSTANT, ProtoAnim.SMART, ProtoAnim.DISSOLVE)) ProtoAnim.SMART else old.anim,
+                )
+            }
+        }
+        // Destination
+        when {
+            r.action.toFrame -> {
+                val frames = state.topFrames().filter { it.id != top?.id }.sortedWith(compareBy({ it.y }, { it.x }))
+                if (frames.isEmpty()) ProtoHint(tr("Add another frame to go to.", "Добавьте ещё один фрейм, чтобы было куда перейти."))
+                else SelectField<String?>(
+                    tr("Destination", "Куда"), r.target?.takeIf { t -> frames.any { it.id == t } },
+                    listOf(listOf<String?>(null) + frames.map { it.id }),
+                    { id -> id?.let { state.nodeMap[it]?.name } ?: tr("None", "Не выбрано") },
+                    icon = { id -> if (id == null) Icons.Outlined.Close else Icons.Outlined.Layers },
+                ) { t -> set { it.copy(target = t) } }
+            }
+            r.action.toLayer -> {
+                val root = top?.id
+                val ids = if (root != null) state.nodes.descendantIds(root) else emptySet()
+                val layers = state.nodes.filter { it.id in ids && it.id != n.id }.take(120)
+                SelectField<String?>(
+                    tr("Layer", "Слой"), r.target?.takeIf { t -> layers.any { it.id == t } },
+                    listOf(listOf<String?>(null) + layers.map { it.id }),
+                    { id -> id?.let { state.nodeMap[it]?.name } ?: tr("None", "Не выбрано") },
+                    icon = { id -> id?.let { state.nodeMap[it] }?.icon() ?: Icons.Outlined.Close },
+                ) { t -> set { it.copy(target = t) } }
+            }
+            r.action == ProtoAction.OPEN_URL -> {
+                var url by remember(n.id, i) { mutableStateOf(r.url) }
+                OutlinedTextField(
+                    url, { url = it; set("url") { old -> old.copy(url = it) } }, singleLine = true,
+                    placeholder = { Text("https://t.me/noderaft") }, shape = RoundedCornerShape(14.dp),
+                    leadingIcon = { Icon(Icons.Outlined.Link, null) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                )
+            }
+            r.action == ProtoAction.BACK -> ProtoHint(tr("Goes to the previous screen, playing the way there backwards.", "Возвращает на предыдущий экран, проигрывая анимацию перехода в обратную сторону."))
+            r.action == ProtoAction.CLOSE_OVERLAY -> ProtoHint(tr("Closes the overlay this layer is on (or the top one).", "Закрывает оверлей, на котором лежит этот слой (или верхний)."))
+            else -> {}
+        }
+        // Overlay settings (kept on the overlay frame itself, like Figma)
+        if ((r.action == ProtoAction.OPEN_OVERLAY || r.action == ProtoAction.SWAP_OVERLAY)) {
+            r.target?.let { state.nodeMap[it] }?.let { OverlaySettingsBlock(state, it) }
+        }
+        // Animation
+        val animated = r.action.toFrame || r.action.toLayer
+        if (animated) {
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 2.dp), color = colors.outlineVariant)
+            val options = if (r.action.toLayer) listOf(ProtoAnim.INSTANT, ProtoAnim.SMART) else AnimOptions
+            SelectField(
+                tr("Animation", "Анимация"), r.anim, listOf(options),
+                { if (r.action.toLayer && it == ProtoAnim.SMART) tr("Animate", "Плавно") else it.title() },
+                icon = { Icons.Outlined.Timeline },
+            ) { a -> set { it.copy(anim = a) } }
+            if (r.anim.directional) {
+                Connected(listOf(ProtoDir.LEFT, ProtoDir.RIGHT, ProtoDir.UP, ProtoDir.DOWN), r.dir, { it.arrow() }, { it.title() }) { d -> set { it.copy(dir = d) } }
+            }
+            if (r.anim != ProtoAnim.INSTANT) {
+                AnimationPreview(r, Modifier.padding(horizontal = 12.dp))
+                SelectField(
+                    tr("Easing", "Плавность"), r.easing, EasingGroups, { it.title() },
+                    preview = { e -> EasingGlyph(e, r.bezier, r.spring, Modifier.size(24.dp)) },
+                ) { e ->
+                    set { old ->
+                        when (e) {
+                            ProtoEasing.CUSTOM_BEZIER -> old.copy(easing = e, bezier = old.easing.bezierOf(old.bezier)?.toList() ?: listOf(0.42f, 0f, 0.58f, 1f))
+                            ProtoEasing.CUSTOM_SPRING -> old.copy(easing = e, spring = old.easing.springOf(old.spring)?.toList() ?: listOf(100f, 15f, 1f))
+                            else -> old.copy(easing = e)
+                        }
+                    }
+                }
+                if (r.easing == ProtoEasing.CUSTOM_BEZIER) BezierEditor(r.easing.bezierOf(r.bezier)!!) { b -> set("bezier") { it.copy(bezier = b.toList()) } }
+                if (r.easing == ProtoEasing.CUSTOM_SPRING) SpringEditor(r.easing.springOf(r.spring)!!) { s -> set("spring") { it.copy(spring = s.toList()) } }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Duration", "Длительность"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                    if (r.easing.isSpring) {
+                        Tip(tr("A spring takes as long as it needs to settle", "Пружина длится столько, сколько ей нужно, чтобы успокоиться")) {
+                            Text("≈ ${r.motionMillis()} ms", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp))
+                        }
+                    } else NumberField("", r.duration.toFloat(), { v -> set("duration") { it.copy(duration = v.roundToInt().coerceIn(1, 10000)) } }, Modifier.width(120.dp), min = 1f, max = 10000f, step = 10f, suffix = "ms")
+                }
+            }
+        }
+    }
+}
+
+/** Waits for a key and shows its name (Key / gamepad trigger). */
+@Composable
+private fun KeyCapture(current: String, onKey: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val fr = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(52.dp).clip(RoundedCornerShape(14.dp))
+            .background(if (focused) colors.secondaryContainer else colors.surfaceContainerHighest)
+            .border(if (focused) 2.dp else 0.dp, if (focused) colors.primary else Color.Transparent, RoundedCornerShape(14.dp))
+            .focusRequester(fr).onFocusChanged { focused = it.isFocused }
+            .onKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                val name = keyName(e.key)
+                if (name != null) { onKey(name); Haptics.play(Haptic.TICK) }
+                true
+            }
+            .focusable()
+            .clickable { runCatching { fr.requestFocus() } }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Keyboard, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(tr("Key", "Клавиша"), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            Text(
+                if (focused) tr("Press a key…", "Нажмите клавишу…") else current.ifEmpty { tr("Click and press a key", "Нажмите сюда и затем клавишу") },
+                style = MaterialTheme.typography.bodyLarge, maxLines = 1,
+            )
+        }
+        if (current.isNotEmpty()) Box(Modifier.clip(RoundedCornerShape(8.dp)).background(colors.surface).border(1.dp, colors.outlineVariant, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+            Text(current, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** A readable name of a key ("A", "Enter", "ArrowLeft", "Space"…), shared with Play mode. */
+fun keyName(k: androidx.compose.ui.input.key.Key): String? {
+    val K = androidx.compose.ui.input.key.Key
+    return when (k) {
+        K.Enter, K.NumPadEnter -> "Enter"
+        K.Spacebar -> "Space"
+        K.Escape -> null
+        K.Tab -> "Tab"
+        K.DirectionLeft -> "ArrowLeft"
+        K.DirectionRight -> "ArrowRight"
+        K.DirectionUp -> "ArrowUp"
+        K.DirectionDown -> "ArrowDown"
+        K.Backspace -> "Backspace"
+        K.ButtonA -> "Gamepad A"
+        K.ButtonB -> "Gamepad B"
+        K.ButtonX -> "Gamepad X"
+        K.ButtonY -> "Gamepad Y"
+        else -> {
+            val letters = listOf(K.A, K.B, K.C, K.D, K.E, K.F, K.G, K.H, K.I, K.J, K.K, K.L, K.M, K.N, K.O, K.P, K.Q, K.R, K.S, K.T, K.U, K.V, K.W, K.X, K.Y, K.Z)
+            val li = letters.indexOf(k)
+            if (li >= 0) return ('A' + li).toString()
+            val digits = listOf(K.Zero, K.One, K.Two, K.Three, K.Four, K.Five, K.Six, K.Seven, K.Eight, K.Nine)
+            val di = digits.indexOf(k)
+            if (di >= 0) di.toString() else null
+        }
+    }
+}
+
+@Composable
+private fun OverlaySettingsBlock(state: EditorState, target: Node) {
+    val colors = MaterialTheme.colorScheme
+    val o = target.overlay ?: OverlaySettings()
+    fun set(key: String? = null, f: (OverlaySettings) -> OverlaySettings) = state.updateProto(target.id, key) { it.copy(overlay = f(it.overlay ?: OverlaySettings())) }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHighest).padding(vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(tr("Overlay", "Оверлей") + " · " + target.name, style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(horizontal = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            OverlayPositionGrid(o.position) { p -> set { it.copy(position = p) } }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(tr("Position", "Положение"), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text(o.position.title(), style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(4.dp))
+                app.maket.ui.components.TonalChip(
+                    selected = o.position == OverlayPos.MANUAL, onClick = { Haptics.play(Haptic.TICK); set { it.copy(position = OverlayPos.MANUAL) } },
+                    label = { Text(OverlayPos.MANUAL.title()) },
+                )
+            }
+        }
+        if (o.position == OverlayPos.MANUAL) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField("X", o.x, { v -> set("ox") { it.copy(x = v) } }, Modifier.weight(1f))
+            NumberField("Y", o.y, { v -> set("oy") { it.copy(y = v) } }, Modifier.weight(1f))
+        }
+        ProtoSwitch(tr("Close when clicking outside", "Закрывать нажатием снаружи"), o.closeOutside) { v -> set { it.copy(closeOutside = v) } }
+        ProtoSwitch(tr("Background behind overlay", "Затемнять фон"), o.background != 0L) { v -> set { it.copy(background = if (v) 0x66000000L else 0L) } }
+        if (o.background != 0L) Row(Modifier.padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0x40000000L, 0x66000000L, 0xA6000000L, 0x80FFFFFFL, 0x666750A4L).forEach { c ->
+                val on = o.background == c
+                Box(
+                    Modifier.size(32.dp).clip(CircleShape).background(Color.White).background(Color(c))
+                        .border(if (on) 3.dp else 1.dp, if (on) colors.primary else colors.outlineVariant, CircleShape)
+                        .clickable { Haptics.play(Haptic.TICK); set { it.copy(background = c) } },
+                )
+            }
+        }
+    }
+}
+
+/** A little screen with the eight places an overlay can sit; tap one. */
+@Composable
+private fun OverlayPositionGrid(value: OverlayPos, onPick: (OverlayPos) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val cells = listOf(
+        listOf(OverlayPos.TOP_LEFT, OverlayPos.TOP_CENTER, OverlayPos.TOP_RIGHT),
+        listOf(null, OverlayPos.CENTER, null),
+        listOf(OverlayPos.BOTTOM_LEFT, OverlayPos.BOTTOM_CENTER, OverlayPos.BOTTOM_RIGHT),
+    )
+    Column(
+        Modifier.size(width = 72.dp, height = 96.dp).clip(RoundedCornerShape(12.dp)).background(colors.surface)
+            .border(1.dp, colors.outlineVariant, RoundedCornerShape(12.dp)).padding(4.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        cells.forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                row.forEach { p ->
+                    if (p == null) Spacer(Modifier.size(20.dp)) else {
+                        val on = p == value
+                        Tip(p.title()) {
+                            Box(Modifier.size(20.dp).clip(CircleShape).clickable { Haptics.play(Haptic.TICK); onPick(p) }, contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(if (on) 14.dp else 8.dp).clip(CircleShape).background(if (on) colors.primary else colors.outline))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScrollGroup(state: EditorState, n: Node, compact: Boolean) {
+    ProtoGroup(tr("Scroll behavior", "Прокрутка"), compact) {
+        SelectField(
+            tr("Overflow", "Переполнение"), n.overflow, listOf(listOf(0, 1, 2, 3)),
+            { when (it) { 1 -> tr("Vertical", "Вертикальная"); 2 -> tr("Horizontal", "Горизонтальная"); 3 -> tr("Both directions", "В обе стороны"); else -> tr("No scrolling", "Без прокрутки") } },
+            icon = { when (it) { 1 -> Icons.Outlined.SwapVert; 2 -> Icons.Outlined.SwapHoriz; 3 -> Icons.Outlined.Gesture; else -> Icons.Outlined.Close } },
+        ) { v -> state.updateProto(n.id) { it.copy(overflow = v, clip = if (v != 0) true else it.clip) } }
+        ProtoHint(
+            if (n.overflow == 0) tr("Content outside the frame can scroll into view in Play mode.", "Содержимое за краем фрейма можно будет прокрутить в запуске.")
+            else tr("Content beyond the frame's edge scrolls in Play mode.", "Содержимое за краем фрейма прокручивается в запуске.")
+        )
+    }
+}
+
+@Composable
+private fun PositionGroup(state: EditorState, n: Node, scroller: Node, compact: Boolean) {
+    ProtoGroup(tr("When scrolling", "При прокрутке"), compact) {
+        Connected(
+            listOf(false, true), n.scrollFixed,
+            { if (it) Icons.Outlined.PanTool else Icons.Outlined.SwapVert },
+            { if (it) tr("Fixed (stays in place)", "Закреплён на месте") else tr("Scrolls with “${scroller.name}”", "Прокручивается с «${scroller.name}»") },
+        ) { v -> state.updateProto(n.id) { it.copy(scrollFixed = v) } }
+        ProtoHint(if (n.scrollFixed) tr("Stays in place — like a top bar or a button.", "Стоит на месте — как верхняя панель или кнопка.") else tr("Moves with the content.", "Двигается вместе с содержимым."))
+    }
+}
+
+// ------------------------------------------------------------------ easing pictures and editors
+
+/** A tiny picture of an easing curve or a spring. */
+@Composable
+fun EasingGlyph(e: ProtoEasing, bezier: List<Float>, spring: List<Float>, modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.primary
+    val r = Reaction(easing = e, bezier = bezier, spring = spring)
+    Canvas(modifier) {
+        val pad = size.minDimension * 0.12f
+        val w = size.width - pad * 2
+        val h = size.height - pad * 2
+        val p = Path()
+        val steps = 32
+        for (k in 0..steps) {
+            val t = k / steps.toFloat()
+            val y = r.ease(t)
+            val x = pad + t * w
+            val yy = pad + h - (y.coerceIn(-0.5f, 1.5f) * 0.7f + 0.15f) * h
+            if (k == 0) p.moveTo(x, yy) else p.lineTo(x, yy)
+        }
+        drawPath(p, color, style = Stroke(size.minDimension * 0.08f, cap = StrokeCap.Round))
+    }
+}
+
+/** Figma's custom bezier: drag the two handles; the curve and its numbers follow. */
+@Composable
+private fun BezierEditor(b: FloatArray, onChange: (FloatArray) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val change by androidx.compose.runtime.rememberUpdatedState(onChange)
+    var cur by remember { mutableStateOf(b) }
+    LaunchedEffect(b[0], b[1], b[2], b[3]) { cur = b }
+    var sz by remember { mutableStateOf(Size.Zero) }
+    // y range shown: -0.5 … 1.5
+    fun toPx(x: Float, y: Float, s: Size): Offset {
+        val pad = 14f * 3f
+        val w = s.width - pad * 2
+        val h = s.height - pad * 2
+        return Offset(pad + x * w, pad + h - (y + 0.5f) / 2f * h)
+    }
+    fun fromPx(p: Offset, s: Size): Pair<Float, Float> {
+        val pad = 14f * 3f
+        val w = s.width - pad * 2
+        val h = s.height - pad * 2
+        return ((p.x - pad) / w).coerceIn(0f, 1f) to (((s.height - pad - p.y) / h) * 2f - 0.5f).coerceIn(-0.5f, 1.5f)
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1.4f).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHighest)
+                .onSizeChanged { sz = Size(it.width.toFloat(), it.height.toFloat()) }
+                .pointerInput(Unit) {
+                    var which = 0
+                    detectDragGestures(
+                        onDragStart = { p ->
+                            val a = toPx(cur[0], cur[1], sz)
+                            val c = toPx(cur[2], cur[3], sz)
+                            which = if ((p - a).getDistance() <= (p - c).getDistance()) 0 else 1
+                        },
+                        onDragEnd = { change(cur) },
+                    ) { ch, _ ->
+                        val (x, y) = fromPx(ch.position, sz)
+                        val n = cur.copyOf()
+                        if (which == 0) { n[0] = (x * 100).roundToInt() / 100f; n[1] = (y * 100).roundToInt() / 100f }
+                        else { n[2] = (x * 100).roundToInt() / 100f; n[3] = (y * 100).roundToInt() / 100f }
+                        cur = n
+                        ch.consume()
+                    }
+                },
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val s = size
+                val p0 = toPx(0f, 0f, s)
+                val p3 = toPx(1f, 1f, s)
+                val p1 = toPx(cur[0], cur[1], s)
+                val p2 = toPx(cur[2], cur[3], s)
+                // Frame of 0…1
+                drawRect(colors.outlineVariant, Offset(p0.x, p3.y), Size(p3.x - p0.x, p0.y - p3.y), style = Stroke(1.dp.toPx()))
+                drawLine(colors.outline, p0, p1, 1.5.dp.toPx())
+                drawLine(colors.outline, p3, p2, 1.5.dp.toPx())
+                val path = Path()
+                for (k in 0..64) {
+                    val t = k / 64f
+                    val u = 1 - t
+                    val q = p0 * (u * u * u) + p1 * (3 * u * u * t) + p2 * (3 * u * t * t) + p3 * (t * t * t)
+                    if (k == 0) path.moveTo(q.x, q.y) else path.lineTo(q.x, q.y)
+                }
+                drawPath(path, colors.primary, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                listOf(p1, p2).forEach {
+                    drawCircle(colors.surface, 9.dp.toPx(), it)
+                    drawCircle(colors.primary, 9.dp.toPx(), it, style = Stroke(2.5.dp.toPx()))
+                }
+                drawCircle(colors.primary, 4.dp.toPx(), p0)
+                drawCircle(colors.primary, 4.dp.toPx(), p3)
+            }
+        }
+        Text(
+            "cubic-bezier(${cur.joinToString(", ") { fmt(it) }})",
+            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun SpringEditor(sp: FloatArray, onChange: (FloatArray) -> Unit) {
+    val names = listOf(tr("Stiffness", "Жёсткость"), tr("Damping", "Затухание"), tr("Mass", "Масса"))
+    val ranges = listOf(1f..1000f, 0f..100f, 0.1f..10f)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        names.forEachIndexed { k, name ->
+            var v by remember(k) { mutableFloatStateOf(sp[k]) }
+            LaunchedEffect(sp[k]) { v = sp[k] }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(fmt(v), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Slider(
+                value = v.coerceIn(ranges[k].start, ranges[k].endInclusive), valueRange = ranges[k],
+                onValueChange = { nv -> v = if (k == 2) (nv * 10f).roundToInt() / 10f else nv.roundToInt().toFloat() },
+                onValueChangeFinished = { val n = sp.copyOf(); n[k] = v; onChange(n) },
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------------ animation preview
+
+/**
+ * The chosen animation playing on two little screens, over and over (Figma's preview): what Move in,
+ * Push or a bouncy spring will look like before pressing Play.
+ */
+@Composable
+fun AnimationPreview(r: Reaction, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    var p by remember { mutableFloatStateOf(0f) }
+    val rr = r.canonical()
+    LaunchedEffect(rr.anim, rr.dir, rr.easing, rr.duration, rr.bezier, rr.spring, rr.action) {
+        while (true) {
+            p = 0f
+            kotlinx.coroutines.delay(450)
+            val ms = rr.motionMillis().coerceAtLeast(1)
+            val t0 = withFrameNanos { it }
+            var done = false
+            while (!done) withFrameNanos { now ->
+                val e = (now - t0) / 1_000_000f / ms
+                p = e.coerceAtMost(1f)
+                done = e >= 1f
+            }
+            kotlinx.coroutines.delay(800)
+        }
+    }
+    val a = colors.surfaceContainerLowest
+    val bColor = colors.primaryContainer
+    val accent = colors.primary
+    val line = colors.outlineVariant
+    Box(modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(width = 54.dp, height = 96.dp)) {
+            val w = size.width
+            val h = size.height
+            val t = rr.ease(p)
+            val rad = CornerRadius(8.dp.toPx())
+            fun DrawScope.screenA(alpha: Float) {
+                drawRoundRect(a.copy(alpha = alpha), Offset.Zero, size, rad)
+                drawCircle(accent.copy(alpha = alpha), w * 0.14f, Offset(w * 0.24f, h * 0.14f))
+                drawRoundRect(line.copy(alpha = alpha), Offset(w * 0.12f, h * 0.3f), Size(w * 0.76f, h * 0.07f), CornerRadius(4f))
+                drawRoundRect(line.copy(alpha = alpha), Offset(w * 0.12f, h * 0.42f), Size(w * 0.5f, h * 0.07f), CornerRadius(4f))
+                drawRoundRect(line.copy(alpha = alpha), Offset(w * 0.12f, h * 0.6f), Size(w * 0.76f, h * 0.26f), CornerRadius(8f))
+            }
+            fun DrawScope.screenB(alpha: Float) {
+                drawRoundRect(bColor.copy(alpha = alpha), Offset.Zero, size, rad)
+                drawRoundRect(accent.copy(alpha = alpha), Offset(w * 0.12f, h * 0.1f), Size(w * 0.76f, h * 0.34f), CornerRadius(10f))
+                drawRoundRect(accent.copy(alpha = 0.4f * alpha), Offset(w * 0.12f, h * 0.52f), Size(w * 0.6f, h * 0.07f), CornerRadius(4f))
+                drawRoundRect(accent.copy(alpha = 0.4f * alpha), Offset(w * 0.12f, h * 0.64f), Size(w * 0.4f, h * 0.07f), CornerRadius(4f))
+            }
+            clipRect {
+                when {
+                    rr.action == ProtoAction.OPEN_OVERLAY || rr.action == ProtoAction.SWAP_OVERLAY -> {
+                        screenA(1f)
+                        drawRect(Color.Black.copy(alpha = 0.3f * t.coerceIn(0f, 1f)))
+                        val ow = w * 0.8f
+                        val oh = h * 0.4f
+                        val poses = posesOf(if (rr.anim == ProtoAnim.MOVE_OUT || rr.anim == ProtoAnim.SLIDE_OUT) ProtoAnim.MOVE_IN else rr.anim, rr.dir, t, w, h)
+                        val pz = poses.to
+                        withTransform({ translate((w - ow) / 2f + pz.dx, (h - oh) / 2f + pz.dy) }) {
+                            drawRoundRect(bColor.copy(alpha = pz.alpha * (if (rr.anim == ProtoAnim.SMART) t.coerceIn(0f, 1f) else 1f)), Offset.Zero, Size(ow, oh), CornerRadius(12f))
+                            drawRoundRect(accent.copy(alpha = pz.alpha * 0.6f), Offset(ow * 0.1f, oh * 0.2f), Size(ow * 0.5f, oh * 0.16f), CornerRadius(4f))
+                        }
+                    }
+                    rr.action.toLayer -> {
+                        screenA(1f)
+                        if (rr.action == ProtoAction.SCROLL_TO) {
+                            drawRoundRect(accent, Offset(w * 0.12f, h * 0.6f - t * h * 0.4f), Size(w * 0.76f, h * 0.2f), CornerRadius(8f))
+                        } else drawCircle(accent.copy(alpha = t.coerceIn(0f, 1f)), w * 0.18f * (0.6f + 0.4f * t), Offset(w * 0.5f, h * 0.72f))
+                    }
+                    rr.anim == ProtoAnim.SMART -> {
+                        // Matching layers glide: the dot grows into the card, the screen tints
+                        drawRoundRect(androidx.compose.ui.graphics.lerp(a, bColor, t.coerceIn(0f, 1f)), Offset.Zero, size, rad)
+                        val x = w * (0.1f + (0.12f - 0.1f) * t)
+                        val y = h * (0.0f + 0.1f * t)
+                        val cw = w * (0.28f + (0.76f - 0.28f) * t)
+                        val ch = h * (0.28f * (1f - t) * 0.5f + 0.34f * t)
+                        drawRoundRect(accent, Offset(x + (1f - t) * w * 0.0f, y + (1f - t) * h * 0.05f), Size(cw, ch.coerceAtLeast(4f)), CornerRadius(10f + (1f - t) * 20f))
+                        drawRoundRect(line.copy(alpha = 1f - t.coerceIn(0f, 1f)), Offset(w * 0.12f, h * 0.6f), Size(w * 0.76f, h * 0.26f), CornerRadius(8f))
+                    }
+                    else -> {
+                        val ps = posesOf(rr.anim, rr.dir, t, w, h)
+                        fun DrawScope.at(pose: app.maket.editor.Pose, draw: DrawScope.(Float) -> Unit) {
+                            withTransform({ translate(pose.dx, pose.dy); scale(pose.scale, pose.scale, Offset(w / 2f, h / 2f)) }) { draw(pose.alpha.coerceIn(0f, 1f)) }
+                        }
+                        val from = ps.from
+                        if (!ps.toOnTop) at(ps.to) { screenB(it) }
+                        if (from != null) at(from) { screenA(it) }
+                        if (ps.toOnTop) at(ps.to) { screenB(it) }
+                    }
+                }
+            }
+            drawRoundRect(line, Offset.Zero, size, rad, style = Stroke(1.dp.toPx()))
+        }
+    }
+}
+
+// ------------------------------------------------------------------ phone: bar and sheet
+
+/** Phone: the bottom bar while prototyping — leave, open the interactions, play. */
+@Composable
+fun PrototypeBar(state: EditorState, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val n = state.selectedNodes.singleOrNull()
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(shape = CircleShape, color = colors.surfaceContainerHigh, shadowElevation = 4.dp, modifier = Modifier.weight(1f, fill = false).height(64.dp)) {
+            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                app.maket.ui.components.TipIconButton(Icons.Outlined.Close, tr("Back to design", "Вернуться к дизайну"), { Haptics.play(Haptic.CLICK); state.setPrototypeMode(false) })
+                Column(
+                    Modifier.weight(1f, fill = false).widthIn(min = 120.dp).clip(RoundedCornerShape(20.dp))
+                        .clickable { Haptics.play(Haptic.CLICK); state.dockOpen = !state.dockOpen }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        n?.name ?: tr("Prototype", "Прототип"),
+                        style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    val count = n?.allInteractions?.size ?: 0
+                    Text(
+                        when {
+                            n == null -> tr("Select a layer to connect", "Выберите слой, чтобы связать")
+                            count == 0 -> tr("Drag ⊕ onto a frame", "Тяните ⊕ на фрейм")
+                            else -> tr("$count interaction" + (if (count == 1) "" else "s"), "Взаимодействий: $count")
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val on = state.dockOpen
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).background(if (on) colors.secondaryContainer else Color.Transparent)
+                        .clickable { Haptics.play(Haptic.CLICK); state.dockOpen = !on }
+                        .semantics { contentDescription = tr("Interactions", "Взаимодействия") },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.Tune, null, tint = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant) }
+            }
+        }
+        val fab = remember { MutableInteractionSource() }
+        androidx.compose.material3.FloatingActionButton(
+            onClick = { Haptics.play(Haptic.CLICK); state.play() },
+            containerColor = colors.primary, contentColor = colors.onPrimary,
+            interactionSource = fab, modifier = Modifier.pressScale(fab, 0.9f),
+        ) { Icon(Icons.Outlined.PlayArrow, tr("Play", "Запустить")) }
+    }
+}
+
+/** Phone: the prototype panel as a sheet over the canvas. */
+@Composable
+fun PrototypeDock(state: EditorState, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val n = state.selectedNodes.singleOrNull()
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { state.dockHeight = 0f } }
+    Surface(
+        modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp).onSizeChanged { state.dockHeight = it.height.toFloat() },
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = (app.maket.platform.deviceCornerRadius() - 8.dp).coerceAtLeast(20.dp), bottomEnd = (app.maket.platform.deviceCornerRadius() - 8.dp).coerceAtLeast(20.dp)),
+        color = colors.surfaceContainerLow,
+        shadowElevation = 8.dp,
+    ) {
+        Column {
+            Box(Modifier.fillMaxWidth().height(24.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { state.dockOpen = false }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(32.dp, 4.dp).clip(CircleShape).background(colors.onSurfaceVariant.copy(alpha = 0.4f)))
+            }
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.TouchApp, null, Modifier.size(20.dp), tint = colors.onPrimaryContainer)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(n?.name ?: tr("Prototype", "Прототип"), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (n == null) tr("Flows and settings", "Потоки и настройки") else tr("Interactions", "Взаимодействия"),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                    )
+                }
+                app.maket.ui.components.TipIconButton(Icons.Outlined.KeyboardArrowDown, tr("Hide", "Скрыть"), { state.dockOpen = false })
+            }
+            Column(Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+                PrototypePanel(state, compact = true)
+            }
+        }
+    }
+}

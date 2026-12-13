@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.hoverable
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.TouchApp
 import app.maket.model.TextAlignment
 import androidx.compose.runtime.SideEffect
 import app.maket.ui.components.slideTarget
@@ -193,8 +194,10 @@ fun EditorScreen(
     onExit: (Document) -> Unit,
     initialSelection: Set<String> = emptySet(),
     initialDockOpen: Boolean = false,
+    initialPrototype: Boolean = false,
+    initialProtoOpen: Pair<String, Int>? = null,
 ) {
-    val state = remember(initial.id) { EditorState(initial).apply { selection = initialSelection; dockOpen = initialDockOpen } }
+    val state = remember(initial.id) { EditorState(initial).apply { selection = initialSelection; prototypeMode = initialPrototype; protoOpen = initialProtoOpen; dockOpen = initialDockOpen } }
     state.settings = settings
     app.maket.ui.Tips.enabled = settings.showHints
     state.canvasIsDark = canvasBackground(state).luminanceApprox() < 0.5f
@@ -329,7 +332,8 @@ fun EditorScreen(
             }
         }
         val hasSelection = state.selection.isNotEmpty() && state.editingPathId == null
-        val showDock = !expanded && hasSelection && state.dockOpen
+        val showDock = !expanded && hasSelection && state.dockOpen && !state.prototypeMode
+        val showProtoDock = !expanded && state.prototypeMode && state.dockOpen
         val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         // Tell the viewport how much of the canvas is covered by floating chrome
         state.insetTop = with(density) { (statusTop + 64.dp + 52.dp).toPx() }
@@ -479,17 +483,28 @@ fun EditorScreen(
                                 ToolVariantsBar(state)
                             }
                         }
-                        BottomBar(
-                            state = state,
-                            expanded = expanded,
-                            showSelection = hasSelection && !expanded,
-                            onInsertImage = ::insertImage,
-                            onInsert = { inserting = true },
-                            moreMenu = { dismiss -> ActionMenu(state, compact = true, onDismiss = dismiss, onInsertImage = ::insertImage) },
-                            // Swipe right on the tools (already at the start) pulls the layers drawer out under the finger
-                            edgeSwipe = if (expanded) null else drawer,
+                        // Prototyping on a phone: its own bar (leave · interactions · play) instead of the tools
+                        androidx.compose.animation.AnimatedContent(
+                            targetState = state.prototypeMode && !expanded,
+                            transitionSpec = {
+                                (fadeIn(Motion.effects()) + scaleIn(Motion.smooth(), initialScale = 0.94f))
+                                    .togetherWith(fadeOut(Motion.effects()) + scaleOut(Motion.smooth(), targetScale = 0.94f))
+                            },
+                            label = "protoBar",
                             modifier = Modifier.align(Alignment.CenterHorizontally),
-                        )
+                        ) { proto ->
+                            if (proto) PrototypeBar(state)
+                            else BottomBar(
+                                state = state,
+                                expanded = expanded,
+                                showSelection = hasSelection && !expanded,
+                                onInsertImage = ::insertImage,
+                                onInsert = { inserting = true },
+                                moreMenu = { dismiss -> ActionMenu(state, compact = true, onDismiss = dismiss, onInsertImage = ::insertImage) },
+                                // Swipe right on the tools (already at the start) pulls the layers drawer out under the finger
+                                edgeSwipe = if (expanded) null else drawer,
+                            )
+                        }
                     }
 
                     // Property dock floats over everything at the bottom and opens only on request
@@ -501,6 +516,14 @@ fun EditorScreen(
                         modifier = Modifier.align(Alignment.BottomCenter),
                     ) {
                         PropertyDock(state)
+                    }
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showProtoDock,
+                        enter = slideInVertically(Motion.intOffsetSmooth) { it },
+                        exit = slideOutVertically(Motion.intOffsetSmooth) { it },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    ) {
+                        PrototypeDock(state)
                     }
 
                     // Component library
@@ -629,7 +652,7 @@ private fun FloatingTopBar(
                 listOfNotNull(
                     app.maket.ui.components.ConnectedIcon(Icons.AutoMirrored.Outlined.Undo, tr("Undo", "Отменить"), enabled = state.canUndo, onClick = { state.undo() }),
                     app.maket.ui.components.ConnectedIcon(Icons.AutoMirrored.Outlined.Redo, tr("Redo", "Повторить"), enabled = state.canRedo, onClick = { state.redo() }),
-                    if (expanded) app.maket.ui.components.ConnectedIcon(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), onClick = { state.finishTextEditing(); state.presenting = true }) else null,
+                    if (expanded) app.maket.ui.components.ConnectedIcon(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), onClick = { state.play() }) else null,
                 ),
                 height = 44.dp, fill = false, itemWidth = 48.dp,
             )
@@ -655,7 +678,7 @@ private fun FloatingTopBar(
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).height(56.dp)
                                 .clip(RoundedCornerShape(20.dp)).background(colors.primary)
-                                .clickable(onClick = act { state.finishTextEditing(); state.presenting = true })
+                                .clickable(onClick = act { state.play() })
                                 .padding(horizontal = 18.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -668,6 +691,25 @@ private fun FloatingTopBar(
                                 Text(tr("Try the design as an app", "Попробовать дизайн как приложение"), style = MaterialTheme.typography.bodySmall, color = colors.onPrimary.copy(alpha = 0.8f), maxLines = 1)
                             }
                             if (isDesktopPlatform) Text("Ctrl+Alt+↵", style = MaterialTheme.typography.labelSmall, color = colors.onPrimary.copy(alpha = 0.7f))
+                        }
+                        // Prototype mode: connect frames into an app (Figma's Prototype tab)
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp).height(56.dp)
+                                .clip(RoundedCornerShape(20.dp)).background(if (state.prototypeMode) colors.tertiaryContainer else colors.secondaryContainer)
+                                .clickable(onClick = act { state.setPrototypeMode(!state.prototypeMode) })
+                                .padding(horizontal = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val fg = if (state.prototypeMode) colors.onTertiaryContainer else colors.onSecondaryContainer
+                            Box(Modifier.size(32.dp).clip(CircleShape).background(fg.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.TouchApp, null, Modifier.size(20.dp), tint = fg)
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(if (state.prototypeMode) tr("Back to design", "Вернуться к дизайну") else tr("Prototype", "Прототип"), style = MaterialTheme.typography.titleSmall, color = fg)
+                                Text(tr("Connect screens into an app", "Связать экраны в приложение"), style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = 0.8f), maxLines = 1)
+                            }
+                            if (isDesktopPlatform) Text(if (state.prototypeMode) "Alt+8" else "Alt+9", style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.7f))
                         }
                         app.maket.ui.components.ConnectedIcons(listOf(
                             app.maket.ui.components.ConnectedIcon(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { onRename() }),
@@ -1192,6 +1234,9 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
         state.renamingId = state.selection.first()
         return true
     }
+    // Figma's Alt+8 / Alt+9: the Design and Prototype tabs
+    if (alt && !ctrl && (e.key == Key.Eight || e.key == Key.NumPad8)) { state.setPrototypeMode(false); return true }
+    if (alt && !ctrl && (e.key == Key.Nine || e.key == Key.NumPad9)) { state.setPrototypeMode(true); return true }
     // Figma's Alt + A/D/H/W/S/V alignment
     if (alt && !ctrl) {
         val op = when (e.key) {
@@ -1208,7 +1253,7 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
             Key.S -> state.toast(tr("Saved — Noderaft saves by itself", "Сохранено — Noderaft сохраняет сам"))
             Key.B -> if (state.selectedNodes.any { it.type == NodeType.TEXT }) state.updateSelected("bold") { n -> if (n.type == NodeType.TEXT) n.copy(fontWeight = if (n.fontWeight >= 600) 400 else 700) else n } else return false
             Key.Slash, Key.P -> state.quickActionsOpen = true
-            Key.Enter -> if (alt) { state.finishTextEditing(); state.presenting = true } else return false
+            Key.Enter -> if (alt) state.play() else return false
             Key.I -> if (state.selectedNodes.any { it.type == NodeType.TEXT }) state.updateSelected("italic") { n -> if (n.type == NodeType.TEXT) n.copy(italic = !n.italic) else n } else insertImage()
             Key.U -> if (state.selectedNodes.any { it.type == NodeType.TEXT }) state.updateSelected("underline") { n -> if (n.type == NodeType.TEXT) n.copy(textDecoration = n.textDecoration xor 1) else n } else return false
             Key.Period, Key.Comma -> if (shift && state.selectedNodes.any { it.type == NodeType.TEXT }) {
