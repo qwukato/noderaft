@@ -1009,21 +1009,21 @@ val ParamCheckbox = ParamComponent(
 }
 
 /** Sine wave from x0 to x1 as points: [amp] is the half-height, [len] the wavelength. */
-private fun wavePts(x0: Float, x1: Float, cy: Float, amp: Float, len: Float): List<Offset> {
+private fun wavePts(x0: Float, x1: Float, cy: Float, amp: Float, len: Float, phase: Float = 0f): List<Offset> {
     val n = ((x1 - x0) / 1.5f).toInt().coerceIn(2, 600)
     return (0..n).map { k ->
         val x = x0 + (x1 - x0) * k / n
-        Offset(x, cy + amp * kotlin.math.sin((x - x0) / len * 2 * kotlin.math.PI).toFloat())
+        Offset(x, cy + amp * kotlin.math.sin((x - x0) / len * 2 * kotlin.math.PI - phase).toFloat())
     }
 }
 
 /** Points along a circle arc; angles in degrees, 0° = 12 o'clock, clockwise. */
-private fun arcPts(c: Float, r: Float, fromDeg: Float, sweepDeg: Float, wave: Float = 0f, waves: Float = 0f): List<Offset> {
+private fun arcPts(c: Float, r: Float, fromDeg: Float, sweepDeg: Float, wave: Float = 0f, waves: Float = 0f, phase: Float = 0f): List<Offset> {
     val n = (kotlin.math.abs(sweepDeg) / 2f).toInt().coerceIn(2, 360)
     return (0..n).map { k ->
         val t = k / n.toFloat()
         val a = ((fromDeg + sweepDeg * t - 90f) * kotlin.math.PI / 180.0).toFloat()
-        val rr = r + wave * kotlin.math.sin(t * waves * 2 * kotlin.math.PI).toFloat()
+        val rr = r + wave * kotlin.math.sin(t * waves * 2 * kotlin.math.PI - phase).toFloat()
         Offset(c + rr * kotlin.math.cos(a), c + rr * kotlin.math.sin(a))
     }
 }
@@ -1044,6 +1044,8 @@ val ParamProgress = ParamComponent(
     val value = v.num("value", 60f).coerceIn(0f, 100f) / 100f
     val th = v.num("thickness", 4f)
     val wavy = v.on("wavy")
+    // Where the wave is in its travel (Play mode moves it; the editor shows it at rest)
+    val phase = v.num("_phase", 0f)
     if (v["type"] == "circular") {
         // Container grows with the track, so thick indicators keep their proportions
         val amp = if (wavy) th * 0.3f + 0.8f else 0f
@@ -1056,12 +1058,12 @@ val ParamProgress = ParamComponent(
         val sweep = 360f * value
         when {
             value <= 0.001f -> node(Node(newId(), NodeType.ELLIPSE, "Track", null, 0f, 0f, r * 2f, r * 2f, strokes = listOf(StrokeStyle(M3.secondaryContainer, th))), c - r, c - r, f)
-            value >= 0.999f -> poly("Indicator", arcPts(c, r, 0f, 360f, amp, if (wavy) 12f else 0f), f, StrokeStyle(M3.primary, th, round = true))
+            value >= 0.999f -> poly("Indicator", arcPts(c, r, 0f, 360f, amp, if (wavy) 12f else 0f, phase), f, StrokeStyle(M3.primary, th, round = true))
             else -> {
                 val trackSweep = 360f - sweep - gapDeg * 2f
                 if (trackSweep > 0.5f) poly("Track", arcPts(c, r, sweep + gapDeg, trackSweep), f, StrokeStyle(M3.secondaryContainer, th, round = true))
                 // Waves keep a constant length along the arc
-                poly("Indicator", arcPts(c, r, 0f, sweep, amp, if (wavy) 12f * value else 0f), f, StrokeStyle(M3.primary, th, round = true))
+                poly("Indicator", arcPts(c, r, 0f, sweep, amp, if (wavy) 12f * value else 0f, phase), f, StrokeStyle(M3.primary, th, round = true))
             }
         }
     } else {
@@ -1070,7 +1072,7 @@ val ParamProgress = ParamComponent(
         val f = frame(tr("Linear progress", "Линейный прогресс"), 0f, 0f, w, h)
         val ax = (w * value).coerceIn(0f, w)
         if (ax > 1f) {
-            if (wavy) poly("Indicator", wavePts(th / 2f, ax - th / 2f, h / 2f, 2f, 20f), f, StrokeStyle(M3.primary, th, round = true))
+            if (wavy) poly("Indicator", wavePts(th / 2f, ax - th / 2f, h / 2f, 2f, 20f, phase), f, StrokeStyle(M3.primary, th, round = true))
             else rect("Indicator", 0f, (h - th) / 2f, ax, th, f, M3.primary, th / 2f)
         }
         val tx = if (ax > 1f) ax + 4f else 0f

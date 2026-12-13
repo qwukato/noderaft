@@ -178,14 +178,29 @@ private fun keysOf(list: List<Node>, anchor: (Node) -> String?): Map<String, Str
  * The list [to] on its way from [from] (0 → 1): matched layers glide and change colour, new ones fade
  * in, gone ones fade out. [shift] moves [from]'s layers into [to]'s space (frame-to-frame Smart animate).
  */
-private fun blend(
+internal fun blend(
     from: List<Node>, to: List<Node>, t: Float,
     fromKeys: Map<String, String>, toKeys: Map<String, String>,
     shift: Offset = Offset.Zero,
+    focus: Offset? = null,
+    scalesOut: MutableMap<String, Float>? = null,
 ): List<Node> {
-    if (t >= 1f) return to
     val fromByKey = HashMap<String, Node>()
     from.forEach { n -> fromByKey[fromKeys[n.id] ?: n.id] = n }
+    // Space may overshoot (an M3 Expressive spring); colours and fades never do
+    val te = t.coerceIn(0f, 1f)
+    // Layers that appear or go away one after another (a FAB menu's items): the nearest to where you
+    // tapped first when they appear, the farthest first when they go — each fading and growing in
+    val toggled = to.filter { n -> fromByKey[toKeys[n.id] ?: n.id]?.let { o -> o.visible != n.visible } == true }
+    val delayOf = HashMap<String, Float>()
+    if (toggled.size >= 2) {
+        val c = focus ?: toggled.first().center()
+        for (appearing in listOf(true, false)) {
+            val group = toggled.filter { it.visible == appearing }
+                .sortedBy { (it.center() - c).getDistance().let { d -> if (appearing) d else -d } }
+            group.forEachIndexed { i, n -> delayOf[n.id] = min(i * 0.09f, 0.45f) }
+        }
+    }
     val toKeySet = HashSet<String>()
     val toIdByKey = HashMap<String, String>()
     val out = ArrayList<Node>(to.size + 8)
@@ -194,20 +209,31 @@ private fun blend(
         toKeySet += k
         toIdByKey[k] = n.id
         val o = fromByKey[k]
-        // Shown / hidden layers (a dismissed dialog, a FAB menu's items) fade instead of blinking
+        // Shown / hidden layers (a dismissed dialog, a FAB menu's items) fade and scale instead of blinking
         val op0 = if (o != null && !o.visible) 0f else o?.opacity ?: 0f
         val op1 = if (!n.visible) 0f else n.opacity
-        out += if (o == null) n.copy(opacity = n.opacity * t) else n.copy(
+        val flip = o != null && o.visible != n.visible
+        val pf = if (flip) { val d = delayOf[n.id] ?: 0f; ((te - d) / (1f - d)).coerceIn(0f, 1f) } else te
+        if (flip && scalesOut != null) {
+            val hidden = if (max(n.w, n.h) > 240f) 0.94f else 0.8f
+            val e = pf * pf * (3f - 2f * pf)
+            val k = lerp(if (o!!.visible) 1f else hidden, if (n.visible) 1f else hidden, e)
+            if (k != 1f) scalesOut[n.id] = k
+        }
+        // A small part that's new (a checkbox's check, a radio's dot) grows in as it fades in
+        if (o == null && scalesOut != null && max(n.w, n.h) <= 48f && te < 1f) scalesOut[n.id] = lerp(0.4f, 1f, te * te * (3f - 2f * te))
+        out += if (o == null) n.copy(opacity = n.opacity * te) else n.copy(
             x = lerp(o.x + shift.x, n.x, t), y = lerp(o.y + shift.y, n.y, t),
-            w = lerp(o.w, n.w, t), h = lerp(o.h, n.h, t),
-            rotation = lerp(o.rotation, n.rotation, t), opacity = lerp(op0, op1, t),
+            w = lerp(o.w, n.w, t).coerceAtLeast(0f), h = lerp(o.h, n.h, t).coerceAtLeast(0f),
+            rotation = lerp(o.rotation, n.rotation, t), opacity = lerp(op0, op1, pf),
             visible = n.visible || o.visible,
-            cornerRadii = if (o.cornerRadii.size == 4 && n.cornerRadii.size == 4) n.cornerRadii.mapIndexed { i, r -> lerp(o.cornerRadii[i], r, t) } else n.cornerRadii,
-            cornerRadius = lerp(o.cornerRadius, n.cornerRadius, t),
-            fills = lerpFills(o.fills, n.fills, t),
+            cornerRadii = if (o.cornerRadii.size == 4 && n.cornerRadii.size == 4) n.cornerRadii.mapIndexed { i, r -> lerp(o.cornerRadii[i], r, t).coerceAtLeast(0f) } else n.cornerRadii,
+            cornerRadius = lerp(o.cornerRadius, n.cornerRadius, t).coerceAtLeast(0f),
+            fills = lerpFills(o.fills, n.fills, te),
             strokes = if (o.strokes.size == n.strokes.size) n.strokes.mapIndexed { i, s ->
-                s.copy(color = lerpColor(o.strokes[i].color, s.color, t), width = lerp(o.strokes[i].width, s.width, t))
+                s.copy(color = lerpColor(o.strokes[i].color, s.color, te), width = lerp(o.strokes[i].width, s.width, te))
             } else n.strokes,
+            points = if (o.points.size == n.points.size && o.points.isNotEmpty()) n.points.mapIndexed { i, p -> app.maket.model.Pt(lerp(o.points[i].x, p.x, t), lerp(o.points[i].y, p.y, t)) } else n.points,
         )
     }
     // Layers that are going away fade out where they were (inside the parent that matches theirs)
@@ -216,7 +242,8 @@ private fun blend(
         if (k in toKeySet) continue
         val pk = o.parentId?.let { fromKeys[it] ?: it } ?: continue
         val parent = toIdByKey[pk] ?: continue
-        out += o.copy(id = o.id + "~out", parentId = parent, x = o.x + shift.x, y = o.y + shift.y, opacity = o.opacity * (1f - t))
+        out += o.copy(id = o.id + "~out", parentId = parent, x = o.x + shift.x, y = o.y + shift.y, opacity = o.opacity * (1f - te))
+        if (scalesOut != null && max(o.w, o.h) <= 48f) scalesOut[o.id + "~out"] = lerp(1f, 0.4f, te)
     }
     return out
 }
@@ -332,9 +359,13 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     val idKey: (List<Node>) -> Map<String, String> = { l -> l.associate { it.id to it.id } }
 
     /** What is on screen: the play copy, mid-way through a change if one is gliding. */
+    // Scales of layers fading in or out this frame (filled by settled())
+    val blendScales = remember { HashMap<String, Float>() }
+    var changeFocus by remember { mutableStateOf<Offset?>(null) }
     fun settled(): List<Node> {
+        blendScales.clear()
         val from = compFrom ?: return nodes
-        return blend(from, nodes, cProg.value, idKey(from), idKey(nodes))
+        return blend(from, nodes, cProg.value, idKey(from), idKey(nodes), focus = changeFocus, scalesOut = blendScales)
     }
 
     fun change(newNodes: List<Node>, fade: Int = 0, after: () -> Unit = {}) {
@@ -345,7 +376,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         scope.launch {
             cProg.snapTo(0f)
             if (fade > 0) cProg.animateTo(1f, tween(fade, easing = Emphasized))
-            else cProg.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 420f))
+            // M3 Expressive spatial spring: quick, with a slight overshoot
+            else cProg.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 380f))
             compFrom = null
             after()
         }
@@ -444,7 +476,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         setText(id, typed + if (caretOn) "|" else " ", focused = true)
     }
     // Clock for loading indicators (runs only while one is on the page)
-    val hasLoading = remember(nodes) { nodes.any { (it.libKey == "p-loading") && it.visible } }
+    val hasLoading = remember(nodes) { hasLiveMotion(nodes) }
     LaunchedEffect(hasLoading) {
         if (!hasLoading) return@LaunchedEffect
         val t0 = withFrameNanos { it }
@@ -471,10 +503,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     /** Everything as drawn this frame (glides, spinning indicators, the pressed look) and what's pressed. */
     fun shown(): Pair<List<Node>, PlayHit?> {
         var list = settled()
-        if (hasLoading) {
-            val spinning = list.filter { it.libKey == "p-loading" }.map { it.id }.toSet()
-            list = list.map { n -> if (n.parentId in spinning && n.name == "Shape") n.copy(rotation = n.rotation + clock * 240f) else n }
-        }
+        if (hasLoading) list = liveMotion(list, clock)
         val ph = pressNow(list)
         if (ph != null) list = pressedLook(list, ph, pressProg.value.coerceIn(0f, 1f))
         return list to ph
@@ -585,6 +614,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             if (cancelled) return@awaitEachGesture
                             if (long || moved) return@awaitEachGesture
                             Haptics.play(Haptic.CLICK)
+                            changeFocus = w0
                             val out = tapComponent(nodesNow.value, hit, w0, ::fit)
                             if (out.nodes !== nodesNow.value) change(out.nodes)
                             // A field's ✕ cleared it while typing: start over from empty
@@ -604,7 +634,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                 val tree = buildTree(base)
                 val sq0 = ph?.let { squishOf(base, it) }
                 val sq = sq0?.let { (id, k) -> id to (1f - (1f - k) * pressProg.value) }
-                val env = RenderEnv(measurer, state.document.images, state.imageCache, scales = if (sq != null && sq.second != 1f) mapOf(sq) else emptyMap())
+                val allScales = if (sq != null && sq.second != 1f) blendScales + sq else blendScales.toMap()
+                val env = RenderEnv(measurer, state.document.images, state.imageCache, scales = allScales)
                 val tr0 = trans
                 if (tr0 == null) {
                     val f = base.firstOrNull { it.id == current } ?: return@Canvas

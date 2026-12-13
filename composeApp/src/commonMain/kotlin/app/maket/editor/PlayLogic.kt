@@ -900,6 +900,17 @@ fun playKeys(list: List<Node>, anchor: (Node) -> String?): Map<String, String> {
 
 /** A tap on [hit]: configurable components change their settings, the rest go through [tapStatic]. */
 fun tapComponent(nodes: List<Node>, hit: PlayHit, w: Offset, fit: (List<Node>) -> List<Node>): TapOutcome {
+    val out = tapComponentRaw(nodes, hit, w, fit)
+    if (out.nodes === nodes) return out
+    // Something went away inside an auto-layout frame (a dismissed dialog, a FAB menu's items): that
+    // frame keeps its layout as it is, so nothing around it slides into the gap later
+    val before = nodes.associateBy { it.id }
+    val freeze = out.nodes.filter { n -> before[n.id]?.let { it.visible && !n.visible } == true }.mapNotNull { it.parentId }.toSet()
+    if (freeze.isEmpty()) return out
+    return TapOutcome(out.nodes.map { if (it.id in freeze && it.layout != null) it.copy(layout = null) else it }, out.back, out.edit, out.consumed)
+}
+
+private fun tapComponentRaw(nodes: List<Node>, hit: PlayHit, w: Offset, fit: (List<Node>) -> List<Node>): TapOutcome {
     val tree = buildTree(nodes)
     if (hit.unit.isSwitchLike(tree) && hit.root?.libKey != "p-switch") return tapStatic(nodes, hit)
     val root = hit.root ?: return tapStatic(nodes, hit)
@@ -942,6 +953,9 @@ fun tapComponent(nodes: List<Node>, hit: PlayHit, w: Offset, fit: (List<Node>) -
             val solidFg = role(when (p["color"]) { "secondary" -> M3.onSecondaryContainer; "tertiary" -> M3.onTertiaryContainer; else -> M3.onPrimary })
             TapOutcome(nodes.map { n ->
                 when {
+                    // The column stops laying itself out: hidden items would otherwise collapse it and
+                    // the FAB would ride up to where the top item was
+                    n.id == root.id -> n.copy(layout = null)
                     n.parentId == root.id && n.id != fab.id -> n.copy(visible = !open)
                     n.id == icon?.id -> n.copy(
                         rotation = if (open) 45f else 0f,

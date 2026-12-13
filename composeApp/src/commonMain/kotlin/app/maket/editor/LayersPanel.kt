@@ -329,6 +329,9 @@ private fun LayersList(
     val dropProgress = remember { androidx.compose.animation.core.Animatable(0f) }
     val dropScope = rememberCoroutineScope()
     var dragDy by remember { mutableFloatStateOf(0f) }
+    // How far the list has scrolled under a dragged row (it scrolls by itself near the edges)
+    var dragScrolled by remember { mutableFloatStateOf(0f) }
+    var dragGrabY by remember { mutableFloatStateOf(0f) }
     var dragX by remember { mutableFloatStateOf(0f) }
     var dropVisual by remember { mutableStateOf<Triple<String, DropZone, Int>?>(null) }
     val indentBasePx = with(LocalDensity.current) { 16.dp.toPx() }
@@ -413,6 +416,8 @@ private fun LayersList(
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (state.multiSelect) 84.dp else 8.dp)) {
         itemsIndexed(rows, key = { _, r -> r.node.id }) { index, row ->
             val n = row.node
+            // Keeps a picked-up row alive while the list scrolls it out of view
+            val pinnable = androidx.compose.ui.layout.LocalPinnableContainer.current
             val selected = n.id in state.selection
             val dragging = dragId == n.id
             val colors = MaterialTheme.colorScheme
@@ -455,7 +460,7 @@ private fun LayersList(
                     }
                     .graphicsLayer {
                         when {
-                            dragging -> { translationY = dragDy; shadowElevation = 8f }
+                            dragging -> { translationY = dragDy + dragScrolled; shadowElevation = 8f }
                             n.id == droppedId -> {
                                 // Read in the draw phase: the new slot is already laid out, so there's no jump
                                 val slot = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == n.id }?.offset?.toFloat() ?: dropY
@@ -553,7 +558,35 @@ private fun LayersList(
                             dragStartX = down.position.x
                             dragX = down.position.x
                             dragStart = (listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == n.id }?.offset ?: 0).toFloat()
+                            dragScrolled = 0f
+                            dragGrabY = down.position.y
                             var dragged = mouseDrag
+                            val pin = pinnable?.pin()
+                            // Near the top or bottom edge the list scrolls on its own, faster the closer the
+                            // finger is to the edge — the row stays under the finger, the drop line follows
+                            val edgePx = rowPx * 1.5f
+                            dropScope.launch {
+                                var last = 0L
+                                while (dragId == n.id) {
+                                    androidx.compose.runtime.withFrameNanos { t ->
+                                        val dt = if (last == 0L) 0.016f else ((t - last) / 1e9f).coerceIn(0f, 0.05f)
+                                        last = t
+                                        val info = listState.layoutInfo
+                                        val top = info.viewportStartOffset.toFloat()
+                                        val bottom = info.viewportEndOffset.toFloat() - info.afterContentPadding
+                                        val y = dragStart + dragDy + dragGrabY
+                                        val k = when {
+                                            y < top + edgePx -> -((top + edgePx - y) / edgePx).coerceIn(0f, 1.6f)
+                                            y > bottom - edgePx -> ((y - (bottom - edgePx)) / edgePx).coerceIn(0f, 1.6f)
+                                            else -> 0f
+                                        }
+                                        if (k != 0f && dragged) {
+                                            val used = listState.dispatchRawDelta(k * k * kotlin.math.sign(k) * rowPx * 22f * dt)
+                                            if (used != 0f) { dragScrolled += used; updateTarget() }
+                                        }
+                                    }
+                                }
+                            }
                             while (true) {
                                 val ev = awaitPointerEvent()
                                 val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -587,6 +620,8 @@ private fun LayersList(
                             }
                             dragId = null
                             dragDy = 0f
+                            dragScrolled = 0f
+                            pin?.release()
                             dropTarget = null
                             dropVisual = null
                         }
