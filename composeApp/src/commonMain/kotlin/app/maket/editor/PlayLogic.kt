@@ -905,7 +905,9 @@ fun tapComponent(nodes: List<Node>, hit: PlayHit, w: Offset, fit: (List<Node>) -
     // Something went away inside an auto-layout frame (a dismissed dialog, a FAB menu's items): that
     // frame keeps its layout as it is, so nothing around it slides into the gap later
     val before = nodes.associateBy { it.id }
-    val freeze = out.nodes.filter { n -> before[n.id]?.let { it.visible && !n.visible } == true }.mapNotNull { it.parentId }.toSet()
+    // (Not a part hiding inside the tapped thing itself — a filter chip's check — that one should reflow)
+    val inside = subtree(nodes, hit.unit).map { it.id }.toSet() - hit.unit.id
+    val freeze = out.nodes.filter { n -> n.id !in inside && before[n.id]?.let { it.visible && !n.visible } == true }.mapNotNull { it.parentId }.toSet()
     if (freeze.isEmpty()) return out
     return TapOutcome(out.nodes.map { if (it.id in freeze && it.layout != null) it.copy(layout = null) else it }, out.back, out.edit, out.consumed)
 }
