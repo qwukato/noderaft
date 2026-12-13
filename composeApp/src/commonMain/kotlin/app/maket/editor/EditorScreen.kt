@@ -519,9 +519,10 @@ fun EditorScreen(
                     ) {
                         PropertyDock(state)
                     }
+                    // The sheet opens itself (card → full screen); closed from outside it slides away
                     androidx.compose.animation.AnimatedVisibility(
                         visible = showProtoDock,
-                        enter = slideInVertically(Motion.intOffsetSmooth) { it },
+                        enter = androidx.compose.animation.EnterTransition.None,
                         exit = slideOutVertically(Motion.intOffsetSmooth) { it },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     ) {
