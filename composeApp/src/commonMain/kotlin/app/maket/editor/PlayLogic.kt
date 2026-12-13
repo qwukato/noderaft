@@ -668,7 +668,22 @@ fun moveSelection(nodes: List<Node>, items: List<Node>, tapped: Node): List<Node
     if (changes.isEmpty()) return nodes
     // Order: moved parts go to the end of their new parent's children (drawn on top)
     val out = nodes.map { changes[it.id] ?: it }
-    return out.normalized()
+    return out.normalizedAround(items.first().id)
+}
+
+/**
+ * Lays out again only the component around [id] (its outermost library ancestor, else its parent): a
+ * whole-page relayout would also touch other components — a mirrored one would come undone.
+ */
+fun List<Node>.normalizedAround(id: String): List<Node> {
+    val byId = associateBy { it.id }
+    var top: Node? = byId[id]?.parentId?.let { byId[it] }
+    var n: Node? = byId[id]
+    while (n != null) { if (n.libKey != null) top = n; n = n.parentId?.let { byId[it] } }
+    val root = top ?: return this
+    val ids = setOf(root.id) + descendantIds(root.id)
+    val laid = filter { it.id in ids }.normalized().associateBy { it.id }
+    return map { laid[it.id] ?: it }
 }
 
 /** Whether a shape at [b] belongs to item [i] alone: next to it and to none of the other items. */
@@ -722,7 +737,7 @@ private fun toggleFilterChip(nodes: List<Node>, chip: Node, items: List<Node>): 
             out.add(i + 1, tint(template).copy(id = template.id + "-" + chip.id, parentId = chip.id, visible = true, x = chip.x + 8f, y = chip.y + (chip.h - template.h) / 2f))
         }
     }
-    return out.normalized()
+    return out.normalizedAround(chip.id)
 }
 
 /** Gives [to] the look of [from]; a check icon only [from] has is copied in, one only [to] has goes. */
@@ -744,7 +759,7 @@ private fun moveSelectionPair(nodes: List<Node>, from: Node, to: Node, items: Li
         val i = out.indexOfFirst { it.id == to.id }
         out.add(i + 1, check.copy(id = check.id + "-" + to.id, parentId = to.id, x = to.x + (check.x - from.x), y = to.y + (check.y - from.y)))
     } else if (drop != null) out.removeAll { it.id == drop.id }
-    return out.normalized()
+    return out.normalizedAround(to.id)
 }
 
 /**

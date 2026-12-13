@@ -70,7 +70,7 @@ import kotlin.test.Test
 class PlayVariantsTest {
     private val out = File("build/screenshots").apply { mkdirs() }
 
-    private class Case(val name: String, val build: (Offset) -> List<Node>, val libKey: String, val props: Map<String, String>)
+    private class Case(val name: String, val build: (Offset) -> List<Node>, val libKey: String, val props: Map<String, String>, val post: ((List<Node>) -> List<Node>)? = null)
 
     private fun cases(): List<Case> {
         val list = ArrayList<Case>()
@@ -101,8 +101,9 @@ class PlayVariantsTest {
         }
         val pick = listOf("p-switch", "p-navbar", "p-button-group", "p-slider", "p-toolbar", "p-chip", "segmented", "tabs", "radio", "chip-filter", "p-fab-menu")
         for (c in list.filter { it.name.substringBefore(' ') in pick && (it.props.isEmpty() || it.name.endsWith("default")) }.toList()) {
-            list += Case(c.name.substringBefore(' ') + " turned 90", { o -> turned(c.build(o), 90f) }, c.libKey, c.props)
-            list += Case(c.name.substringBefore(' ') + " mirrored", { o -> mirrored(c.build(o)) }, c.libKey, c.props)
+            // Turned / mirrored after it's laid out, as the editor does it
+            list += Case(c.name.substringBefore(' ') + " turned 90", c.build, c.libKey, c.props) { l -> turned(l, 90f) }
+            list += Case(c.name.substringBefore(' ') + " mirrored", c.build, c.libKey, c.props) { l -> mirrored(l) }
         }
         return list
     }
@@ -127,7 +128,7 @@ class PlayVariantsTest {
                             chunk.forEach { case ->
                                 val data = remember(case.name) {
                                     val fit = { l: List<Node> -> fitTextNodes(l, m) }
-                                    val built = fit(case.build(Offset(40f, 40f))).normalized()
+                                    val built = fit(case.build(Offset(40f, 40f))).normalized().let { case.post?.invoke(it) ?: it }
                                     val roots = built.filter { r -> built.none { it.id == r.parentId } }
                                     val b = unionBounds(roots)!!
                                     val frame = Node(newId(), NodeType.FRAME, "Screen", null, 0f, 0f, b.right + 40f, b.bottom + 40f, fills = listOf(Fill(0xFFFEF7FF)))

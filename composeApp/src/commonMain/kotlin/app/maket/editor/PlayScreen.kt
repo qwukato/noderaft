@@ -416,7 +416,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         nodes = if (editingComponent) {
             val comp = componentFor(n.libKey) ?: return
             nodes.withComponentProps(id, comp.defaults + n.libProps + ("value" to text) + ("state" to if (focused) "focused" else "default"), ::fit)
-        } else fit(nodes.map { if (it.id == id) it.copy(text = text) else it }).normalized()
+        } else fit(nodes.map { if (it.id == id) it.copy(text = text) else it }).normalizedAround(id)
     }
     fun stopEditing() {
         val id = editing ?: return
