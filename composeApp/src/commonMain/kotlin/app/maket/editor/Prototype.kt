@@ -270,7 +270,8 @@ fun EditorState.noodles(): List<Noodle> {
             val t = r.target?.let { map[it] }?.takeIf { (r.action.toFrame && it.parentId == null) || (r.action.toLayer && it.id != n.id) }
             val incoming = t != null && t.id in sel
             if (!mine && !incoming) return@forEachIndexed
-            val emph = (sel.isNotEmpty() && (n.id in sel || incoming)) || (open?.first == n.id && open.second == i)
+            val hov = protoHover
+            val emph = (sel.isNotEmpty() && (n.id in sel || incoming)) || (open?.first == n.id && open.second == i) || (hov?.first == n.id && hov.second == i)
             if (t != null) {
                 val c = curve(s, screenRect(t), d)
                 out += Noodle(n.id, i, r, c[0], c[3], c[1], c[2], t.id, null, emph)
@@ -422,6 +423,7 @@ internal suspend fun AwaitPointerEventScope.protoGesture(state: EditorState, dow
                     if (from !in state.selection) state.selection = setOf(from)
                     state.addInteraction(from, drop.target)
                     Haptics.play(Haptic.CONFIRM)
+                    state.nodeMap[drop.target]?.let { t -> state.toast(tr("Connected to “${t.name}”", "Связано с «${t.name}»")) }
                 }
             } else {
                 val nd = (hit as ProtoHit.End).noodle
@@ -530,6 +532,17 @@ internal fun DrawScope.drawPrototype(state: EditorState, measurer: TextMeasurer,
         val b = state.toScreen(Offset(t.x + t.w, t.y + t.h))
         drawRect(primary.copy(alpha = 0.08f), a, Size(b.x - a.x, b.y - a.y))
         drawRect(primary, a, Size(b.x - a.x, b.y - a.y), style = Stroke(2.5f * d))
+    }
+
+    // The frame the connection under the mouse leads to
+    val hov = state.protoHover
+    if (drag == null && hov != null) {
+        state.interactionsOf(hov.first).getOrNull(hov.second)?.target?.let { map[it] }?.let { t ->
+            val a = state.toScreen(Offset(t.x, t.y))
+            val b = state.toScreen(Offset(t.x + t.w, t.y + t.h))
+            drawRect(primary.copy(alpha = 0.06f), a, Size(b.x - a.x, b.y - a.y))
+            drawRect(primary, a, Size(b.x - a.x, b.y - a.y), style = Stroke(1.5f * d))
+        }
     }
 
     // Connections

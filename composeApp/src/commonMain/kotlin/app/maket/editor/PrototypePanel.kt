@@ -130,6 +130,7 @@ import app.maket.model.Reaction
 import app.maket.model.allInteractions
 import app.maket.model.canonical
 import app.maket.model.descendantIds
+import app.maket.model.displayName
 import app.maket.platform.isDesktopPlatform
 import app.maket.ui.Haptic
 import app.maket.ui.Haptics
@@ -487,15 +488,32 @@ fun PrototypePanel(state: EditorState, compact: Boolean) {
                 HowToGroup(compact)
             }
             else -> {
+                if (!compact) LayerHeader(state, n)
                 if (n.parentId == null && n.type == NodeType.FRAME && n.libKey == null) FlowStartGroup(state, n, compact)
                 InteractionsGroup(state, n, compact)
-                if (n.isContainer) ScrollGroup(state, n, compact)
+                if (n.type == NodeType.FRAME && n.libKey == null) ScrollGroup(state, n, compact)
                 val map = state.nodeMap
                 var p = n.parentId?.let { map[it] }
                 var scroller: Node? = null
                 while (p != null) { if (p.overflow != 0) { scroller = p; break }; p = p.parentId?.let { map[it] } }
                 if (scroller != null) PositionGroup(state, n, scroller, compact)
             }
+        }
+    }
+}
+
+/** The selected layer's name and kind, above its interactions. */
+@Composable
+private fun LayerHeader(state: EditorState, n: Node) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(n.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val count = n.allInteractions.size
+            Text(
+                n.type.displayName() + " · " + if (count == 0) tr("no interactions", "нет взаимодействий") else tr("$count interaction" + (if (count == 1) "" else "s"), "взаимодействий: $count"),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1,
+            )
         }
     }
 }

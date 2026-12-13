@@ -163,6 +163,7 @@ fun EditorCanvas(
 
     val cursor = when {
         state.tool == Tool.HAND || state.spaceDown || state.panning -> PointerIcon.Hand
+        state.prototypeMode && state.protoCursor -> PointerIcon.Hand
         state.tool == Tool.TEXT -> PointerIcon.Text
         state.tool != Tool.SELECT -> PointerIcon.Crosshair
         else -> PointerIcon.Default
@@ -332,12 +333,23 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.hoverAnd
                     if (ch.type == PointerType.Mouse && !e.buttons.isPrimaryPressed) {
                         val w = state.toWorld(ch.position)
                         if (state.tool == Tool.PEN) state.penHover = w
-                        // Prototype mode: the layer keeps its ⊕ while the pointer is on it
+                        // Prototype mode: the layer keeps its ⊕ while the pointer is on it; a connection under it lights up
                         val onHandle = state.prototypeMode && state.protoHandleNodes().any { (state.protoHandlePos(it) - ch.position).getDistance() <= 14f * state.density }
+                        if (state.prototypeMode) {
+                            val ph = if (onHandle) null else state.protoHitAt(ch.position, false)
+                            val hv = when (ph) {
+                                is ProtoHit.End -> ph.noodle.from to ph.noodle.index
+                                is ProtoHit.Body -> ph.noodle.from to ph.noodle.index
+                                else -> null
+                            }
+                            if (hv != state.protoHover) state.protoHover = hv
+                            val cur = onHandle || ph != null
+                            if (cur != state.protoCursor) state.protoCursor = cur
+                        }
                         if (!onHandle) state.hoverId = if (state.tool == Tool.SELECT) state.hitTest(w, false)?.let { state.selectable(it, e.keyboardModifiers.isCtrlPressed) }?.id else null
                     }
                 }
-                PointerEventType.Exit -> state.hoverId = null
+                PointerEventType.Exit -> { state.hoverId = null; state.protoHover = null; state.protoCursor = false }
                 else -> {}
             }
         }

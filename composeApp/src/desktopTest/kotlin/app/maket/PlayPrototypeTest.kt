@@ -73,8 +73,10 @@ class PlayPrototypeTest {
     // ------------------------------------------------------------------ a document with a prototype
 
     private fun protoDoc(): Document {
+        val lang = I18n.language
         I18n.language = AppLanguage.EN
         val doc = Example.document(1L)
+        I18n.language = lang
         val page = doc.pages.first()
         val nodes = page.nodes.toMutableList()
         fun id(name: String) = nodes.first { it.name == name }.id
