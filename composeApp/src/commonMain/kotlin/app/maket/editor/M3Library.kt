@@ -1046,6 +1046,8 @@ val ParamProgress = ParamComponent(
     val wavy = v.on("wavy")
     // Where the wave is in its travel (Play mode moves it; the editor shows it at rest)
     val phase = v.num("_phase", 0f)
+    // …and how far a circular one has turned (Play mode spins it)
+    val turn = v.num("_rot", 0f)
     if (v["type"] == "circular") {
         // Container grows with the track, so thick indicators keep their proportions
         val amp = if (wavy) th * 0.3f + 0.8f else 0f
@@ -1058,12 +1060,12 @@ val ParamProgress = ParamComponent(
         val sweep = 360f * value
         when {
             value <= 0.001f -> node(Node(newId(), NodeType.ELLIPSE, "Track", null, 0f, 0f, r * 2f, r * 2f, strokes = listOf(StrokeStyle(M3.secondaryContainer, th))), c - r, c - r, f)
-            value >= 0.999f -> poly("Indicator", arcPts(c, r, 0f, 360f, amp, if (wavy) 12f else 0f, phase), f, StrokeStyle(M3.primary, th, round = true))
+            value >= 0.999f -> poly("Indicator", arcPts(c, r, turn, 360f, amp, if (wavy) 12f else 0f, phase), f, StrokeStyle(M3.primary, th, round = true))
             else -> {
                 val trackSweep = 360f - sweep - gapDeg * 2f
-                if (trackSweep > 0.5f) poly("Track", arcPts(c, r, sweep + gapDeg, trackSweep), f, StrokeStyle(M3.secondaryContainer, th, round = true))
+                if (trackSweep > 0.5f) poly("Track", arcPts(c, r, turn + sweep + gapDeg, trackSweep), f, StrokeStyle(M3.secondaryContainer, th, round = true))
                 // Waves keep a constant length along the arc
-                poly("Indicator", arcPts(c, r, 0f, sweep, amp, if (wavy) 12f * value else 0f, phase), f, StrokeStyle(M3.primary, th, round = true))
+                poly("Indicator", arcPts(c, r, turn, sweep, amp, if (wavy) 12f * value else 0f, phase), f, StrokeStyle(M3.primary, th, round = true))
             }
         }
     } else {

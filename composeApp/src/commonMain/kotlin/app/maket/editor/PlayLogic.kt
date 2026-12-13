@@ -9,6 +9,8 @@ import app.maket.model.Fill
 import app.maket.model.Node
 import app.maket.model.NodeType
 import app.maket.model.Pt
+import app.maket.model.flipped
+import app.maket.model.rotatePoint
 import app.maket.model.Reaction
 import app.maket.model.StrokeStyle
 import app.maket.model.bounds
@@ -44,6 +46,9 @@ class PlayHit(
 ) {
     /** The interaction a tap runs: the part's own, or the nearest one on a layer above it. */
     var reaction: Reaction? = null
+
+    /** Set when the component is turned or mirrored: the hit's parts are in its own upright space. */
+    var space: CompSpace? = null
 
     val index: Int get() = items.indexOfFirst { it.id == unit.id }
 }
@@ -148,8 +153,90 @@ private fun touchTarget(n: Node): Rect {
 private fun railIcons(nodes: List<Node>, root: Node): List<Node> =
     nodes.filter { it.parentId == root.id && it.type == NodeType.PATH && it.name.startsWith("Icon") }.sortedBy { it.y }
 
+/**
+ * A component's own upright space. A component turned or mirrored in the editor is worked on as if it
+ * weren't — taps, selections, rebuilt settings all assume an upright layout — and turned back after.
+ */
+class CompSpace(val rootId: String, val pivot: Offset, val rot: Float, val fh: Boolean, val fv: Boolean) {
+    private fun subtreeIds(list: List<Node>): Set<String> = setOf(rootId) + list.descendantIds(rootId)
+    private fun mirror(list: List<Node>, ids: Set<String>): List<Node> {
+        var l = list
+        val around = Rect(pivot.x - 1f, pivot.y - 1f, pivot.x + 1f, pivot.y + 1f)
+        if (fh) l = l.map { if (it.id in ids) it.flipped(true, around) else it }
+        if (fv) l = l.map { if (it.id in ids) it.flipped(false, around) else it }
+        return l
+    }
+    fun toLocal(list: List<Node>): List<Node> {
+        val ids = subtreeIds(list)
+        return mirror(list.rotateSubtree(ids, pivot, -rot), ids)
+    }
+    fun toWorld(list: List<Node>): List<Node> {
+        val ids = subtreeIds(list)
+        return mirror(list, ids).rotateSubtree(ids, pivot, rot)
+    }
+    fun pointToLocal(p: Offset): Offset {
+        val q = rotatePoint(p, pivot, -rot)
+        return Offset(if (fh) 2f * pivot.x - q.x else q.x, if (fv) 2f * pivot.y - q.y else q.y)
+    }
+}
+
+private val spaceCache = HashMap<String, Pair<Node, CompSpace?>>()
+
+/** Whether [root] is turned or mirrored, and how (null when it stands as built). */
+fun spaceOf(nodes: List<Node>, root: Node): CompSpace? {
+    spaceCache[root.id]?.let { (n, sp) -> if (n === root) return sp }
+    val sp = computeSpace(nodes, root)
+    if (spaceCache.size > 256) spaceCache.clear()
+    spaceCache[root.id] = root to sp
+    return sp
+}
+
+private fun computeSpace(nodes: List<Node>, root: Node): CompSpace? {
+    val pivot = root.center()
+    val rot = root.rotation
+    val sub = subtree(nodes, root)
+    var fh = false
+    var fv = false
+    val texts = sub.filter { it.type == NodeType.TEXT }
+    if (texts.isNotEmpty()) {
+        // A mirrored component carries mirrored texts
+        fh = texts.count { it.flipX } * 2 > texts.size
+        fv = texts.count { it.flipY } * 2 > texts.size
+    } else {
+        // No text to tell: compare with the component as it's built — parts on the other side = mirrored
+        val fresh = componentFor(root.libKey)?.let { c -> c.build(Offset(root.x, root.y), c.defaults + root.libProps) }
+            ?: M3Library.firstOrNull { it.key == root.libKey && it.param == null }?.build?.invoke(Offset(root.x, root.y))
+        if (fresh != null && fresh.isNotEmpty()) {
+            val fRoot = fresh.first { r -> fresh.none { it.id == r.parentId } }
+            val anchor: (Node) -> String? = { n -> if (n.id == root.id || n.id == fRoot.id) "root" else null }
+            val ok = playKeys(sub, anchor)
+            val fk = playKeys(fresh, anchor)
+            val freshBy = fresh.associateBy { fk[it.id] }
+            var bestX = 0f; var bestY = 0f
+            for (o in sub) {
+                if (o.id == root.id) continue
+                val f = freshBy[ok[o.id]] ?: continue
+                val dl = rotatePoint(o.center(), pivot, -rot) - pivot
+                val df = f.center() - fRoot.center()
+                if (abs(df.x) > bestX && abs(df.x) > 2f) { bestX = abs(df.x); fh = (dl.x > 0f) != (df.x > 0f) }
+                if (abs(df.y) > bestY && abs(df.y) > 2f) { bestY = abs(df.y); fv = (dl.y > 0f) != (df.y > 0f) }
+            }
+        }
+    }
+    if (rot == 0f && !fh && !fv) return null
+    return CompSpace(root.id, pivot, rot, fh, fv)
+}
+
 /** Finds what reacts under [w]: a layer with an interaction, else the part of a library component. */
 fun playHit(nodes: List<Node>, frameId: String, w: Offset): PlayHit? {
+    val root = hitChain(nodes, frameId, w).firstOrNull { it.libKey != null }
+    val sp = root?.let { spaceOf(nodes, it) } ?: return playHitUpright(nodes, frameId, w)
+    val h = playHitUpright(sp.toLocal(nodes), frameId, sp.pointToLocal(w)) ?: return null
+    h.space = sp
+    return h
+}
+
+private fun playHitUpright(nodes: List<Node>, frameId: String, w: Offset): PlayHit? {
     val chain = hitChain(nodes, frameId, w)
     if (chain.isEmpty()) return null
     val tree = buildTree(nodes)
@@ -308,7 +395,9 @@ private fun smallControl(nodes: List<Node>, hit: PlayHit, tree: Map<String?, Lis
 }
 
 /** What shrinks while pressed and to what scale; null when nothing should (fields, sliders, bars). */
-fun squishOf(nodes: List<Node>, hit: PlayHit): Pair<String, Float>? {
+fun squishOf(nodes: List<Node>, hit: PlayHit): Pair<String, Float>? = squishUpright(hit.space?.toLocal(nodes) ?: nodes, hit)
+
+private fun squishUpright(nodes: List<Node>, hit: PlayHit): Pair<String, Float>? {
     if (!hit.feedback) return null
     val key = hit.root?.libKey
     if (key == "p-slider" || key == "p-text-field" || key == "tf-error" || key == "tabs") return null
@@ -335,9 +424,19 @@ private fun contentColor(n: Node, tree: Map<String?, List<Node>>): Long {
 }
 
 /** The M3 state layer for a pressed / hovered part: its shape (world coordinates) and tint. */
-class StateLayer(val shape: Path, val color: Long)
+class StateLayer(val shape: Path, val color: Long) {
+    /** The component's upright space the shape is in (null: world), and its layers there. */
+    var space: CompSpace? = null
+    var local: List<Node> = emptyList()
+}
 
 fun stateLayer(nodes: List<Node>, hit: PlayHit): StateLayer? {
+    val sp = hit.space ?: return stateLayerUpright(nodes, hit)
+    val local = sp.toLocal(nodes)
+    return stateLayerUpright(local, hit)?.also { it.space = sp; it.local = local }
+}
+
+private fun stateLayerUpright(nodes: List<Node>, hit: PlayHit): StateLayer? {
     if (!hit.feedback) return null
     val key = hit.root?.libKey
     // Sliders show the handle narrowing; text fields show focus — neither gets a press layer
@@ -391,6 +490,12 @@ fun stateLayer(nodes: List<Node>, hit: PlayHit): StateLayer? {
  * button group widens while its neighbours give way, a switch's thumb grows, a slider's handle narrows.
  */
 fun pressedLook(nodes: List<Node>, hit: PlayHit, p: Float): List<Node> {
+    if (p <= 0.001f || !hit.feedback) return nodes
+    val sp = hit.space ?: return pressedLookUpright(nodes, hit, p)
+    return sp.toWorld(pressedLookUpright(sp.toLocal(nodes), hit, p))
+}
+
+private fun pressedLookUpright(nodes: List<Node>, hit: PlayHit, p: Float): List<Node> {
     if (p <= 0.001f || !hit.feedback) return nodes
     val c = hit.container
     val tree = buildTree(nodes)
@@ -900,6 +1005,18 @@ fun playKeys(list: List<Node>, anchor: (Node) -> String?): Map<String, String> {
 
 /** A tap on [hit]: configurable components change their settings, the rest go through [tapStatic]. */
 fun tapComponent(nodes: List<Node>, hit: PlayHit, w: Offset, fit: (List<Node>) -> List<Node>): TapOutcome {
+    val sp = hit.space
+    if (sp != null) {
+        // Worked on upright, turned back (the component keeps its turn / mirror after any rebuild)
+        val local = sp.toLocal(nodes)
+        val o = tapComponentUpright(local, hit, sp.pointToLocal(w), fit)
+        if (o.nodes === local) return TapOutcome(nodes, o.back, o.edit, o.consumed)
+        return TapOutcome(sp.toWorld(o.nodes), o.back, o.edit, o.consumed)
+    }
+    return tapComponentUpright(nodes, hit, w, fit)
+}
+
+private fun tapComponentUpright(nodes: List<Node>, hit: PlayHit, w: Offset, fit: (List<Node>) -> List<Node>): TapOutcome {
     val out = tapComponentRaw(nodes, hit, w, fit)
     if (out.nodes === nodes) return out
     // Something went away inside an auto-layout frame (a dismissed dialog, a FAB menu's items): that

@@ -849,13 +849,20 @@ internal fun DrawScope.drawStateLayer(
     val sl = stateLayer(nodes, hit) ?: return
     val tint = Color(sl.color)
     val k = squish?.second ?: 1f
-    val c = squish?.let { (id, _) -> nodes.firstOrNull { it.id == id }?.center() }
-    withTransform({ if (k != 1f && c != null) scale(k, k, c) }) {
+    val sp = sl.space
+    // A turned or mirrored component: the layer is drawn in its upright space and turned with it
+    val within = if (sp != null) sl.local else nodes
+    val c = squish?.let { (id, _) -> within.firstOrNull { it.id == id }?.center() }
+    val rip = if (sp != null && ripple != null) sp.pointToLocal(ripple) else ripple
+    withTransform({
+        if (sp != null) { rotate(sp.rot, sp.pivot); scale(if (sp.fh) -1f else 1f, if (sp.fv) -1f else 1f, sp.pivot) }
+        if (k != 1f && c != null) scale(k, k, c)
+    }) {
         clipPath(sl.shape) {
             if (alpha > 0.001f) drawPath(sl.shape, tint.copy(alpha = alpha))
-            if (ripple != null && rippleAlpha > 0.01f) {
+            if (rip != null && rippleAlpha > 0.01f) {
                 val b = sl.shape.getBounds()
-                drawCircle(tint.copy(alpha = 0.12f * rippleAlpha), radius = max(b.width, b.height) * 1.1f * rippleGrow, center = ripple)
+                drawCircle(tint.copy(alpha = 0.12f * rippleAlpha), radius = max(b.width, b.height) * 1.1f * rippleGrow, center = rip)
             }
         }
     }

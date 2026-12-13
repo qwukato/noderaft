@@ -119,16 +119,10 @@ fun DropdownMenu(
     Popup(popupPositionProvider = provider, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
         AnimatedVisibility(
             vis,
-            // Straight down from the anchor (or up, when it opened above): the menu unrolls along one
-            // axis like an M3 Expressive menu, instead of growing diagonally out of a corner
-            enter = fadeIn(tween(120)) + androidx.compose.animation.expandVertically(
-                spring(dampingRatio = 0.9f, stiffness = 520f, visibilityThreshold = IntSize.VisibilityThreshold),
-                expandFrom = if (origin.pivotFractionY > 0.5f) Alignment.Bottom else Alignment.Top,
-            ),
-            exit = fadeOut(tween(150, delayMillis = 30)) + androidx.compose.animation.shrinkVertically(
-                tween(190, easing = androidx.compose.animation.core.FastOutLinearInEasing),
-                shrinkTowards = if (origin.pivotFractionY > 0.5f) Alignment.Bottom else Alignment.Top,
-            ),
+            // Grows from the middle of its top (or bottom) edge: straight down from the anchor, not
+            // diagonally out of a corner
+            enter = fadeIn(tween(110)) + scaleIn(spring(dampingRatio = 0.82f, stiffness = 700f), initialScale = 0.86f, transformOrigin = TransformOrigin(0.5f, origin.pivotFractionY)),
+            exit = fadeOut(tween(170, delayMillis = 20)) + scaleOut(tween(190), targetScale = 0.92f, transformOrigin = TransformOrigin(0.5f, origin.pivotFractionY)),
         ) {
             Surface(
                 shape = shape, color = containerColor, shadowElevation = 3.dp, tonalElevation = 2.dp,

@@ -97,10 +97,10 @@ class PlayMotionTest {
                         // Loading indicator and wavy progress over time
                         val live = inFrame(comp("p-loading", mapOf("size" to "96"), Offset(40f, 40f)) + comp("p-progress", mapOf("wavy" to "true", "width" to "240"), Offset(40f, 200f)) +
                             comp("p-progress", mapOf("type" to "circular", "wavy" to "true", "value" to "70"), Offset(200f, 40f)))
-                        res += "live" to listOf(0f, 0.15f, 0.3f, 0.45f, 0.6f, 0.9f, 1.3f).map { t -> liveMotion(live, t) to emptyMap<String, Float>() }
+                        res += "live" to listOf(0f, 0.1f, 0.2f, 0.35f, 0.65f, 1.3f, 1.95f).map { t -> liveMotion(live, t) to emptyMap<String, Float>() }
                         val s0 = liveMotion(live, 0f).first { it.name == "Shape" }
                         val s1 = liveMotion(live, 0.5f).first { it.name == "Shape" }
-                        report.appendLine("loading t0 sides=${s0.sides} ratio=${s0.innerRatio} rot=${s0.rotation}; t0.5 sides=${s1.sides} ratio=${s1.innerRatio} rot=${s1.rotation}")
+                        report.appendLine("loading t0 pts=${s0.points.size} first=${s0.points.first()}; t0.5 first=${s1.points.first()}")
                         val w0 = liveMotion(live, 0f).first { it.name == "Indicator" }.points.take(3)
                         val w1 = liveMotion(live, 0.3f).first { it.name == "Indicator" }.points.take(3)
                         report.appendLine("wave moves: ${w0 != w1}")

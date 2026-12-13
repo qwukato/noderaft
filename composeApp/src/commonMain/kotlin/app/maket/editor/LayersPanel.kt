@@ -591,9 +591,10 @@ private fun LayersList(
                                 val ev = awaitPointerEvent()
                                 val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                                 if (!ch.pressed) break
-                                val dy = ch.position.y - ch.previousPosition.y
                                 ch.consume()
-                                dragDy += dy
+                                // Where the finger is on the row now vs where it grabbed it: the row is moved by that
+                                // much. Measured against the row itself, so it holds while the list scrolls under it
+                                dragDy += ch.position.y - dragGrabY
                                 dragX = ch.position.x
                                 if (!dragged && kotlin.math.abs(dragDy) > slopPx) dragged = true
                                 if (dragged) updateTarget()
