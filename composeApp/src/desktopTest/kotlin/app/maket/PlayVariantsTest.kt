@@ -48,6 +48,9 @@ import app.maket.model.Node
 import app.maket.model.NodeType
 import app.maket.model.newId
 import app.maket.model.normalized
+import app.maket.model.center
+import app.maket.model.flipped
+import app.maket.model.rotateSubtree
 import app.maket.model.unionBounds
 import app.maket.ui.AppLanguage
 import app.maket.ui.I18n
@@ -86,6 +89,21 @@ class PlayVariantsTest {
             for ((label, props) in variants) list += Case("${c.id} $label", { o -> c.build(o, props).themed() }, c.id, props)
         }
         for (item in M3Library) if (item.param == null) list += Case(item.key, item.build, item.key, emptyMap())
+        // Turned and mirrored, as a person may do in the editor: they must keep working
+        fun turned(l: List<Node>, deg: Float): List<Node> {
+            val r = l.first { n -> l.none { it.id == n.parentId } }
+            return l.rotateSubtree(l.map { it.id }.toSet(), r.center(), deg)
+        }
+        fun mirrored(l: List<Node>): List<Node> {
+            val r = l.first { n -> l.none { it.id == n.parentId } }
+            val b = Rect(r.x, r.y, r.x + r.w, r.y + r.h)
+            return l.map { it.flipped(true, b) }
+        }
+        val pick = listOf("p-switch", "p-navbar", "p-button-group", "p-slider", "p-toolbar", "p-chip", "segmented", "tabs", "radio", "chip-filter", "p-fab-menu")
+        for (c in list.filter { it.name.substringBefore(' ') in pick && (it.props.isEmpty() || it.name.endsWith("default")) }.toList()) {
+            list += Case(c.name.substringBefore(' ') + " turned 90", { o -> turned(c.build(o), 90f) }, c.libKey, c.props)
+            list += Case(c.name.substringBefore(' ') + " mirrored", { o -> mirrored(c.build(o)) }, c.libKey, c.props)
+        }
         return list
     }
 
