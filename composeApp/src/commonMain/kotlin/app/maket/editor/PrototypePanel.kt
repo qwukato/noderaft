@@ -109,6 +109,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.gestures.draggable
+import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -1317,17 +1320,63 @@ fun PrototypeDock(state: EditorState, modifier: Modifier = Modifier) {
             state.ensureSelectionVisible(bottom = state.dockHeight + 32f * state.density)
         }
     }
+    // Like the other sheets: pull up to make it taller, swipe down to shrink and then close
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    val baseH = with(dens) { 400.dp.toPx() }
+    val fullH = (androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height * 0.78f).coerceAtLeast(baseH)
+    val dismissPx = with(dens) { 72.dp.toPx() }
+    var maxH by remember { mutableFloatStateOf(baseH) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    val sheetScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun dragBy(d: Float): Float {
+        var left = d
+        if (left < 0f) {
+            val take = maxOf(left, -dragY); dragY += take; left -= take
+            val grow = maxOf(left, -(fullH - maxH)); maxH -= grow; left -= grow
+        } else if (left > 0f) {
+            val shrink = minOf(left, maxH - baseH); maxH -= shrink; left -= shrink
+            dragY += left; left = 0f
+        }
+        return d - left
+    }
+    fun settle(v: Float) {
+        if (dragY > dismissPx || (v > 900f && maxH <= baseH + 1f)) { Haptics.play(Haptic.CLICK); state.dockOpen = false; return }
+        val y0 = dragY
+        val h0 = maxH
+        val hTarget = if (v < -600f || (v <= 600f && maxH > (baseH + fullH) / 2f)) fullH else baseH
+        sheetScope.launch {
+            androidx.compose.animation.core.Animatable(0f).animateTo(1f, Motion.smooth()) {
+                dragY = y0 * (1f - value)
+                maxH = h0 + (hTarget - h0) * value
+            }
+        }
+    }
+    val dragState = androidx.compose.foundation.gestures.rememberDraggableState { d -> dragBy(d) }
+    val dragMod = Modifier.draggable(dragState, androidx.compose.foundation.gestures.Orientation.Vertical, onDragStopped = { v -> settle(v) })
+    val nested = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset =
+                if (available.y < 0f && (dragY > 0f || maxH < fullH)) Offset(0f, dragBy(available.y)) else Offset.Zero
+            override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset =
+                if (available.y > 0f && source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) Offset(0f, dragBy(available.y)) else Offset.Zero
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                if (dragY > 0f || (maxH > baseH + 1f && maxH < fullH - 1f)) { settle(available.y); return available }
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
     Surface(
-        modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp).onSizeChanged { state.dockHeight = it.height.toFloat() },
+        modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp).onSizeChanged { state.dockHeight = it.height.toFloat() }
+            .graphicsLayer { translationY = dragY },
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = (app.maket.platform.deviceCornerRadius() - 8.dp).coerceAtLeast(20.dp), bottomEnd = (app.maket.platform.deviceCornerRadius() - 8.dp).coerceAtLeast(20.dp)),
         color = colors.surfaceContainerLow,
         shadowElevation = 8.dp,
     ) {
         Column {
-            Box(Modifier.fillMaxWidth().height(24.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { state.dockOpen = false }, contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(28.dp).then(dragMod).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { state.dockOpen = false }, contentAlignment = Alignment.Center) {
                 Box(Modifier.size(32.dp, 4.dp).clip(CircleShape).background(colors.onSurfaceVariant.copy(alpha = 0.4f)))
             }
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().then(dragMod).padding(start = 16.dp, end = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
                     Icon(Icons.Outlined.TouchApp, null, Modifier.size(20.dp), tint = colors.onPrimaryContainer)
                 }
@@ -1341,7 +1390,7 @@ fun PrototypeDock(state: EditorState, modifier: Modifier = Modifier) {
                 }
                 app.maket.ui.components.TipIconButton(Icons.Outlined.KeyboardArrowDown, tr("Hide", "Скрыть"), { state.dockOpen = false })
             }
-            Column(Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(max = with(dens) { maxH.toDp() }).nestedScroll(nested).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
                 PrototypePanel(state, compact = true)
             }
         }
