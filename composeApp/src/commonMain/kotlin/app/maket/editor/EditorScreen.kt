@@ -287,6 +287,8 @@ fun EditorScreen(
             state.tool != Tool.SELECT -> state.tool = Tool.SELECT
             state.dockOpen -> state.dockOpen = false
             state.selection.isNotEmpty() -> state.clearSelection()
+            // Back from prototyping returns to designing before it leaves the file
+            state.prototypeMode -> state.setPrototypeMode(false)
             else -> exit()
         }
     }
