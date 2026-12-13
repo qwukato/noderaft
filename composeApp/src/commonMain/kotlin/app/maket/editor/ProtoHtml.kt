@@ -238,7 +238,7 @@ function closeOv(o,instant){if(o.closing)return;o.closing=true;overlays=overlays
 function closeAll(i){overlays.slice().forEach(o=>closeOv(o,i));}
 function restart(id){closeAll(true);clearTimers();startId=id||startId;stack=[{id:startId,via:null}];if(curScr){curScr.remove();curScr=null;}show(stack[0],null,false);}
 backBtn.onclick=()=>back();document.getElementById('restart').onclick=()=>restart();
-if(P.flows.length>1){flowSel.hidden=false;P.flows.forEach(fl=>{const op=document.createElement('option');op.value=fl.frame;op.textContent='▶ '+fl.name;flowSel.appendChild(op)});flowSel.onchange=()=>restart(flowSel.value);}
+if(P.flows.length>1){flowSel.hidden=false;P.flows.forEach(fl=>{const op=document.createElement('option');op.value=fl.frame;op.textContent='▶︎ '+fl.name;flowSel.appendChild(op)});flowSel.onchange=()=>restart(flowSel.value);}
 view.addEventListener('pointerdown',ev=>{if(!(ev.target.classList&&ev.target.classList.contains('hs'))){view.classList.add('hint');setTimeout(()=>view.classList.remove('hint'),700);}},true);
 document.addEventListener('keydown',ev=>{let k=ev.key;if(k===' ')k='Space';else if(k.length===1)k=k.toUpperCase();
  const top=overlays.length?overlays[overlays.length-1].f:F[stack[stack.length-1].id];const r=top.keys.find(x=>x.key===k);

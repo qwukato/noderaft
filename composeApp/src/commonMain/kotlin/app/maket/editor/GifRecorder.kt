@@ -236,7 +236,8 @@ class GifWriter(val width: Int, val height: Int) {
             for (x in 0 until width) {
                 val c = argb[row + x]
                 // Ordered (Bayer) dithering: the same pattern every frame, so still areas never shimmer
-                val t = (BAYER[(y and 3) * 4 + (x and 3)] + 0.5f) / 16f - 0.5f
+                // Threshold in [0, 1): rounds each channel up or down so the pattern averages to the true colour
+                val t = (BAYER[(y and 3) * 4 + (x and 3)] + 0.5f) / 16f
                 val ri = (((c shr 16) and 0xFF) / 51f + t).toInt().coerceIn(0, 5)
                 val gi = (((c shr 8) and 0xFF) / 42.5f + t).toInt().coerceIn(0, 6)
                 val bi = ((c and 0xFF) / 51f + t).toInt().coerceIn(0, 5)
