@@ -236,7 +236,7 @@ class PlayPrototypeTest {
         }
         try {
             var t = 0L
-            val frame = { scene.render(t); t += 16_000_000L }
+            val frame = { scene.render(t).close(); t += 16_000_000L }
             repeat(10) { frame() }
             Thread.sleep(300)
             repeat(10) { frame() }

@@ -271,7 +271,7 @@ class PlayVariantsTest {
             }
             try {
                 var t = 0L
-                repeat(3) { scene.render(t); t += 16_000_000L }
+                repeat(3) { scene.render(t).close(); t += 16_000_000L }
                 val png = scene.render(t).encodeToData(EncodedImageFormat.PNG) ?: return@forEachIndexed
                 File(out, "var_${(page + 1).toString().padStart(2, '0')}.png").writeBytes(png.bytes)
             } finally {

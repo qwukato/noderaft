@@ -128,7 +128,7 @@ class PlayMotionTest {
         }
         try {
             var t = 0L
-            repeat(3) { scene.render(t); t += 16_000_000L }
+            repeat(3) { scene.render(t).close(); t += 16_000_000L }
             val png = scene.render(t).encodeToData(EncodedImageFormat.PNG) ?: return
             File(out, "play_motion.png").writeBytes(png.bytes)
         } finally {

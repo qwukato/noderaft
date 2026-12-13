@@ -38,9 +38,9 @@ class PlayScreenShotTest {
         }
         try {
             var t = 0L
-            repeat(30) { scene.render(t); t += 16_000_000L }
+            repeat(30) { scene.render(t).close(); t += 16_000_000L }
             Thread.sleep(200)
-            repeat(30) { scene.render(t); t += 16_000_000L }
+            repeat(30) { scene.render(t).close(); t += 16_000_000L }
             val data = scene.render(t).encodeToData(EncodedImageFormat.PNG) ?: return
             File(out, "$name.png").writeBytes(data.bytes)
         } finally {

@@ -50,7 +50,7 @@ class ScreenshotTest {
         val scene = ImageComposeScene(width, height, Density(density)) { content() }
         try {
             var t = 0L
-            fun frame() { scene.render(t); t += 16_000_000L }
+            fun frame() { scene.render(t).close(); t += 16_000_000L }
             repeat(5) { frame() }
             Thread.sleep(300)
             repeat(5) { frame() }
