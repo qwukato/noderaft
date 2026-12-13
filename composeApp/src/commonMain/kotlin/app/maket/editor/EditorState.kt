@@ -220,6 +220,12 @@ class EditorState(initial: Document) {
     var prototypeMode by mutableStateOf(false)
     /** The interaction open in the details editor: its layer and index. */
     var protoOpen by mutableStateOf<Pair<String, Int>?>(null)
+    /** The layer whose ⊕ was tapped: a strip of frames to connect it to is open. */
+    var protoPick by mutableStateOf<String?>(null)
+    /** The connection picked on the canvas (Delete removes it). */
+    var protoNoodle by mutableStateOf<Pair<String, Int>?>(null)
+    /** A connection's menu (long press / right click): the connection and where on screen. */
+    var protoMenu by mutableStateOf<Pair<Pair<String, Int>, Offset>?>(null)
     /** The connection under the mouse (layer id and index), highlighted like in Figma. */
     var protoHover by mutableStateOf<Pair<String, Int>?>(null)
     /** The mouse is over something of prototype mode (a connection, the ⊕, a flow badge). */

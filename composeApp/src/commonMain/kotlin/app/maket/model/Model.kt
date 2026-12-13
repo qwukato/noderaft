@@ -289,6 +289,8 @@ data class Reaction(
     val delay: Int = 800,
     /** Key / gamepad: the key's name ("A", "Enter", "ArrowLeft"…). */
     val key: String = "",
+    /** Move / Push / Slide: layers of the same name glide instead of moving with the screen (Figma's "Smart animate matching layers"). */
+    val smartMatch: Boolean = false,
 )
 
 /** The interaction as it plays: older Slide values become Slide in with a direction. */
@@ -334,7 +336,21 @@ data class Page(
     val flows: List<Flow> = emptyList(),
     /** Prototype: colour around the screen in Play mode (0 = default). */
     val protoBg: Long = 0L,
+    /** Prototype: the device Play mode shows the screens in ("" = none, see [PlayDevice]). */
+    val protoDevice: String = "",
 )
+
+/** Devices for Play mode: the screen's proportions, corners and bezel (Figma's prototype device). */
+enum class PlayDevice(val id: String, val en: String, val ru: String, val aspect: Float, val corner: Float, val bezel: Float, val phone: Boolean) {
+    PHONE("phone", "Android phone", "Android-телефон", 915f / 412f, 0.105f, 0.032f, true),
+    IPHONE("iphone", "iPhone", "iPhone", 852f / 393f, 0.14f, 0.034f, true),
+    TABLET("tablet", "Tablet", "Планшет", 1280f / 800f, 0.04f, 0.03f, false),
+    DESKTOP("desktop", "Desktop", "Компьютер", 900f / 1440f, 0.012f, 0.012f, false);
+
+    companion object {
+        fun of(id: String): PlayDevice? = entries.firstOrNull { it.id == id }
+    }
+}
 
 @Serializable
 data class Document(

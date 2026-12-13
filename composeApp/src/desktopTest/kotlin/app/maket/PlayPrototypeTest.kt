@@ -34,6 +34,7 @@ import app.maket.editor.scrollRange
 import app.maket.editor.springOf
 import app.maket.editor.springSeconds
 import app.maket.editor.withFittedTexts
+import app.maket.editor.prototypeHtml
 import app.maket.model.Document
 import app.maket.model.Example
 import app.maket.model.Fill
@@ -52,6 +53,7 @@ import app.maket.model.allInteractions
 import app.maket.model.canonical
 import app.maket.model.newId
 import app.maket.model.normalized
+import app.maket.model.copySubtrees
 import app.maket.model.withInteractions
 import app.maket.ui.AppLanguage
 import app.maket.ui.I18n
@@ -332,5 +334,83 @@ class PlayPrototypeTest {
         val d = fitted()
         val st = remember { EditorState(d).apply { playStart = "feed" } }
         PlayScreen(st) {}
+    }
+
+    /** The GIF writer: two frames, read back by Java's own GIF reader. */
+    @Test
+    fun gifWriter() {
+        val w = 40; val h = 30
+        val g = app.maket.editor.GifWriter(w, h)
+        val a = IntArray(w * h) { 0xFF6750A4.toInt() }
+        val b = a.copyOf().also { for (y in 10 until 20) for (x in 5 until 25) it[y * w + x] = 0xFFFFD8E4.toInt() }
+        g.add(a, 0)
+        g.add(b, 100)
+        g.add(b, 100) // unchanged: the previous frame just stays longer
+        val bytes = g.finish(500)
+        File(out, "proto_test.gif").writeBytes(bytes)
+        val reader = javax.imageio.ImageIO.getImageReadersByFormatName("gif").next()
+        reader.input = javax.imageio.ImageIO.createImageInputStream(java.io.ByteArrayInputStream(bytes))
+        assertEquals(2, reader.getNumImages(true))
+        val second = reader.read(1)
+        assertEquals(20, second.width)
+        assertEquals(10, second.height)
+        val first = reader.read(0)
+        val c = java.awt.Color(first.getRGB(3, 3))
+        assertTrue(kotlin.math.abs(c.red - 0x67) < 40 && kotlin.math.abs(c.blue - 0xA4) < 40, "colour survives: $c")
+    }
+
+    /** Copying screens together: their links point at the copies. */
+    @Test
+    fun copiesKeepLinksInside() {
+        val d = protoDoc()
+        val nodes = d.pages.first().nodes
+        val home = idOf(d, "Home")
+        val profile = idOf(d, "Profile")
+        val (copies, roots) = nodes.copySubtrees(listOf(home, profile))
+        val newProfile = roots[1]
+        val button = copies.first { it.name == "Button" }
+        assertEquals(newProfile, button.allInteractions.first().target)
+    }
+
+    /** The prototype as a web page. */
+    @Test
+    fun htmlExport() {
+        val d = protoDoc()
+        var html: String? = null
+        val scene = ImageComposeScene(200, 200, Density(1f)) {
+            val m = rememberTextMeasurer()
+            remember { html = EditorState(d.withFittedTexts(m)).prototypeHtml(m) }
+        }
+        try { scene.render(0).close() } finally { scene.close() }
+        val page = assertNotNull(html)
+        File(out, "proto_prototype.html").writeText(page)
+        assertTrue(page.contains("data:image/png;base64,"), "screens are pictures")
+        assertTrue(page.contains("\"a\":\"OPEN_OVERLAY\""), "overlay interactions are there")
+        assertTrue(!page.contains("/*DATA*/"))
+    }
+
+    /** Play in a phone: the device around the screen, the feed scrolling inside it. */
+    @Test
+    fun playDevice() = shot("play_proto_device", 412 * 2, 900 * 2, 2f) {
+        val d = fitted()
+        val st = remember {
+            val p = d.pages.first()
+            EditorState(d.copy(pages = listOf(p.copy(protoDevice = "iphone")) + d.pages.drop(1))).apply { playStart = idOf(d, "Home") }
+        }
+        PlayScreen(st) {}
+    }
+
+    /** A tap on ⊕: the strip of frames to connect to. */
+    @Test
+    fun protoPicker() = shot("proto_phone_picker", 412 * 2, 900 * 2, 2f, actions = { _, _ -> }) {
+        val d = fitted()
+        val b = idOf(d, "Hero card")
+        EditorScreen(d, AppSettings(showHints = true), {}, {}, {}, initialSelection = setOf(b), initialPrototype = true, initialProtoPick = b)
+    }
+
+    /** The first-steps card in prototype mode (tips on). */
+    @Test
+    fun protoCoach() = shot("proto_desktop_coach", 1600, 1000, 1f) {
+        EditorScreen(fitted(), AppSettings(showHints = true), {}, {}, {}, initialPrototype = true)
     }
 }

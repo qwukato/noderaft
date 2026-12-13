@@ -12,6 +12,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -235,6 +240,8 @@ fun EditorCanvas(
 
         // Kept after closing so the menu fades out the way it came in
         app.maket.ui.components.lingering(state.contextMenuAt)?.let { contextMenu(it) }
+        // A connection's menu (long press or right click on it)
+        app.maket.ui.components.lingering(state.protoMenu)?.let { (key, pos) -> ConnectionMenu(state, key, pos) }
     }
 }
 
@@ -392,6 +399,17 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
 
         if (ev0.buttons.isSecondaryPressed) {
             down.consume()
+            // Right click on a connection: its menu
+            if (state.prototypeMode) {
+                val ph = state.protoHitAt(startPos, false)
+                val nd = (ph as? ProtoHit.Body)?.noodle ?: (ph as? ProtoHit.End)?.noodle
+                if (nd != null) {
+                    while (true) { val ev = awaitPointerEvent(); ev.changes.forEach { it.consume() }; if (ev.changes.none { it.pressed }) break }
+                    state.protoNoodle = nd.from to nd.index
+                    state.protoMenu = (nd.from to nd.index) to startPos
+                    return@awaitEachGesture
+                }
+            }
             // The menu opens when the button comes up: opened on the press, the release that follows
             // could land outside the fresh popup and close it straight away
             while (true) {
@@ -616,6 +634,8 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                 protoGesture(state, down, ph, touch)
                 return@awaitEachGesture
             }
+            state.protoNoodle = null
+            state.protoPick = null
         }
 
         // Decide what a drag would do
@@ -1344,3 +1364,44 @@ private fun DrawScope.drawOverlays(
     }
 }
 
+
+
+/** Edit or delete a connection (long press on it on a phone, right click on a computer). */
+@Composable
+private fun ConnectionMenu(state: EditorState, key: Pair<String, Int>, pos: Offset) {
+    val colors = MaterialTheme.colorScheme
+    androidx.compose.foundation.layout.Box(Modifier.offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }) {
+        app.maket.ui.components.DropdownMenu(
+            expanded = state.protoMenu != null, onDismissRequest = { state.protoMenu = null },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), containerColor = colors.surfaceContainerHigh,
+        ) {
+            val r = state.interactionsOf(key.first).getOrNull(key.second)
+            if (r != null) androidx.compose.material3.Text(
+                r.trigger.title() + " · " + state.summaryOf(r), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp).widthIn(max = 260.dp),
+            )
+            androidx.compose.material3.DropdownMenuItem(
+                text = { androidx.compose.material3.Text(tr("Edit", "Изменить")) },
+                leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Tune, null) },
+                onClick = {
+                    state.protoMenu = null
+                    if (key.first !in state.selection) state.selection = setOf(key.first)
+                    state.protoOpen = key
+                    state.dockOpen = true
+                },
+            )
+            androidx.compose.material3.DropdownMenuItem(
+                text = { androidx.compose.material3.Text(tr("Delete", "Удалить"), color = colors.error) },
+                leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Delete, null, tint = colors.error) },
+                trailingIcon = { if (app.maket.platform.isDesktopPlatform) androidx.compose.material3.Text("Del", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant) },
+                onClick = {
+                    state.protoMenu = null
+                    state.protoNoodle = null
+                    state.removeInteraction(key.first, key.second)
+                    Haptics.play(Haptic.CLICK)
+                },
+            )
+        }
+    }
+}

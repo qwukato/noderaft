@@ -54,7 +54,9 @@ internal fun quickCommands(state: EditorState, insertImage: () -> Unit, showShor
     val sel = state.selection.isNotEmpty()
     val one = state.selection.size == 1
     val many = state.selection.size > 1
-    return listOf(
+    // Each flow can be played straight from here
+    val flows = state.liveFlows().map { f -> QuickCommand(tr("Play flow “${f.name}”", "Запустить поток «${f.name}»"), "", true) { state.playFlow(f) } }
+    return flows + listOf(
         QuickCommand(tr("Undo", "Отменить"), "Ctrl+Z", true) { state.undo() },
         QuickCommand(tr("Redo", "Повторить"), "Ctrl+Shift+Z", true) { state.redo() },
         QuickCommand(tr("Copy", "Копировать"), "Ctrl+C", sel) { state.copy() },
@@ -100,7 +102,25 @@ internal fun quickCommands(state: EditorState, insertImage: () -> Unit, showShor
         QuickCommand(tr("Place image", "Вставить картинку"), "Ctrl+Shift+K", true) { insertImage() },
         QuickCommand(tr("Export", "Экспорт"), "Ctrl+Shift+E", sel) { state.openDock(Section.EXPORT) },
         QuickCommand(tr("Version history", "История версий"), "", true) { state.versionsOpen = true },
-        QuickCommand(tr("Play prototype", "Запустить прототип"), "Ctrl+Alt+Enter", true) { state.finishTextEditing(); state.presenting = true },
+        QuickCommand(tr("Play prototype", "Запустить прототип"), "Ctrl+Alt+Enter", true) { state.play() },
+        QuickCommand(if (state.prototypeMode) tr("Design mode", "Режим дизайна") else tr("Prototype mode", "Режим прототипа"), if (state.prototypeMode) "Alt+8" else "Alt+9", true) {
+            state.setPrototypeMode(!state.prototypeMode)
+        },
+        QuickCommand(tr("Connect to a frame…", "Связать с фреймом…"), "", one) {
+            val id = state.selection.first()
+            state.setPrototypeMode(true)
+            state.protoPick = id
+        },
+        QuickCommand(tr("Add interaction", "Добавить взаимодействие"), "", one) {
+            val id = state.selection.first()
+            state.setPrototypeMode(true)
+            state.addInteraction(id)
+            state.dockOpen = true
+        },
+        QuickCommand(tr("Add flow starting point", "Добавить начало потока"), "", one && state.selectedNodes.firstOrNull()?.let { it.parentId == null && it.type == app.maket.model.NodeType.FRAME } == true) {
+            state.addFlow(state.selection.first())
+        },
+        QuickCommand(tr("Share prototype as a web page", "Поделиться прототипом веб-страницей"), "", state.topFrames().isNotEmpty()) { state.saveHtmlPrototype() },
         QuickCommand(tr("Zoom to fit", "Показать всё"), "Shift+1", true) { state.zoomToFit() },
         QuickCommand(tr("Zoom to selection", "К выделенному"), "Shift+2", sel) { state.zoomToSelection() },
         QuickCommand(tr("Zoom to 100%", "Масштаб 100%"), "Shift+0", true) { state.zoomTo100() },

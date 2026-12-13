@@ -171,6 +171,9 @@ fun List<Node>.copySubtrees(rootIds: Collection<String>, dx: Float = 0f, dy: Flo
             parentId = n.parentId?.let { mapping[it] ?: it },
             x = n.x + dx,
             y = n.y + dy,
+            // Interactions that point inside what's copied point at the copies (like Figma)
+            interactions = if (n.interactions.isEmpty()) n.interactions else n.interactions.map { r -> r.target?.let { mapping[it] }?.let { r.copy(target = it) } ?: r },
+            reaction = n.reaction?.let { r -> r.target?.let { mapping[it] }?.let { r.copy(target = it) } ?: r },
         )
     }
     return copies to rootIds.mapNotNull { mapping[it] }

@@ -85,10 +85,11 @@ private val FirstReaction = Reaction(
  * Adds an interaction to [id] — a copy of the last one set up (Figma does the same), pointed at
  * [target] — and opens it for editing. A trigger the layer already uses is swapped for a free one.
  */
-fun EditorState.addInteraction(id: String, target: String? = null): Int {
+fun EditorState.addInteraction(id: String, target: String? = null, forceAction: ProtoAction? = null): Int {
     val n = nodeMap[id] ?: return -1
     val base = protoTemplate ?: FirstReaction
     val action = when {
+        forceAction != null -> forceAction
         target == null -> if (base.action.toFrame || base.action == ProtoAction.BACK) base.action else ProtoAction.NAVIGATE
         base.action.toFrame -> base.action
         else -> ProtoAction.NAVIGATE
@@ -271,7 +272,9 @@ fun EditorState.noodles(): List<Noodle> {
             val incoming = t != null && t.id in sel
             if (!mine && !incoming) return@forEachIndexed
             val hov = protoHover
-            val emph = (sel.isNotEmpty() && (n.id in sel || incoming)) || (open?.first == n.id && open.second == i) || (hov?.first == n.id && hov.second == i)
+            val picked = protoNoodle
+            val emph = (sel.isNotEmpty() && (n.id in sel || incoming)) || (open?.first == n.id && open.second == i) || (hov?.first == n.id && hov.second == i) ||
+                (picked?.first == n.id && picked.second == i)
             if (t != null) {
                 val c = curve(s, screenRect(t), d)
                 out += Noodle(n.id, i, r, c[0], c[3], c[1], c[2], t.id, null, emph)
@@ -351,6 +354,7 @@ fun EditorState.protoDropTarget(world: Offset, from: String, layer: Boolean): St
 fun EditorState.openNoodle(nd: Noodle) {
     if (nd.from !in selection) selection = setOf(nd.from)
     protoOpen = nd.from to nd.index
+    protoNoodle = nd.from to nd.index
     if (!dockOpen) dockOpen = true
     Haptics.play(Haptic.TICK)
 }
@@ -363,8 +367,20 @@ internal suspend fun AwaitPointerEventScope.protoGesture(state: EditorState, dow
     down.consume()
     when (hit) {
         is ProtoHit.Badge, is ProtoHit.Body -> {
+            val longAt = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
+            var lastTime = down.uptimeMillis
             while (true) {
-                val ev = awaitPointerEvent()
+                // Held still on a connection: its menu (Edit / Delete)
+                val ev = if (hit is ProtoHit.Body && !moved) withTimeoutOrNull((longAt - lastTime).coerceAtLeast(1L)) { awaitPointerEvent() } else awaitPointerEvent()
+                if (ev == null) {
+                    val nd = (hit as ProtoHit.Body).noodle
+                    Haptics.play(Haptic.LONG_PRESS)
+                    state.protoNoodle = nd.from to nd.index
+                    state.protoMenu = (nd.from to nd.index) to down.position
+                    while (true) { val e2 = awaitPointerEvent(); e2.changes.forEach { it.consume() }; if (e2.changes.none { it.pressed }) break }
+                    return
+                }
+                ev.changes.firstOrNull { it.id == down.id }?.let { lastTime = it.uptimeMillis }
                 val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                 if ((ch.position - down.position).getDistance() > slop) moved = true
                 if (moved && hit is ProtoHit.Body) state.panBy(ch.position - last)
@@ -414,10 +430,10 @@ internal suspend fun AwaitPointerEventScope.protoGesture(state: EditorState, dow
             state.protoDrag = null
             if (hit is ProtoHit.Handle) {
                 if (!moved) {
-                    // A tap on ⊕: a new interaction, set up in the panel
+                    // A tap on ⊕: pick the frame to go to from a strip of them (no dragging across the canvas)
                     if (from !in state.selection) state.selection = setOf(from)
-                    state.addInteraction(from)
-                    state.dockOpen = true
+                    state.dockOpen = false
+                    state.protoPick = from
                     Haptics.play(Haptic.CLICK)
                 } else if (drop?.target != null) {
                     if (from !in state.selection) state.selection = setOf(from)

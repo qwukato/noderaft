@@ -93,6 +93,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -124,6 +129,10 @@ import app.maket.model.allInteractions
 import app.maket.model.canonical
 import app.maket.model.hasInteractions
 import kotlinx.coroutines.Job
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material.icons.outlined.Videocam
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
@@ -296,7 +305,7 @@ fun PlayOverlay(state: EditorState) {
 private class Trans(val from: String, val to: String, val anim: ProtoAnim, val dir: ProtoDir, val r: Reaction, val back: Boolean)
 
 /** Where a frame is on screen: screen = (world − frame's corner) × [s] + ([ox], [oy]). */
-private class Placement(val s: Float, val ox: Float, val oy: Float)
+private class Placement(val s: Float, val ox: Float, val oy: Float, val vw: Float = 0f, val vh: Float = 0f)
 
 private enum class Nav { PUSH, REPLACE }
 
@@ -312,7 +321,8 @@ private class Overlay(val frame: String, val via: Reaction, val settings: Overla
 /** One screen on view — the current one or an overlay — and where it is drawn. */
 private class Surf(val frame: Node, val pl: Placement, val overlay: Overlay?) {
     fun toWorld(p: Offset) = Offset((p.x - pl.ox) / pl.s + frame.x, (p.y - pl.oy) / pl.s + frame.y)
-    val rect: Rect get() = Rect(pl.ox, pl.oy, pl.ox + frame.w * pl.s, pl.oy + frame.h * pl.s)
+    /** The visible part on screen: the frame, or the device's screen when a device is shown. */
+    val rect: Rect get() = Rect(pl.ox, pl.oy, pl.ox + (if (pl.vw > 0f) pl.vw else frame.w) * pl.s, pl.oy + (if (pl.vh > 0f) pl.vh else frame.h) * pl.s)
     fun rectOf(n: Node) = Rect(pl.ox + (n.x - frame.x) * pl.s, pl.oy + (n.y - frame.y) * pl.s, pl.ox + (n.x + n.w - frame.x) * pl.s, pl.oy + (n.y + n.h - frame.y) * pl.s)
 }
 
@@ -362,6 +372,9 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             Triple(listOf(vf) + state.nodes.map { if (it.id in looseIds) it.copy(parentId = PLAY_CANVAS) else it }, real + vf, asked ?: PLAY_CANVAS)
         }
     }
+    // The device the screens are shown in (Prototype settings): its screen's proportions; taller frames scroll
+    val device = app.maket.model.PlayDevice.of(state.page.protoDevice)
+    fun viewH(f: Node) = if (device != null && f.parentId == null) f.w * device.aspect else f.h
     val flows = remember(state.pageId) { state.liveFlows().filter { f -> setup.second.any { it.id == f.frameId } } }
     var nodes by remember { mutableStateOf(setup.first) }
     val nodesNow = rememberUpdatedState(nodes)
@@ -408,6 +421,11 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     var clock by remember { mutableFloatStateOf(0f) }
     var canvasSize by remember { mutableStateOf(Size.Zero) }
     var framesMenu by remember { mutableStateOf(false) }
+    // --- recording a GIF of the session
+    var recording by remember { mutableStateOf(false) }
+    var recSeconds by remember { mutableStateOf(0) }
+    var recSaved by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
+    val recLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     // Room the bottom toolbar takes (with the system bars), so the frame is laid out above it
     var barPx by remember { mutableStateOf(0f) }
     val dens = LocalDensity.current
@@ -461,17 +479,23 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         val pad = 16f * dens.density
         val top = topInsetPx + pad
         val bottom = max(barPx, 96f * dens.density) + 8f * dens.density
-        val vw = size.width - pad * 2
-        val vh = (size.height - top - bottom).coerceAtLeast(1f)
-        val s = min(vw / f.w.coerceAtLeast(1f), vh / f.h.coerceAtLeast(1f)).coerceAtMost(4f)
-        return Placement(s, (size.width - f.w * s) / 2f, top + (vh - f.h * s) / 2f)
+        val aw = size.width - pad * 2
+        val ah = (size.height - top - bottom).coerceAtLeast(1f)
+        val vw = f.w.coerceAtLeast(1f)
+        val vh = viewH(f).coerceAtLeast(1f)
+        // Room for the device's bezel around the screen
+        val bez = if (device != null) device.bezel * vw else 0f
+        val s = min(aw / (vw + bez * 2f), ah / (vh + bez * 2f)).coerceAtMost(4f)
+        return Placement(s, (size.width - vw * s) / 2f, top + (ah - vh * s) / 2f, vw, vh)
     }
 
     /** Where an overlay sits over the screen: one of eight spots, or where it was put by hand. */
     fun overlayPlacement(base: Placement, bf: Node, of: Node, st: OverlaySettings): Placement {
-        val cx = (bf.w - of.w) / 2f
-        val r = bf.w - of.w
-        val b = bf.h - of.h
+        val bw = if (base.vw > 0f) base.vw else bf.w
+        val bh = if (base.vh > 0f) base.vh else bf.h
+        val cx = (bw - of.w) / 2f
+        val r = bw - of.w
+        val b = bh - of.h
         val (x, y) = when (st.position) {
             OverlayPos.CENTER -> cx to b / 2f
             OverlayPos.TOP_LEFT -> 0f to 0f
@@ -482,7 +506,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             OverlayPos.BOTTOM_RIGHT -> r to b
             OverlayPos.MANUAL -> st.x to st.y
         }
-        return Placement(base.s, base.ox + x * base.s, base.oy + y * base.s)
+        return Placement(base.s, base.ox + x * base.s, base.oy + y * base.s, of.w, of.h)
     }
 
     /** The screens on view, bottom to top: the current one and the overlays over it. */
@@ -501,7 +525,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     fun surfaceAt(list: List<Node>, p: Offset): Surf? {
         val ss = surfaces(list)
         val top = ss.lastOrNull() ?: return null
-        return if (top.overlay == null || top.rect.contains(p)) top else null
+        // In a device, only its screen takes touches
+        return if ((top.overlay == null && device == null) || top.rect.contains(p)) top else null
     }
 
     // ------------------------------------------------ navigation
@@ -590,9 +615,10 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         val map = list.associateBy { it.id }
         val t = map[id] ?: return
         var p = t.parentId?.let { map[it] }
-        while (p != null && p.overflow == 0) p = p.parentId?.let { map[it] }
+        while (p != null && p.overflow == 0 && !(p.parentId == null && p.h > viewH(p) + 0.5f)) p = p.parentId?.let { map[it] }
         val sc = p ?: return
-        val range = scrollRange(list, sc)
+        val r0 = scrollRange(list, sc)
+        val range = if (sc.parentId == null && device != null) Offset(r0.x, r0.y + (sc.h - viewH(sc)).coerceAtLeast(0f)) else r0
         val from = scrolls[sc.id] ?: Offset.Zero
         val goal = Offset(
             if (range.x > 0f) (t.x - sc.x).coerceIn(0f, range.x) else from.x,
@@ -706,12 +732,19 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     /** Frames under [w] that scroll (deepest first), as laid out (not scrolled). */
     fun scrollersAt(chain: List<Node>): List<Node> {
         val orig = nodesNow.value.associateBy { it.id }
-        return chain.filter { it.type == NodeType.FRAME && it.overflow != 0 }.mapNotNull { orig[it.id] }
+        // In a device, a screen taller than it scrolls by itself (Figma)
+        return chain.filter { it.type == NodeType.FRAME && (it.overflow != 0 || (it.parentId == null && it.h > viewH(it) + 0.5f)) }.mapNotNull { orig[it.id] }
+    }
+
+    /** How far [sc] scrolls: its overflowing content, plus (in a device) what doesn't fit the screen. */
+    fun rangeOf(sc: Node): Offset {
+        val r = scrollRange(nodesNow.value, sc)
+        return if (sc.parentId == null && device != null) Offset(r.x, r.y + (sc.h - viewH(sc)).coerceAtLeast(0f)) else r
     }
 
     /** Scrolls [sc] by [d] (world units); returns what it couldn't take (for the frame around it). */
     fun scrollBy(sc: Node, d: Offset): Offset {
-        val range = scrollRange(nodesNow.value, sc)
+        val range = rangeOf(sc)
         val old = scrolls[sc.id] ?: Offset.Zero
         val nw = Offset((old.x + d.x).coerceIn(0f, range.x), (old.y + d.y).coerceIn(0f, range.y))
         if (nw != old) scrolls = scrolls + (sc.id to nw)
@@ -763,6 +796,55 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                 val d = perform(r, n.id)
                 if (d != null && rect != null) hoverDone += rect to d
             }
+        }
+    }
+
+    /** Records what's on screen (the device or frame, not the controls) into a GIF, up to 30 s. */
+    fun toggleRecording() {
+        if (recording) { recording = false; return }
+        val list = nodesNow.value
+        val surf0 = surfaces(list).firstOrNull() ?: return
+        val bz = if (device != null) device.bezel * surf0.pl.vw * surf0.pl.s else 0f
+        val area = surf0.rect.inflate(bz + 4f * dens.density)
+        val cx0 = area.left.toInt().coerceIn(0, (canvasSize.width - 2).toInt().coerceAtLeast(0))
+        val cy0 = area.top.toInt().coerceIn(0, (canvasSize.height - 2).toInt().coerceAtLeast(0))
+        val cw = (area.right.toInt().coerceAtMost(canvasSize.width.toInt()) - cx0).coerceAtLeast(2)
+        val ch = (area.bottom.toInt().coerceAtMost(canvasSize.height.toInt()) - cy0).coerceAtLeast(2)
+        val k = min(1f, min(420f / cw, 760f / ch))
+        val tw = (cw * k).toInt().coerceAtLeast(2)
+        val th = (ch * k).toInt().coerceAtLeast(2)
+        recSaved = null
+        recSeconds = 0
+        recording = true
+        Haptics.play(Haptic.CONFIRM)
+        scope.launch {
+            val gif = GifWriter(tw, th)
+            delay(50)
+            val started = app.maket.platform.nowMillis()
+            var last = started
+            while (recording && app.maket.platform.nowMillis() - started < 30_000) {
+                val at = app.maket.platform.nowMillis()
+                recSeconds = ((at - started) / 1000).toInt()
+                val img = runCatching { recLayer.toImageBitmap() }.getOrNull()
+                if (img != null && img.width >= cx0 + cw && img.height >= cy0 + ch) {
+                    val px = IntArray(cw * ch)
+                    app.maket.platform.readPixelsArgb(img, px, cx0, cy0, cw, ch)
+                    val wait = (at - last).toInt()
+                    last = at
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { gif.add(GifWriter.shrink(px, cw, ch, tw, th), wait) }
+                }
+                delay((70 - (app.maket.platform.nowMillis() - at)).coerceAtLeast(10))
+            }
+            recording = false
+            if (gif.frames == 0) return@launch
+            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { gif.finish(600) }
+            val base = state.document.name.filter { it.isLetterOrDigit() || it == ' ' || it == '_' || it == '-' }.trim().ifEmpty { "Noderaft" }
+            val name = "$base prototype.gif"
+            val where = kotlinx.coroutines.withContext(app.maket.platform.ioDispatcher) { app.maket.platform.exportFile(name, bytes, "image/gif") }
+            Haptics.play(Haptic.CONFIRM)
+            recSaved = (if (where != null) tr("Saved · ", "Сохранено · ") + name else tr("Couldn’t save the GIF", "Не удалось сохранить GIF")) to bytes
+            delay(8000)
+            if (recSaved?.second === bytes) recSaved = null
         }
     }
 
@@ -856,6 +938,13 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             Canvas(
                 Modifier.fillMaxSize()
                     .onSizeChanged { canvasSize = Size(it.width.toFloat(), it.height.toFloat()) }
+                    // While recording, what's drawn also goes into a layer the recorder reads
+                    .drawWithContent {
+                        if (recording) {
+                            recLayer.record { this@drawWithContent.drawContent() }
+                            drawLayer(recLayer)
+                        } else drawContent()
+                    }
                     .pointerHoverIcon(if (hoverHand) PointerIcon.Hand else PointerIcon.Default)
                     // Hover (mouse only): the M3 hover state on what can be pressed, mouse enter / leave and
                     // "while hovering"; the wheel scrolls frames that scroll. Touch never hovers — a finger's
@@ -1077,42 +1166,81 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                 val tr0 = trans
                 val baseNow = base.firstOrNull { it.id == cur() } ?: return@Canvas
                 val basePl = placement(baseNow, size)
+                val bRect = Rect(basePl.ox, basePl.oy, basePl.ox + basePl.vw * basePl.s, basePl.oy + basePl.vh * basePl.s)
+                // The device around the screen: body, then everything clipped to its rounded screen
+                val screenR = if (device != null) device.corner * basePl.vw * basePl.s else 0f
+                if (device != null) {
+                    val bz = device.bezel * basePl.vw * basePl.s
+                    val body = bRect.inflate(bz)
+                    drawRoundRect(Color(0xFF1B1A1F), body.topLeft, body.size, CornerRadius(screenR + bz))
+                    drawRoundRect(Color.White.copy(alpha = 0.10f), body.topLeft, body.size, CornerRadius(screenR + bz), style = Stroke(1.5f * dens.density))
+                    if (!device.phone) drawRoundRect(Color(0xFF2B2A30), Offset(body.left, body.bottom - bz * 0.5f), Size(body.width, bz * 0.5f), CornerRadius(screenR + bz))
+                }
+                val screenClip = if (device != null) Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(bRect, CornerRadius(screenR))) } else null
+                fun inScreen(block: DrawScope.() -> Unit) {
+                    if (screenClip != null) clipPath(screenClip) { block() } else block()
+                }
+                inScreen {
                 if (tr0 == null) {
                     drawFrame(baseNow, tree, env, basePl)
                     feedback(baseNow, basePl)
                 } else {
                     val t = tr0.r.ease(tProg.value)
-                    val from = base.firstOrNull { it.id == tr0.from } ?: return@Canvas
-                    val to = base.firstOrNull { it.id == tr0.to } ?: return@Canvas
+                    val from = base.firstOrNull { it.id == tr0.from } ?: return@inScreen
+                    val to = base.firstOrNull { it.id == tr0.to } ?: return@inScreen
                     val pf = placement(from, size)
                     val pt = placement(to, size)
                     // Screens move inside the device's window (the larger of the two), like Figma's prototype view
-                    val win = Rect(min(pf.ox, pt.ox), min(pf.oy, pt.oy), max(pf.ox + from.w * pf.s, pt.ox + to.w * pt.s), max(pf.oy + from.h * pf.s, pt.oy + to.h * pt.s))
+                    val win = Rect(min(pf.ox, pt.ox), min(pf.oy, pt.oy), max(pf.ox + pf.vw * pf.s, pt.ox + pt.vw * pt.s), max(pf.oy + pf.vh * pf.s, pt.oy + pt.vh * pt.s))
+                    val anchor: (Node) -> String? = { n -> if (n.id == to.id) "frame" else null }
                     if (tr0.anim == ProtoAnim.SMART) {
                         // Layers with the same name glide from where they were to where they are
                         val fromIds = setOf(from.id) + base.descendantIds(from.id)
                         val toIds = setOf(to.id) + base.descendantIds(to.id)
                         val fromList = base.filter { it.id in fromIds }.map { if (it.id == from.id) it.copy(id = to.id) else if (it.parentId == from.id) it.copy(parentId = to.id) else it }
                         val toList = base.filter { it.id in toIds }
-                        val anchor: (Node) -> String? = { n -> if (n.id == to.id) "frame" else null }
                         val mid = blend(fromList, toList, t, keysOf(fromList, anchor), keysOf(toList, anchor), shift = Offset(to.x - from.x, to.y - from.y))
                         val te = t.coerceIn(0f, 1f)
                         val midFrame = to.copy(fills = lerpFills(from.fills, to.fills, te), w = lerp(from.w, to.w, t), h = lerp(from.h, to.h, t))
                         val list = mid.map { if (it.id == to.id) midFrame else it }
-                        drawFrame(midFrame, buildTree(list), plain, Placement(lerp(pf.s, pt.s, t), lerp(pf.ox, pt.ox, t), lerp(pf.oy, pt.oy, t)))
+                        clipRect(win.left, win.top, win.right, win.bottom) {
+                            drawFrame(midFrame, buildTree(list), plain, Placement(lerp(pf.s, pt.s, t), lerp(pf.ox, pt.ox, t), lerp(pf.oy, pt.oy, t)))
+                        }
                     } else {
+                        // "Smart animate matching layers": what both screens share (a top bar, a navigation bar)
+                        // glides on its own while the rest moves with the screen
+                        fun kidsKeys(f: Node): Map<String, String> {
+                            val kids = base.filter { it.parentId == f.id && it.visible }
+                            return kids.associate { k -> k.id to (k.name + "#" + kids.filter { it.name == k.name }.indexOf(k)) }
+                        }
+                        val fk = if (tr0.r.smartMatch) kidsKeys(from) else emptyMap()
+                        val tk = if (tr0.r.smartMatch) kidsKeys(to) else emptyMap()
+                        val shared = fk.values.toSet() intersect tk.values.toSet()
+                        val sharedIds = fk.filterValues { it in shared }.keys + tk.filterValues { it in shared }.keys
+                        val treeT = if (sharedIds.isEmpty()) tree else buildTree(base.map { if (it.id in sharedIds) it.copy(visible = false) else it })
                         val ps = posesOf(tr0.anim, tr0.dir, t, win.width, win.height, back = tr0.back)
                         clipRect(win.left, win.top, win.right, win.bottom) {
-                            fun drawTo() = drawFrame(to, tree, plain, pt, dx = ps.to.dx, dy = ps.to.dy, scale = ps.to.scale, alpha = ps.to.alpha.coerceIn(0f, 1f), pivot = win.center)
+                            fun drawTo() = drawFrame(to, treeT, plain, pt, dx = ps.to.dx, dy = ps.to.dy, scale = ps.to.scale, alpha = ps.to.alpha.coerceIn(0f, 1f), pivot = win.center)
                             if (!ps.toOnTop) drawTo()
-                            ps.from?.let { p -> drawFrame(from, tree, plain, pf, dx = p.dx, dy = p.dy, scale = p.scale, alpha = p.alpha.coerceIn(0f, 1f), pivot = win.center) }
+                            ps.from?.let { p -> drawFrame(from, treeT, plain, pf, dx = p.dx, dy = p.dy, scale = p.scale, alpha = p.alpha.coerceIn(0f, 1f), pivot = win.center) }
                             if (ps.toOnTop) drawTo()
+                            if (sharedIds.isNotEmpty()) {
+                                val fromKeep = fk.filterValues { it in shared }.keys
+                                val toKeep = tk.filterValues { it in shared }.keys
+                                fun under(ids: Set<String>) = ids + ids.flatMap { base.descendantIds(it) }
+                                val fIds = under(fromKeep)
+                                val tIds = under(toKeep)
+                                val carrier = to.copy(fills = emptyList(), strokes = emptyList(), effects = emptyList(), shadow = null)
+                                val fromList = listOf(carrier) + base.filter { it.id in fIds }.map { if (it.parentId == from.id) it.copy(parentId = to.id) else it }
+                                val toList = listOf(carrier) + base.filter { it.id in tIds }
+                                val mid = blend(fromList, toList, t, keysOf(fromList, anchor), keysOf(toList, anchor), shift = Offset(to.x - from.x, to.y - from.y))
+                                drawFrame(carrier, buildTree(mid), plain, Placement(lerp(pf.s, pt.s, t), lerp(pf.ox, pt.ox, t), lerp(pf.oy, pt.oy, t)))
+                            }
                         }
                     }
                 }
 
                 // Overlays over the screen, each with the background behind it
-                val bRect = Rect(basePl.ox, basePl.oy, basePl.ox + baseNow.w * basePl.s, basePl.oy + baseNow.h * basePl.s)
                 overlays.forEach { o ->
                     val of = base.firstOrNull { it.id == o.frame } ?: return@forEach
                     val opl = overlayPlacement(basePl, baseNow, of, o.settings)
@@ -1144,6 +1272,28 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                         if (!o.closing && tr0 == null) feedback(of, opl)
                     }
                 }
+
+                // A phone's status bar and camera over the screen
+                if (device != null && device.phone) {
+                    val topFill = (base.firstOrNull { it.id == (tr0?.to ?: cur()) } ?: baseNow).fills.firstOrNull { it.visible }?.color ?: 0xFFFFFFFF
+                    val lum = (((topFill shr 16) and 0xFF) * 0.3f + ((topFill shr 8) and 0xFF) * 0.59f + (topFill and 0xFF) * 0.11f) / 255f
+                    val ink = if (lum < 0.5f) Color.White else Color(0xFF1B1B1F)
+                    val u = basePl.vw * basePl.s / 412f
+                    val barH = 32f * u
+                    val time = measurer.measure("9:41", TextStyle(color = ink, fontSize = (14f * u / dens.density / dens.fontScale).sp, fontWeight = FontWeight.SemiBold))
+                    drawText(time, topLeft = Offset(bRect.left + 22f * u, bRect.top + (barH - time.size.height) / 2f + 2f * u))
+                    // Signal, Wi-Fi-ish bars and battery on the right
+                    val cy = bRect.top + barH / 2f + 2f * u
+                    var x = bRect.right - 22f * u
+                    drawRoundRect(ink, Offset(x - 22f * u, cy - 5.5f * u), Size(22f * u, 11f * u), CornerRadius(3f * u), style = Stroke(1.3f * u))
+                    drawRoundRect(ink, Offset(x - 20f * u, cy - 3.5f * u), Size(15f * u, 7f * u), CornerRadius(1.5f * u))
+                    x -= 30f * u
+                    for (i in 0 until 4) drawRoundRect(ink, Offset(x - (4 - i) * 4.5f * u, cy + 5f * u - (3f + i * 2.5f) * u), Size(3f * u, (3f + i * 2.5f) * u), CornerRadius(1f * u))
+                    if (device == app.maket.model.PlayDevice.IPHONE) {
+                        drawRoundRect(Color.Black, Offset(bRect.center.x - 62f * u, bRect.top + 10f * u), Size(124f * u, 36f * u), CornerRadius(18f * u))
+                    } else drawCircle(Color.Black, 6.5f * u, Offset(bRect.center.x, bRect.top + barH / 2f + 2f * u))
+                }
+                }
             }
         }
 
@@ -1166,6 +1316,39 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             )
         }
 
+        // Recording: a red chip at the top (tap to stop); then where the GIF went, with Share
+        androidx.compose.animation.AnimatedVisibility(
+            recording, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 8.dp),
+            enter = fadeIn() + scaleIn(initialScale = 0.8f), exit = fadeOut() + scaleOut(targetScale = 0.8f),
+        ) {
+            Surface(onClick = { toggleRecording() }, shape = CircleShape, color = MaterialTheme.colorScheme.errorContainer, shadowElevation = 4.dp) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        tr("Recording", "Запись") + " · 0:" + recSeconds.toString().padStart(2, '0') + " · " + tr("tap to stop", "нажмите, чтобы остановить"),
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
+        }
+        val saved = app.maket.ui.components.lingering(recSaved)
+        androidx.compose.animation.AnimatedVisibility(
+            recSaved != null, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 8.dp, start = 16.dp, end = 16.dp),
+            enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut() + scaleOut(targetScale = 0.9f),
+        ) {
+            if (saved != null) Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.inverseSurface, shadowElevation = 6.dp) {
+                Row(Modifier.padding(start = 18.dp, end = 6.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(saved.first, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.inverseOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    androidx.compose.material3.TextButton(onClick = {
+                        val base = state.document.name.filter { it.isLetterOrDigit() || it == ' ' || it == '_' || it == '-' }.trim().ifEmpty { "Noderaft" }
+                        app.maket.platform.shareFile("$base prototype.gif", saved.second, "image/gif")
+                    }) { Text(tr("Share", "Поделиться"), color = MaterialTheme.colorScheme.inversePrimary) }
+                    IconButton(onClick = { recSaved = null }) { Icon(Icons.Outlined.Close, tr("Close", "Закрыть"), tint = MaterialTheme.colorScheme.inverseOnSurface) }
+                }
+            }
+        }
+
         val canBack = stack.size > 1 || overlays.any { !it.closing }
         PlayControls(
             frames = frames, current = current, name = nodes.firstOrNull { it.id == current }?.name.orEmpty(),
@@ -1174,6 +1357,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             onFramesMenu = { framesMenu = it }, onClose = onClose, onPrev = { if (canBack) back() else step(-1) },
             onPick = { id -> if (id != cur()) navigate(id, PickNav) },
             onNext = { step(1) }, onHotspots = { showHotspots = !showHotspots }, onRestart = { restart() },
+            recording = recording, onRecord = { toggleRecording() },
             modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { barPx = it.height.toFloat() },
         )
     }
@@ -1189,7 +1373,8 @@ private fun PlayControls(
     frames: List<Node>, current: String?, name: String, canBack: Boolean, showHotspots: Boolean, framesMenu: Boolean,
     flows: List<app.maket.model.Flow>, onFlow: (app.maket.model.Flow) -> Unit,
     onFramesMenu: (Boolean) -> Unit, onClose: () -> Unit, onPrev: () -> Unit, onPick: (String) -> Unit,
-    onNext: () -> Unit, onHotspots: () -> Unit, onRestart: () -> Unit, modifier: Modifier = Modifier,
+    onNext: () -> Unit, onHotspots: () -> Unit, onRestart: () -> Unit,
+    recording: Boolean = false, onRecord: () -> Unit = {}, modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val idx = frames.indexOfFirst { it.id == current }
@@ -1277,6 +1462,11 @@ private fun PlayControls(
                                     leadingIcon = { Icon(Icons.Outlined.Replay, null) },
                                     onClick = { more = false; onRestart() },
                                 )
+                                DropdownMenuItem(
+                                    text = { Text(if (recording) tr("Stop recording", "Остановить запись") else tr("Record a GIF", "Записать GIF")) },
+                                    leadingIcon = { Icon(if (recording) Icons.Outlined.Stop else Icons.Outlined.Videocam, null, tint = if (recording) colors.error else colors.onSurfaceVariant) },
+                                    onClick = { more = false; onRecord() },
+                                )
                             }
                         }
                     } else {
@@ -1291,6 +1481,11 @@ private fun PlayControls(
                         }
                         Tip(tr("Restart · R", "Заново · R")) {
                             IconButton(onClick = onRestart) { Icon(Icons.Outlined.Replay, tr("Restart", "Заново")) }
+                        }
+                        Tip(if (recording) tr("Stop recording", "Остановить запись") else tr("Record a GIF", "Записать GIF")) {
+                            IconButton(onClick = onRecord) {
+                                Icon(if (recording) Icons.Outlined.Stop else Icons.Outlined.Videocam, tr("Record", "Запись"), tint = if (recording) colors.error else colors.onSurfaceVariant)
+                            }
                         }
                     }
                 }

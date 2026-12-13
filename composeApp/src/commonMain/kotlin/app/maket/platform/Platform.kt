@@ -171,3 +171,6 @@ object WindowKeys {
 
 /** The ↔ cursor for dragging panel edges (desktop). */
 expect val resizeHorizontalPointer: androidx.compose.ui.input.pointer.PointerIcon
+
+/** Reads pixels of [bitmap] as ARGB, also from a GPU-only bitmap (which Android can't read directly). */
+expect fun readPixelsArgb(bitmap: androidx.compose.ui.graphics.ImageBitmap, out: IntArray, x: Int, y: Int, w: Int, h: Int)

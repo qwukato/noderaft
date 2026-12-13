@@ -196,8 +196,9 @@ fun EditorScreen(
     initialDockOpen: Boolean = false,
     initialPrototype: Boolean = false,
     initialProtoOpen: Pair<String, Int>? = null,
+    initialProtoPick: String? = null,
 ) {
-    val state = remember(initial.id) { EditorState(initial).apply { selection = initialSelection; prototypeMode = initialPrototype; protoOpen = initialProtoOpen; dockOpen = initialDockOpen } }
+    val state = remember(initial.id) { EditorState(initial).apply { selection = initialSelection; prototypeMode = initialPrototype; protoOpen = initialProtoOpen; protoPick = initialProtoPick; dockOpen = initialDockOpen } }
     state.settings = settings
     app.maket.ui.Tips.enabled = settings.showHints
     state.canvasIsDark = canvasBackground(state).luminanceApprox() < 0.5f
@@ -410,11 +411,19 @@ fun EditorScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             AnimatedVisibility(
-                                settings.showHints,
+                                settings.showHints && !state.prototypeMode,
                                 enter = fadeIn(Motion.effects()) + expandVertically(Motion.intSizeSmooth),
                                 exit = fadeOut(Motion.effects()) + shrinkVertically(Motion.intSizeSmooth),
                             ) {
                                 HintCard(expanded) { onSettingsChange(settings.copy(showHints = false)) }
+                            }
+                            // Prototype mode's first steps (a tip: off with the other tips in Settings)
+                            AnimatedVisibility(
+                                settings.showHints && state.prototypeMode && !settings.protoCoachDone,
+                                enter = fadeIn(Motion.effects()) + expandVertically(Motion.intSizeSmooth),
+                                exit = fadeOut(Motion.effects()) + shrinkVertically(Motion.intSizeSmooth),
+                            ) {
+                                ProtoCoach(state, onDone = { onSettingsChange(settings.copy(protoCoachDone = true)) })
                             }
                             AnimatedVisibility(
                                 state.tool != Tool.SELECT && settings.showHints,
@@ -449,6 +458,13 @@ fun EditorScreen(
                     ) {
                         SwipeableSnackbarHost(snackbar, Modifier.align(Alignment.CenterHorizontally))
 
+                        // A tap on ⊕: the frames to connect to, in a strip
+                        AnimatedVisibility(
+                            state.prototypeMode && state.protoPick != null,
+                            enter = fadeIn(Motion.effects()) + slideInVertically(Motion.intOffsetSmooth) { it / 2 },
+                            exit = fadeOut(Motion.effects()) + slideOutVertically(Motion.intOffsetSmooth) { it / 2 },
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) { ConnectPicker(state, app.maket.ui.components.lingering(state.protoPick)) }
                         AnimatedVisibility(
                             state.shapeBuilder != null,
                             enter = fadeIn(Motion.effects()),
@@ -1236,6 +1252,19 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
     if (e.key == Key.F2 && state.selection.size == 1) {
         state.renamingId = state.selection.first()
         return true
+    }
+    // Prototype mode: Delete removes the picked connection, Esc closes the frame strip / unpicks it
+    if (state.prototypeMode && !ctrl && !alt) {
+        val pn = state.protoNoodle
+        if ((e.key == Key.Delete || e.key == Key.Backspace) && pn != null && pn.second < state.interactionsOf(pn.first).size) {
+            state.removeInteraction(pn.first, pn.second)
+            state.protoNoodle = null
+            return true
+        }
+        if (e.key == Key.Escape && (state.protoPick != null || pn != null || state.protoMenu != null)) {
+            state.protoPick = null; state.protoNoodle = null; state.protoMenu = null
+            return true
+        }
     }
     // Figma's Alt+8 / Alt+9: the Design and Prototype tabs
     if (alt && !ctrl && (e.key == Key.Eight || e.key == Key.NumPad8)) { state.setPrototypeMode(false); return true }

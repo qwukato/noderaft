@@ -566,3 +566,7 @@ actual fun wifiLink(on: Boolean) {}
 
 actual val resizeHorizontalPointer: androidx.compose.ui.input.pointer.PointerIcon =
     androidx.compose.ui.input.pointer.PointerIcon(java.awt.Cursor(java.awt.Cursor.E_RESIZE_CURSOR))
+
+actual fun readPixelsArgb(bitmap: androidx.compose.ui.graphics.ImageBitmap, out: IntArray, x: Int, y: Int, w: Int, h: Int) {
+    bitmap.readPixels(out, x, y, w, h)
+}

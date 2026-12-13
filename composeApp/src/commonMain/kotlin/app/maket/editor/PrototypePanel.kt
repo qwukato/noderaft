@@ -468,6 +468,9 @@ fun EditorState.setPrototypeMode(on: Boolean) {
     prototypeMode = on
     protoOpen = null
     protoDrag = null
+    protoPick = null
+    protoNoodle = null
+    protoMenu = null
     dockOpen = false
     cursorVariants = false
     if (on) {
@@ -491,7 +494,7 @@ fun PrototypePanel(state: EditorState, compact: Boolean) {
             n == null -> {
                 FlowsGroup(state, compact)
                 PlaySettingsGroup(state, compact)
-                HowToGroup(compact)
+                if (app.maket.ui.Tips.enabled) HowToGroup(compact)
             }
             else -> {
                 if (!compact) LayerHeader(state, n)
@@ -602,13 +605,27 @@ private fun PlaySettingsGroup(state: EditorState, compact: Boolean) {
                 }
             }
         }
-        Row(Modifier.padding(horizontal = 8.dp)) {
+        // The device the screens are shown in (taller screens scroll inside it)
+        SelectField<String>(
+            tr("Device", "Устройство"), state.page.protoDevice.takeIf { app.maket.model.PlayDevice.of(it) != null } ?: "",
+            listOf(listOf("") + app.maket.model.PlayDevice.entries.map { it.id }),
+            { id -> app.maket.model.PlayDevice.of(id)?.let { tr(it.en, it.ru) } ?: tr("None — just the screen", "Нет — только экран") },
+            icon = { id -> when (app.maket.model.PlayDevice.of(id)) { null -> Icons.Outlined.Close; app.maket.model.PlayDevice.DESKTOP -> Icons.Outlined.Mouse; app.maket.model.PlayDevice.TABLET -> Icons.Outlined.Layers; else -> Icons.Outlined.TouchApp } },
+            modifier = Modifier.padding(top = 4.dp),
+        ) { id -> state.updatePage("protoDevice") { it.copy(protoDevice = id) } }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.FilledTonalButton(onClick = { Haptics.play(Haptic.CLICK); state.play() }) {
                 Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(tr("Play prototype", "Запустить прототип"))
+                Text(tr("Play", "Запустить"))
+            }
+            androidx.compose.material3.OutlinedButton(onClick = { Haptics.play(Haptic.CLICK); state.saveHtmlPrototype() }) {
+                Icon(Icons.Outlined.Link, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(tr("Share as web page", "Веб-страницей"), maxLines = 1)
             }
         }
+        ProtoHint(tr("A web page opens in any browser: send the prototype to anyone.", "Веб-страница откроется в любом браузере — прототип можно отправить кому угодно."))
     }
 }
 
@@ -847,6 +864,7 @@ private fun InteractionDetails(state: EditorState, n: Node, i: Int, r0: Reaction
             ) { a -> set { it.copy(anim = a) } }
             if (r.anim.directional) {
                 Connected(listOf(ProtoDir.LEFT, ProtoDir.RIGHT, ProtoDir.UP, ProtoDir.DOWN), r.dir, { it.arrow() }, { it.title() }) { d -> set { it.copy(dir = d) } }
+                if (r.action.toFrame) ProtoSwitch(tr("Smart animate matching layers", "Умная анимация одинаковых слоёв"), r.smartMatch) { v -> set { it.copy(smartMatch = v) } }
             }
             if (r.anim != ProtoAnim.INSTANT) {
                 AnimationPreview(r, Modifier.padding(horizontal = 12.dp))
@@ -1340,6 +1358,170 @@ fun PrototypeDock(state: EditorState, modifier: Modifier = Modifier) {
         }
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
             PrototypePanel(state, compact = true)
+        }
+    }
+}
+
+
+// ------------------------------------------------------------------ quick connect and first steps
+
+/**
+ * A tap on ⊕: the other screens in a strip — tap one to connect the layer to it (or open it as an
+ * overlay), no dragging across a zoomed-out canvas. Back and "more" are one tap away too.
+ */
+@Composable
+fun ConnectPicker(state: EditorState, fromId: String?, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val from = fromId?.let { state.nodeMap[it] } ?: return
+    val own = state.topFrameOf(from.id)?.id
+    val frames = state.topFrames().filter { it.id != own && it.rotation == 0f }.sortedWith(compareBy({ it.y }, { it.x }))
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 64)
+    var overlay by remember(from.id) { mutableStateOf(false) }
+    fun done(text: String) {
+        state.protoPick = null
+        Haptics.play(Haptic.CONFIRM)
+        state.toast(text)
+    }
+    Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerHigh, shadowElevation = 6.dp, modifier = modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Add, null, Modifier.size(20.dp), tint = colors.onPrimary)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Connect “${from.name}”", "Связать «${from.name}»"), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (overlay) tr("Tap a frame to open it over the screen", "Нажмите фрейм — он откроется поверх экрана") else tr("Tap the frame to go to", "Нажмите фрейм, куда перейти"),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                app.maket.ui.components.TipIconButton(Icons.Outlined.Close, tr("Close", "Закрыть"), { state.protoPick = null })
+            }
+            Spacer(Modifier.height(10.dp))
+            if (frames.isEmpty()) ProtoHint(tr("Add another frame to go to.", "Добавьте ещё один фрейм, чтобы было куда перейти."))
+            else androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(frames.size, key = { frames[it].id }) { i ->
+                    val f = frames[i]
+                    val interaction = remember { MutableInteractionSource() }
+                    Column(
+                        Modifier.width(92.dp).pressScale(interaction, 0.94f).clip(RoundedCornerShape(16.dp))
+                            .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple()) {
+                                state.addInteraction(from.id, f.id, forceAction = if (overlay) ProtoAction.OPEN_OVERLAY else ProtoAction.NAVIGATE)
+                                done(tr("Connected to “${f.name}”", "Связано с «${f.name}»"))
+                            }
+                            .padding(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        FrameThumb(state, f, measurer, Modifier.fillMaxWidth().height(116.dp))
+                        Spacer(Modifier.height(6.dp))
+                        Text(f.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    app.maket.ui.components.TonalChip(
+                        selected = overlay, onClick = { Haptics.play(Haptic.TICK); overlay = !overlay },
+                        label = { Text(tr("As overlay", "Поверх экрана")) },
+                        leadingIcon = { Icon(Icons.Outlined.Layers, null, Modifier.size(18.dp)) },
+                    )
+                }
+                item {
+                    app.maket.ui.components.TonalChip(
+                        selected = false,
+                        onClick = {
+                            state.addInteraction(from.id, forceAction = ProtoAction.BACK)
+                            done(tr("Goes back", "Возвращает назад"))
+                        },
+                        label = { Text(tr("Back", "Назад")) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, Modifier.size(18.dp)) },
+                    )
+                }
+                item {
+                    app.maket.ui.components.TonalChip(
+                        selected = false,
+                        onClick = {
+                            state.protoPick = null
+                            state.addInteraction(from.id)
+                            state.dockOpen = true
+                        },
+                        label = { Text(tr("Other action…", "Другое действие…")) },
+                        leadingIcon = { Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp)) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A frame drawn small, as it looks. */
+@Composable
+private fun FrameThumb(state: EditorState, f: Node, measurer: androidx.compose.ui.text.TextMeasurer, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Box(modifier.clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerHighest).border(1.dp, colors.outlineVariant, RoundedCornerShape(12.dp))) {
+        Canvas(Modifier.fillMaxSize().padding(6.dp)) {
+            val k = minOf(size.width / f.w.coerceAtLeast(1f), size.height / f.h.coerceAtLeast(1f))
+            val ox = (size.width - f.w * k) / 2f
+            val oy = (size.height - f.h * k) / 2f
+            val env = RenderEnv(measurer, state.document.images, state.imageCache)
+            withTransform({ translate(ox, oy); scale(k, k, Offset.Zero); translate(-f.x, -f.y) }) {
+                drawNode(f.copy(rotation = 0f), state.tree, env)
+            }
+        }
+    }
+}
+
+/**
+ * Prototype mode's first steps, on the canvas: the step you're on is highlighted and each one ticks off
+ * by itself. Closed for good with "Got it", and not shown at all when tips are off in Settings.
+ */
+@Composable
+fun ProtoCoach(state: EditorState, onDone: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val n = state.selectedNodes.singleOrNull()
+    val connected = state.page.nodes.any { it.allInteractions.isNotEmpty() && it.libKey == null || it.interactions.isNotEmpty() }
+    val steps = listOf(
+        tr("Select a button, card or any layer", "Выберите кнопку, карточку или любой слой") to (n != null),
+        tr("Drag its ⊕ onto a frame — or tap ⊕", "Тяните его ⊕ на фрейм — или нажмите ⊕") to (n != null && n.allInteractions.isNotEmpty()),
+        tr("Press ▶ and try it", "Нажмите ▶ и попробуйте") to false,
+    )
+    val active = steps.indexOfFirst { !it.second }.let { if (it < 0) 2 else it }
+    Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHigh, shadowElevation = 3.dp, modifier = modifier.widthIn(max = 520.dp)) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.TouchApp, null, Modifier.size(20.dp), tint = colors.primary)
+                Spacer(Modifier.width(10.dp))
+                Text(tr("Connect screens into an app", "Свяжите экраны в приложение"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                androidx.compose.material3.TextButton(onClick = { Haptics.play(Haptic.CLICK); onDone() }) { Text(tr("Got it", "Понятно")) }
+            }
+            steps.forEachIndexed { i, (text, done) ->
+                val on = i == active
+                val bg by animateColorAsState(if (on) colors.secondaryContainer else Color.Transparent, label = "cs")
+                Row(
+                    Modifier.fillMaxWidth().padding(end = 8.dp, top = 2.dp).clip(RoundedCornerShape(14.dp)).background(bg).padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(24.dp).clip(CircleShape).background(if (done) colors.primary else if (on) colors.primaryContainer else colors.surfaceContainerHighest),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (done) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = colors.onPrimary)
+                        else Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = if (on) colors.onPrimaryContainer else colors.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text, style = MaterialTheme.typography.bodyMedium,
+                        color = if (done) colors.onSurfaceVariant else colors.onSurface,
+                        textDecoration = if (done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                    )
+                }
+            }
+            if (connected && active == 2) Spacer(Modifier.height(2.dp))
         }
     }
 }

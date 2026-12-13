@@ -34,6 +34,8 @@ data class AppSettings(
     /** Desktop side panels, in dp (dragged by their edges). */
     val layersWidth: Float = 272f,
     val propertiesWidth: Float = 320f,
+    /** The prototype mode's first-steps card was closed. */
+    val protoCoachDone: Boolean = false,
 )
 
 object Repository {

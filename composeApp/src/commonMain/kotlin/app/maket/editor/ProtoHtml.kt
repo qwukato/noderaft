@@ -1,0 +1,251 @@
+package app.maket.editor
+
+import androidx.compose.ui.text.TextMeasurer
+import app.maket.model.Node
+import app.maket.model.NodeType
+import app.maket.model.OverlaySettings
+import app.maket.model.ProtoAction
+import app.maket.model.ProtoAnim
+import app.maket.model.Reaction
+import app.maket.model.allInteractions
+import app.maket.model.canonical
+import app.maket.model.corners
+import app.maket.model.depth
+import app.maket.model.descendantIds
+import app.maket.model.hasInteractions
+import app.maket.model.isEffectivelyVisible
+import app.maket.ui.tr
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+
+// The prototype as one HTML file that opens in any browser: every screen as a picture, the layers that
+// react as hotspots over it, and a small script that plays the same interactions — taps, holds, hovers,
+// keys, timers, overlays and the same transitions with the same easing (springs become CSS linear()).
+
+private fun js(s: String): String = buildString {
+    append('"')
+    for (c in s) when (c) {
+        '\\' -> append("\\\\")
+        '"' -> append("\\\"")
+        '\n' -> append("\\n")
+        '\r' -> append("\\r")
+        '\t' -> append("\\t")
+        '<' -> append("\\u003c")
+        else -> if (c.code < 0x20) append("\\u" + c.code.toString(16).padStart(4, '0')) else append(c)
+    }
+    append('"')
+}
+
+private fun num(f: Float): String = ((f * 100f).toInt() / 100f).let { if (it == it.toInt().toFloat()) it.toInt().toString() else it.toString() }
+
+private fun rgba(c: Long): String {
+    val a = ((c shr 24) and 0xFF) / 255f
+    return "rgba(${(c shr 16) and 0xFF},${(c shr 8) and 0xFF},${c and 0xFF},${num(a)})"
+}
+
+/** The interaction's easing as CSS: a cubic-bezier, or a spring sampled into linear(). */
+private fun cssEasing(r: Reaction): String {
+    val b = r.easing.bezierOf(r.bezier)
+    if (b != null) return "cubic-bezier(${b.joinToString(",") { num(it) }})"
+    return "linear(" + (0..40).joinToString(",") { num(r.ease(it / 40f)) } + ")"
+}
+
+private fun interactionJson(r0: Reaction, top: Node, map: Map<String, Node>): String {
+    val r = r0.canonical()
+    val ty = if (r.action == ProtoAction.SCROLL_TO) r.target?.let { map[it] }?.let { num(it.y - top.y) } else null
+    return "{" + listOf(
+        "t" to js(r.trigger.name), "a" to js(r.action.name), "to" to (r.target?.let { js(it) } ?: "null"),
+        "url" to js(r.url), "anim" to js(if (r.anim == ProtoAnim.SMART) "DISSOLVE" else r.anim.name), "dir" to js(r.dir.name),
+        "ease" to js(cssEasing(r)), "ms" to r.motionMillis().coerceAtLeast(1).toString(),
+        "delay" to r.delay.toString(), "key" to js(r.key), "ty" to (ty ?: "null"),
+    ).joinToString(",") { (k, v) -> "\"$k\":$v" } + "}"
+}
+
+/** Builds the page; the pictures are rendered here (on the caller's thread). */
+@OptIn(ExperimentalEncodingApi::class)
+fun EditorState.prototypeHtml(measurer: TextMeasurer): String? {
+    val frames = topFrames().filter { it.rotation == 0f }.sortedWith(compareBy({ it.y }, { it.x }))
+    if (frames.isEmpty()) return null
+    val all = nodes
+    val map = nodeMap
+    val framesJson = frames.mapNotNull { f ->
+        val s = minOf(2f, 2400f / maxOf(f.w, f.h).coerceAtLeast(1f))
+        // The frame alone, cut exactly to its edges (its own shadow and outline left out)
+        val bare = f.copy(effects = emptyList(), shadow = null, strokes = emptyList(), clip = true)
+        val png = renderPng(listOf(bare), document, all.map { if (it.id == f.id) bare else it }, measurer, imageCache, s) ?: return@mapNotNull null
+        val ids = all.descendantIds(f.id)
+        val hot = all.filter { it.id in ids && it.hasInteractions && map.isEffectivelyVisible(it) }
+            .sortedBy { map.depth(it) }
+        val spots = ArrayList<String>()
+        // The frame's own taps cover all of it, under everything else
+        val own = f.allInteractions
+        if (own.any { it.trigger != app.maket.model.ProtoTrigger.AFTER_DELAY && it.trigger != app.maket.model.ProtoTrigger.KEY }) {
+            spots += "{\"x\":0,\"y\":0,\"w\":${num(f.w)},\"h\":${num(f.h)},\"i\":[${own.joinToString(",") { interactionJson(it, f, map) }}]}"
+        }
+        hot.forEach { n ->
+            val c = n.corners()
+            val l = c.minOf { it.x } - f.x
+            val t = c.minOf { it.y } - f.y
+            val r = c.maxOf { it.x } - f.x
+            val b = c.maxOf { it.y } - f.y
+            spots += "{\"x\":${num(l)},\"y\":${num(t)},\"w\":${num(r - l)},\"h\":${num(b - t)},\"i\":[${n.allInteractions.joinToString(",") { interactionJson(it, f, map) }}]}"
+        }
+        val keys = (listOf(f) + all.filter { it.id in ids && it.hasInteractions }).flatMap { n ->
+            n.allInteractions.filter { it.trigger == app.maket.model.ProtoTrigger.KEY && it.key.isNotEmpty() }.map { interactionJson(it, f, map) }
+        }
+        val o = f.overlay ?: OverlaySettings()
+        val bg = f.fills.firstOrNull { it.visible && it.type == app.maket.model.FillType.SOLID }?.color ?: 0xFFFFFFFF
+        "{\"id\":${js(f.id)},\"name\":${js(f.name)},\"w\":${num(f.w)},\"h\":${num(f.h)},\"bg\":${js(rgba(bg))}," +
+            "\"img\":\"data:image/png;base64,${Base64.Default.encode(png)}\",\"hs\":[${spots.joinToString(",")}]," +
+            "\"own\":[${own.joinToString(",") { interactionJson(it, f, map) }}],\"keys\":[${keys.joinToString(",")}]," +
+            "\"ov\":{\"pos\":${js(o.position.name)},\"x\":${num(o.x)},\"y\":${num(o.y)},\"close\":${o.closeOutside},\"bg\":${js(if (o.background == 0L) "transparent" else rgba(o.background))}}}"
+    }
+    if (framesJson.isEmpty()) return null
+    val flows = liveFlows().filter { fl -> frames.any { it.id == fl.frameId } }
+    val start = flows.firstOrNull()?.frameId ?: frames.first().id
+    val pageBg = page.protoBg.let { if (it == 0L) "#121016" else rgba(it) }
+    val data = "{\"name\":${js(document.name)},\"start\":${js(start)},\"bg\":${js(pageBg)}," +
+        "\"flows\":[${flows.joinToString(",") { "{\"name\":${js(it.name)},\"frame\":${js(it.frameId)}}" }}]," +
+        "\"frames\":[${framesJson.joinToString(",")}]," +
+        "\"t\":{\"back\":${js(tr("Back", "Назад"))},\"restart\":${js(tr("Restart", "Заново"))}}}"
+    return PAGE.replace("/*TITLE*/", document.name.replace("&", "&amp;").replace("<", "&lt;")).replace("/*DATA*/", data)
+}
+
+/** Saves the prototype as an HTML page and says where it went. */
+fun EditorState.saveHtmlPrototype() {
+    val m = measurer ?: return
+    val html = prototypeHtml(m)
+    if (html == null) { toast(tr("Add a frame first", "Сначала добавьте фрейм")); return }
+    val base = document.name.filter { it.isLetterOrDigit() || it == ' ' || it == '_' || it == '-' }.trim().ifEmpty { "Noderaft" }
+    val name = "$base prototype.html"
+    val where = app.maket.platform.exportFile(name, html.encodeToByteArray(), "text/html")
+    if (where != null) notice = Notice(tr("Saved · ", "Сохранено · ") + name, tr("Opens in any browser — send it to anyone", "Открывается в любом браузере — можно отправить кому угодно") + "\n" + where, openable = true)
+    else toast(tr("Couldn’t save", "Не удалось сохранить"))
+}
+
+private val PAGE = """<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>/*TITLE*/</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
+#stage{position:absolute;left:0;top:0;right:0;bottom:84px;display:flex;align-items:center;justify-content:center}
+#view{position:relative;overflow:hidden;border-radius:14px;box-shadow:0 12px 48px rgba(0,0,0,.45);background:#000;touch-action:pan-y}
+.scr{position:absolute;left:0;top:0;width:100%;height:100%;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.scr::-webkit-scrollbar{display:none}
+.wrap{position:relative}
+.wrap img{display:block;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}
+.hs{position:absolute;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:6px;transition:background .3s,outline-color .3s;outline:2px solid transparent;outline-offset:-1px}
+.hint .hs{outline-color:#8b6cf0;background:rgba(103,80,164,.16)}
+.scrim{position:absolute;left:0;top:0;width:100%;height:100%}
+.ov{position:absolute;overflow:hidden}
+#bar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:4px;align-items:center;background:#2b2930;color:#e6e0e9;border-radius:32px;padding:6px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+#bar button{border:0;background:transparent;color:inherit;width:48px;height:48px;border-radius:24px;font-size:22px;cursor:pointer;line-height:48px;padding:0}
+#bar button:hover{background:rgba(255,255,255,.08)}
+#bar button:disabled{opacity:.35;cursor:default;background:transparent}
+#name{padding:0 14px;font-size:14px;font-weight:500;max-width:46vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#flow{background:#4a4458;color:#e6e0e9;border:0;border-radius:20px;height:40px;padding:0 12px;font:inherit;font-size:13px;max-width:34vw}
+</style></head>
+<body>
+<div id="stage"><div id="view"></div></div>
+<div id="bar"><button id="back">&#8592;</button><span id="name"></span><select id="flow" hidden></select><button id="restart">&#8635;</button></div>
+<script>
+const P=/*DATA*/;
+(function(){
+const F={};P.frames.forEach(f=>F[f.id]=f);
+document.body.style.background=P.bg;
+const view=document.getElementById('view'),nameEl=document.getElementById('name'),backBtn=document.getElementById('back'),flowSel=document.getElementById('flow');
+backBtn.title=P.t.back;document.getElementById('restart').title=P.t.restart;
+let stack=[],overlays=[],scale=1,curScr=null,timers=[],startId=P.start;
+const tall=f=>f.h>f.w*2.4;
+function fit(f){const st=document.getElementById('stage');const aw=st.clientWidth-24,ah=st.clientHeight-24;
+ const vh=tall(f)?f.w*2.17:f.h;scale=Math.min(aw/f.w,ah/vh,4);view.style.width=(f.w*scale)+'px';view.style.height=(vh*scale)+'px';}
+function an(el,k,o){try{return el.animate(k,o)}catch(e){o.easing='ease-out';return el.animate(k,o)}}
+function rev(a,d){const o={LEFT:'RIGHT',RIGHT:'LEFT',UP:'DOWN',DOWN:'UP'}[d]||d;
+ switch(a){case'MOVE_IN':return['MOVE_OUT',o];case'MOVE_OUT':return['MOVE_IN',o];case'PUSH':return['PUSH',o];case'SLIDE_IN':return['SLIDE_OUT',o];case'SLIDE_OUT':return['SLIDE_IN',o];}return[a,d];}
+function screenEl(f){const d=document.createElement('div');d.className='scr';d.style.background=f.bg;
+ const w=document.createElement('div');w.className='wrap';w.style.width=(f.w*scale)+'px';w.style.height=(f.h*scale)+'px';
+ const im=new Image();im.src=f.img;im.alt=f.name;w.appendChild(im);
+ f.hs.forEach(h=>{const e=document.createElement('div');e.className='hs';
+  e.style.left=(h.x*scale)+'px';e.style.top=(h.y*scale)+'px';e.style.width=(h.w*scale)+'px';e.style.height=(h.h*scale)+'px';bind(e,h,f,d);w.appendChild(e);});
+ d.appendChild(w);return d;}
+function bind(e,h,f,scr){const by=t=>h.i.find(x=>x.t===t);
+ const tap=by('TAP'),lp=by('LONG_PRESS'),pr=by('PRESS'),hov=by('HOVER'),me=by('MOUSE_ENTER'),ml=by('MOUSE_LEAVE'),td=by('TOUCH_DOWN'),tu=by('TOUCH_UP'),dr=by('DRAG');
+ if(!(tap||lp||pr||td||tu||dr))e.style.cursor='default';
+ let down=null,moved=false,longed=false,lpT=null,prDone=null,hovDone=null;
+ e.addEventListener('pointerdown',ev=>{down={x:ev.clientX,y:ev.clientY};moved=false;longed=false;
+  if(td)run(td,f,scr);if(pr)prDone=run(pr,f,scr);if(lp)lpT=setTimeout(()=>{longed=true;run(lp,f,scr)},500);});
+ e.addEventListener('pointermove',ev=>{if(!down||moved)return;if(Math.hypot(ev.clientX-down.x,ev.clientY-down.y)>8){moved=true;clearTimeout(lpT);if(dr)run(dr,f,scr);}});
+ e.addEventListener('pointerup',()=>{if(!down)return;down=null;clearTimeout(lpT);if(prDone){undo(prDone);prDone=null}
+  if(tu)run(tu,f,scr);if(!moved&&!longed&&tap)run(tap,f,scr);});
+ e.addEventListener('pointercancel',()=>{down=null;clearTimeout(lpT);if(prDone){undo(prDone);prDone=null}});
+ e.addEventListener('mouseenter',()=>{if(me)run(me,f,scr);if(hov)hovDone=run(hov,f,scr);});
+ e.addEventListener('mouseleave',()=>{if(ml)run(ml,f,scr);if(hovDone){undo(hovDone);hovDone=null}});}
+function run(r,f,scr){switch(r.a){
+ case'NAVIGATE':if(F[r.to])return{went:go(r.to,r)};break;
+ case'BACK':back();break;
+ case'OPEN_URL':if(r.url)window.open(/:\/\//.test(r.url)?r.url:'https://'+r.url,'_blank');break;
+ case'OPEN_OVERLAY':if(F[r.to]&&!overlays.some(o=>o.f.id===r.to))return{ov:openOv(r.to,r)};break;
+ case'SWAP_OVERLAY':if(F[r.to]){const t=overlays[overlays.length-1];if(t)closeOv(t,r.anim==='INSTANT');return{ov:openOv(r.to,r)}}break;
+ case'CLOSE_OVERLAY':{const o=overlays.filter(o=>o.f.id===f.id).pop()||overlays[overlays.length-1];if(o)closeOv(o);break;}
+ case'SCROLL_TO':if(scr&&r.ty!=null)scr.scrollTo({top:r.ty*scale,behavior:r.anim==='INSTANT'?'auto':'smooth'});break;}
+ return null;}
+function undo(d){if(!d)return;if(d.went&&stack[stack.length-1]===d.went)back();if(d.ov)closeOv(d.ov);}
+function clearTimers(){timers.forEach(clearTimeout);timers=[];}
+function afterDelay(v){const f=F[v.id];const r=f.own.find(x=>x.t==='AFTER_DELAY');
+ if(r)timers.push(setTimeout(()=>{if(stack[stack.length-1]===v)run(r,f,curScr)},r.delay+(v.via?v.via.ms:0)));}
+function update(){const v=stack[stack.length-1];nameEl.textContent=F[v.id].name;backBtn.disabled=stack.length<2&&overlays.length===0;}
+function go(to,r){closeAll(true);const v={id:to,via:r};const from=stack[stack.length-1];stack.push(v);show(v,r,false);return v;}
+function back(){if(overlays.length){closeOv(overlays[overlays.length-1]);return}if(stack.length<2)return;
+ const leaving=stack.pop();show(stack[stack.length-1],leaving.via,true);}
+function show(v,r,isBack){clearTimers();const f=F[v.id];const old=curScr;
+ const oldW=view.clientWidth,oldH=view.clientHeight;fit(f);const nu=screenEl(f);curScr=nu;update();
+ let anim=r?r.anim:'INSTANT',dir=r?r.dir:'LEFT';if(isBack&&r){const x=rev(anim,dir);anim=x[0];dir=x[1];}
+ if(!old||anim==='INSTANT'){if(old)old.remove();view.appendChild(nu);afterDelay(v);return;}
+ const W=Math.max(view.clientWidth,oldW),H=Math.max(view.clientHeight,oldH);const u={LEFT:[-1,0],RIGHT:[1,0],UP:[0,-1],DOWN:[0,1]}[dir]||[-1,0];
+ const sx=u[0]*W,sy=u[1]*H,T=(x,y)=>'translate('+x+'px,'+y+'px)';let k;
+ switch(anim){
+  case'MOVE_IN':k=[null,[{transform:T(-sx,-sy)},{transform:T(0,0)}],1];break;
+  case'MOVE_OUT':k=[[{transform:T(0,0)},{transform:T(sx,sy)}],null,0];break;
+  case'PUSH':k=[[{transform:T(0,0)},{transform:T(sx,sy)}],[{transform:T(-sx,-sy)},{transform:T(0,0)}],1];break;
+  case'SLIDE_IN':k=[[{transform:T(0,0),opacity:1},{transform:T(sx*.3,sy*.3),opacity:.3}],[{transform:T(-sx,-sy)},{transform:T(0,0)}],1];break;
+  case'SLIDE_OUT':k=[[{transform:T(0,0)},{transform:T(sx,sy)}],[{transform:T(-sx*.3,-sy*.3),opacity:.3},{transform:T(0,0),opacity:1}],0];break;
+  default:k=[[{opacity:1},{opacity:0}],[{opacity:0},{opacity:1}],1];}
+ if(k[2])view.appendChild(nu);else view.insertBefore(nu,old);
+ const o={duration:r.ms,easing:r.ease,fill:'both'};const as=[];if(k[1])as.push(an(nu,k[1],o));if(k[0])as.push(an(old,k[0],Object.assign({},o)));
+ Promise.all(as.map(a=>a.finished.catch(()=>{}))).then(()=>{old.remove();as.forEach(a=>{try{a.cancel()}catch(e){}});});
+ afterDelay(v);}
+function ovKeys(o,closing){const r=o.r,a=r.anim==='SMART'?'DISSOLVE':r.anim;let dir=r.dir;let m=a;
+ if(m==='MOVE_OUT'||m==='SLIDE_OUT'){m='MOVE_IN';dir={LEFT:'RIGHT',RIGHT:'LEFT',UP:'DOWN',DOWN:'UP'}[dir];}
+ const W=view.clientWidth,H=view.clientHeight,L=o.el.offsetLeft,Tp=o.el.offsetTop,w=o.el.offsetWidth,h=o.el.offsetHeight;
+ if(m==='INSTANT')return null;if(m==='DISSOLVE')return[{opacity:0},{opacity:1}];if(m==='SCALE')return[{opacity:0,transform:'scale(.9)'},{opacity:1,transform:'scale(1)'}];
+ const d={LEFT:'translateX('+(W-L)+'px)',RIGHT:'translateX('+(-(L+w))+'px)',UP:'translateY('+(H-Tp)+'px)',DOWN:'translateY('+(-(Tp+h))+'px)'}[dir]||'translateY('+(H-Tp)+'px)';
+ return[{transform:d},{transform:'translate(0,0)'}];}
+function openOv(id,r){const f=F[id];const s=f.ov;const scrim=document.createElement('div');scrim.className='scrim';scrim.style.background=s.bg;
+ const el=document.createElement('div');el.className='ov';el.style.width=(f.w*scale)+'px';el.style.height=(f.h*scale)+'px';
+ const bw=view.clientWidth/scale,bh=view.clientHeight/scale;let x=(bw-f.w)/2,y=(bh-f.h)/2;
+ switch(s.pos){case'TOP_LEFT':x=0;y=0;break;case'TOP_CENTER':y=0;break;case'TOP_RIGHT':x=bw-f.w;y=0;break;case'BOTTOM_LEFT':x=0;y=bh-f.h;break;case'BOTTOM_CENTER':y=bh-f.h;break;case'BOTTOM_RIGHT':x=bw-f.w;y=bh-f.h;break;case'MANUAL':x=s.x;y=s.y;break;}
+ el.style.left=(x*scale)+'px';el.style.top=(y*scale)+'px';const scr=screenEl(f);el.appendChild(scr);
+ const o={f,el,scrim,r,scr};scrim.addEventListener('pointerdown',ev=>{ev.stopPropagation();if(s.close)closeOv(o);});
+ view.appendChild(scrim);view.appendChild(el);overlays.push(o);update();
+ const k=ovKeys(o,false);if(k){const op={duration:r.ms,easing:r.ease,fill:'both'};o.a=an(el,k,op);o.s=an(scrim,[{opacity:0},{opacity:1}],Object.assign({},op,{easing:'linear'}));}
+ const ad=f.own.find(x=>x.t==='AFTER_DELAY');if(ad)timers.push(setTimeout(()=>{if(overlays[overlays.length-1]===o)run(ad,f,scr)},ad.delay+r.ms));
+ return o;}
+function closeOv(o,instant){if(o.closing)return;o.closing=true;overlays=overlays.filter(x=>x!==o);update();
+ const done=()=>{o.el.remove();o.scrim.remove();};
+ if(instant||!o.a){done();return;}
+ [o.a,o.s].forEach(a=>{if(a){a.reverse();}});o.a.finished.then(done,done);}
+function closeAll(i){overlays.slice().forEach(o=>closeOv(o,i));}
+function restart(id){closeAll(true);clearTimers();startId=id||startId;stack=[{id:startId,via:null}];if(curScr){curScr.remove();curScr=null;}show(stack[0],null,false);}
+backBtn.onclick=()=>back();document.getElementById('restart').onclick=()=>restart();
+if(P.flows.length>1){flowSel.hidden=false;P.flows.forEach(fl=>{const op=document.createElement('option');op.value=fl.frame;op.textContent='▶ '+fl.name;flowSel.appendChild(op)});flowSel.onchange=()=>restart(flowSel.value);}
+view.addEventListener('pointerdown',ev=>{if(!(ev.target.classList&&ev.target.classList.contains('hs'))){view.classList.add('hint');setTimeout(()=>view.classList.remove('hint'),700);}},true);
+document.addEventListener('keydown',ev=>{let k=ev.key;if(k===' ')k='Space';else if(k.length===1)k=k.toUpperCase();
+ const top=overlays.length?overlays[overlays.length-1].f:F[stack[stack.length-1].id];const r=top.keys.find(x=>x.key===k);
+ if(r){ev.preventDefault();run(r,top,overlays.length?overlays[overlays.length-1].scr:curScr);return;}
+ if(k==='Escape'||k==='Backspace'||k==='ArrowLeft'){ev.preventDefault();back();}else if(k==='R'&&!ev.ctrlKey&&!ev.metaKey)restart();});
+let rt=null;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{closeAll(true);const v=stack[stack.length-1];if(curScr){curScr.remove();curScr=null;}show(v,null,false);},120);});
+restart(P.start);
+})();
+</script></body></html>
+"""
