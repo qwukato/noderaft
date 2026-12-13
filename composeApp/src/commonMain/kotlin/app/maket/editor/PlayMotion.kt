@@ -85,7 +85,14 @@ private fun ellipse(aspect: Float, turn: Float): List<Offset> = (0 until 120).ma
 }
 
 /** An outline as a distance from the centre at [SAMPLES] even angles (0 = up, clockwise), largest = 1. */
-private fun radial(outline: List<Offset>): FloatArray {
+private fun radial(outline0: List<Offset>): FloatArray {
+    // Straight runs between points become many points, so they stay straight in polar form
+    val outline = ArrayList<Offset>()
+    for (i in outline0.indices) {
+        val a = outline0[i]
+        val b = outline0[(i + 1) % outline0.size]
+        for (k in 0 until 12) outline += a + (b - a) * (k / 12f)
+    }
     val pts = outline.map { Pair(((kotlin.math.atan2(it.x, -it.y) + 2 * PI) % (2 * PI)).toFloat(), it.getDistance()) }.sortedBy { it.first }
     val out = FloatArray(SAMPLES)
     var j = 0
@@ -106,11 +113,11 @@ private fun radial(outline: List<Offset>): FloatArray {
 /** The seven M3 Expressive shapes, in the order the indicator goes through them. */
 private val LOADING_SHAPES: List<FloatArray> by lazy {
     listOf(
-        radial(star(10, 0.68f, 0.42f)), // SoftBurst
+        radial(star(10, 0.74f, 0.9f)), // SoftBurst
         radial(star(9, 0.82f, 0.95f)), // Cookie9Sided
         radial(polygon(5, 0.34f)), // Pentagon
         radial(capsule(0.56f).map { Offset(it.x * kotlin.math.cos(-0.785f) - it.y * kotlin.math.sin(-0.785f), it.x * kotlin.math.sin(-0.785f) + it.y * kotlin.math.cos(-0.785f)) }), // Pill
-        radial(star(8, 0.80f, 0.40f)), // Sunny
+        radial(star(8, 0.80f, 0.6f)), // Sunny
         radial(star(4, 0.62f, 0.95f)), // Cookie4Sided
         radial(ellipse(0.66f, -45f)), // Oval
     )
