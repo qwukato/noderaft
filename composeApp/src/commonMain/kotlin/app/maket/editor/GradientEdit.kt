@@ -16,7 +16,7 @@ data class GradientTarget(val node: Node, val stroke: Boolean, val index: Int) {
 }
 
 fun EditorState.gradientTarget(): GradientTarget? {
-    if (!dockOpen || editingPathId != null) return null
+    if (!dockOpen || editingPathId != null || prototypeMode) return null
     val n = selectedNodes.singleOrNull() ?: return null
     return when (dockSection) {
         Section.FILL -> n.fills.indexOfFirst { it.visible && it.type != FillType.SOLID }.takeIf { it >= 0 }?.let { GradientTarget(n, false, it) }

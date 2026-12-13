@@ -631,7 +631,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
             intent = Intent.PAN
         } else when (tool) {
             Tool.SELECT -> {
-                handle = state.handleAt(startPos, touch)
+                handle = if (state.prototypeMode) null else state.handleAt(startPos, touch)
                 if (handle != null) {
                     intent = if (handle.rotate) Intent.ROTATE else Intent.RESIZE
                 } else if (state.selectMode == SelectMode.AREA && !(state.selection.isNotEmpty() && state.selectionBounds?.contains(startWorld) == true)) {
@@ -1251,7 +1251,7 @@ private fun DrawScope.drawOverlays(
     }
 
     // Corner markers while the Corners section is open (per-corner radius)
-    if (state.dockOpen && state.dockSection == Section.CORNERS && state.editingPathId == null) {
+    if (state.dockOpen && state.dockSection == Section.CORNERS && state.editingPathId == null && !state.prototypeMode) {
         state.selectedNodes.singleOrNull()?.let { n ->
             val c = n.center()
             val verts = n.cornerVertices()
