@@ -4,6 +4,7 @@ import app.maket.model.ProtoAnim
 import app.maket.model.ProtoDir
 import app.maket.model.ProtoEasing
 import app.maket.model.Reaction
+import app.maket.model.canonical
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
