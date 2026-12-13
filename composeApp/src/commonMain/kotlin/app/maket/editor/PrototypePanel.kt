@@ -1309,6 +1309,14 @@ fun PrototypeDock(state: EditorState, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val n = state.selectedNodes.singleOrNull()
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { state.dockHeight = 0f } }
+    // Keep the selected layer (and its ⊕) in view above the sheet
+    val dockH = state.dockHeight
+    LaunchedEffect(state.selection, dockH > 0f) {
+        if (dockH > 0f && state.selection.isNotEmpty()) {
+            kotlinx.coroutines.delay(120)
+            state.ensureSelectionVisible(bottom = state.dockHeight + 32f * state.density)
+        }
+    }
     Surface(
         modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp).onSizeChanged { state.dockHeight = it.height.toFloat() },
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = (app.maket.platform.deviceCornerRadius() - 8.dp).coerceAtLeast(20.dp), bottomEnd = (app.maket.platform.deviceCornerRadius() - 8.dp).coerceAtLeast(20.dp)),
