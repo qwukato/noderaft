@@ -107,7 +107,7 @@ fun EditorState.prototypeHtml(measurer: TextMeasurer): String? {
     val data = "{\"name\":${js(document.name)},\"start\":${js(start)},\"bg\":${js(pageBg)}," +
         "\"flows\":[${flows.joinToString(",") { "{\"name\":${js(it.name)},\"frame\":${js(it.frameId)}}" }}]," +
         "\"frames\":[${framesJson.joinToString(",")}]," +
-        "\"t\":{\"back\":${js(tr("Back", "Назад"))},\"restart\":${js(tr("Restart", "Заново"))}}}"
+        "\"t\":{\"back\":${js(tr("Back", "Назад"))},\"restart\":${js(tr("Restart", "Заново"))},\"hints\":${js(tr("Show what can be clicked", "Показать, что можно нажать"))},\"full\":${js(tr("Full screen", "Во весь экран"))}}}"
     return PAGE.replace("/*TITLE*/", document.name.replace("&", "&amp;").replace("<", "&lt;")).replace("/*DATA*/", data)
 }
 
@@ -140,22 +140,30 @@ html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-syst
 .scrim{position:absolute;left:0;top:0;width:100%;height:100%}
 .ov{position:absolute;overflow:hidden}
 #bar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:4px;align-items:center;background:#2b2930;color:#e6e0e9;border-radius:32px;padding:6px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
-#bar button{border:0;background:transparent;color:inherit;width:48px;height:48px;border-radius:24px;font-size:22px;cursor:pointer;line-height:48px;padding:0}
+#bar button{border:0;background:transparent;color:inherit;width:44px;height:44px;border-radius:22px;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center}
+#bar button.on{background:#d0bcff;color:#381e72}
 #bar button:hover{background:rgba(255,255,255,.08)}
 #bar button:disabled{opacity:.35;cursor:default;background:transparent}
-#name{padding:0 14px;font-size:14px;font-weight:500;max-width:46vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#flow{background:#4a4458;color:#e6e0e9;border:0;border-radius:20px;height:40px;padding:0 12px;font:inherit;font-size:13px;max-width:34vw}
+#bar select{background:#4a4458;color:#e6e0e9;border:0;border-radius:20px;height:40px;padding:0 12px;font:inherit;font-size:14px;font-weight:500;max-width:38vw;cursor:pointer}
+#flow{background:#3b3546}
+.always .hs{outline-color:#8b6cf0;background:rgba(103,80,164,.16)}
+@media (max-width:520px){#stage{bottom:72px}#view{border-radius:10px}#bar{bottom:10px;padding:4px;gap:2px}#bar button{width:40px;height:40px}#bar select{max-width:34vw;font-size:13px;padding:0 8px}#full{display:none!important}}
 </style></head>
 <body>
 <div id="stage"><div id="view"></div></div>
-<div id="bar"><button id="back">&#8592;</button><span id="name"></span><select id="flow" hidden></select><button id="restart">&#8635;</button></div>
+<div id="bar"><button id="back"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></button><select id="screens"></select><select id="flow" hidden></select><button id="hints"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V6a3 3 0 0 1 6 0v5"/><path d="M6 13l3-2 9 1v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-4.5-2.8L6 13z"/></svg></button><button id="restart"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button><button id="full"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
 <script>
 const P=/*DATA*/;
 (function(){
 const F={};P.frames.forEach(f=>F[f.id]=f);
 document.body.style.background=P.bg;
-const view=document.getElementById('view'),nameEl=document.getElementById('name'),backBtn=document.getElementById('back'),flowSel=document.getElementById('flow');
-backBtn.title=P.t.back;document.getElementById('restart').title=P.t.restart;
+const view=document.getElementById('view'),screensSel=document.getElementById('screens'),backBtn=document.getElementById('back'),flowSel=document.getElementById('flow'),hintsBtn=document.getElementById('hints'),fullBtn=document.getElementById('full');
+backBtn.title=P.t.back;document.getElementById('restart').title=P.t.restart;hintsBtn.title=P.t.hints;fullBtn.title=P.t.full;
+P.frames.forEach(f=>{const o=document.createElement('option');o.value=f.id;o.textContent=f.name;screensSel.appendChild(o)});
+screensSel.onchange=()=>{const id=screensSel.value;if(id!==stack[stack.length-1].id)go(id,{anim:'DISSOLVE',dir:'LEFT',ms:220,ease:'ease-out'});screensSel.blur();};
+hintsBtn.onclick=()=>{view.classList.toggle('always');hintsBtn.classList.toggle('on')};
+fullBtn.onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen();};
+if(!document.documentElement.requestFullscreen)fullBtn.style.display='none';
 let stack=[],overlays=[],scale=1,curScr=null,timers=[],startId=P.start;
 const tall=f=>f.h>f.w*2.4;
 function fit(f){const st=document.getElementById('stage');const aw=st.clientWidth-24,ah=st.clientHeight-24;
@@ -194,7 +202,8 @@ function undo(d){if(!d)return;if(d.went&&stack[stack.length-1]===d.went)back();i
 function clearTimers(){timers.forEach(clearTimeout);timers=[];}
 function afterDelay(v){const f=F[v.id];const r=f.own.find(x=>x.t==='AFTER_DELAY');
  if(r)timers.push(setTimeout(()=>{if(stack[stack.length-1]===v)run(r,f,curScr)},r.delay+(v.via?v.via.ms:0)));}
-function update(){const v=stack[stack.length-1];nameEl.textContent=F[v.id].name;backBtn.disabled=stack.length<2&&overlays.length===0;}
+function update(){const v=stack[stack.length-1];screensSel.value=v.id;backBtn.disabled=stack.length<2&&overlays.length===0;
+ try{history.replaceState(null,'','#'+encodeURIComponent(v.id))}catch(e){}}
 function go(to,r){closeAll(true);const v={id:to,via:r};const from=stack[stack.length-1];stack.push(v);show(v,r,false);return v;}
 function back(){if(overlays.length){closeOv(overlays[overlays.length-1]);return}if(stack.length<2)return;
  const leaving=stack.pop();show(stack[stack.length-1],leaving.via,true);}
@@ -245,7 +254,13 @@ document.addEventListener('keydown',ev=>{let k=ev.key;if(k===' ')k='Space';else 
  if(r){ev.preventDefault();run(r,top,overlays.length?overlays[overlays.length-1].scr:curScr);return;}
  if(k==='Escape'||k==='Backspace'||k==='ArrowLeft'){ev.preventDefault();back();}else if(k==='R'&&!ev.ctrlKey&&!ev.metaKey)restart();});
 let rt=null;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{closeAll(true);const v=stack[stack.length-1];if(curScr){curScr.remove();curScr=null;}show(v,null,false);},120);});
-restart(P.start);
+// A swipe in from the left edge goes back (phones)
+let edge=null;view.addEventListener('touchstart',e=>{const t=e.touches[0];const r=view.getBoundingClientRect();edge=(t.clientX-r.left<24)?{x:t.clientX,y:t.clientY}:null},{passive:true});
+view.addEventListener('touchend',e=>{if(!edge)return;const t=e.changedTouches[0];const dx=t.clientX-edge.x,dy=Math.abs(t.clientY-edge.y);edge=null;if(dx>70&&dy<dx*.7)back();},{passive:true});
+const fromHash=decodeURIComponent((location.hash||'').slice(1));
+if(F[fromHash]){stack=[{id:fromHash,via:null}];show(stack[0],null,false);}else restart(P.start);
+// Once at the start: show what can be clicked
+setTimeout(()=>{view.classList.add('hint');setTimeout(()=>view.classList.remove('hint'),1100)},500);
 })();
 </script></body></html>
 """

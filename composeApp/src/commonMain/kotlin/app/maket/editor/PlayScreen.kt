@@ -129,6 +129,8 @@ import app.maket.model.allInteractions
 import app.maket.model.canonical
 import app.maket.model.hasInteractions
 import kotlinx.coroutines.Job
+import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.material.icons.outlined.Stop
@@ -1046,6 +1048,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             }
                             if (slider) sliderTo(down.position, glide = true)
                             val longAt = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
+                            // A swipe in from the left edge goes back, like on a phone
+                            val edgeStart = down.type == PointerType.Touch && down.position.x < 24f * dens.density
                             val tracker = VelocityTracker()
                             var long = false
                             var moved = false
@@ -1071,7 +1075,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                             // On drag: the interaction runs as soon as the finger moves
                                             Haptics.play(Haptic.TICK)
                                             perform(dragR.second, dragR.first.id)
-                                        } else if (!slider && scs.isNotEmpty()) {
+                                        } else if (!slider && scs.isNotEmpty() && !edgeStart) {
                                             scrolling = true
                                             release()
                                         }
@@ -1094,6 +1098,14 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 release()
                             }
                             whilePress?.let { undo(it) }
+                            if (edgeStart && !cancelled) {
+                                val d = last - down.position
+                                if (d.x > 80f * dens.density && abs(d.y) < d.x * 0.7f && (stack.size > 1 || overlays.any { !it.closing })) {
+                                    Haptics.play(Haptic.CLICK)
+                                    back()
+                                    return@awaitEachGesture
+                                }
+                            }
                             if (scrolling) {
                                 val v = tracker.calculateVelocity()
                                 fling(scs, Offset(-v.x, -v.y) / pl.s)
@@ -1272,27 +1284,6 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                         if (!o.closing && tr0 == null) feedback(of, opl)
                     }
                 }
-
-                // A phone's status bar and camera over the screen
-                if (device != null && device.phone) {
-                    val topFill = (base.firstOrNull { it.id == (tr0?.to ?: cur()) } ?: baseNow).fills.firstOrNull { it.visible }?.color ?: 0xFFFFFFFF
-                    val lum = (((topFill shr 16) and 0xFF) * 0.3f + ((topFill shr 8) and 0xFF) * 0.59f + (topFill and 0xFF) * 0.11f) / 255f
-                    val ink = if (lum < 0.5f) Color.White else Color(0xFF1B1B1F)
-                    val u = basePl.vw * basePl.s / 412f
-                    val barH = 32f * u
-                    val time = measurer.measure("9:41", TextStyle(color = ink, fontSize = (14f * u / dens.density / dens.fontScale).sp, fontWeight = FontWeight.SemiBold))
-                    drawText(time, topLeft = Offset(bRect.left + 22f * u, bRect.top + (barH - time.size.height) / 2f + 2f * u))
-                    // Signal, Wi-Fi-ish bars and battery on the right
-                    val cy = bRect.top + barH / 2f + 2f * u
-                    var x = bRect.right - 22f * u
-                    drawRoundRect(ink, Offset(x - 22f * u, cy - 5.5f * u), Size(22f * u, 11f * u), CornerRadius(3f * u), style = Stroke(1.3f * u))
-                    drawRoundRect(ink, Offset(x - 20f * u, cy - 3.5f * u), Size(15f * u, 7f * u), CornerRadius(1.5f * u))
-                    x -= 30f * u
-                    for (i in 0 until 4) drawRoundRect(ink, Offset(x - (4 - i) * 4.5f * u, cy + 5f * u - (3f + i * 2.5f) * u), Size(3f * u, (3f + i * 2.5f) * u), CornerRadius(1f * u))
-                    if (device == app.maket.model.PlayDevice.IPHONE) {
-                        drawRoundRect(Color.Black, Offset(bRect.center.x - 62f * u, bRect.top + 10f * u), Size(124f * u, 36f * u), CornerRadius(18f * u))
-                    } else drawCircle(Color.Black, 6.5f * u, Offset(bRect.center.x, bRect.top + barH / 2f + 2f * u))
-                }
                 }
             }
         }
@@ -1358,6 +1349,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             onPick = { id -> if (id != cur()) navigate(id, PickNav) },
             onNext = { step(1) }, onHotspots = { showHotspots = !showHotspots }, onRestart = { restart() },
             recording = recording, onRecord = { toggleRecording() },
+            device = state.page.protoDevice, onDevice = { id -> state.updatePage("protoDevice") { it.copy(protoDevice = id) } },
             modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { barPx = it.height.toFloat() },
         )
     }
@@ -1374,7 +1366,8 @@ private fun PlayControls(
     flows: List<app.maket.model.Flow>, onFlow: (app.maket.model.Flow) -> Unit,
     onFramesMenu: (Boolean) -> Unit, onClose: () -> Unit, onPrev: () -> Unit, onPick: (String) -> Unit,
     onNext: () -> Unit, onHotspots: () -> Unit, onRestart: () -> Unit,
-    recording: Boolean = false, onRecord: () -> Unit = {}, modifier: Modifier = Modifier,
+    recording: Boolean = false, onRecord: () -> Unit = {},
+    device: String = "", onDevice: (String) -> Unit = {}, modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val idx = frames.indexOfFirst { it.id == current }
@@ -1467,6 +1460,9 @@ private fun PlayControls(
                                     leadingIcon = { Icon(if (recording) Icons.Outlined.Stop else Icons.Outlined.Videocam, null, tint = if (recording) colors.error else colors.onSurfaceVariant) },
                                     onClick = { more = false; onRecord() },
                                 )
+                                HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = colors.outlineVariant)
+                                Text(tr("Device", "Устройство"), style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp))
+                                DeviceItems(device) { more = false; onDevice(it) }
                             }
                         }
                     } else {
@@ -1482,6 +1478,15 @@ private fun PlayControls(
                         Tip(tr("Restart · R", "Заново · R")) {
                             IconButton(onClick = onRestart) { Icon(Icons.Outlined.Replay, tr("Restart", "Заново")) }
                         }
+                        Box {
+                            var devMenu by remember { mutableStateOf(false) }
+                            Tip(tr("Device", "Устройство")) {
+                                IconButton(onClick = { devMenu = true }) { Icon(Icons.Outlined.Smartphone, tr("Device", "Устройство"), tint = if (device.isNotEmpty()) colors.primary else colors.onSurfaceVariant) }
+                            }
+                            DropdownMenu(devMenu, { devMenu = false }, shape = RoundedCornerShape(20.dp), containerColor = colors.surfaceContainerHigh) {
+                                DeviceItems(device) { devMenu = false; onDevice(it) }
+                            }
+                        }
                         Tip(if (recording) tr("Stop recording", "Остановить запись") else tr("Record a GIF", "Записать GIF")) {
                             IconButton(onClick = onRecord) {
                                 Icon(if (recording) Icons.Outlined.Stop else Icons.Outlined.Videocam, tr("Record", "Запись"), tint = if (recording) colors.error else colors.onSurfaceVariant)
@@ -1491,6 +1496,21 @@ private fun PlayControls(
                 }
             }
         }
+    }
+}
+
+/** Devices to show the prototype in (picked right in Play mode). */
+@Composable
+private fun DeviceItems(current: String, onPick: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    (listOf("" to tr("No device", "Без устройства")) + app.maket.model.PlayDevice.entries.map { it.id to tr(it.en, it.ru) }).forEach { (id, label) ->
+        val on = id == current || (id.isEmpty() && app.maket.model.PlayDevice.of(current) == null)
+        DropdownMenuItem(
+            text = { Text(label) },
+            trailingIcon = { if (on) Icon(Icons.Outlined.Check, null, tint = colors.primary) },
+            onClick = { onPick(id) },
+            modifier = Modifier.widthIn(min = 220.dp),
+        )
     }
 }
 

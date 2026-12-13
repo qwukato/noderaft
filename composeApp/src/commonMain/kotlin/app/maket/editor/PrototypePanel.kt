@@ -487,13 +487,14 @@ fun PrototypePanel(state: EditorState, compact: Boolean) {
     val sel = state.selectedNodes
     val n = sel.singleOrNull()
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        // Prototype settings, always at hand: play, device, background, share
+        SettingsStrip(state)
         when {
             sel.size > 1 -> ProtoGroup(tr("Interactions", "Взаимодействия"), compact) {
                 ProtoHint(tr("Pick one layer to give it interactions.", "Выберите один слой, чтобы настроить его взаимодействия."))
             }
             n == null -> {
                 FlowsGroup(state, compact)
-                PlaySettingsGroup(state, compact)
                 if (app.maket.ui.Tips.enabled && state.settings.protoCoachDone) HowToGroup(compact)
             }
             else -> {
@@ -508,6 +509,81 @@ fun PrototypePanel(state: EditorState, compact: Boolean) {
                 if (scroller != null) PositionGroup(state, n, scroller, compact)
             }
         }
+    }
+}
+
+/** One chip of the settings strip; with [menu] it opens a dropdown. */
+@Composable
+private fun StripChip(icon: ImageVector, label: String, accent: Boolean = false, onClick: (() -> Unit)? = null, menu: (@Composable ColumnScope.(dismiss: () -> Unit) -> Unit)? = null) {
+    val colors = MaterialTheme.colorScheme
+    var open by remember { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
+    Box {
+        Row(
+            Modifier.height(40.dp).pressScale(interaction, 0.94f).clip(CircleShape)
+                .background(if (accent) colors.primary else if (open) colors.secondaryContainer else colors.surfaceContainerHighest)
+                .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple()) {
+                    Haptics.play(Haptic.TICK)
+                    if (menu != null) open = true else onClick?.invoke()
+                }
+                .padding(start = 12.dp, end = if (menu != null) 8.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val fg = if (accent) colors.onPrimary else colors.onSurface
+            Icon(icon, null, Modifier.size(18.dp), tint = fg)
+            Spacer(Modifier.width(8.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+            if (menu != null) Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+        }
+        if (menu != null) DropdownMenu(open, { open = false }, shape = RoundedCornerShape(20.dp), containerColor = colors.surfaceContainerHigh) {
+            menu { open = false }
+        }
+    }
+}
+
+/** Play · device · background · web page: the prototype's settings in one row, whatever is selected. */
+@Composable
+private fun SettingsStrip(state: EditorState) {
+    val colors = MaterialTheme.colorScheme
+    val dev = app.maket.model.PlayDevice.of(state.page.protoDevice)
+    androidx.compose.foundation.lazy.LazyRow(
+        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item { StripChip(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), accent = true, onClick = { state.play() }) }
+        item {
+            StripChip(Icons.Outlined.TouchApp, dev?.let { tr(it.en, it.ru) } ?: tr("No device", "Без устройства"), menu = { dismiss ->
+                Text(tr("Show the screens in", "Показывать экраны в"), style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 4.dp))
+                (listOf("" to tr("No device", "Без устройства")) + app.maket.model.PlayDevice.entries.map { it.id to tr(it.en, it.ru) }).forEach { (id, label) ->
+                    val on = (dev?.id ?: "") == id
+                    DropdownMenuItem(
+                        text = { Text(label) },
+                        trailingIcon = { if (on) Icon(Icons.Outlined.Check, null, tint = colors.primary) },
+                        modifier = Modifier.widthIn(min = 220.dp),
+                        onClick = { dismiss(); state.updatePage("protoDevice") { it.copy(protoDevice = id) } },
+                    )
+                }
+            })
+        }
+        item {
+            val c = state.page.protoBg
+            StripChip(Icons.Outlined.Layers, tr("Background", "Фон"), menu = { dismiss ->
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlayBackgrounds.forEach { b ->
+                        val on = c == b
+                        val shown = if (b == 0L) Color(0xFF121016) else Color(b)
+                        Box(
+                            Modifier.size(36.dp).clip(CircleShape).background(shown)
+                                .border(if (on) 3.dp else 1.dp, if (on) colors.primary else colors.outlineVariant, CircleShape)
+                                .clickable { Haptics.play(Haptic.TICK); dismiss(); state.updatePage("protoBg") { it.copy(protoBg = b) } },
+                            contentAlignment = Alignment.Center,
+                        ) { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = if (shown.red + shown.green + shown.blue > 1.5f) Color.Black else Color.White) }
+                    }
+                }
+            })
+        }
+        item { StripChip(Icons.Outlined.Link, tr("Web page", "Веб-страница"), onClick = { state.saveHtmlPrototype() }) }
     }
 }
 
@@ -585,49 +661,6 @@ private fun FlowRow(state: EditorState, f: Flow) {
 }
 
 private val PlayBackgrounds = listOf(0L, 0xFF1E1E1EL, 0xFF000000L, 0xFFF3EDF7L, 0xFFFFFFFFL, 0xFF2B2930L)
-
-@Composable
-private fun PlaySettingsGroup(state: EditorState, compact: Boolean) {
-    val colors = MaterialTheme.colorScheme
-    ProtoGroup(tr("Prototype settings", "Настройки прототипа"), compact) {
-        Text(tr("Background", "Фон"), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = PH))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PlayBackgrounds.forEach { c ->
-                val on = state.page.protoBg == c
-                val shown = if (c == 0L) Color(0xFF121016) else Color(c)
-                Tip(if (c == 0L) tr("Default", "По умолчанию") else "#" + (c and 0xFFFFFFL).toString(16).padStart(6, '0').uppercase()) {
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(shown)
-                            .border(if (on) 3.dp else 1.dp, if (on) colors.primary else colors.outlineVariant, CircleShape)
-                            .clickable { Haptics.play(Haptic.TICK); state.updatePage("protoBg") { it.copy(protoBg = c) } },
-                        contentAlignment = Alignment.Center,
-                    ) { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = if (shown.red + shown.green + shown.blue > 1.5f) Color.Black else Color.White) }
-                }
-            }
-        }
-        // The device the screens are shown in (taller screens scroll inside it)
-        SelectField<String>(
-            tr("Device", "Устройство"), state.page.protoDevice.takeIf { app.maket.model.PlayDevice.of(it) != null } ?: "",
-            listOf(listOf("") + app.maket.model.PlayDevice.entries.map { it.id }),
-            { id -> app.maket.model.PlayDevice.of(id)?.let { tr(it.en, it.ru) } ?: tr("None — just the screen", "Нет — только экран") },
-            icon = { id -> when (app.maket.model.PlayDevice.of(id)) { null -> Icons.Outlined.Close; app.maket.model.PlayDevice.DESKTOP -> Icons.Outlined.Mouse; app.maket.model.PlayDevice.TABLET -> Icons.Outlined.Layers; else -> Icons.Outlined.TouchApp } },
-            modifier = Modifier.padding(top = 4.dp),
-        ) { id -> state.updatePage("protoDevice") { it.copy(protoDevice = id) } }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.FilledTonalButton(onClick = { Haptics.play(Haptic.CLICK); state.play() }) {
-                Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(tr("Play", "Запустить"))
-            }
-            androidx.compose.material3.OutlinedButton(onClick = { Haptics.play(Haptic.CLICK); state.saveHtmlPrototype() }) {
-                Icon(Icons.Outlined.Link, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(tr("Web page", "Веб-страница"), maxLines = 1)
-            }
-        }
-        ProtoHint(tr("A web page opens in any browser: send the prototype to anyone.", "Веб-страница откроется в любом браузере — прототип можно отправить кому угодно."))
-    }
-}
 
 @Composable
 private fun HowToGroup(compact: Boolean) {
