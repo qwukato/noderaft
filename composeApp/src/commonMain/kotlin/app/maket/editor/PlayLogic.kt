@@ -206,7 +206,9 @@ private fun computeSpace(nodes: List<Node>, root: Node): CompSpace? {
         // No text to tell: compare with the component as it's built — parts on the other side = mirrored
         val fresh = componentFor(root.libKey)?.let { c -> c.build(Offset(root.x, root.y), c.defaults + root.libProps) }
             ?: M3Library.firstOrNull { it.key == root.libKey && it.param == null }?.build?.invoke(Offset(root.x, root.y))
+        // Laid out, as the real one is (built parts are only placed by the layout)
         if (fresh != null && fresh.isNotEmpty()) {
+            val fresh = fresh.normalized()
             val fRoot = fresh.first { r -> fresh.none { it.id == r.parentId } }
             val anchor: (Node) -> String? = { n -> if (n.id == root.id || n.id == fRoot.id) "root" else null }
             val ok = playKeys(sub, anchor)
