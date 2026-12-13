@@ -855,7 +855,7 @@ internal fun DrawScope.drawStateLayer(
     val c = squish?.let { (id, _) -> within.firstOrNull { it.id == id }?.center() }
     val rip = if (sp != null && ripple != null) sp.pointToLocal(ripple) else ripple
     withTransform({
-        if (sp != null) { rotate(sp.rot, sp.pivot); scale(if (sp.fh) -1f else 1f, if (sp.fv) -1f else 1f, sp.pivot) }
+        if (sp != null) { rotate(sp.rot, sp.pivot); scale(if (sp.fh) -1f else 1f, if (sp.fv) -1f else 1f, sp.mirrorAt) }
         if (k != 1f && c != null) scale(k, k, c)
     }) {
         clipPath(sl.shape) {

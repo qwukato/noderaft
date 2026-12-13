@@ -157,11 +157,11 @@ private fun railIcons(nodes: List<Node>, root: Node): List<Node> =
  * A component's own upright space. A component turned or mirrored in the editor is worked on as if it
  * weren't — taps, selections, rebuilt settings all assume an upright layout — and turned back after.
  */
-class CompSpace(val rootId: String, val pivot: Offset, val rot: Float, val fh: Boolean, val fv: Boolean) {
+class CompSpace(val rootId: String, val pivot: Offset, val rot: Float, val fh: Boolean, val fv: Boolean, val mirrorAt: Offset) {
     private fun subtreeIds(list: List<Node>): Set<String> = setOf(rootId) + list.descendantIds(rootId)
     private fun mirror(list: List<Node>, ids: Set<String>): List<Node> {
         var l = list
-        val around = Rect(pivot.x - 1f, pivot.y - 1f, pivot.x + 1f, pivot.y + 1f)
+        val around = Rect(mirrorAt.x - 1f, mirrorAt.y - 1f, mirrorAt.x + 1f, mirrorAt.y + 1f)
         if (fh) l = l.map { if (it.id in ids) it.flipped(true, around) else it }
         if (fv) l = l.map { if (it.id in ids) it.flipped(false, around) else it }
         return l
@@ -176,7 +176,7 @@ class CompSpace(val rootId: String, val pivot: Offset, val rot: Float, val fh: B
     }
     fun pointToLocal(p: Offset): Offset {
         val q = rotatePoint(p, pivot, -rot)
-        return Offset(if (fh) 2f * pivot.x - q.x else q.x, if (fv) 2f * pivot.y - q.y else q.y)
+        return Offset(if (fh) 2f * mirrorAt.x - q.x else q.x, if (fv) 2f * mirrorAt.y - q.y else q.y)
     }
 }
 
@@ -226,7 +226,10 @@ private fun computeSpace(nodes: List<Node>, root: Node): CompSpace? {
         }
     }
     if (rot == 0f && !fh && !fv) return null
-    return CompSpace(root.id, pivot, rot, fh, fv)
+    // Turned about the component's own first corner, mirrored across its far edge: both stay put when
+    // a tap resizes it (a chip gains its check), so it doesn't creep a little with every tap
+    val corner = rotatePoint(Offset(root.x, root.y), pivot, rot)
+    return CompSpace(root.id, corner, rot, fh, fv, Offset(corner.x + root.w, corner.y + root.h))
 }
 
 /** Finds what reacts under [w]: a layer with an interaction, else the part of a library component. */
