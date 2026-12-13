@@ -542,17 +542,19 @@ private fun StripChip(icon: ImageVector, label: String, accent: Boolean = false,
 }
 
 /** Play · device · background · web page: the prototype's settings in one row, whatever is selected. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsStrip(state: EditorState) {
     val colors = MaterialTheme.colorScheme
     val dev = app.maket.model.PlayDevice.of(state.page.protoDevice)
-    androidx.compose.foundation.lazy.LazyRow(
-        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp),
+    // Wraps onto a second line in a narrow panel, so nothing hides off the edge
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { StripChip(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), accent = true, onClick = { state.play() }) }
-        item {
+        StripChip(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), accent = true, onClick = { state.play() })
+        run {
             StripChip(Icons.Outlined.TouchApp, dev?.let { tr(it.en, it.ru) } ?: tr("No device", "Без устройства"), menu = { dismiss ->
                 Text(tr("Show the screens in", "Показывать экраны в"), style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 4.dp))
                 (listOf("" to tr("No device", "Без устройства")) + app.maket.model.PlayDevice.entries.map { it.id to tr(it.en, it.ru) }).forEach { (id, label) ->
@@ -566,7 +568,7 @@ private fun SettingsStrip(state: EditorState) {
                 }
             })
         }
-        item {
+        run {
             val c = state.page.protoBg
             StripChip(Icons.Outlined.Layers, tr("Background", "Фон"), menu = { dismiss ->
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -583,7 +585,7 @@ private fun SettingsStrip(state: EditorState) {
                 }
             })
         }
-        item { StripChip(Icons.Outlined.Link, tr("Web page", "Веб-страница"), onClick = { state.saveHtmlPrototype() }) }
+        StripChip(Icons.Outlined.Link, tr("Web page", "Веб-страница"), onClick = { state.saveHtmlPrototype() })
     }
 }
 
