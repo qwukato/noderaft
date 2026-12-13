@@ -963,10 +963,18 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             var scrolling = false
                             var cancelled = true
                             var last = down.position
+                            var lastTime = down.uptimeMillis
                             try {
                                 while (true) {
-                                    val ev = awaitPointerEvent()
+                                    // A finger held still sends nothing: wait for the long press with a timeout
+                                    val ev = if (longR != null && !long && !moved) withTimeoutOrNull((longAt - lastTime).coerceAtLeast(1L)) { awaitPointerEvent() } else awaitPointerEvent()
+                                    if (ev == null) {
+                                        long = true
+                                        longR?.let { (n, r) -> Haptics.play(Haptic.LONG_PRESS); perform(r, n.id) }
+                                        continue
+                                    }
                                     val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                    lastTime = ch.uptimeMillis
                                     tracker.addPosition(ch.uptimeMillis, ch.position)
                                     if (!moved && (ch.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                                         moved = true
