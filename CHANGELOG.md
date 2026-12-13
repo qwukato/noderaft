@@ -2,6 +2,14 @@
 
 A short list of what changed in each version. The newest version is at the top.
 
+## 1.9.0
+
+- **Prototype mode like Figma:** connect screens with ⊕ or by picking a frame, triggers, overlays, flows, scrolling
+- **Animations:** Smart animate, Move, Push, Slide with directions, easing curves and springs, live preview
+- **Play in a device**, swipe back, record a GIF
+- **Share a prototype as a web page** that opens in any browser
+- **Components** work better in Play mode, plus fixes and more
+
 ## 1.8.1
 
 - **Exact snapping:** no more odd pulls or hair-thin gaps when moving, resizing or drawing
