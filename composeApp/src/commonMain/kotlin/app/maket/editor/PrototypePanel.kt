@@ -494,7 +494,7 @@ fun PrototypePanel(state: EditorState, compact: Boolean) {
             n == null -> {
                 FlowsGroup(state, compact)
                 PlaySettingsGroup(state, compact)
-                if (app.maket.ui.Tips.enabled) HowToGroup(compact)
+                if (app.maket.ui.Tips.enabled && state.settings.protoCoachDone) HowToGroup(compact)
             }
             else -> {
                 if (!compact) LayerHeader(state, n)
@@ -622,7 +622,7 @@ private fun PlaySettingsGroup(state: EditorState, compact: Boolean) {
             androidx.compose.material3.OutlinedButton(onClick = { Haptics.play(Haptic.CLICK); state.saveHtmlPrototype() }) {
                 Icon(Icons.Outlined.Link, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(tr("Share as web page", "Веб-страницей"), maxLines = 1)
+                Text(tr("Web page", "Веб-страница"), maxLines = 1)
             }
         }
         ProtoHint(tr("A web page opens in any browser: send the prototype to anyone.", "Веб-страница откроется в любом браузере — прототип можно отправить кому угодно."))
@@ -1488,7 +1488,7 @@ fun ProtoCoach(state: EditorState, onDone: () -> Unit, modifier: Modifier = Modi
     val steps = listOf(
         tr("Select a button, card or any layer", "Выберите кнопку, карточку или любой слой") to (n != null),
         tr("Drag its ⊕ onto a frame — or tap ⊕", "Тяните его ⊕ на фрейм — или нажмите ⊕") to (n != null && n.allInteractions.isNotEmpty()),
-        tr("Press ▶ and try it", "Нажмите ▶ и попробуйте") to false,
+        tr("Press Play and try it", "Нажмите «Запустить» и попробуйте") to false,
     )
     val active = steps.indexOfFirst { !it.second }.let { if (it < 0) 2 else it }
     Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHigh, shadowElevation = 3.dp, modifier = modifier.widthIn(max = 520.dp)) {

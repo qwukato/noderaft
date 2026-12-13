@@ -355,8 +355,11 @@ class PlayPrototypeTest {
         assertEquals(20, second.width)
         assertEquals(10, second.height)
         val first = reader.read(0)
-        val c = java.awt.Color(first.getRGB(3, 3))
-        assertTrue(kotlin.math.abs(c.red - 0x67) < 40 && kotlin.math.abs(c.blue - 0xA4) < 40, "colour survives: $c")
+        // Dithered: a 4×4 patch averages back to the colour
+        var r = 0; var bl = 0
+        for (y in 0 until 4) for (x in 0 until 4) { val c = java.awt.Color(first.getRGB(x, y)); r += c.red; bl += c.blue }
+        r /= 16; bl /= 16
+        assertTrue(kotlin.math.abs(r - 0x67) < 20 && kotlin.math.abs(bl - 0xA4) < 20, "colour survives: $r $bl")
     }
 
     /** Copying screens together: their links point at the copies. */
