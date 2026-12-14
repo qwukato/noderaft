@@ -59,6 +59,12 @@ internal data class IosTouch(
     val start: Float = 0f,
 )
 
+/** A component's tint colour by name ([d] when it has none). */
+internal fun iosTint(v: String?, d: Long): Long = when (v) {
+    "blue" -> IOS.blue; "green" -> IOS.green; "red" -> IOS.red; "orange" -> IOS.orange; "purple" -> IOS.purple
+    "pink" -> IOS.pink; "indigo" -> IOS.indigo; "black" -> IOS.label; else -> d
+}
+
 internal fun Node.rect(): Rect = Rect(x, y, x + w, y + h)
 
 internal fun iosProps(root: Node): Map<String, String> = (componentFor(root.libKey)?.defaults ?: emptyMap()) + root.libProps
@@ -296,8 +302,8 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
             // …and is pulled toward it like a drop: longer along the pull, thinner across it
             val ax = abs(pull.x) / g.w.coerceAtLeast(1f)
             val ay = abs(pull.y) / m
-            val sx = (g.w + grow) / g.w.coerceAtLeast(1f) * (1f + ax * 0.9f - ay * 0.3f)
-            val sy = (g.h + grow) / g.h.coerceAtLeast(1f) * (1f + ay * 0.9f - ax * 0.3f)
+            val sx = (g.w + grow) / g.w.coerceAtLeast(1f) * (1f + ax * 1.2f - ay * 0.35f)
+            val sy = (g.h + grow) / g.h.coerceAtLeast(1f) * (1f + ay * 1.2f - ax * 0.35f)
             val k = 1f + grow / m * 0.8f
             nodes.swell(g.id, sx, sy, k, pull * 0.5f).edit(g.id) { it.glow(t.at, if (t.finger && t.inside) pin else pin * 0.5f) }
         }
@@ -340,13 +346,10 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
             val inset = (root.h - knob.h) / 2f
             val travel = root.w - inset * 2f - knob.w
             val p = iosProps(root)
-            val onC = when (p["tint"]) {
-                "blue" -> IOS.blue; "red" -> IOS.red; "orange" -> IOS.orange; "purple" -> IOS.purple; "pink" -> IOS.pink
-                "indigo" -> IOS.indigo; "black" -> IOS.label; else -> IOS.green
-            }
+            val onC = iosTint(p["tint"], IOS.green)
             val f = pos
             val k = 1f + 0.26f * pr
-            val stretch = (abs(speed) * 0.01f).coerceAtMost(knob.w * 0.3f) * pin
+            val stretch = (abs(speed) * 0.02f).coerceAtMost(knob.w * 0.45f) * pin
             val nw = knob.w * k + stretch
             val nh = knob.h * k * (1f - 0.25f * stretch / nw)
             val cx = root.x + inset + knob.w / 2f + f * travel
@@ -366,7 +369,7 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
         IosKind.SLIDER -> {
             val hd = target ?: return nodes
             val k = 1f + 0.45f * pr
-            val stretch = (abs(speed) * 0.01f).coerceAtMost(hd.w * 0.3f) * pin
+            val stretch = (abs(speed) * 0.02f).coerceAtMost(hd.w * 0.45f) * pin
             val nw = hd.w * k + stretch
             val nh = hd.h * k * (1f - 0.25f * stretch / nw)
             // Past either end the track stretches after the finger, a little
@@ -396,9 +399,9 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
             val bar = t.key == "ios-tabbar"
             // The selection lifts into a drop: bigger (taller than a tab bar), stretched by speed, slightly squashed as it stretches
             val k = 1f + (if (bar) 0.2f else 0.14f) * pr
-            val stretch = (abs(speed) * 0.01f).coerceAtMost(sel.w * 0.3f) * pin
+            val stretch = (abs(speed) * 0.02f).coerceAtMost(sel.w * 0.45f) * pin
             val nw = sel.w * k + stretch
-            val nh = sel.h * k * (1f - 0.2f * stretch / nw)
+            val nh = sel.h * k * (1f - 0.3f * stretch / nw)
             val half = sel.w / 2f
             val cx = clampRubber(pos, cont.x + pad + half, cont.x + cont.w - pad - half, 10f)
             val cy = sel.y + sel.h / 2f
@@ -410,10 +413,24 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
             )
             // Above the tabs while it's glass, so it bends them
             var l = if (pin >= 0.12f) nodes.filter { it.id != sel.id } + lens else nodes.map { if (it.id == sel.id) lens else it }
-            // What's under the drop looks magnified, more the closer it is to the middle
+            // What's under the drop looks magnified, more the closer it is to the middle; in a tab bar it also takes the
+            // tint (the selected tab loses it while the drop is away), as on iOS
             if (pin > 0.01f) {
+                val p = iosProps(root)
+                val tint = iosTint(p["tint"], IOS.blue)
+                val plain = if (p["appearance"] == "dark") IOS.white else IOS.label
+                val tree = children(l)
                 for (item in l.filter { it.parentId == cont.id && (it.name == "Tab" || it.name == "Segment") }) {
                     val ov = (1f - abs(item.x + item.w / 2f - cx) / (item.w * 0.8f)).coerceIn(0f, 1f)
+                    if (bar) {
+                        val ids = descendantsOf(tree, item.id)
+                        val want = mix(plain, tint, ov)
+                        l = l.map { n ->
+                            if (n.id in ids && (n.type == NodeType.PATH || n.type == NodeType.TEXT) && n.fills.isNotEmpty())
+                                n.copy(fills = listOf(Fill(mix(n.fills[0].color, want, pin))))
+                            else n
+                        }
+                    }
                     val z = 1f + 0.15f * pin * ov
                     if (z > 1.002f) l = l.swell(item.id, z, z, z, Offset.Zero)
                 }

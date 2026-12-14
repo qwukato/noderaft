@@ -101,6 +101,46 @@ actual fun decodeImage(bytes: ByteArray): ImageBitmap? = try {
     null
 }
 
+/**
+ * A bitmap canvas on Android is drawn in software, where RenderEffect and RuntimeShader (glass, blurs) do nothing:
+ * record into a RenderNode and let the GPU render it into an ImageReader, then copy the pixels out.
+ */
+actual fun renderAccelerated(width: Int, height: Int, draw: (androidx.compose.ui.graphics.Canvas) -> Unit): ImageBitmap? {
+    if (Build.VERSION.SDK_INT < 31) return null
+    var reader: android.media.ImageReader? = null
+    var renderer: android.graphics.HardwareRenderer? = null
+    val node = android.graphics.RenderNode("export")
+    return try {
+        reader = android.media.ImageReader.newInstance(
+            width, height, android.graphics.PixelFormat.RGBA_8888, 1,
+            android.hardware.HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or android.hardware.HardwareBuffer.USAGE_GPU_COLOR_OUTPUT,
+        )
+        node.setPosition(0, 0, width, height)
+        val rc = node.beginRecording()
+        try { draw(androidx.compose.ui.graphics.Canvas(rc)) } finally { node.endRecording() }
+        renderer = android.graphics.HardwareRenderer().apply {
+            isOpaque = false
+            setContentRoot(node)
+            setSurface(reader.surface)
+        }
+        renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw()
+        val image = reader.acquireNextImage() ?: return null
+        try {
+            val hb = image.hardwareBuffer ?: return null
+            try {
+                val hw = Bitmap.wrapHardwareBuffer(hb, android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB)) ?: return null
+                hw.copy(Bitmap.Config.ARGB_8888, false)?.asImageBitmap()
+            } finally { hb.close() }
+        } finally { image.close() }
+    } catch (e: Throwable) {
+        null
+    } finally {
+        runCatching { renderer?.destroy() }
+        runCatching { reader?.close() }
+        runCatching { node.discardDisplayList() }
+    }
+}
+
 actual fun encodePng(bitmap: ImageBitmap): ByteArray {
     val out = ByteArrayOutputStream()
     bitmap.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, out)

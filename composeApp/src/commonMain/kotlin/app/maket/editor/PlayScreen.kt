@@ -1130,24 +1130,24 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 val d = w - w0
                                 val cur = scrolledOf(nodesNow.value)
                                 val root = cur.firstOrNull { it.id == t0.root }
-                                scope.launch { iosSpeed.animateTo(vel.x.coerceIn(-4000f, 4000f), spring(dampingRatio = 1f, stiffness = 220f)) }
+                                scope.launch { iosSpeed.animateTo(vel.x.coerceIn(-4000f, 4000f), spring(dampingRatio = 0.5f, stiffness = 240f)) }
                                 when (t0.kind) {
                                     IosKind.GLASS, IosKind.DIM, IosKind.HIGHLIGHT, IosKind.STEPPER, IosKind.NONE -> {
                                         // Like UIKit: the press holds while the finger stays near the part, and comes back when it returns
                                         val part = cur.firstOrNull { it.id == (t0.target ?: t0.root) }
                                         val inside = part == null || part.rect().inflate(70f).contains(w)
-                                        if (inside != t0.inside) {
+                                        // Glass stays lifted under the finger however far it goes (iOS 26); rows and plain buttons let go past 70 pt
+                                        if (inside != t0.inside && t0.kind != IosKind.GLASS) {
                                             if (!inside) repeatJob?.cancel()
                                             scope.launch { iosPress.animateTo(if (inside) 1f else 0f, spring(dampingRatio = if (inside) 0.55f else 1f, stiffness = 500f)) }
                                         }
                                         iosT = t0.copy(at = w, vel = vel, inside = inside)
                                         if (t0.kind == IosKind.GLASS && part != null) {
                                             // The drop of glass is pulled after the finger, never far
-                                            val lim = (min(part.w, part.h) * 0.45f).coerceIn(8f, 22f)
-                                            scope.launch {
-                                                if (inside) iosPull.snapTo(Offset(rubber(d.x, lim), rubber(d.y, lim)))
-                                                else iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.45f, stiffness = 300f))
-                                            }
+                                            // The drop follows the finger on an elastic: freely at first, then ever more reluctantly
+                                            val lim = (min(part.w, part.h) * 0.6f).coerceIn(10f, 32f)
+                                            val target = Offset(rubber(d.x, lim), rubber(d.y, lim))
+                                            scope.launch { iosPull.animateTo(target, spring(dampingRatio = 0.62f, stiffness = 900f)) }
                                         }
                                     }
                                     IosKind.SWITCH -> {
@@ -1204,7 +1204,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             /** The finger lifted: true when the iOS part did everything itself (no tap to run). */
                             fun iosRelease(t: IosTouch, wUp: Offset, vel: Offset): Boolean {
                                 val s = t.serial
-                                scope.launch { iosSpeed.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 300f)) }
+                                scope.launch { iosSpeed.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = 220f)) }
                                 val cur = scrolledOf(nodesNow.value)
                                 val root = cur.firstOrNull { it.id == t.root }
                                 fun hide(id: String) { compFrom = null; nodes = nodes.map { if (it.id == id) it.copy(visible = false) else it } }
@@ -1230,7 +1230,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                     }
                                     IosKind.LENS -> {
                                         // Snaps to the item it's over (a flick carries it a little further)
-                                        val (i, cx) = iosLensIndex(cur, t, iosPos.value + vel.x * 0.04f) ?: run { iosSettle(s); return true }
+                                        // The tab under the finger where it lifted (a flick carries it a little further)
+                                        val (i, cx) = iosLensIndex(cur, t, wUp.x + if (moved) vel.x * 0.04f else 0f) ?: run { iosSettle(s); return true }
                                         if (root != null) {
                                             val pp = iosProps(root)
                                             if ((pp["selected"]?.toFloatOrNull()?.roundToInt() ?: 1) != i + 1) {
@@ -1311,9 +1312,9 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                     IosKind.GLASS -> {
                                         // Even a quick tap gets the whole bounce
                                         iosSettle(s, {
-                                            if (iosPress.value < 0.6f) iosPress.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 900f))
-                                            iosPress.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 320f))
-                                        }, { iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.42f, stiffness = 280f)) })
+                                            if (iosPress.value < 0.6f) iosPress.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 900f))
+                                            iosPress.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 300f))
+                                        }, { iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.35f, stiffness = 260f)) })
                                         return false
                                     }
                                     // A row fades back the way a table cell does

@@ -33,6 +33,12 @@ expect fun decodeImage(bytes: ByteArray): ImageBitmap?
 
 expect fun encodePng(bitmap: ImageBitmap): ByteArray
 
+/**
+ * Draws [draw] into a [width] × [height] image with the GPU, where effects need it (Liquid Glass, blurs on Android);
+ * null when the platform draws them on a plain bitmap anyway (desktop) or can't here.
+ */
+expect fun renderAccelerated(width: Int, height: Int, draw: (androidx.compose.ui.graphics.Canvas) -> Unit): ImageBitmap?
+
 /** Lets the user choose an image. Returns encoded image bytes, already downscaled if needed. */
 expect suspend fun pickImageBytes(): ByteArray?
 

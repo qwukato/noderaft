@@ -7,6 +7,8 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import app.maket.platform.renderAccelerated
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.LayoutDirection
 import app.maket.model.Document
@@ -52,19 +54,49 @@ fun renderPng(targets: List<Node>, doc: Document, pageNodes: List<Node>, measure
     val b = exportBounds(targets, pageNodes) ?: return null
     val w = ceil(b.width * scale).toInt().coerceIn(1, 8192)
     val h = ceil(b.height * scale).toInt().coerceIn(1, 8192)
-    val bitmap = ImageBitmap(w, h)
-    val canvas = Canvas(bitmap)
     val tree = buildTree(pageNodes)
-    val env = RenderEnv(measurer, doc.images, cache, pixelScale = scale)
-    CanvasDrawScope().draw(UnitDensity, LayoutDirection.Ltr, canvas, Size(w.toFloat(), h.toFloat())) {
-        withTransform({
-            scale(scale, scale, Offset.Zero)
-            translate(-b.left, -b.top)
-        }) {
-            targets.forEach { drawNode(it, tree, env) }
+    val byId = pageNodes.associateBy { it.id }
+    // Glass and background blur show what lies behind them, even when that isn't part of the export
+    val looksBehind = pageNodes.any { n -> n.allEffects().any { e -> e.visible && (e.type == app.maket.model.EffectType.GLASS || e.type == app.maket.model.EffectType.BACKGROUND_BLUR) } }
+    val paint: (Canvas) -> Unit = { canvas ->
+        val env = RenderEnv(measurer, doc.images, cache, pixelScale = scale)
+        CanvasDrawScope().draw(UnitDensity, LayoutDirection.Ltr, canvas, Size(w.toFloat(), h.toFloat())) {
+            withTransform({
+                scale(scale, scale, Offset.Zero)
+                translate(-b.left, -b.top)
+            }) {
+                targets.forEach { t ->
+                    if (looksBehind && t.parentId != null) paintUnseenBehind(t, tree, byId, env, b)
+                    drawNode(t, tree, env)
+                }
+            }
         }
     }
+    val bitmap = renderAccelerated(w, h, paint) ?: ImageBitmap(w, h).also { paint(Canvas(it)) }
     return encodePng(bitmap)
+}
+
+/**
+ * Paints, invisibly, everything that lies under [t] on the page (the frames around it and what comes before it in
+ * them), so its glass or background blur has something to show; nothing of it ends up in the image.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.paintUnseenBehind(t: Node, tree: Map<String?, List<Node>>, byId: Map<String, Node>, env: RenderEnv, area: Rect) {
+    val chain = generateSequence(t.parentId?.let { byId[it] }) { n -> n.parentId?.let { byId[it] } }.toList()
+    if (chain.isEmpty()) return
+    val partial = HashMap(tree)
+    var child = t
+    for (a in chain) {
+        partial[a.id] = tree[a.id].orEmpty().takeWhile { it.id != child.id }
+        child = a
+    }
+    val top = chain.last()
+    val before = tree[null].orEmpty().takeWhile { it.id != top.id }
+    drawIntoCanvas { cv ->
+        cv.saveLayer(area, androidx.compose.ui.graphics.Paint().apply { alpha = 0f })
+        before.forEach { drawNode(it, tree, env) }
+        drawNode(top, partial, env)
+        cv.restore()
+    }
 }
 
 // ------------------------------------------------------------------ SVG

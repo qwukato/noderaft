@@ -82,6 +82,9 @@ actual fun decodeImage(bytes: ByteArray): ImageBitmap? = try {
     null
 }
 
+// Skia draws runtime shaders and blurs on a plain bitmap too
+actual fun renderAccelerated(width: Int, height: Int, draw: (androidx.compose.ui.graphics.Canvas) -> Unit): ImageBitmap? = null
+
 actual fun encodePng(bitmap: ImageBitmap): ByteArray {
     val image = Image.makeFromBitmap(bitmap.asSkiaBitmap())
     return image.encodeToData(EncodedImageFormat.PNG)?.bytes ?: ByteArray(0)
