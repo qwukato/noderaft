@@ -613,8 +613,9 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
     ) { content() }
     if (g.frost > 0.5f) rc.restore()
     val picture = recorder.finishRecordingAsPicture()
-    // A picture shader puts its tile's corner at (0, 0): move it back to where it was recorded
-    val behind = picture.makeShader(org.jetbrains.skia.FilterTileMode.DECAL, org.jetbrains.skia.FilterTileMode.DECAL, org.jetbrains.skia.FilterMode.LINEAR, org.jetbrains.skia.Matrix33.makeTranslate(r.left, r.top), r)
+    // A picture shader puts its tile (the recording's bounds) at (0, 0): move it back to where it was recorded.
+    // (Passing the tile rectangle explicitly paints nothing on this Skia.)
+    val behind = picture.makeShader(org.jetbrains.skia.FilterTileMode.DECAL, org.jetbrains.skia.FilterTileMode.DECAL, org.jetbrains.skia.FilterMode.LINEAR, org.jetbrains.skia.Matrix33.makeTranslate(r.left, r.top), null)
     val m = g.mask
     val maskShader = m.skiaImage().makeShader(org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.SamplingMode.LINEAR, null)
     val b = org.jetbrains.skia.RuntimeShaderBuilder(effect)
