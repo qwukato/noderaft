@@ -139,6 +139,25 @@ class PlayGlassTest {
             surf.canvas.clear(0)
             surf.canvas.drawRect(r, org.jetbrains.skia.Paint().apply { shader = sh })
             report.appendLine("picture shader: " + Integer.toHexString(surf.makeImageSnapshot().let { org.jetbrains.skia.Bitmap.makeFromImage(it).getColor(100, 100) }))
+            fun probe(label: String, shader: org.jetbrains.skia.Shader) {
+                surf.canvas.clear(0)
+                surf.canvas.drawRect(org.jetbrains.skia.Rect.makeLTRB(0f, 0f, 200f, 200f), org.jetbrains.skia.Paint().apply { this.shader = shader })
+                val bm = org.jetbrains.skia.Bitmap.makeFromImage(surf.makeImageSnapshot())
+                report.appendLine("$label: " + listOf(20 to 20, 60 to 60, 100 to 100, 140 to 140).joinToString { (x, y) -> Integer.toHexString(bm.getColor(x, y)) })
+            }
+            val D = org.jetbrains.skia.FilterTileMode.DECAL
+            val L = org.jetbrains.skia.FilterMode.LINEAR
+            probe("pic none", pic.makeShader(D, D, L, null, null))
+            probe("pic tile", pic.makeShader(D, D, L, null, r))
+            probe("pic matrix", pic.makeShader(D, D, L, org.jetbrains.skia.Matrix33.makeTranslate(48f, 48f), null))
+            probe("pic clamp", pic.makeShader(org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.FilterTileMode.CLAMP, L, null, null))
+            probe("pic repeat nearest", pic.makeShader(org.jetbrains.skia.FilterTileMode.REPEAT, org.jetbrains.skia.FilterTileMode.REPEAT, org.jetbrains.skia.FilterMode.NEAREST, null, null))
+            // A raster snapshot instead
+            val off = org.jetbrains.skia.Surface.makeRasterN32Premul(104, 104)
+            off.canvas.translate(-48f, -48f)
+            off.canvas.drawPicture(pic)
+            val img = off.makeImageSnapshot()
+            probe("image", img.makeShader(D, D, org.jetbrains.skia.SamplingMode.LINEAR, org.jetbrains.skia.Matrix33.makeTranslate(48f, 48f)))
             val eff = org.jetbrains.skia.RuntimeEffect.makeForShader("uniform shader content; half4 main(float2 p) { return content.eval(p); }")
             val b = org.jetbrains.skia.RuntimeShaderBuilder(eff)
             b.child("content", sh)
