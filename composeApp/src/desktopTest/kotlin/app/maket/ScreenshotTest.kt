@@ -226,6 +226,29 @@ class ScreenshotTest {
     }
 
     @Test
+    fun glassPanelPhone() = shot("dock_glass", 412 * 2, 900 * 2, 2f, ru = true) {
+        Themed {
+            val doc = remember {
+                val d = effectsDoc()
+                d.copy(pages = d.pages.map { pg -> pg.copy(nodes = pg.nodes.map { n ->
+                    if (n.id == "glass") n.copy(fills = listOf(app.maket.model.Fill(0x14FFFFFF)), effects = listOf(app.maket.model.Effect(app.maket.model.EffectType.GLASS, blur = 4f))) else n
+                }) })
+            }
+            val st = remember { EditorState(doc).apply { selection = setOf("glass"); dockOpen = true; dockSection = app.maket.editor.Section.EFFECTS } }
+            app.maket.editor.PropertyDock(st)
+        }
+    }
+
+    @Test
+    fun iosLibrary() = shot("library_ios", 420 * 2, 900 * 2, 2f) {
+        Themed {
+            val doc = fitted()
+            val st = remember { EditorState(doc).apply { libraryIos = true } }
+            app.maket.editor.ComponentsPanel(st, compact = false, onClose = {}, modifier = Modifier.fillMaxSize())
+        }
+    }
+
+    @Test
     fun libraryOverview() = shot("library_all", 1800, 1400, 1f) {
         Themed {
             val m = rememberTextMeasurer()
