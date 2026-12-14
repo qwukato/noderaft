@@ -400,6 +400,10 @@ fun List<Node>.applyAutoLayout(): List<Node> {
             fh = max(fh, 1f)
         }
         var cursor = if (horizontal) f.x + lay.paddingH else f.y + lay.paddingV
+        if (!lay.hug && lay.justify != LayoutAlign.START) {
+            val free = (if (horizontal) fw - lay.paddingH * 2 else fh - lay.paddingV * 2) - contentMain
+            cursor += if (lay.justify == LayoutAlign.CENTER) free / 2f else free
+        }
         val moves = mutableListOf<Triple<String, Float, Float>>()
         kids.forEach { k ->
             val b = k.bounds()
@@ -606,7 +610,11 @@ fun List<Node>.resizeComponent(rootId: String, newBox: Rect): List<Node> {
     val sy = if (old.height > 0.0001f) newBox.height / old.height else 1f
     list = list.map { n ->
         when {
-            n.id == rootId -> n.copy(x = newBox.left, y = newBox.top, w = newBox.width, h = newBox.height, layout = lay?.copy(hug = false) ?: n.layout)
+            // A row that hugged its content (a button, a chip) keeps it in the middle when stretched, like Figma's centred packing
+            n.id == rootId -> n.copy(
+                x = newBox.left, y = newBox.top, w = newBox.width, h = newBox.height,
+                layout = lay?.copy(hug = false, justify = if (lay.hug && lay.direction == LayoutDirection.HORIZONTAL) LayoutAlign.CENTER else lay.justify) ?: n.layout,
+            )
             n.id !in inside -> n
             // Auto layout re-places everything; just keep the parts with the root for now
             lay != null -> n.copy(x = n.x + newBox.left - old.left, y = n.y + newBox.top - old.top)

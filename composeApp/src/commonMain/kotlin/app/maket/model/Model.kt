@@ -131,6 +131,8 @@ data class AutoLayout(
     val paddingV: Float = 16f,
     val align: LayoutAlign = LayoutAlign.START,
     val hug: Boolean = true,
+    /** Where the children sit along the main axis when the frame is larger than they are (Figma's packed alignment). */
+    val justify: LayoutAlign = LayoutAlign.START,
 )
 
 @Serializable

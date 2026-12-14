@@ -104,6 +104,104 @@ fun EditorState.placeIcon(path24: Path, name: String) {
 
 @Composable
 fun IconsTab(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit) {
+    // The kit chosen for components decides the icons too: Material Symbols or iOS symbols
+    Column {
+        ConnectedToggle(
+            listOf("Material", "iOS"), if (state.libraryIos) 1 else 0,
+            { k -> if ((k == 1) != state.libraryIos) { state.libraryIos = k == 1; Haptics.play(Haptic.TICK) } },
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), height = 36.dp,
+        )
+        if (state.libraryIos) IosIconsTab(state, query, compact, onClose) else MaterialIconsTab(state, query, compact, onClose)
+    }
+}
+
+/** iOS-style symbols: outline or filled, by category (like the SF Symbols app), searchable in plain words. */
+@Composable
+private fun IosIconsTab(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    var fill by remember { mutableStateOf(false) }
+    var cat by remember { mutableStateOf(IosSymbolCategory.POPULAR) }
+    val swapping = state.selectedNodes.singleOrNull()?.let { it.type == NodeType.PATH && it.name.isIconLayer() } == true
+    val searching = query.isNotBlank()
+    val names = remember(query, cat) { if (searching) IosSymbols.search(query) else IosSymbols.byCategory[cat].orEmpty() }
+    Column {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                ConnectedToggle(listOf(tr("Outline", "Контур"), tr("Fill", "Заливка")), if (fill) 1 else 0, { fill = it == 1 }, height = 40.dp)
+            }
+        }
+        if (!searching) {
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(IosSymbolCategory.entries.size) { i ->
+                    val c = IosSymbolCategory.entries[i]
+                    androidx.compose.material3.FilterChip(
+                        selected = c == cat,
+                        onClick = { Haptics.play(Haptic.TICK); cat = c },
+                        label = { Text(c.title) },
+                    )
+                }
+            }
+        }
+        if (swapping) {
+            Text(
+                tr("Tap an icon to replace the selected one", "Нажмите на иконку, чтобы заменить выбранную"),
+                style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(64.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Header(if (searching) tr("Found · ${names.size}", "Найдено · ${names.size}") else cat.title + " · ${names.size}")
+            }
+            if (names.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(tr("Nothing found", "Ничего не найдено"), color = colors.onSurfaceVariant, modifier = Modifier.padding(4.dp))
+            }
+            items(names.size, key = { "ios-" + names[it] + fill }) { i ->
+                val base = names[i]
+                val v = IosSymbols.variant(base, fill) ?: return@items
+                val p = IosSymbols.path24(v) ?: return@items
+                PathTile(p, base) {
+                    state.placeIcon(p, v)
+                    if (compact && !swapping) onClose()
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    tr("iOS-style symbols from Framework7 Icons (MIT), drawn after SF Symbols.", "Символы в стиле iOS — Framework7 Icons (MIT), нарисованы по образцу SF Symbols."),
+                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, start = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PathTile(p: Path, name: String, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainer).clickable { Haptics.play(Haptic.CLICK); onClick() }
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val tint = colors.onSurface
+        Canvas(Modifier.size(30.dp)) {
+            val k = size.width / 24f
+            scale(k, k, Offset.Zero) { drawPath(p, tint) }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(name.replace('_', '.'), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+    }
+}
+
+@Composable
+private fun MaterialIconsTab(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     // Like fonts.google.com/icons: a style (Outlined / Rounded / Sharp) and a separate Fill switch
     var family by remember { mutableStateOf(0) }

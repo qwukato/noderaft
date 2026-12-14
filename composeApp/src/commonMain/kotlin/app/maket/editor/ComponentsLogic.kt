@@ -57,7 +57,8 @@ fun EditorState.insertNodes(raw: List<Node>, name: String? = null, libKey: Strin
 fun EditorState.insertLibraryItem(item: LibItem) {
     val p = item.param
     if (p != null) insertNodes(p.build(Offset.Zero, item.startProps()), libKey = p.id, libProps = item.startProps())
-    else insertNodes(item.build(Offset.Zero), libKey = item.key)
+    // The iPhone screen is a plain frame (it resizes by its constraints), not a component
+    else insertNodes(item.build(Offset.Zero), libKey = item.key.takeUnless { it == "ios-screen" })
     toast(tr("${item.title()} added", "Добавлено: ${item.title()}"))
 }
 
@@ -131,10 +132,16 @@ fun EditorState.swapIcon(iconId: String) {
 }
 
 /** Rebuilds a configurable component with new settings, in place. */
-fun EditorState.setComponentProps(rootId: String, comp: ParamComponent, props: Map<String, String>, coalesceKey: String?) {
+fun EditorState.setComponentProps(rootId: String, comp: ParamComponent, props0: Map<String, String>, coalesceKey: String?) {
     val root = nodeMap[rootId] ?: return
+    // A width / height typed in the settings replaces the size it was stretched to
+    var props = props0
+    if (comp.drawsAtSize) {
+        if (props["width"] != null && props["width"] != root.libProps["width"]) props = props - "_w"
+        if (props["height"] != null && props["height"] != root.libProps["height"]) props = props - "_h"
+    }
     val ids = setOf(rootId) + nodes.descendantIds(rootId)
-    val built = comp.build(Offset(root.x, root.y), props.filterKeys { !it.startsWith("_") }).themed()
+    val built = comp.build(Offset(root.x, root.y), props.buildProps(comp)).themed()
     val rootNew = built.first { r -> built.none { it.id == r.parentId } }
     var adjusted = built.map {
         if (it.id == rootNew.id) it.copy(
@@ -145,7 +152,7 @@ fun EditorState.setComponentProps(rootId: String, comp: ParamComponent, props: M
     // Keep the size the user gave it (like a resized instance in Figma)…
     val fw = props["_w"]?.toFloatOrNull()
     val fh = props["_h"]?.toFloatOrNull()
-    if (fw != null && fh != null) {
+    if (fw != null && fh != null && !comp.drawsAtSize) {
         val r0 = fitTexts(adjusted).normalized().first { it.id == rootId }
         adjusted = fitTexts(adjusted).normalized().resizeComponent(rootId, androidx.compose.ui.geometry.Rect(r0.x, r0.y, r0.x + fw, r0.y + fh))
     }
@@ -165,3 +172,10 @@ fun EditorState.setComponentProps(rootId: String, comp: ParamComponent, props: M
 }
 
 fun componentFor(key: String?): ParamComponent? = ParamComponents.firstOrNull { it.id == key }
+
+/** iOS components lay themselves out at the size they're stretched to (instead of being scaled afterwards). */
+val ParamComponent.drawsAtSize: Boolean get() = id.startsWith("ios-")
+
+/** The settings a component is built from: its own, plus the stretched size for the ones that draw at size. */
+fun Map<String, String>.buildProps(comp: ParamComponent): Map<String, String> =
+    filterKeys { !it.startsWith("_") || (comp.drawsAtSize && (it == "_w" || it == "_h")) }

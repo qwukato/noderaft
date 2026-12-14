@@ -1371,6 +1371,14 @@ class EditorState(initial: Document) {
                 // Exactly like an instance in Figma: the size changes, the content follows layout / constraints
                 val c = single.center() + localCenter
                 val box = Rect(c.x - nw / 2f, c.y - nh / 2f, c.x + nw / 2f, c.y + nh / 2f)
+                val comp = componentFor(single.libKey)
+                if (comp != null && comp.drawsAtSize) {
+                    // iOS parts lay themselves out again at the new size, so nothing stretches or drifts
+                    val moved = dragStartNodes.translateSubtrees(listOf(single.id), box.left - single.x, box.top - single.y)
+                    val props = comp.defaults + single.libProps - "_sx" - "_sy" + ("_w" to "$nw") + ("_h" to "$nh")
+                    setNodes(moved.withComponentProps(single.id, props, ::fitTexts).normalized())
+                    return
+                }
                 var list = dragStartNodes.resizeComponent(single.id, box)
                 // Remember the size, so changing the component's settings later keeps it
                 list = list.map { if (it.id == single.id) it.copy(libProps = it.libProps - "_sx" - "_sy" + ("_w" to "$nw") + ("_h" to "$nh")) else it }

@@ -986,7 +986,7 @@ fun List<Node>.withComponentProps(rootId: String, props: Map<String, String>, fi
     val comp = componentFor(root.libKey) ?: return this
     val ids = setOf(rootId) + descendantIds(rootId)
     val old = filter { it.id in ids }
-    val built = comp.build(Offset(root.x, root.y), props.filterKeys { !it.startsWith("_") }).themed()
+    val built = comp.build(Offset(root.x, root.y), props.buildProps(comp)).themed()
     val rootNew = built.first { r -> built.none { it.id == r.parentId } }
     var adjusted = built.map {
         if (it.id == rootNew.id) it.copy(
@@ -997,7 +997,7 @@ fun List<Node>.withComponentProps(rootId: String, props: Map<String, String>, fi
     }
     val fw = props["_w"]?.toFloatOrNull()
     val fh = props["_h"]?.toFloatOrNull()
-    if (fw != null && fh != null) {
+    if (fw != null && fh != null && !comp.drawsAtSize) {
         val r0 = fit(adjusted).normalized().first { it.id == rootId }
         adjusted = fit(adjusted).normalized().resizeComponent(rootId, Rect(r0.x, r0.y, r0.x + fw, r0.y + fh))
     }
