@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import app.maket.editor.GlassMasks
+import app.maket.platform.drawGlassLayer
 import app.maket.editor.ImageCache
 import app.maket.editor.RenderEnv
 import app.maket.editor.buildTree
@@ -99,6 +100,27 @@ class PlayGlassTest {
     @Test
     fun glassShots() {
         val report = StringBuilder()
+        // Does the shader compile on this Skia?
+        report.appendLine("shader: " + runCatching { org.jetbrains.skia.RuntimeEffect.makeForShader(app.maket.platform.GLASS_SHADER); "ok" }.getOrElse { "FAILED " + it.message })
+        // And does a glass layer paint what is behind it?
+        run {
+            var ok: Boolean? = null
+            var px = 0
+            val sc = ImageComposeScene(200, 200, Density(1f)) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val mask = GlassMasks.build(100f, 100f, 20f) { drawRect(androidx.compose.ui.graphics.Color.Black, Offset.Zero, androidx.compose.ui.geometry.Size(100f, 100f)) }!!
+                    val spec = app.maket.platform.GlassSpec(mask, 50f + mask.originX, 50f + mask.originY, 100f, 100f, 1f, 0f, 20f, 20f, 0.5f, 0f, -1f, 0.8f, 0f)
+                    ok = drawGlassLayer(androidx.compose.ui.geometry.Rect(50f, 50f, 150f, 150f), spec, 1f) { drawRect(androidx.compose.ui.graphics.Color.Red, Offset.Zero, androidx.compose.ui.geometry.Size(200f, 200f)) }
+                }
+            }
+            try {
+                val img = sc.render(0L)
+                val bmp = org.jetbrains.skia.Bitmap.makeFromImage(img)
+                px = bmp.getColor(100, 100)
+                img.close()
+            } finally { sc.close() }
+            report.appendLine("glass layer: returned=$ok centre=${Integer.toHexString(px)}")
+        }
         val all = scene()
         render("glass_all", 1400, 900, 1f, Offset(700f, 450f), all, report)
         render("glass_zoom_pill", 1000, 600, 2.5f, Offset(200f, 185f), all)

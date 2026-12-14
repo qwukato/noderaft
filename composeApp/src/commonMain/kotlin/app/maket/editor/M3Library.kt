@@ -1460,8 +1460,19 @@ private val ParamPresets: Map<String, Pair<ParamComponent, Map<String, String>>>
 
 /** Russian defaults for preset texts (props are plain strings, chosen in the user's language at insert time). */
 private fun localizePreset(m: Map<String, String>): Map<String, String> = m.mapValues { (k, v) ->
-    if (k !in setOf("label", "title", "body", "value", "supporting", "subtitle")) v
+    if (k !in setOf("label", "title", "body", "value", "supporting", "subtitle", "items", "message", "action", "placeholder", "header", "footer", "app")) v
     else when (v) {
+        // iOS kit
+        "Done" -> tr("Done", "Готово"); "Add" -> tr("Add", "Добавить"); "Edit" -> tr("Edit", "Изменить"); "Guests" -> tr("Guests", "Гости")
+        "Day,Week,Month,Year" -> tr("Day,Week,Month,Year", "День,Неделя,Месяц,Год"); "Library" -> tr("Library", "Медиатека"); "Details" -> tr("Details", "Подробно")
+        "Search" -> tr("Search", "Поиск"); "Connections" -> tr("Connections", "Подключения"); "Choose how often to sync." -> tr("Choose how often to sync.", "Выберите, как часто синхронизировать.")
+        "Small,Medium,Large,Extra Large,Huge,Gigantic" -> tr("Small,Medium,Large,Extra Large,Huge,Gigantic", "Мини,Маленький,Средний,Большой,Огромный,Гигантский")
+        "Allow notifications?" -> tr("Allow notifications?", "Разрешить уведомления?"); "Get alerts about new messages and updates." -> tr("Get alerts about new messages and updates.", "Узнавайте о новых сообщениях и обновлениях.")
+        "Allow" -> tr("Allow", "Разрешить"); "Share this photo" -> tr("Share this photo", "Поделиться фото")
+        "Copy Link,Save to Files,Delete" -> tr("Copy Link,Save to Files,Delete", "Скопировать ссылку,Сохранить в Файлы,Удалить")
+        "Copy,Share,Favorite,Delete" -> tr("Copy,Share,Favorite,Delete", "Скопировать,Поделиться,В избранное,Удалить")
+        "New Event" -> tr("New Event", "Новое событие"); "Anna" -> tr("Anna", "Анна")
+        "See you at 7 by the river 🙂" -> tr("See you at 7 by the river 🙂", "Увидимся в 7 у реки 🙂")
         "Continue" -> tr("Continue", "Продолжить"); "Save draft" -> tr("Save draft", "Черновик"); "Cancel" -> tr("Cancel", "Отмена")
         "Add to cart" -> tr("Add to cart", "В корзину"); "Learn more" -> tr("Learn more", "Подробнее"); "Compose" -> tr("Compose", "Написать")
         "Following" -> tr("Following", "Подписка"); "Label", "Button" -> tr("Label", "Кнопка"); "Share" -> tr("Share", "Поделиться")

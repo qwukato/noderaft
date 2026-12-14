@@ -256,7 +256,7 @@ val IosButton = ios(
         ChoiceProp("icon", t("Icon", "Иконка"), glyphOptions),
         ChoiceProp("tint", t("Tint", "Цвет"), tints),
     ),
-    mapOf("style" to "glass", "size" to "medium", "iconOnly" to "false", "label" to "Button", "showIcon" to "false", "icon" to "plus", "tint" to "blue"),
+    mapOf("style" to "glass", "size" to "medium", "iconOnly" to "false", "label" to "Done", "showIcon" to "false", "icon" to "plus", "tint" to "blue"),
     visibleIf = { p, v -> when (p.key) { "label", "showIcon" -> !v.on("iconOnly"); "icon" -> v.on("iconOnly") || v.on("showIcon"); else -> true } },
 ) { v ->
     val tint = tintOf(v["tint"])
@@ -877,7 +877,7 @@ private fun pi(key: String, cat: LibCategory, en: String, ru: String, nEn: Strin
 
 val IosLibrary: List<LibItem> by lazy {
     listOf(
-        pi("ios-btn-glass", LibCategory.IOS_CONTROLS, "Glass button", "Стеклянная кнопка", "Liquid Glass capsule", "Капсула Liquid Glass", IosButton, mapOf("label" to "Button")),
+        pi("ios-btn-glass", LibCategory.IOS_CONTROLS, "Glass button", "Стеклянная кнопка", "Liquid Glass capsule", "Капсула Liquid Glass", IosButton, mapOf("label" to "Done")),
         pi("ios-btn-prominent", LibCategory.IOS_CONTROLS, "Prominent glass button", "Яркая стеклянная", "Main action", "Главное действие", IosButton, mapOf("style" to "prominent", "label" to "Continue", "size" to "large")),
         pi("ios-btn-filled", LibCategory.IOS_CONTROLS, "Filled button", "Заливная кнопка", "Bordered prominent", "Заливная с акцентом", IosButton, mapOf("style" to "filled", "label" to "Continue", "size" to "large")),
         pi("ios-btn-tinted", LibCategory.IOS_CONTROLS, "Tinted button", "Тонированная кнопка", "Secondary action", "Второстепенное действие", IosButton, mapOf("style" to "tinted", "label" to "Add")),
@@ -1045,7 +1045,9 @@ internal fun iosActivityStep(clock: Float): Int = ((clock * 10f).toInt()) % 8
  */
 internal fun iosPressedLook(nodes: List<Node>, hit: PlayHit, p: Float): List<Node>? {
     val root = hit.root ?: return null
-    val (name, grow) = when (root.libKey) { "ios-slider" -> "Handle" to 0.45f; "ios-toggle" -> "Knob" to 0.3f; else -> return null }
+    if (root.libKey?.startsWith("ios-") != true) return null
+    // Nothing else changes shape when pressed on iOS (no Material morph)
+    val (name, grow) = when (root.libKey) { "ios-slider" -> "Handle" to 0.45f; "ios-toggle" -> "Knob" to 0.3f; else -> return nodes }
     val knob = nodes.firstOrNull { it.parentId == root.id && it.name == name } ?: return null
     val k = 1f + grow * p
     val nw = knob.w * k
