@@ -1,5 +1,6 @@
 package app.maket.ui.home
 
+import app.maket.model.seesBackdrop
 import app.maket.ui.components.onRightClick
 import app.maket.ui.components.wheelHorizontal
 import kotlinx.coroutines.launch
@@ -775,7 +776,7 @@ internal fun Thumbnail(doc: Document, pad: androidx.compose.ui.unit.Dp = 12.dp) 
                 val oy = (size.height - bounds.height * s) / 2f
                 val tree = buildTree(page.nodes)
                 val env = RenderEnv(measurer, doc.images, ImageCache(), background = bg, pixelScale = s,
-                    trackBackdrop = page.nodes.any { n -> n.effects.any { it.visible && it.type == app.maket.model.EffectType.BACKGROUND_BLUR } })
+                    trackBackdrop = page.nodes.any { n -> n.effects.any { it.seesBackdrop() } })
                 withTransform({
                     translate(ox, oy)
                     scale(s, s, Offset.Zero)

@@ -62,7 +62,7 @@ data class StrokeStyle(
 )
 
 @Serializable
-enum class EffectType { DROP_SHADOW, INNER_SHADOW, LAYER_BLUR, BACKGROUND_BLUR, NOISE }
+enum class EffectType { DROP_SHADOW, INNER_SHADOW, LAYER_BLUR, BACKGROUND_BLUR, NOISE, GLASS }
 
 /** One entry of a layer's effect stack (Figma-style). Blur-only types use [blur] as the radius. */
 @Serializable
@@ -79,7 +79,21 @@ data class Effect(
     val density: Float = 0.5f,
     /** Which ready-made look added this effect, so looks can be stacked and taken off one by one. */
     val preset: String? = null,
+    /** Glass (Figma's settings): light angle in degrees (0 = from the top, -45 = top left) and intensity 0..100. */
+    val angle: Float = -45f,
+    val light: Float = 80f,
+    /** Glass: how strongly the edges bend what is behind (0..100). */
+    val refraction: Float = 80f,
+    /** Glass: thickness of the bent rim, in px. */
+    val depth: Float = 20f,
+    /** Glass: rainbow split at the edges (0..100). Frost is [blur]. */
+    val dispersion: Float = 50f,
+    /** Glass: how far the bend reaches toward the middle (0..100). */
+    val splay: Float = 0f,
 )
+
+/** True for effects that look through the layer at what is painted behind it. */
+fun Effect.seesBackdrop(): Boolean = visible && (type == EffectType.BACKGROUND_BLUR || type == EffectType.GLASS)
 
 @Serializable
 enum class LayerBlend {

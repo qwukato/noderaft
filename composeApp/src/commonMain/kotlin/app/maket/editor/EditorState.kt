@@ -1,5 +1,6 @@
 package app.maket.editor
 
+import app.maket.model.seesBackdrop
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -289,7 +290,7 @@ class EditorState(initial: Document) {
     val selectionBounds: Rect? by derivedStateOf { unionBounds(selectedNodes) }
     /** Whether any layer on the page blurs what's behind it (only then must the renderer remember painted layers). */
     val hasBackdropBlur: Boolean by derivedStateOf {
-        page.nodes.any { n -> n.effects.any { it.visible && it.type == app.maket.model.EffectType.BACKGROUND_BLUR } }
+        page.nodes.any { n -> n.effects.any { it.seesBackdrop() } }
     }
 
     fun toast(text: String) {

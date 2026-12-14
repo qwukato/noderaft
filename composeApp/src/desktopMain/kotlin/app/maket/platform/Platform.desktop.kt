@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.asSkiaPath
+import androidx.compose.ui.graphics.asComposeCanvas
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.text.font.FontFamily
@@ -569,4 +570,73 @@ actual val resizeHorizontalPointer: androidx.compose.ui.input.pointer.PointerIco
 
 actual fun readPixelsArgb(bitmap: androidx.compose.ui.graphics.ImageBitmap, out: IntArray, x: Int, y: Int, w: Int, h: Int) {
     bitmap.readPixels(out, x, y, w, h)
+}
+
+private val glassEffect: org.jetbrains.skia.RuntimeEffect? by lazy {
+    runCatching { org.jetbrains.skia.RuntimeEffect.makeForShader(GLASS_SHADER) }
+        .onFailure { System.err.println("Glass shader: ${it.message}") }.getOrNull()
+}
+
+private fun GlassMask.skiaImage(): org.jetbrains.skia.Image {
+    (native as? org.jetbrains.skia.Image)?.let { return it }
+    val bytes = ByteArray(w * h * 4)
+    for (i in 0 until w * h) {
+        val v = argb[i]
+        bytes[i * 4] = (v shr 16).toByte()
+        bytes[i * 4 + 1] = (v shr 8).toByte()
+        bytes[i * 4 + 2] = v.toByte()
+        bytes[i * 4 + 3] = (v ushr 24).toByte()
+    }
+    val info = org.jetbrains.skia.ImageInfo(w, h, org.jetbrains.skia.ColorType.RGBA_8888, org.jetbrains.skia.ColorAlphaType.OPAQUE)
+    return Image.makeRaster(info, bytes, w * 4).also { native = it }
+}
+
+actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
+    region: androidx.compose.ui.geometry.Rect,
+    glass: GlassSpec,
+    pixelScale: Float,
+    content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
+): Boolean {
+    val effect = glassEffect ?: return false
+    val g = glass
+    val pad = g.frost * 1.5f + 2f
+    val r = org.jetbrains.skia.Rect.makeLTRB(region.left - pad, region.top - pad, region.right + pad, region.bottom + pad)
+    // What is behind, recorded in world coordinates (frosted inside the recording)
+    val recorder = org.jetbrains.skia.PictureRecorder()
+    val rc = recorder.beginRecording(r)
+    if (g.frost > 0.5f) {
+        val sigma = g.frost / 2f
+        rc.saveLayer(r, org.jetbrains.skia.Paint().apply { imageFilter = org.jetbrains.skia.ImageFilter.makeBlur(sigma, sigma, org.jetbrains.skia.FilterTileMode.CLAMP) })
+    }
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+        this, layoutDirection, rc.asComposeCanvas(), size,
+    ) { content() }
+    if (g.frost > 0.5f) rc.restore()
+    val picture = recorder.finishRecordingAsPicture()
+    val behind = picture.makeShader(org.jetbrains.skia.FilterTileMode.DECAL, org.jetbrains.skia.FilterTileMode.DECAL, org.jetbrains.skia.FilterMode.LINEAR, null, r)
+    val m = g.mask
+    val maskShader = m.skiaImage().makeShader(org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.SamplingMode.LINEAR, null)
+    val b = org.jetbrains.skia.RuntimeShaderBuilder(effect)
+    b.uniform("coordScale", 1f)
+    b.uniform("coordOffset", 0f, 0f)
+    b.uniform("center", g.centerX, g.centerY)
+    b.uniform("rot", g.cos, g.sin)
+    b.uniform("maskOrigin", g.maskX, g.maskY)
+    b.uniform("maskScale", 1f / m.px)
+    b.uniform("bevel", g.bevel)
+    b.uniform("refraction", g.refraction)
+    b.uniform("dispersion", g.dispersion)
+    b.uniform("lightDir", g.lightX, g.lightY)
+    b.uniform("lightAmount", g.light)
+    b.child("content", behind)
+    b.child("mask", maskShader)
+    val lens = b.makeShader(null)
+    drawIntoCanvas { c ->
+        val paint = org.jetbrains.skia.Paint()
+        paint.shader = lens
+        c.nativeCanvas.drawRect(org.jetbrains.skia.Rect.makeLTRB(region.left, region.top, region.right, region.bottom), paint)
+        paint.close()
+    }
+    lens.close(); behind.close(); maskShader.close(); picture.close(); b.close()
+    return true
 }

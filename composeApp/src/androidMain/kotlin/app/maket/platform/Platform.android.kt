@@ -597,3 +597,83 @@ actual fun readPixelsArgb(bitmap: ImageBitmap, out: IntArray, x: Int, y: Int, w:
     if (android.os.Build.VERSION.SDK_INT >= 26 && b.config == Bitmap.Config.HARDWARE) b = b.copy(Bitmap.Config.ARGB_8888, false)
     b.getPixels(out, 0, w, x, y, w, h)
 }
+
+actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
+    region: androidx.compose.ui.geometry.Rect,
+    glass: GlassSpec,
+    pixelScale: Float,
+    content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
+): Boolean {
+    if (Build.VERSION.SDK_INT < 33) return false
+    return drawGlass33(region, glass, pixelScale, content)
+}
+
+private var glassShader: android.graphics.RuntimeShader? = null
+private var glassShaderFailed = false
+
+@androidx.annotation.RequiresApi(33)
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlass33(
+    region: androidx.compose.ui.geometry.Rect,
+    g: GlassSpec,
+    pixelScale: Float,
+    content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
+): Boolean {
+    if (glassShaderFailed) return false
+    val shader = glassShader ?: runCatching { android.graphics.RuntimeShader(GLASS_SHADER) }
+        .onFailure { glassShaderFailed = true }.getOrNull()?.also { glassShader = it } ?: return false
+    var ok = false
+    val outer = this
+    drawIntoCanvas { c ->
+        val nc = c.nativeCanvas
+        if (!nc.isHardwareAccelerated) return@drawIntoCanvas
+        val pad = g.frost * 1.5f + 2f
+        val r = androidx.compose.ui.geometry.Rect(region.left - pad, region.top - pad, region.right + pad, region.bottom + pad)
+        var s = pixelScale.coerceAtLeast(0.01f)
+        val maxSide = 4096f
+        if (r.width * s > maxSide) s = maxSide / r.width
+        if (r.height * s > maxSide) s = maxSide / r.height
+        val wpx = kotlin.math.ceil(r.width * s).toInt().coerceAtLeast(1)
+        val hpx = kotlin.math.ceil(r.height * s).toInt().coerceAtLeast(1)
+        val node = android.graphics.RenderNode("glass")
+        node.setPosition(0, 0, wpx, hpx)
+        val rc = node.beginRecording()
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+            outer, outer.layoutDirection, androidx.compose.ui.graphics.Canvas(rc), androidx.compose.ui.geometry.Size(wpx.toFloat(), hpx.toFloat()),
+        ) {
+            scale(s, s, androidx.compose.ui.geometry.Offset.Zero) {
+                translate(-r.left, -r.top) { content() }
+            }
+        }
+        node.endRecording()
+        val m = g.mask
+        val bmp = (m.native as? Bitmap) ?: Bitmap.createBitmap(m.argb, m.w, m.h, Bitmap.Config.ARGB_8888).also { m.native = it }
+        val maskShader = android.graphics.BitmapShader(bmp, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+        maskShader.filterMode = android.graphics.BitmapShader.FILTER_MODE_LINEAR
+        shader.setInputShader("mask", maskShader)
+        shader.setFloatUniform("coordScale", 1f / s)
+        shader.setFloatUniform("coordOffset", r.left, r.top)
+        shader.setFloatUniform("center", g.centerX, g.centerY)
+        shader.setFloatUniform("rot", g.cos, g.sin)
+        shader.setFloatUniform("maskOrigin", g.maskX, g.maskY)
+        shader.setFloatUniform("maskScale", 1f / m.px)
+        shader.setFloatUniform("bevel", g.bevel)
+        shader.setFloatUniform("refraction", g.refraction)
+        shader.setFloatUniform("dispersion", g.dispersion)
+        shader.setFloatUniform("lightDir", g.lightX, g.lightY)
+        shader.setFloatUniform("lightAmount", g.light)
+        val lens = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content")
+        val effect = if (g.frost > 0.5f) {
+            val sigma = g.frost / 2f * s
+            val rad = ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.5f)
+            android.graphics.RenderEffect.createChainEffect(lens, android.graphics.RenderEffect.createBlurEffect(rad, rad, android.graphics.Shader.TileMode.CLAMP))
+        } else lens
+        node.setRenderEffect(effect)
+        nc.save()
+        nc.translate(r.left, r.top)
+        nc.scale(1f / s, 1f / s)
+        nc.drawRenderNode(node)
+        nc.restore()
+        ok = true
+    }
+    return ok
+}

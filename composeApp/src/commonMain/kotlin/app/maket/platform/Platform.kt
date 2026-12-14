@@ -80,6 +80,18 @@ expect fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
     content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
 ): Boolean
 
+/**
+ * Paints Liquid Glass over [region] (world units): [content] is what is behind the layer, drawn in world coordinates;
+ * it is frosted, bent through the rim described by [glass] and lit. The caller clips to the layer's shape.
+ * Returns false when the platform can't run the shader here (content is not drawn then).
+ */
+expect fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
+    region: androidx.compose.ui.geometry.Rect,
+    glass: GlassSpec,
+    pixelScale: Float,
+    content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
+): Boolean
+
 
 /** Downloads [url]; null on any error. Runs on the IO dispatcher. */
 expect suspend fun httpGet(url: String): ByteArray?

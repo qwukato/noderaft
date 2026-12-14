@@ -1,0 +1,144 @@
+package app.maket
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.remember
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
+import app.maket.editor.GlassMasks
+import app.maket.editor.ImageCache
+import app.maket.editor.RenderEnv
+import app.maket.editor.buildTree
+import app.maket.editor.drawNodes
+import app.maket.editor.fitTextNodes
+import app.maket.model.Effect
+import app.maket.model.EffectType
+import app.maket.model.Fill
+import app.maket.model.FillType
+import app.maket.model.GradientStop
+import app.maket.model.Node
+import app.maket.model.NodeType
+import app.maket.model.StrokeStyle
+import org.jetbrains.skia.EncodedImageFormat
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Liquid Glass: pictures of every shape kind and setting, plus checks of the baked rim. */
+class PlayGlassTest {
+    private val out = File("build/screenshots").apply { mkdirs() }
+
+    private fun backdrop(): List<Node> {
+        val l = mutableListOf<Node>()
+        l += Node("bg", NodeType.FRAME, "Backdrop", null, 0f, 0f, 1400f, 900f, fills = listOf(
+            Fill(type = FillType.LINEAR, angle = 30f, stops = listOf(GradientStop(0f, 0xFFF6D365), GradientStop(0.5f, 0xFFFDA085), GradientStop(1f, 0xFF7F7FD5)))
+        ))
+        for (i in 0 until 12) l += Node("t$i", NodeType.TEXT, "Line", "bg", 20f + (i % 2) * 40f, 12f + i * 74f, 100f, 60f,
+            text = "Liquid Glass · noderaft $i", fontSize = 52f, fontWeight = 800, fills = listOf(Fill(0xFF1A1A2E)))
+        for (x in 0 until 24) l += Node("s$x", NodeType.RECT, "Stripe", "bg", x * 60f, 0f, 6f, 900f, fills = listOf(Fill(0xFFFFFFFF)))
+        l += Node("c1", NodeType.ELLIPSE, "Dot", "bg", 980f, 520f, 220f, 220f, fills = listOf(Fill(0xFF2EC4B6)))
+        l += Node("c2", NodeType.ELLIPSE, "Dot", "bg", 260f, 600f, 160f, 160f, fills = listOf(Fill(0xFFE63946)))
+        return l
+    }
+
+    private fun glass(vararg mods: (Effect) -> Effect): List<Effect> = listOf(mods.fold(Effect(EffectType.GLASS, blur = 4f)) { e, f -> f(e) })
+
+    private fun scene(): List<Node> = backdrop() + listOf(
+        // Default settings on a pill with a faint white fill, like Figma's default
+        Node("g1", NodeType.RECT, "Pill", "bg", 80f, 110f, 520f, 150f, cornerRadius = 75f, fills = listOf(Fill(0x14FFFFFF)), effects = glass()),
+        // Clear glass, rotated
+        Node("g2", NodeType.RECT, "Card", "bg", 700f, 80f, 520f, 300f, rotation = 10f, cornerRadius = 40f, fills = listOf(Fill(0x0AFFFFFF)),
+            effects = glass({ it.copy(blur = 0f, refraction = 100f, depth = 28f, dispersion = 70f, angle = 30f) })),
+        // Lens: splay 100
+        Node("g3", NodeType.ELLIPSE, "Lens", "bg", 120f, 360f, 300f, 300f, effects = glass({ it.copy(blur = 0f, refraction = 100f, splay = 100f, dispersion = 40f) })),
+        // Text made of glass
+        Node("g4", NodeType.TEXT, "Glass text", "bg", 480f, 420f, 100f, 100f, text = "Glass", fontSize = 220f, fontWeight = 900,
+            effects = glass({ it.copy(blur = 0f, depth = 14f, refraction = 100f, light = 100f) })),
+        // Star with heavy dispersion and frost
+        Node("g5", NodeType.STAR, "Star", "bg", 1020f, 430f, 300f, 300f, fills = listOf(Fill(0x1FFFFFFF)), strokes = listOf(StrokeStyle(0x40FFFFFF, 1f)),
+            effects = glass({ it.copy(blur = 12f, dispersion = 100f, depth = 30f) })),
+        // A small iOS-like button
+        Node("g6", NodeType.RECT, "Button", "bg", 520f, 760f, 220f, 64f, cornerRadius = 32f, fills = listOf(Fill(0x1AFFFFFF)), opacity = 1f,
+            effects = glass({ it.copy(depth = 12f, blur = 2f) })),
+        Node("g6t", NodeType.TEXT, "Label", "bg", 572f, 775f, 100f, 30f, text = "Continue", fontSize = 26f, fontWeight = 600, fills = listOf(Fill(0xFF1A1A2E))),
+    )
+
+    private fun render(name: String, w: Int, h: Int, zoom: Float, focus: Offset, nodes0: List<Node>, report: StringBuilder? = null) {
+        val scene = ImageComposeScene(w, h, Density(1f)) {
+            val m = rememberTextMeasurer()
+            val cache = remember { ImageCache() }
+            val nodes = remember { fitTextNodes(nodes0, m) }
+            Canvas(Modifier.fillMaxSize()) {
+                val tree = buildTree(nodes)
+                val env = RenderEnv(m, emptyMap(), cache, pixelScale = zoom)
+                translate(size.width / 2f - focus.x * zoom, size.height / 2f - focus.y * zoom) {
+                    scale(zoom, zoom, Offset.Zero) { drawNodes(tree[null].orEmpty(), tree, env) }
+                }
+            }
+        }
+        try {
+            var t = 0L
+            repeat(3) { scene.render(t).close(); t += 16_000_000L }
+            val t0 = System.nanoTime()
+            val frames = 10
+            repeat(frames) { scene.render(t).close(); t += 16_000_000L }
+            report?.appendLine("$name: ${(System.nanoTime() - t0) / frames / 1_000_000} ms / frame (CPU raster)")
+            val data = scene.render(t).encodeToData(EncodedImageFormat.PNG) ?: return
+            File(out, "$name.png").writeBytes(data.bytes)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun glassShots() {
+        val report = StringBuilder()
+        val all = scene()
+        render("glass_all", 1400, 900, 1f, Offset(700f, 450f), all, report)
+        render("glass_zoom_pill", 1000, 600, 2.5f, Offset(200f, 185f), all)
+        render("glass_zoom_text", 1000, 600, 1.6f, Offset(760f, 540f), all)
+        render("glass_zoom_button", 900, 400, 3f, Offset(630f, 792f), all)
+        // Light from every side and every setting on its own
+        val settings = listOf(
+            "default" to { e: Effect -> e },
+            "no_light" to { e: Effect -> e.copy(light = 0f) },
+            "light_right" to { e: Effect -> e.copy(angle = 90f) },
+            "no_refraction" to { e: Effect -> e.copy(refraction = 0f) },
+            "deep" to { e: Effect -> e.copy(depth = 60f) },
+            "no_dispersion" to { e: Effect -> e.copy(dispersion = 0f) },
+            "frost_30" to { e: Effect -> e.copy(blur = 30f) },
+            "splay_50" to { e: Effect -> e.copy(splay = 50f) },
+        )
+        settings.forEach { (n, f) ->
+            val list = backdrop() + Node("g", NodeType.RECT, "Glass", "bg", 380f, 260f, 640f, 380f, cornerRadius = 60f, fills = listOf(Fill(0x10FFFFFF)), effects = glass(f))
+            render("glass_set_$n", 900, 560, 1f, Offset(700f, 450f), list)
+        }
+        File(out, "glass_report.txt").writeText(report.toString())
+    }
+
+    @Test
+    fun rimIsBakedFromTheShape() {
+        // A 200 × 100 rectangle with a 20 px bevel
+        val m = GlassMasks.build(200f, 100f, 20f) { drawRect(androidx.compose.ui.graphics.Color.Black, Offset.Zero, androidx.compose.ui.geometry.Size(200f, 100f)) }!!
+        fun at(x: Float, y: Float): Int {
+            val px = ((x - m.originX) / m.px).toInt()
+            val py = ((y - m.originY) / m.px).toInt()
+            return m.argb[py * m.w + px]
+        }
+        val mid = at(100f, 50f)
+        assertEquals(255, (mid shr 16) and 0xFF, "the middle is past the rim")
+        val left = at(1.5f, 50f)
+        assertTrue(((left shr 16) and 0xFF) < 40, "close to the edge the rim starts")
+        assertTrue(((left shr 8) and 0xFF) < 40, "left edge normal points left")
+        val top = at(100f, 1.5f)
+        assertTrue((top and 0xFF) < 40, "top edge normal points up")
+        val halfway = (at(10f, 50f) shr 16) and 0xFF
+        assertTrue(halfway in 90..170, "half way through the bevel: $halfway")
+    }
+}

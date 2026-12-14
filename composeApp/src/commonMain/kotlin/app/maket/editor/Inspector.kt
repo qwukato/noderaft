@@ -1908,6 +1908,7 @@ fun EffectType.title(): String = when (this) {
     EffectType.LAYER_BLUR -> tr("Layer blur", "Размытие слоя")
     EffectType.BACKGROUND_BLUR -> tr("Background blur", "Размытие фона")
     EffectType.NOISE -> tr("Noise", "Шум")
+    EffectType.GLASS -> tr("Glass", "Стекло")
 }
 
 fun EffectType.shortTitle(): String = when (this) {
@@ -1916,6 +1917,7 @@ fun EffectType.shortTitle(): String = when (this) {
     EffectType.LAYER_BLUR -> tr("Blur", "Размытие")
     EffectType.BACKGROUND_BLUR -> tr("Backdrop", "Фон")
     EffectType.NOISE -> tr("Noise", "Шум")
+    EffectType.GLASS -> tr("Glass", "Стекло")
 }
 
 fun EffectType.icon(): ImageVector = when (this) {
@@ -1924,6 +1926,7 @@ fun EffectType.icon(): ImageVector = when (this) {
     EffectType.LAYER_BLUR -> MaketIcons.FxLayerBlur
     EffectType.BACKGROUND_BLUR -> MaketIcons.FxBackgroundBlur
     EffectType.NOISE -> MaketIcons.FxNoise
+    EffectType.GLASS -> MaketIcons.FxGlass
 }
 
 private fun EffectType.defaultEffect(): Effect = when (this) {
@@ -1932,18 +1935,21 @@ private fun EffectType.defaultEffect(): Effect = when (this) {
     EffectType.LAYER_BLUR -> Effect(EffectType.LAYER_BLUR, blur = 8f)
     EffectType.BACKGROUND_BLUR -> Effect(EffectType.BACKGROUND_BLUR, blur = 16f)
     EffectType.NOISE -> Effect(EffectType.NOISE, color = 0x40000000, size = 1f, density = 0.5f)
+    EffectType.GLASS -> Effect(EffectType.GLASS, blur = 4f)
 }
 
 private fun EffectType.allowedFor(n: Node): Boolean = when (this) {
     EffectType.INNER_SHADOW, EffectType.NOISE, EffectType.BACKGROUND_BLUR -> n.type != NodeType.TEXT && n.type != NodeType.GROUP && n.type != NodeType.LINE
     EffectType.DROP_SHADOW -> n.type != NodeType.GROUP
     EffectType.LAYER_BLUR -> true
+    EffectType.GLASS -> n.type != NodeType.GROUP && n.type != NodeType.LINE
 }
 
 private fun Effect.summary(): String = when (type) {
     EffectType.DROP_SHADOW, EffectType.INNER_SHADOW -> "${fmt(x)}, ${fmt(y)} · ${fmt(blur)}" + if (spread != 0f) " · ${fmt(spread)}" else ""
     EffectType.LAYER_BLUR, EffectType.BACKGROUND_BLUR -> fmt(blur)
     EffectType.NOISE -> "${fmt(size)} · ${(density * 100).roundToInt()}%"
+    EffectType.GLASS -> tr("Refraction", "Преломление") + " ${refraction.roundToInt()} · " + tr("depth", "глубина") + " ${fmt(depth)}"
 }
 
 /** Figma-style effect stack: add any number of shadows, blurs and noise, each in its own collapsible card. */
@@ -1961,7 +1967,7 @@ private fun EffectsBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit
         Text(tr("Ready-made", "Готовые эффекты"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
         TextButton(onClick = { libraryOpen = true }) { Text(tr("All ${EffectPresets.size}", "Все ${EffectPresets.size}")) }
     }
-    val quick = remember { listOf("lvl2", "soft", "floating", "frosted", "glow-primary", "neon-pink", "pressed", "grain", "soft-focus").mapNotNull { k -> EffectPresets.firstOrNull { it.key == k } } }
+    val quick = remember { listOf("liquid-glass", "lvl2", "soft", "floating", "frosted", "glow-primary", "neon-pink", "pressed", "grain", "soft-focus").mapNotNull { k -> EffectPresets.firstOrNull { it.key == k } } }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val applied = n.appliedPresets()
         quick.forEach { pr -> EffectPresetTile(pr, pr.key in applied, Modifier.width(92.dp)) { state.toggleEffectPreset(pr) } }
@@ -2065,6 +2071,7 @@ private fun EffectEditor(state: EditorState, e: Effect, i: Int, upd: (String?, (
                 }
             }
         }
+        EffectType.GLASS -> GlassEditor(state, e, i, upd)
         EffectType.NOISE -> {
             SliderRow(tr("Grain size", "Размер зерна"), e.size, 0.5f..8f, fieldRange = 0.5f..16f) { v -> upd("fx$i-size") { it.copy(size = (v * 2).roundToInt() / 2f) } }
             SliderRow(tr("Density", "Плотность"), (e.density * 100f).roundToInt().toFloat(), 0f..100f, "%") { v -> upd("fx$i-d") { it.copy(density = v / 100f) } }
@@ -2079,6 +2086,42 @@ private fun EffectEditor(state: EditorState, e: Effect, i: Int, upd: (String?, (
                 controls = false,
             )
         }
+    }
+}
+
+private val GlassLooks = listOf(
+    Effect(EffectType.GLASS, blur = 4f),
+    Effect(EffectType.GLASS, blur = 0f, refraction = 100f, depth = 24f, dispersion = 60f),
+    Effect(EffectType.GLASS, blur = 16f, refraction = 60f, depth = 16f, dispersion = 30f),
+    Effect(EffectType.GLASS, blur = 0f, refraction = 100f, depth = 24f, dispersion = 40f, splay = 100f),
+)
+
+/** Figma's Glass panel: light, refraction, depth, dispersion, frost and splay. */
+@Composable
+private fun GlassEditor(state: EditorState, e: Effect, i: Int, upd: (String?, (Effect) -> Effect) -> Unit) {
+    val names = listOf(tr("Default", "Обычное"), tr("Clear", "Прозрачное"), tr("Frosted", "Матовое"), tr("Lens", "Линза"))
+    ChipRow(GlassLooks.mapIndexed { k, g -> g to names[k] }, GlassLooks.firstOrNull { g ->
+        g.blur == e.blur && g.refraction == e.refraction && g.depth == e.depth && g.dispersion == e.dispersion && g.splay == e.splay
+    }) { g ->
+        upd(null) { it.copy(blur = g.blur, refraction = g.refraction, depth = g.depth, dispersion = g.dispersion, splay = g.splay) }
+    }
+    GroupLabel(tr("Light", "Свет"))
+    SliderRow(tr("Angle", "Угол"), e.angle, -180f..180f, "°") { v -> upd("fx$i-ang") { it.copy(angle = v.roundToInt().toFloat()) } }
+    SliderRow(tr("Intensity", "Яркость"), e.light, 0f..100f, "%") { v -> upd("fx$i-li") { it.copy(light = v.roundToInt().toFloat()) } }
+    GroupLabel(tr("Glass", "Стекло"))
+    SliderRow(tr("Refraction", "Преломление"), e.refraction, 0f..100f) { v -> upd("fx$i-rf") { it.copy(refraction = v.roundToInt().toFloat()) } }
+    SliderRow(tr("Depth", "Глубина"), e.depth, 1f..100f, fieldRange = 1f..1000f) { v -> upd("fx$i-dp") { it.copy(depth = v.roundToInt().toFloat()) } }
+    SliderRow(tr("Dispersion", "Дисперсия"), e.dispersion, 0f..100f) { v -> upd("fx$i-ds") { it.copy(dispersion = v.roundToInt().toFloat()) } }
+    SliderRow(tr("Frost", "Матовость"), e.blur, 0f..100f, fieldRange = 0f..1000f) { v -> upd("fx$i-b") { it.copy(blur = v) } }
+    SliderRow(tr("Splay", "Растекание"), e.splay, 0f..100f) { v -> upd("fx$i-sp") { it.copy(splay = v.roundToInt().toFloat()) } }
+    Hint(tr(
+        "Bends and frosts what is behind the layer; works on any shape and on text. Fills and strokes sit on top — keep the fill see-through.",
+        "Преломляет и размывает то, что под слоем; работает с любой фигурой и с текстом. Заливка и обводка рисуются поверх — делайте заливку полупрозрачной.",
+    ))
+    Row(Modifier.padding(horizontal = 8.dp)) {
+        TextButton(onClick = {
+            state.updateSelected { nn -> nn.copy(fills = nn.fills.map { f -> if (alphaPercent(f.color) > 30f) f.copy(color = withAlpha(f.color, 10f)) else f }) }
+        }) { Text(tr("Make the fill see-through", "Сделать заливку полупрозрачной")) }
     }
 }
 

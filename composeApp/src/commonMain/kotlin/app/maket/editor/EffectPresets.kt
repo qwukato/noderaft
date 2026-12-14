@@ -84,6 +84,8 @@ private fun inner(c: Long, x: Float, y: Float, b: Float, s: Float = 0f) = Effect
 private fun layer(b: Float) = Effect(EffectType.LAYER_BLUR, blur = b)
 private fun backdrop(b: Float) = Effect(EffectType.BACKGROUND_BLUR, blur = b)
 private fun noise(c: Long, size: Float, d: Float) = Effect(EffectType.NOISE, color = c, size = size, density = d)
+private fun liquid(frost: Float = 4f, refraction: Float = 80f, depth: Float = 20f, dispersion: Float = 50f, light: Float = 80f, splay: Float = 0f) =
+    Effect(EffectType.GLASS, blur = frost, refraction = refraction, depth = depth, dispersion = dispersion, light = light, splay = splay)
 
 private fun p(key: String, cat: PresetCategory, en: String, ru: String, vararg fx: Effect, glass: Long? = null) =
     EffectPreset(key, cat, { tr(en, ru) }, fx.map { it.copy(preset = key) }, glass)
@@ -114,6 +116,10 @@ val EffectPresets: List<EffectPreset> = listOf(
     p("inner-light", PresetCategory.GLOW, "Inner light", "Внутренний свет", inner(0x99FFFFFF, 0f, 0f, 16f)),
     p("rim", PresetCategory.GLOW, "Rim light", "Контурный свет", inner(0xB3FFFFFF, 0f, 1f, 0f), drop(0x1F000000, 0f, 4f, 12f)),
     // Glass
+    p("liquid-glass", PresetCategory.GLASS, "Liquid glass", "Жидкое стекло", liquid(), drop(0x1F000000, 0f, 8f, 24f), glass = 0x14FFFFFF),
+    p("liquid-clear", PresetCategory.GLASS, "Liquid clear", "Жидкое прозрачное", liquid(frost = 0f, refraction = 100f, depth = 24f, dispersion = 60f), glass = 0x00FFFFFF),
+    p("liquid-lens", PresetCategory.GLASS, "Lens", "Линза", liquid(frost = 0f, refraction = 100f, depth = 24f, splay = 100f, dispersion = 40f), drop(0x26000000, 0f, 6f, 18f), glass = 0x00FFFFFF),
+    p("liquid-dark", PresetCategory.GLASS, "Liquid dark", "Жидкое тёмное", liquid(frost = 12f, light = 60f), drop(0x33000000, 0f, 10f, 28f), glass = 0x4D1D1B20),
     p("frosted", PresetCategory.GLASS, "Frosted", "Матовое", backdrop(24f), inner(0x66FFFFFF, 0f, 1f, 0f), drop(0x14000000, 0f, 8f, 24f), glass = 0x59FFFFFF),
     p("clear-glass", PresetCategory.GLASS, "Clear glass", "Прозрачное", backdrop(10f), inner(0x40FFFFFF, 0f, 0f, 12f), glass = 0x26FFFFFF),
     p("dark-glass", PresetCategory.GLASS, "Dark glass", "Тёмное", backdrop(30f), inner(0x26FFFFFF, 0f, 1f, 0f), drop(0x33000000, 0f, 12f, 32f), glass = 0x661D1B20),
@@ -155,7 +161,7 @@ fun EditorState.toggleEffectPreset(pr: EffectPreset) {
         if (on) {
             n.copy(shadow = null, effects = current.filterNot { it.preset == pr.key })
         } else {
-            val single = setOf(EffectType.LAYER_BLUR, EffectType.BACKGROUND_BLUR)
+            val single = setOf(EffectType.LAYER_BLUR, EffectType.BACKGROUND_BLUR, EffectType.GLASS)
             val replaces = pr.effects.map { it.type }.filter { it in single }.toSet()
             val kept = current.filterNot { it.type in replaces }
             val fills = if (pr.glassFill != null && n.type != NodeType.TEXT) {

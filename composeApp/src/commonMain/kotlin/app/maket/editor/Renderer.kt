@@ -55,6 +55,7 @@ import kotlin.math.max
 import kotlin.math.min
 import app.maket.model.withSize
 import app.maket.platform.drawBlurredLayer
+import app.maket.platform.drawGlassLayer
 import app.maket.model.bounds
 import app.maket.model.allEffects
 import kotlin.math.pow
@@ -462,6 +463,100 @@ private fun DrawScope.drawBackgroundBlur(node: Node, path: Path, fx: List<app.ma
     }
 }
 
+/** Liquid Glass (Figma's Glass effect): what is behind, frosted, bent through the rim and lit. Fills and strokes go on top. */
+private fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.model.Effect>, tree: Map<String?, List<Node>>, env: RenderEnv, alpha: Float) {
+    if (env.inBackdrop) return
+    val e = fx.firstOrNull { it.visible && it.type == app.maket.model.EffectType.GLASS } ?: return
+    val minHalf = min(node.w, node.h) / 2f
+    val depth = e.depth.coerceAtLeast(0f)
+    val bevel = min(minHalf, depth + (e.splay / 100f).coerceIn(0f, 1f) * max(0f, minHalf - depth)).coerceAtLeast(0.5f)
+    val layout = if (node.type == NodeType.TEXT) env.measurer.layoutNodeCached(node) else null
+    val key = Pair(node.copy(id = "", name = "", x = 0f, y = 0f, rotation = 0f, opacity = 1f, fills = emptyList(), strokes = emptyList(), effects = emptyList(), shadow = null, locked = false, visible = true), bevel)
+    val mask = GlassMasks.get(key, node.w, node.h, bevel) {
+        if (layout != null) {
+            flipped(node.flipX, node.flipY, Offset(node.w / 2f, node.h / 2f)) {
+                drawText(layout, color = Color.Black, topLeft = Offset.Zero, shadow = androidx.compose.ui.graphics.Shadow.None, drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
+            }
+        } else if (path != null) {
+            translate(-node.x, -node.y) { drawPath(path, Color.Black) }
+        }
+    } ?: return
+    val c = node.center()
+    val rad = node.rotation * (PI.toFloat() / 180f)
+    val cs = cos(rad)
+    val sn = sin(rad)
+    val la = e.angle * (PI.toFloat() / 180f)
+    val spec = app.maket.platform.GlassSpec(
+        mask = mask, maskX = node.x + mask.originX, maskY = node.y + mask.originY,
+        centerX = c.x, centerY = c.y, cos = cs, sin = sn,
+        bevel = bevel, refraction = (e.refraction / 100f).coerceIn(0f, 1f) * bevel * 1.3f,
+        dispersion = (e.dispersion / 100f).coerceIn(0f, 1f),
+        lightX = sin(la), lightY = -cos(la), light = (e.light / 100f).coerceIn(0f, 1f), frost = e.blur.coerceAtLeast(0f),
+    )
+    // Axis-aligned box around the (rotated) layer
+    val hw = node.w / 2f
+    val hh = node.h / 2f
+    val ex = abs(hw * cs) + abs(hh * sn)
+    val ey = abs(hw * sn) + abs(hh * cs)
+    val region = Rect(c.x - ex - 1f, c.y - ey - 1f, c.x + ex + 1f, c.y + ey + 1f)
+    val history = env.drawn.toList()
+    val behind: DrawScope.() -> Unit = {
+        if (env.background.alpha > 0f) drawRect(env.background, Offset(region.left - spec.frost * 3f, region.top - spec.frost * 3f), Size(region.width + spec.frost * 6f, region.height + spec.frost * 6f))
+        history.forEach { drawNode(it, tree, env) }
+    }
+    val paint: DrawScope.() -> Unit = {
+        env.inBackdrop = true
+        try {
+            val ok = drawGlassLayer(region, spec, env.pixelScale, behind)
+            if (!ok) {
+                // No shader here (older Android, software canvas): frosted backdrop and a painted rim
+                if (!drawBlurredLayer(region, spec.frost, env.pixelScale, behind)) behind()
+                if (path != null) rot(node.rotation, c) {
+                    val lx = spec.lightX * hw
+                    val ly = spec.lightY * hh
+                    val l = spec.light
+                    val brush = Brush.linearGradient(
+                        0f to Color.White.copy(alpha = 0.9f * l), 0.35f to Color.White.copy(alpha = 0f),
+                        0.65f to Color.White.copy(alpha = 0f), 1f to Color.White.copy(alpha = 0.5f * l),
+                        start = Offset(c.x + lx, c.y + ly), end = Offset(c.x - lx, c.y - ly),
+                    )
+                    drawPath(path, brush, style = Stroke(width = 3f))
+                }
+            }
+        } finally {
+            env.inBackdrop = false
+        }
+    }
+    val faded: DrawScope.() -> Unit = {
+        if (alpha < 0.999f) drawIntoCanvas { cv ->
+            val fade = Paint()
+            fade.alpha = alpha
+            cv.saveLayer(region, fade)
+            paint()
+            cv.restore()
+        } else paint()
+    }
+    if (layout != null) {
+        // Text: keep the glass only where the letters are
+        drawIntoCanvas { cv ->
+            cv.saveLayer(region, Paint())
+            faded()
+            cv.saveLayer(region, Paint().apply { blendMode = androidx.compose.ui.graphics.BlendMode.DstIn })
+            rot(node.rotation, c) { flipped(node.flipX, node.flipY, c) {
+                drawText(layout, color = Color.Black, topLeft = Offset(node.x, node.y), shadow = androidx.compose.ui.graphics.Shadow.None, drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
+            } }
+            cv.restore()
+            cv.restore()
+        }
+    } else if (path != null) {
+        withTransform({
+            rotate(node.rotation, c)
+            clipPath(path)
+            rotate(-node.rotation, c)
+        }) { faded() }
+    }
+}
+
 /** Stroke ends: 0 none, 1 round, 2 square. Open paths default to round, as before. */
 fun app.maket.model.StrokeStyle.effectiveCap(open: Boolean): Int = if (cap >= 0) cap else if (round || open) 1 else 0
 /** Stroke corners: 0 miter, 1 round, 2 bevel. */
@@ -682,6 +777,7 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
         NodeType.FRAME -> {
             val path = node.outlineCached()
             drawBackgroundBlur(node, path, fx, tree, env)
+            drawGlass(node, path, fx, tree, env, alpha)
             rot(node.rotation, c) {
                 drawDropShadows(node, fx, alpha)
                 node.fills.forEach { f -> if (f.visible) drawFill(path, f, node, alpha) }
@@ -713,6 +809,7 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
         }
         NodeType.TEXT -> {
             if (node.id == env.hiddenTextId) return
+            drawGlass(node, null, fx, tree, env, alpha)
             rot(node.rotation, c) { flipped(node.flipX, node.flipY, c) {
                 val layout = env.measurer.layoutNodeCached(node)
                 val tl = Offset(node.x, node.y)
@@ -756,6 +853,7 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
         NodeType.IMAGE -> {
             val path = node.outlineCached()
             drawBackgroundBlur(node, path, fx, tree, env)
+            drawGlass(node, path, fx, tree, env, alpha)
             rot(node.rotation, c) {
                 drawDropShadows(node, fx, alpha)
                 drawImageNode(node, env, alpha)
@@ -767,6 +865,7 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
         else -> {
             val path = node.outlineCached()
             drawBackgroundBlur(node, path, fx, tree, env)
+            drawGlass(node, path, fx, tree, env, alpha)
             rot(node.rotation, c) {
                 drawDropShadows(node, fx, alpha)
                 drawFillsAndStrokes(node, path, alpha, fx)

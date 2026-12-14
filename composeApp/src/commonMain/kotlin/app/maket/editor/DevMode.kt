@@ -147,7 +147,7 @@ fun Node.cssLook(): List<Pair<String, String>> {
         else out += "box-shadow" to v
     }
     fx.firstOrNull { it.type == EffectType.LAYER_BLUR }?.let { out += "filter" to "blur(${px(it.blur / 2f)})" }
-    fx.firstOrNull { it.type == EffectType.BACKGROUND_BLUR }?.let { out += "backdrop-filter" to "blur(${px(it.blur / 2f)})" }
+    (fx.firstOrNull { it.type == EffectType.BACKGROUND_BLUR } ?: fx.firstOrNull { it.type == EffectType.GLASS })?.let { out += "backdrop-filter" to "blur(${px(it.blur / 2f)})" }
     if (opacity < 0.999f) out += "opacity" to fmt(opacity)
     if (blend != LayerBlend.NORMAL) out += "mix-blend-mode" to blend.name.lowercase().replace('_', '-')
     if (rotation != 0f) out += "transform" to "rotate(${fmt(rotation)}deg)"
