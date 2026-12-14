@@ -27,12 +27,18 @@ import kotlin.math.sqrt
  */
 object GlassMasks {
     private val cache = LinkedHashMap<Any, GlassMask>(16, 0.75f, true)
+    private var pixels = 0
 
     fun get(key: Any, w: Float, h: Float, bevel: Float, silhouette: DrawScope.() -> Unit): GlassMask? {
         cache[key]?.let { return it }
         val m = build(w, h, bevel, silhouette) ?: return null
         cache[key] = m
-        while (cache.size > 24) cache.remove(cache.keys.first())
+        pixels += m.w * m.h
+        // Keep a handful of shapes (a resize makes a new one every frame): at most ~2.5 M pixels
+        while (cache.size > 1 && (cache.size > 24 || pixels > 2_500_000)) {
+            val k = cache.keys.first()
+            cache.remove(k)?.let { pixels -= it.w * it.h }
+        }
         return m
     }
 
@@ -44,7 +50,7 @@ object GlassMasks {
         // Mask resolution: fine enough to resolve the rim, never huge
         var p = max(max(w, h) / 640f, min(sigma / 2.5f, 1f))
         val area = (w / p) * (h / p)
-        if (area > 360_000f) p *= sqrt(area / 360_000f)
+        if (area > 250_000f) p *= sqrt(area / 250_000f)
         val pad = 2
         val mw = ceil(w / p).toInt() + pad * 2
         val mh = ceil(h / p).toInt() + pad * 2
@@ -64,9 +70,14 @@ object GlassMasks {
             boxH(a, tmp, mw, mh, r)
             boxV(tmp, a, mw, mh, r)
         }
+        val flat = (0xFF shl 24) or (255 shl 16) or (128 shl 8) or 128
+        val far = (0xFF shl 24) or (128 shl 8) or 128
         for (y in 0 until mh) for (x in 0 until mw) {
             val i = y * mw + x
             val m = a[i]
+            // Past the rim (t = 1) or well outside (only ever sampled at the anti-aliased edge): nothing to work out
+            if (m >= 0.9938f) { px[i] = flat; continue }
+            if (m <= 0.02f) { px[i] = far; continue }
             val z = probit(m)
             val t = (z * sigma / b).coerceIn(0f, 1f)
             var nx = 0f
