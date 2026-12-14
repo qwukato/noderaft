@@ -12,6 +12,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import app.maket.editor.GlassMasks
 import app.maket.platform.drawGlassLayer
+import androidx.compose.ui.graphics.asComposeCanvas
 import app.maket.editor.ImageCache
 import app.maket.editor.RenderEnv
 import app.maket.editor.buildTree
@@ -120,6 +121,35 @@ class PlayGlassTest {
                 img.close()
             } finally { sc.close() }
             report.appendLine("glass layer: returned=$ok centre=${Integer.toHexString(px)}")
+        }
+        // Step by step on a bare Skia surface
+        run {
+            val surf = org.jetbrains.skia.Surface.makeRasterN32Premul(200, 200)
+            val r = org.jetbrains.skia.Rect.makeLTRB(48f, 48f, 152f, 152f)
+            val rec = org.jetbrains.skia.PictureRecorder()
+            val rc = rec.beginRecording(r)
+            androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr, rc.asComposeCanvas(), androidx.compose.ui.geometry.Size(200f, 200f)) {
+                drawRect(androidx.compose.ui.graphics.Color.Red, Offset.Zero, androidx.compose.ui.geometry.Size(200f, 200f))
+            }
+            val pic = rec.finishRecordingAsPicture()
+            surf.canvas.clear(0)
+            surf.canvas.drawPicture(pic)
+            report.appendLine("picture drawn: " + Integer.toHexString(surf.makeImageSnapshot().let { org.jetbrains.skia.Bitmap.makeFromImage(it).getColor(100, 100) }) + " ops=" + pic.approximateOpCount)
+            val sh = pic.makeShader(org.jetbrains.skia.FilterTileMode.DECAL, org.jetbrains.skia.FilterTileMode.DECAL, org.jetbrains.skia.FilterMode.LINEAR, org.jetbrains.skia.Matrix33.makeTranslate(48f, 48f), r)
+            surf.canvas.clear(0)
+            surf.canvas.drawRect(r, org.jetbrains.skia.Paint().apply { shader = sh })
+            report.appendLine("picture shader: " + Integer.toHexString(surf.makeImageSnapshot().let { org.jetbrains.skia.Bitmap.makeFromImage(it).getColor(100, 100) }))
+            val eff = org.jetbrains.skia.RuntimeEffect.makeForShader("uniform shader content; half4 main(float2 p) { return content.eval(p); }")
+            val b = org.jetbrains.skia.RuntimeShaderBuilder(eff)
+            b.child("content", sh)
+            surf.canvas.clear(0)
+            surf.canvas.drawRect(r, org.jetbrains.skia.Paint().apply { shader = b.makeShader(null) })
+            report.appendLine("runtime(picture): " + Integer.toHexString(surf.makeImageSnapshot().let { org.jetbrains.skia.Bitmap.makeFromImage(it).getColor(100, 100) }))
+            val b2 = org.jetbrains.skia.RuntimeShaderBuilder(eff)
+            b2.child("content", org.jetbrains.skia.Shader.makeColor(0xFF00FF00.toInt()))
+            surf.canvas.clear(0)
+            surf.canvas.drawRect(r, org.jetbrains.skia.Paint().apply { shader = b2.makeShader(null) })
+            report.appendLine("runtime(color): " + Integer.toHexString(surf.makeImageSnapshot().let { org.jetbrains.skia.Bitmap.makeFromImage(it).getColor(100, 100) }))
         }
         val all = scene()
         render("glass_all", 1400, 900, 1f, Offset(700f, 450f), all, report)
