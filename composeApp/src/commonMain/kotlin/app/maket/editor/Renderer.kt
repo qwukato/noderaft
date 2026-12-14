@@ -184,9 +184,13 @@ class RenderEnv(
     var clip: Rect? = null
     var inBackdrop = false
 
-    fun remember(n: Node) {
+    /** How much each of [drawn] frosted what was behind it (glass, background blur); 0 = not at all. */
+    val drawnFrost = mutableListOf<Float>()
+
+    fun remember(n: Node, frost: Float = 0f) {
         drawn += n
         drawnClip += clip
+        drawnFrost += frost
     }
 
     /** Re-paints what was drawn before, as it was clipped, skipping what lies outside [area]. */
@@ -195,13 +199,30 @@ class RenderEnv(
             val n = drawn[i]
             if (!n.paintBounds().overlaps(area)) continue
             val c = drawnClip[i]
-            if (c != null) {
-                if (!c.overlaps(area)) continue
-                clipRect(c.left, c.top, c.right, c.bottom) { drawNode(n, tree, this@RenderEnv) }
-            } else drawNode(n, tree, this@RenderEnv)
+            if (c != null && !c.overlaps(area)) continue
+            val one: DrawScope.() -> Unit = {
+                val f = drawnFrost.getOrElse(i) { 0f }
+                // Glass on glass: the frosted layer underneath shows frosted (what was behind it, blurred, in its shape),
+                // so a drop of glass over a tab bar bends the bar, not the page under the bar
+                if (f > 0.5f && n.type != NodeType.TEXT) {
+                    val sub = n.paintBounds().inflate(f * 3f + 2f)
+                    clipPath(n.outlineCached()) {
+                        drawBlurredLayer(n.bounds(), f, pixelScale) {
+                            if (background.alpha > 0f) drawRect(background, Offset(sub.left, sub.top), Size(sub.width, sub.height))
+                            paintBehind(i, sub, tree)
+                        }
+                    }
+                }
+                drawNode(n, tree, this@RenderEnv)
+            }
+            if (c != null) clipRect(c.left, c.top, c.right, c.bottom) { one() } else one()
         }
     }
 }
+
+/** How much a layer frosts what is behind it (its glass's frost or background blur); 0 = none. */
+private fun Node.backdropFrost(): Float =
+    effects.filter { it.visible && (it.type == app.maket.model.EffectType.GLASS || it.type == app.maket.model.EffectType.BACKGROUND_BLUR) }.maxOfOrNull { it.blur } ?: 0f
 
 /** Outline path of a node in world coordinates (rotation not applied). */
 /** An ellipse, or Figma's arc: a pie slice, a ring, or a ring segment. */
@@ -798,7 +819,7 @@ fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEn
             c.restore()
         }
     } else body()
-    if (env.trackBackdrop && !env.inBackdrop && node.type != NodeType.GROUP && node.type != NodeType.FRAME) env.remember(node)
+    if (env.trackBackdrop && !env.inBackdrop && node.type != NodeType.GROUP && node.type != NodeType.FRAME) env.remember(node, node.backdropFrost())
 }
 
 private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>, tree: Map<String?, List<Node>>, env: RenderEnv, alpha: Float) {
@@ -818,7 +839,7 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
                 drawInnerShadows(node, path, fx, alpha)
             }
             // The frame's own paint is part of what children with background blur see
-            if (env.trackBackdrop && !env.inBackdrop) env.remember(node.copy(id = node.id + "#fill", effects = emptyList(), shadow = null, strokes = emptyList()))
+            if (env.trackBackdrop && !env.inBackdrop) env.remember(node.copy(id = node.id + "#fill", effects = emptyList(), shadow = null, strokes = emptyList()), node.backdropFrost())
             val kids = tree[node.id].orEmpty()
             if (kids.isNotEmpty()) {
                 val outerClip = env.clip

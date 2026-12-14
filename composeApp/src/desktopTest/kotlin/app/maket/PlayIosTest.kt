@@ -254,4 +254,72 @@ class PlayIosTest {
             scene.close()
         }
     }
+
+    /** iOS physics up close, at 2×: the tab bar drop between tabs, glass pulled by a finger, a switch dragged halfway. */
+    @Test
+    fun iosMotion() {
+        I18n.language = AppLanguage.EN
+        val scene = ImageComposeScene(900, 1100, Density(1f)) {
+            val m = rememberTextMeasurer(cacheSize = 512)
+            val cache = remember { ImageCache() }
+            val frames = remember {
+                val fit = { l: List<Node> -> fitTextNodes(l, m) }
+                fun lib(key: String) = app.maket.editor.AllLibrary.first { it.key == key }
+                val bg = Node(newId(), NodeType.FRAME, "Screen", null, 0f, 0f, 430f, 520f, fills = listOf(Fill(type = FillType.LINEAR, angle = 70f, stops = listOf(GradientStop(0f, 0xFFFF9A8B), GradientStop(0.5f, 0xFF7F5AF0), GradientStop(1f, 0xFF2CB67D)))))
+                val deco = (0 until 9).map { i -> Node(newId(), NodeType.TEXT, "T", bg.id, 10f, 10f + i * 56f, 420f, 50f, text = "Photos · Music · Maps", fontSize = 40f, fontWeight = 800, fills = listOf(Fill(0x66FFFFFF))) }
+                fun place(key: String, x: Float, y: Float, extra: Map<String, String> = emptyMap()): List<Node> {
+                    val item = lib(key); val p = item.param!!
+                    val props = item.startProps() + extra
+                    return p.build(Offset(x, y), props).mapIndexed { i, n -> if (i == 0) n.copy(parentId = bg.id, libKey = p.id, libProps = props) else n }
+                }
+                val base = fit(listOf(bg) + deco + place("ios-tabbar", 0f, 30f) + place("ios-btn-glass", 30f, 150f) + place("ios-btn-circle", 200f, 140f) +
+                    place("ios-toggle", 30f, 240f) + place("ios-segmented", 20f, 300f) + place("ios-slider", 30f, 380f)).normalized()
+                fun root(key: String) = base.first { it.libKey == key }
+                fun touchAt(key: String, fx: Float, fy: Float): Pair<app.maket.editor.IosTouch, Offset> {
+                    val r = root(key); val w = Offset(r.x + r.w * fx, r.y + r.h * fy)
+                    return app.maket.editor.iosTouchStart(base, playHit(base, bg.id, w)!!, w, bg.id, 1)!! to w
+                }
+                val out = ArrayList<List<Node>>()
+                out += base
+                // Tab bar: the drop held between the 2nd and 3rd tab, moving right
+                run {
+                    val (t, w) = touchAt("ios-tabbar", 0.3f, 0.5f)
+                    out += app.maket.editor.iosLook(base, t.copy(at = w), 1f, Offset.Zero, w.x + 40f, fit, speed = 600f)
+                }
+                // Glass button pulled right and down; the circle just pressed
+                run {
+                    val (t, w) = touchAt("ios-btn-glass", 0.5f, 0.5f)
+                    var l = app.maket.editor.iosLook(base, t.copy(at = w + Offset(16f, 6f)), 1f, Offset(12f, 5f), 0f, fit)
+                    val (t2, w2) = touchAt("ios-btn-circle", 0.5f, 0.5f)
+                    l = app.maket.editor.iosLook(l, t2.copy(at = w2), 1.1f, Offset.Zero, 0f, fit)
+                    // Switch dragged halfway; segmented drop over "Month"
+                    val (t3, w3) = touchAt("ios-toggle", 0.8f, 0.5f)
+                    l = app.maket.editor.iosLook(l, t3.copy(at = w3), 1f, Offset.Zero, 0.55f, fit, speed = 300f)
+                    val (t4, w4) = touchAt("ios-segmented", 0.62f, 0.5f)
+                    l = app.maket.editor.iosLook(l, t4.copy(at = w4), 1f, Offset.Zero, w4.x, fit)
+                    out += l
+                }
+                out
+            }
+            Canvas(Modifier.fillMaxSize()) {
+                frames.forEachIndexed { i, list ->
+                    val tree = buildTree(list)
+                    val env = RenderEnv(m, emptyMap(), cache, pixelScale = 2f)
+                    val ox = if (i == 0) 0f else 450f
+                    val oy = if (i == 2) 560f else 0f
+                    if (i == 0) {
+                        translate(0f, 560f) { scale(1f, 1f, Offset.Zero) { drawNodes(tree[null].orEmpty(), tree, env) } }
+                    } else translate(ox, oy) { drawNodes(tree[null].orEmpty(), tree, env) }
+                }
+            }
+        }
+        try {
+            var t = 0L
+            repeat(3) { scene.render(t).close(); t += 16_000_000L }
+            val data = scene.render(t).encodeToData(EncodedImageFormat.PNG) ?: return
+            File(out, "ios_motion.png").writeBytes(data.bytes)
+        } finally {
+            scene.close()
+        }
+    }
 }
