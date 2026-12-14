@@ -501,8 +501,10 @@ private fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.mode
     val depth = e.depth.coerceAtLeast(0f)
     val bevel = min(minHalf, depth + (e.splay / 100f).coerceIn(0f, 1f) * max(0f, minHalf - depth)).coerceAtLeast(0.5f)
     val layout = if (node.type == NodeType.TEXT) env.measurer.layoutNodeCached(node) else null
-    val key = Pair(node.copy(id = "", name = "", x = 0f, y = 0f, rotation = 0f, opacity = 1f, fills = emptyList(), strokes = emptyList(), effects = emptyList(), shadow = null, locked = false, visible = true), bevel)
-    val mask = GlassMasks.get(key, node.w, node.h, bevel) {
+    // Largest shift through the rim: a lens as strong as the rim is deep (folds are eased off in the mask)
+    val amount = (e.refraction / 100f).coerceIn(0f, 1f) * bevel * 1.6f
+    val key = Triple(node.copy(id = "", name = "", x = 0f, y = 0f, rotation = 0f, opacity = 1f, fills = emptyList(), strokes = emptyList(), effects = emptyList(), shadow = null, locked = false, visible = true, interactions = emptyList(), libProps = emptyMap()), bevel, amount)
+    val mask = GlassMasks.get(key, node.w, node.h, bevel, amount) {
         if (layout != null) {
             flipped(node.flipX, node.flipY, Offset(node.w / 2f, node.h / 2f)) {
                 drawText(layout, color = Color.Black, topLeft = Offset.Zero, shadow = androidx.compose.ui.graphics.Shadow.None, drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
@@ -519,7 +521,7 @@ private fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.mode
     val spec = app.maket.platform.GlassSpec(
         mask = mask, maskX = node.x + mask.originX, maskY = node.y + mask.originY,
         centerX = c.x, centerY = c.y, cos = cs, sin = sn,
-        bevel = bevel, refraction = (e.refraction / 100f).coerceIn(0f, 1f) * bevel * 1.3f,
+        bevel = bevel, refraction = amount,
         dispersion = (e.dispersion / 100f).coerceIn(0f, 1f),
         lightX = sin(la), lightY = -cos(la), light = (e.light / 100f).coerceIn(0f, 1f), frost = e.blur.coerceAtLeast(0f),
     )

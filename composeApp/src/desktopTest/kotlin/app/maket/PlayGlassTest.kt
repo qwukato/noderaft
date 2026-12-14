@@ -109,7 +109,7 @@ class PlayGlassTest {
             var px = 0
             val sc = ImageComposeScene(200, 200, Density(1f)) {
                 Canvas(Modifier.fillMaxSize()) {
-                    val mask = GlassMasks.build(100f, 100f, 20f) { drawRect(androidx.compose.ui.graphics.Color.Black, Offset.Zero, androidx.compose.ui.geometry.Size(100f, 100f)) }!!
+                    val mask = GlassMasks.build(100f, 100f, 20f, 0f) { drawRect(androidx.compose.ui.graphics.Color.Black, Offset.Zero, androidx.compose.ui.geometry.Size(100f, 100f)) }!!
                     val spec = app.maket.platform.GlassSpec(mask, 50f + mask.originX, 50f + mask.originY, 100f, 100f, 1f, 0f, 20f, 20f, 0.5f, 0f, -1f, 0.8f, 0f)
                     ok = drawGlassLayer(androidx.compose.ui.geometry.Rect(50f, 50f, 150f, 150f), spec, 1f) { drawRect(androidx.compose.ui.graphics.Color.Red, Offset.Zero, androidx.compose.ui.geometry.Size(200f, 200f)) }
                 }
@@ -196,7 +196,7 @@ class PlayGlassTest {
     @Test
     fun rimIsBakedFromTheShape() {
         // A 200 × 100 rectangle with a 20 px bevel
-        val m = GlassMasks.build(200f, 100f, 20f) { drawRect(androidx.compose.ui.graphics.Color.Black, Offset.Zero, androidx.compose.ui.geometry.Size(200f, 100f)) }!!
+        val m = GlassMasks.build(200f, 100f, 20f, 0f) { drawRect(androidx.compose.ui.graphics.Color.Black, Offset.Zero, androidx.compose.ui.geometry.Size(200f, 100f)) }!!
         fun at(x: Float, y: Float): Int {
             val px = ((x - m.originX) / m.px).toInt()
             val py = ((y - m.originY) / m.px).toInt()
@@ -206,9 +206,11 @@ class PlayGlassTest {
         assertEquals(255, (mid shr 16) and 0xFF, "the middle is past the rim")
         val left = at(1.5f, 50f)
         assertTrue(((left shr 16) and 0xFF) < 40, "close to the edge the rim starts")
-        assertTrue(((left shr 8) and 0xFF) < 40, "left edge normal points left")
+        assertTrue(((left shr 8) and 0xFF) > 165, "at the left edge the bend pulls to the right (inward)")
         val top = at(100f, 1.5f)
-        assertTrue((top and 0xFF) < 40, "top edge normal points up")
+        assertTrue((top and 0xFF) > 165, "at the top edge the bend pulls down (inward)")
+        val mid2 = at(100f, 50f)
+        assertTrue(kotlin.math.abs(((mid2 shr 8) and 0xFF) - 128) < 6 && kotlin.math.abs((mid2 and 0xFF) - 128) < 6, "no bend in the flat middle")
         val halfway = (at(10f, 50f) shr 16) and 0xFF
         assertTrue(halfway in 90..170, "half way through the bevel: $halfway")
     }

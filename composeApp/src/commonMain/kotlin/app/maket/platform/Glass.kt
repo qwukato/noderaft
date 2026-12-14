@@ -2,7 +2,8 @@ package app.maket.platform
 
 /**
  * The shape of a glass layer, baked once per geometry: for every mask pixel
- * R = how deep inside the rim it is (0 at the edge, 255 past the bevel), G/B = the outward normal (xy · 0.5 + 0.5).
+ * R = how deep inside the rim it is (0 at the edge, 255 past the bevel), G/B = the bend: which way and how far
+ * what is behind is pulled (xy · 0.5 + 0.5, 1 = the full refraction, pointing inward).
  * Pixels are opaque ARGB; [px] world units per pixel; ([originX], [originY]) is pixel (0, 0) relative to the layer's top left.
  */
 class GlassMask(val w: Int, val h: Int, val argb: IntArray, val px: Float, val originX: Float, val originY: Float) {
@@ -66,16 +67,16 @@ half4 main(float2 coord) {
     float2 l = float2(d.x * rot.x + d.y * rot.y, -d.x * rot.y + d.y * rot.x) + center;
     half4 m = mask.eval((l - maskOrigin) * maskScale);
     float t = m.r;
-    float2 nl = float2(m.g, m.b) * 2.0 - 1.0;
-    float2 n = float2(nl.x * rot.x - nl.y * rot.y, nl.x * rot.y + nl.y * rot.x);
-    float e = 1.0 - t;
-    float bend = 1.0 - sqrt(max(0.0, 1.0 - e * e));
-    float2 disp = -n * (refraction * bend);
+    // The bend, baked per pixel: inward, smooth across the middle of any shape
+    float2 vl = float2(m.g, m.b) * 2.0 - 1.0;
+    float2 v = float2(vl.x * rot.x - vl.y * rot.y, vl.x * rot.y + vl.y * rot.x);
+    float2 disp = v * refraction;
     half4 c;
     if (dispersion > 0.001) {
-        // Colours split along the bend, at most ~12 px apart even through a strong lens
-        float dl = length(disp);
-        float2 k = disp * (dispersion * min(0.45, 12.0 / max(dl, 0.001)));
+        float2 k = disp * (0.5 * dispersion);
+        // A rainbow fringe, never a smear: the split stays within a few pixels
+        float kl = length(k);
+        if (kl > 8.0 * dispersion) k = k * (8.0 * dispersion / kl);
         half4 s0 = sampleAt(w + disp - k);
         half4 s1 = sampleAt(w + disp - k * 0.5);
         half4 s2 = sampleAt(w + disp);
@@ -90,12 +91,15 @@ half4 main(float2 coord) {
     } else {
         c = sampleAt(w + disp);
     }
-    float dist = t * bevel;
-    float nlen = length(n);
-    float k2 = nlen > 0.001 ? dot(n / nlen, lightDir) : 0.0;
+    // Light catches the rim: strongest facing the light, softer opposite
+    float vlen = length(v);
+    float2 n = vlen > 0.0001 ? -v / vlen : float2(0.0);
+    float k2 = dot(n, lightDir);
     float facing = pow(max(k2, 0.0), 1.6) + 0.55 * pow(max(-k2, 0.0), 1.6);
-    float edge = exp(-dist / 1.1) * 0.85 + exp(-dist / (bevel * 0.35 + 0.5)) * 0.35;
-    float h = clamp(lightAmount * min(nlen, 1.0) * (facing * edge + bend * 0.08), 0.0, 1.0);
+    float dist = t * bevel;
+    float rim = min(bevel, 24.0);
+    float edge = exp(-dist / 1.1) * 0.85 + exp(-dist / (rim * 0.35 + 0.5)) * 0.35;
+    float h = clamp(lightAmount * min(vlen * 3.0, 1.0) * facing * edge + lightAmount * vlen * 0.05, 0.0, 1.0);
     return half4(c.rgb * (1.0 - h) + h, c.a * (1.0 - h) + h);
 }
 """
