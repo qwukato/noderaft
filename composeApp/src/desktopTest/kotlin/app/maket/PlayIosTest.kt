@@ -118,7 +118,24 @@ class PlayIosTest {
                                     val (fx, fy) = tapAt[item.key] ?: (0.5f to 0.5f)
                                     val w = Offset(root.x + root.w * fx, root.y + root.h * fy)
                                     val hit = playHit(nodes0, frame.id, w)
-                                    val pressed = hit?.let { pressedLook(nodes0, it, 1f) } ?: nodes0
+                                    // Held the way Play mode holds an iOS part: fully pressed, the finger pulled a little to the right
+                                    val touch = hit?.let { app.maket.editor.iosTouchStart(nodes0, it, w, frame.id, 1) }
+                                    val pressed = if (touch != null) {
+                                        val k = touch.kind
+                                        val pos = when (k) {
+                                            app.maket.editor.IosKind.SWITCH -> 0.6f
+                                            app.maket.editor.IosKind.LENS -> w.x + 10f
+                                            app.maket.editor.IosKind.PICKER -> 0.45f
+                                            else -> 0f
+                                        }
+                                        val pull = when (k) {
+                                            app.maket.editor.IosKind.GLASS -> Offset(7f, 3f)
+                                            app.maket.editor.IosKind.SHEET -> Offset(0f, 60f)
+                                            app.maket.editor.IosKind.BANNER -> Offset(0f, -20f)
+                                            else -> Offset.Zero
+                                        }
+                                        app.maket.editor.iosLook(nodes0, touch.copy(at = w + Offset(7f, 3f), vel = Offset(400f, 0f)), 1f, pull, pos, fit)
+                                    } else hit?.let { pressedLook(nodes0, it, 1f) } ?: nodes0
                                     val after1 = hit?.let { tapComponent(nodes0, it, w, fit) }
                                     val n1 = after1?.nodes ?: nodes0
                                     val hit2 = playHit(n1, frame.id, w)
@@ -126,7 +143,7 @@ class PlayIosTest {
                                     fun sig(l: List<Node>) = l.filter { it.visible }.joinToString { "${it.x.toInt()},${it.y.toInt()},${it.w.toInt()},${it.fills.map { f -> f.color }},${it.text},${it.libProps}" }
                                     val changed = sig(n1) != sig(nodes0)
                                     report.appendLine(
-                                        "${item.key.padEnd(24)} unit=${hit?.unit?.name ?: "-"} items=${hit?.items?.size ?: 0} changed=$changed back=${after1?.back} edit=${after1?.edit != null} " +
+                                        "${item.key.padEnd(24)} ios=${touch?.kind}/${touch?.target?.let { id -> nodes0.firstOrNull { it.id == id }?.name }} unit=${hit?.unit?.name ?: "-"} items=${hit?.items?.size ?: 0} changed=$changed back=${after1?.back} edit=${after1?.edit != null} " +
                                             "consumed=${after1?.consumed} props=${n1.firstOrNull { it.id == root.id }?.libProps}"
                                     )
                                     listOf(nodes0 to null, pressed to hit, n1 to null, n2 to null) to Pair(frame, w)
