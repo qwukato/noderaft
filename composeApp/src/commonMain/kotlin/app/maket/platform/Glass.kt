@@ -73,7 +73,9 @@ half4 main(float2 coord) {
     float2 disp = -n * (refraction * bend);
     half4 c;
     if (dispersion > 0.001) {
-        float2 k = disp * (dispersion * 0.45);
+        // Colours split along the bend, at most ~12 px apart even through a strong lens
+        float dl = length(disp);
+        float2 k = disp * (dispersion * min(0.45, 12.0 / max(dl, 0.001)));
         half4 s0 = sampleAt(w + disp - k);
         half4 s1 = sampleAt(w + disp - k * 0.5);
         half4 s2 = sampleAt(w + disp);

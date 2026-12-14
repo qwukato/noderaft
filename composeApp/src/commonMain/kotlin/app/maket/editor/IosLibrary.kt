@@ -612,7 +612,7 @@ val IosPicker = ios(
     val w = v.num("width", 320f)
     val sel = (v.int("selected", 1) - 1).coerceIn(0, items.lastIndex)
     val rowH = 34f
-    val f = frame(tr("Picker", "Колесо выбора"), 0f, 0f, w, rowH * 7f, clip = true)
+    val f = frame(tr("Picker", "Колесо выбора"), 0f, 0f, w, rowH * 7f, fill = IOS.white, radius = 26f, clip = true)
     rect("Selection", 8f, rowH * 3f, w - 16f, rowH, f, IOS.fill4, 10f)
     for (k in -3..3) {
         val i = sel + k
