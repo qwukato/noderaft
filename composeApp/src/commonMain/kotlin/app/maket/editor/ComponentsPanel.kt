@@ -121,7 +121,7 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                 Column(Modifier.weight(1f)) {
                     Text(tr("Components", "Компоненты"), style = MaterialTheme.typography.titleLarge)
                     Text(
-                        tr("Material 3 and M3 Expressive · tap to add", "Material 3 и M3 Expressive · нажмите, чтобы добавить"),
+                        tr("Material 3, M3 Expressive and iOS 26 · tap to add", "Material 3, M3 Expressive и iOS 26 · нажмите, чтобы добавить"),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -203,7 +203,14 @@ private fun LibraryGrid(
     measurer: androidx.compose.ui.text.TextMeasurer,
 ) {
     val colors = MaterialTheme.colorScheme
+    val ios = state.libraryIos
     Column {
+        // Kit: Material 3 or iOS 26
+        app.maket.ui.components.ConnectedToggle(
+            listOf("Material 3", "iOS 26"), if (ios) 1 else 0,
+            { k -> if ((k == 1) != ios) { state.libraryIos = k == 1; onCategory(null); Haptics.play(Haptic.TICK) } },
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), height = 36.dp,
+        )
         // Category filter
         val listState = rememberLazyListState()
         val fs by androidx.compose.animation.core.animateFloatAsState(if (listState.canScrollBackward) 1f else 0f, Motion.effects(), label = "fs")
@@ -217,12 +224,15 @@ private fun LibraryGrid(
             item {
                 app.maket.ui.components.TonalChip(selected = category == null, onClick = { onCategory(null); Haptics.play(Haptic.TICK) }, label = { Text(tr("All", "Все")) })
             }
-            items(LibCategory.entries.size) { i ->
-                val c = LibCategory.entries[i]
+            val cats = LibCategory.entries.filter { it.ios == ios }
+            items(cats.size) { i ->
+                val c = cats[i]
                 app.maket.ui.components.TonalChip(selected = category == c, onClick = { onCategory(if (category == c) null else c); Haptics.play(Haptic.TICK) }, label = { Text(c.title) })
             }
         }
-        val items = M3Library.filter { (category == null || it.category == category) && matches(query, it.title(), it.note(), it.category.title) }
+        // Searching looks through both kits; browsing shows the chosen one
+        val source = if (query.isNotBlank()) AllLibrary else if (ios) IosLibrary else M3Library
+        val items = source.filter { (category == null || it.category == category) && matches(query, it.title(), it.note(), it.category.title) }
         if (items.isEmpty()) {
             EmptyNote(tr("Nothing found", "Ничего не найдено"), tr("Try another word or category.", "Попробуйте другое слово или категорию."))
             return@Column

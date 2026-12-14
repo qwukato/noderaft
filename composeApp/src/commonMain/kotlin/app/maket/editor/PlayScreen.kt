@@ -659,7 +659,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         if (editing == id) return
         stopEditing()
         val n = nodes.firstOrNull { it.id == id } ?: return
-        editingComponent = n.libKey == "p-text-field"
+        editingComponent = n.libKey == "p-text-field" || n.libKey == "ios-textfield" || n.libKey == "ios-search"
         editingOriginal = if (editingComponent) n.libProps["value"].orEmpty() else n.text
         // A search bar's hint gives way to what's typed; a field keeps its value to edit
         typed = if (editingComponent) editingOriginal else ""
@@ -1034,7 +1034,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 }
                                 scope.launch { delay(90); rippleAlpha.animateTo(0f, tween(300)) }
                             }
-                            val slider = hit?.root?.libKey == "p-slider"
+                            val slider = hit?.root?.libKey == "p-slider" || hit?.root?.libKey == "ios-slider"
                             fun sliderTo(p: Offset, glide: Boolean) {
                                 val root = hit?.root ?: return
                                 val now = nodesNow.value.firstOrNull { it.id == root.id } ?: return

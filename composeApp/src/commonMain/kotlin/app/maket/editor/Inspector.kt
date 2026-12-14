@@ -201,7 +201,7 @@ fun sectionsFor(sel: List<Node>): List<Section> {
     val n = sel.firstOrNull() ?: return emptyList()
     val out = mutableListOf<Section>()
     // Most used first, rarely used last
-    if (n.libKey != null && (componentFor(n.libKey) != null || M3Library.any { it.key == n.libKey })) out += Section.COMPONENT
+    if (n.libKey != null && (componentFor(n.libKey) != null || AllLibrary.any { it.key == n.libKey })) out += Section.COMPONENT
     if (n.type == NodeType.TEXT) out += Section.TEXT
     if (n.type == NodeType.IMAGE) out += Section.IMAGE
     if (n.type != NodeType.GROUP && n.type != NodeType.IMAGE) out += Section.FILL
@@ -1167,7 +1167,7 @@ private fun ComponentBody(state: EditorState, n: Node) {
         ParamBody(state, n, comp)
         return
     }
-    val item = M3Library.firstOrNull { it.key == n.libKey } ?: return
+    val item = AllLibrary.firstOrNull { it.key == n.libKey } ?: return
     val variants = item.variants()
     val colors = MaterialTheme.colorScheme
     if (variants.size > 1) {

@@ -71,7 +71,11 @@ object M3 {
 }
 
 enum class LibCategory {
-    EXPRESSIVE, BUTTONS, FAB, CHIPS, SELECTION, INPUTS, NAVIGATION, CONTAINMENT, COMMUNICATION, PICKERS;
+    EXPRESSIVE, BUTTONS, FAB, CHIPS, SELECTION, INPUTS, NAVIGATION, CONTAINMENT, COMMUNICATION, PICKERS,
+    IOS_CONTROLS, IOS_BARS, IOS_LISTS, IOS_PRESENT, IOS_SYSTEM;
+
+    /** Part of the iOS 26 kit (the rest are Material 3). */
+    val ios: Boolean get() = name.startsWith("IOS_")
 
     val title: String
         get() = when (this) {
@@ -85,6 +89,11 @@ enum class LibCategory {
             NAVIGATION -> tr("Navigation", "Навигация")
             CONTAINMENT -> tr("Containers", "Контейнеры")
             COMMUNICATION -> tr("Feedback", "Обратная связь")
+            IOS_CONTROLS -> tr("Controls", "Элементы управления")
+            IOS_BARS -> tr("Bars", "Панели")
+            IOS_LISTS -> tr("Lists & pickers", "Списки и выбор")
+            IOS_PRESENT -> tr("Alerts & sheets", "Алерты и шторки")
+            IOS_SYSTEM -> tr("System", "Система")
         }
 }
 
@@ -119,7 +128,7 @@ private val VariantGroups = mapOf(
 
 fun LibItem.variants(): List<LibItem> {
     val keys = VariantGroups[group ?: return emptyList()] ?: return emptyList()
-    return keys.mapNotNull { k -> M3Library.firstOrNull { it.key == k } }
+    return keys.mapNotNull { k -> AllLibrary.firstOrNull { it.key == k } }
 }
 
 private fun elevation(level: Int): List<Effect> = when (level) {
@@ -1392,10 +1401,15 @@ val ParamTopBar = ParamComponent(
     }
 }
 
-val ParamComponents: List<ParamComponent> = listOf(
-    ParamButton, ParamIconButton, ParamFab, ParamChip, ParamSwitch, ParamCheckbox, ParamProgress, ParamSlider,
-    ParamToolbar, ParamLoading, ParamNavbar, ParamButtonGroup, ParamFabMenu, ParamCard, ParamTextField, ParamTopBar,
-)
+val ParamComponents: List<ParamComponent> by lazy {
+    listOf(
+        ParamButton, ParamIconButton, ParamFab, ParamChip, ParamSwitch, ParamCheckbox, ParamProgress, ParamSlider,
+        ParamToolbar, ParamLoading, ParamNavbar, ParamButtonGroup, ParamFabMenu, ParamCard, ParamTextField, ParamTopBar,
+    ) + IosParams
+}
+
+/** Both kits: Material 3 and iOS 26. */
+val AllLibrary: List<LibItem> by lazy { M3Library + IosLibrary }
 
 /** Library items that are presets of a configurable component (same key, title and place in the catalogue). */
 private val ParamPresets: Map<String, Pair<ParamComponent, Map<String, String>>> = mapOf(

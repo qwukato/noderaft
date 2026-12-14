@@ -197,6 +197,8 @@ class EditorState(initial: Document) {
     var dockHeight by mutableStateOf(0f)
     /** Library tab: 0 components, 1 shapes, 2 icons, 3 this file. */
     var libraryTab by mutableStateOf(0)
+    /** Component library kit: false = Material 3, true = iOS 26. */
+    var libraryIos by mutableStateOf(false)
     var multiSelect: Boolean
         get() = selectMode == SelectMode.MULTI
         set(v) {

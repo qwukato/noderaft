@@ -13,7 +13,7 @@ import kotlin.math.PI
  */
 
 /** Whether anything on [nodes] moves by itself (so Play mode keeps a clock running). */
-fun hasLiveMotion(nodes: List<Node>): Boolean = nodes.any { it.visible && (it.libKey == "p-loading" || (it.libKey == "p-progress" && liveProgress(it))) }
+fun hasLiveMotion(nodes: List<Node>): Boolean = nodes.any { it.visible && (it.libKey == "p-loading" || it.libKey == "ios-activity" || (it.libKey == "p-progress" && liveProgress(it))) }
 
 private fun progProps(n: Node) = ParamProgress.defaults + n.libProps
 
@@ -151,7 +151,25 @@ internal fun loadingOutline(clock: Float, c: Offset, r: Float): List<Offset> {
 }
 
 /** [nodes] at [clock] seconds: loading shapes turned and morphed, waves moved along. */
-fun liveMotion(nodes: List<Node>, clock: Float): List<Node> {
+fun liveMotion(nodes: List<Node>, clock: Float): List<Node> = iosSpin(liveMotionM3(nodes, clock), clock)
+
+/** iOS activity indicators: the bright spoke steps round, the rest trail off. */
+private fun iosSpin(nodes: List<Node>, clock: Float): List<Node> {
+    val spinners = nodes.filter { it.visible && it.libKey == "ios-activity" }.map { it.id }.toSet()
+    if (spinners.isEmpty()) return nodes
+    val step = iosActivityStep(clock)
+    val index = HashMap<String, Int>()
+    return nodes.map { n ->
+        if (n.parentId !in spinners || n.name != "Spoke") return@map n
+        val i = index.getOrPut(n.parentId!!) { 0 }
+        index[n.parentId] = i + 1
+        val k = ((step - i) % 8 + 8) % 8
+        val a = (0xFF - k * 0x1A).coerceAtLeast(0x40).toLong()
+        n.copy(fills = n.fills.map { it.copy(color = (it.color and 0xFFFFFFL) or (a shl 24)) })
+    }
+}
+
+private fun liveMotionM3(nodes: List<Node>, clock: Float): List<Node> {
     val loaders = nodes.filter { it.visible && it.libKey == "p-loading" }.map { it.id }.toSet()
     val waves = nodes.filter { it.visible && it.libKey == "p-progress" && liveProgress(it) }
     if (loaders.isEmpty() && waves.isEmpty()) return nodes

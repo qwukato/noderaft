@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import app.maket.model.FontKind
 import app.maket.model.Node
 import app.maket.model.NodeType
+import app.maket.model.seesBackdrop
 import app.maket.model.TextAlignment
 import app.maket.model.center
 import app.maket.model.normalized
@@ -391,11 +392,17 @@ fun Node.inflated(s: Float): Node {
 }
 
 private fun DrawScope.drawDropShadows(node: Node, fx: List<app.maket.model.Effect>, alpha: Float) {
-    fx.forEach { e ->
-        if (!e.visible || e.type != app.maket.model.EffectType.DROP_SHADOW) return@forEach
-        val color = e.color.toColor()
-        drawShadowPath(node.inflated(e.spread).outline(), color.copy(alpha = color.alpha * alpha), e.blur, e.x, e.y)
+    if (fx.none { it.visible && it.type == app.maket.model.EffectType.DROP_SHADOW }) return
+    val draw: DrawScope.() -> Unit = {
+        fx.forEach { e ->
+            if (!e.visible || e.type != app.maket.model.EffectType.DROP_SHADOW) return@forEach
+            val color = e.color.toColor()
+            drawShadowPath(node.inflated(e.spread).outline(), color.copy(alpha = color.alpha * alpha), e.blur, e.x, e.y)
+        }
     }
+    // Glass and frosted layers show what is behind them, not their own shadow (like Figma)
+    if (fx.any { it.seesBackdrop() }) clipPath(node.outlineCached(), androidx.compose.ui.graphics.ClipOp.Difference) { draw() }
+    else draw()
 }
 
 private fun DrawScope.drawInnerShadows(node: Node, path: Path, fx: List<app.maket.model.Effect>, alpha: Float) {

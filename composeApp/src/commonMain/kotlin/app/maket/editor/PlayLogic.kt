@@ -117,12 +117,12 @@ fun Node.isSwitchLike(tree: Map<String?, List<Node>>): Boolean =
         tree[id].orEmpty().any { it.type == NodeType.ELLIPSE || (it.w == it.h && it.cornerRadius >= it.w / 2f - 0.5f) }
 
 /** Components that show progress and don't react to touch. */
-private val passiveKeys = setOf("p-progress", "p-loading", "divider")
+private val passiveKeys = setOf("p-progress", "p-loading", "divider", "ios-progress", "ios-activity", "ios-status-bar", "ios-home-indicator", "ios-dynamic-island")
 
 /** Components that are pressable as a whole (a button, a chip, a card, a field). */
 private val wholeKeys = setOf(
     "p-button", "p-icon-button", "p-fab", "p-chip", "p-card", "p-checkbox", "p-switch", "p-text-field",
-    "search", "tf-error", "banner",
+    "search", "tf-error", "banner", "ios-button", "ios-toggle", "ios-notification",
 )
 
 private val M3_TEXT_BUTTON_NAMES = setOf("Action", "Confirm", "Cancel", "Undo", "Button")
@@ -210,7 +210,7 @@ private fun computeSpace(nodes: List<Node>, root: Node): CompSpace? {
     } else {
         // No text to tell: compare with the component as it's built — parts on the other side = mirrored
         val fresh = componentFor(root.libKey)?.let { c -> c.build(Offset(root.x, root.y), c.defaults + root.libProps) }
-            ?: M3Library.firstOrNull { it.key == root.libKey && it.param == null }?.build?.invoke(Offset(root.x, root.y))
+            ?: AllLibrary.firstOrNull { it.key == root.libKey && it.param == null }?.build?.invoke(Offset(root.x, root.y))
         // Laid out, as the real one is (built parts are only placed by the layout)
         if (fresh != null && fresh.isNotEmpty()) {
             val fresh = fresh.normalized()
@@ -311,7 +311,7 @@ private fun componentHit(nodes: List<Node>, tree: Map<String?, List<Node>>, chai
     // A switch anywhere (a side sheet's filters, say) is its own unit
     chain.firstOrNull { it.isSwitchLike(tree) }?.let { sw -> return PlayHit(root, sw, sw, emptyList()) }
     // Sliders and text fields react as a whole
-    if (key == "p-slider" || key == "p-text-field" || key == "tf-error") return PlayHit(root, root, null, emptyList())
+    if (key == "p-slider" || key == "p-text-field" || key == "tf-error" || key == "ios-slider" || key == "ios-textfield" || key == "ios-search") return PlayHit(root, root, null, emptyList())
     // A rail's slot: the icon of the nearest destination (icon + label + space around is one target)
     if (key == "rail") {
         val fab = chain.firstOrNull { it.parentId == root.id && it.type == NodeType.FRAME }
@@ -415,6 +415,7 @@ fun squishOf(nodes: List<Node>, hit: PlayHit): Pair<String, Float>? = squishUpri
 private fun squishUpright(nodes: List<Node>, hit: PlayHit): Pair<String, Float>? {
     if (!hit.feedback) return null
     val key = hit.root?.libKey
+    if (key?.startsWith("ios-") == true) return iosSquish(hit)
     if (key == "p-slider" || key == "p-text-field" || key == "tf-error" || key == "tabs") return null
     val tree = buildTree(nodes)
     if (hit.unit.isSwitchLike(tree)) return null
@@ -460,6 +461,11 @@ private fun stateLayerUpright(nodes: List<Node>, hit: PlayHit): StateLayer? {
     val tree = buildTree(nodes)
     val u = byId[hit.unit.id] ?: hit.unit
     val c = hit.container?.let { byId[it.id] }
+    if (key?.startsWith("ios-") == true) {
+        // iOS: rows and menu items go grey, buttons dim or brighten; switches and sliders show it in the knob
+        val col = iosHighlight(hit) ?: return null
+        return StateLayer((c ?: u).outline(), col)
+    }
     fun circle(cc: Offset, r: Float) = Path().apply { addOval(Rect(cc.x - r, cc.y - r, cc.x + r, cc.y + r)) }
     fun pill(r: Rect, rad: Float) = Path().apply { addRoundRect(RoundRect(r, CornerRadius(rad, rad))) }
     if (u.isSwitchLike(tree)) {
@@ -516,6 +522,7 @@ private fun pressedLookUpright(nodes: List<Node>, hit: PlayHit, p: Float): List<
     val tree = buildTree(nodes)
     val thumbId = if (c != null && c.isSwitchLike(tree)) tree[c.id].orEmpty().firstOrNull { it.w == it.h }?.id else null
     val handleId = if (hit.root?.libKey == "p-slider") nodes.firstOrNull { it.parentId == hit.root.id && it.name == "Handle" }?.id else null
+    iosPressedLook(nodes, hit, p)?.let { return it }
     // Standard button group: the pressed button takes 15% more width from its neighbours
     val widths = HashMap<String, Pair<Float, Float>>() // id → (dx, dw)
     val root = hit.root
@@ -1060,6 +1067,7 @@ private fun tapComponentUpright(nodes: List<Node>, hit: PlayHit, w: Offset, fit:
 }
 
 private fun tapComponentRaw(nodes: List<Node>, hit: PlayHit, w: Offset, fit: (List<Node>) -> List<Node>): TapOutcome {
+    tapIos(nodes, hit, w, fit)?.let { return it }
     val tree = buildTree(nodes)
     if (hit.unit.isSwitchLike(tree) && hit.root?.libKey != "p-switch") return tapStatic(nodes, hit)
     val root = hit.root ?: return tapStatic(nodes, hit)

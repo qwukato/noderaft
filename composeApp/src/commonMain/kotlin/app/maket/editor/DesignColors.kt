@@ -48,6 +48,8 @@ private fun Long.role(m: Map<Long, Long>): Long {
 fun List<Node>.themed(): List<Node> {
     val m = DesignColors.roles
     if (m.isEmpty()) return this
+    // iOS components keep Apple's colours
+    if (firstOrNull()?.libKey?.startsWith("ios-") == true) return this
     return map { n ->
         n.copy(
             fills = n.fills.map { f -> f.copy(color = f.color.role(m), stops = f.stops.map { s -> s.copy(color = s.color.role(m)) }) },

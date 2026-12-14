@@ -217,7 +217,7 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
             Section(tr("Popular", "Популярное"))
             val popular = remember {
                 listOf("btn-filled", "fab-extended", "switch", "m3e-floating-toolbar", "slider", "card-elevated", "navbar", "tf-outlined", "p-chip-filter", "m3e-loading", "progress-circular", "topbar")
-                    .mapNotNull { k -> M3Library.firstOrNull { it.key == k } }
+                    .mapNotNull { k -> AllLibrary.firstOrNull { it.key == k } }
             }
             LazyRow(
                 modifier = Modifier.fadingEdges(horizontal = true, start = 12.dp, end = 28.dp),
