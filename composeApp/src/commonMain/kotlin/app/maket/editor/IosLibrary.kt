@@ -72,6 +72,20 @@ fun iosGlass(clear: Boolean = false, depth: Float = 14f): List<Effect> = listOf(
     Effect(EffectType.GLASS, blur = if (clear) 1f else 6f, refraction = 70f, depth = depth, dispersion = 30f, light = 75f),
 )
 
+/** Colours of glass parts in light or dark appearance (glass over dark content goes dark, with white content). */
+private class Look(val dark: Boolean) {
+    val label = if (dark) IOS.white else IOS.label
+    val secondary = if (dark) 0x99EBEBF5L else IOS.secondaryLabel
+    val glass = if (dark) 0x661C1C1EL else GLASS_FILL
+    val panel = if (dark) 0xB31C1C1EL else 0xBFFFFFFFL
+    val selection = if (dark) 0x33FFFFFFL else IOS.fill3
+    val dotOn = if (dark) 0xFFFFFFFFL else 0xE6000000L
+    val dotOff = if (dark) 0x66FFFFFFL else 0x4D000000L
+}
+
+private val appearanceProp = ChoiceProp("appearance", { tr("Appearance", "Оформление") }, listOf("light" to { tr("Light", "Светлое") }, "dark" to { tr("Dark", "Тёмное") }))
+private fun Map<String, String>.look() = Look(this["appearance"] == "dark")
+
 /** The fill on top of glass: white, mostly see-through ("regular" is a bit milkier than "clear"). */
 private const val GLASS_FILL = 0x8CFFFFFFL
 private const val GLASS_FILL_CLEAR = 0x26FFFFFFL
@@ -98,6 +112,7 @@ val IosGlyphs = listOf(
     "chevron.left", "chevron.right", "chevron.down", "chevron.up", "plus", "minus", "xmark", "checkmark", "magnifyingglass",
     "mic", "ellipsis", "house", "person", "gear", "heart", "star", "bell", "share", "trash", "info", "photo", "music",
     "paperplane", "calendar", "bookmark", "folder", "message", "clock", "compose", "play", "pause", "location",
+    "wifi", "bluetooth", "antenna", "speaker", "moon", "hourglass",
 )
 
 private fun glyphTitle(k: String): () -> String = { k }
@@ -203,6 +218,29 @@ internal fun B.glyph(kind: String, x: Float, y: Float, parent: String?, color: L
         "play" -> { solid = true; p.moveTo(7f, 4.5f); p.lineTo(19.5f, 12f); p.lineTo(7f, 19.5f); p.close() }
         "pause" -> { solid = true; rr(6f, 4.5f, 10f, 19.5f, 1.2f); rr(14f, 4.5f, 18f, 19.5f, 1.2f) }
         "location" -> { p.moveTo(20f, 4f); p.lineTo(4f, 11f); p.lineTo(11.5f, 12.5f); p.lineTo(13f, 20f); p.close() }
+        "wifi" -> {
+            for (r in listOf(12f, 7.8f, 3.6f)) p.arcTo(Rect(12f - r, 18.5f - r, 12f + r, 18.5f + r), 225f, 90f, true)
+            dot(12f, 18.5f)
+        }
+        "bluetooth" -> { p.moveTo(7f, 7.5f); p.lineTo(16.5f, 16.5f); p.lineTo(12f, 21f); p.lineTo(12f, 3f); p.lineTo(16.5f, 7.5f); p.lineTo(7f, 16.5f) }
+        "antenna" -> {
+            dot(12f, 9.5f); p.moveTo(12f, 12f); p.lineTo(12f, 20.5f)
+            p.moveTo(8.6f, 5.8f); p.quadraticTo(6.2f, 9.5f, 8.6f, 13.2f); p.moveTo(15.4f, 5.8f); p.quadraticTo(17.8f, 9.5f, 15.4f, 13.2f)
+            p.moveTo(5.6f, 3.2f); p.quadraticTo(1.6f, 9.5f, 5.6f, 15.8f); p.moveTo(18.4f, 3.2f); p.quadraticTo(22.4f, 9.5f, 18.4f, 15.8f)
+        }
+        "speaker" -> {
+            p.moveTo(3.5f, 9.5f); p.lineTo(7.5f, 9.5f); p.lineTo(12.5f, 5f); p.lineTo(12.5f, 19f); p.lineTo(7.5f, 14.5f); p.lineTo(3.5f, 14.5f); p.close()
+            p.moveTo(15.8f, 9.2f); p.quadraticTo(17.6f, 12f, 15.8f, 14.8f); p.moveTo(18.3f, 6.5f); p.quadraticTo(22.2f, 12f, 18.3f, 17.5f)
+        }
+        "moon" -> {
+            p.moveTo(15.5f, 3.8f); p.cubicTo(10.5f, 4.5f, 7.5f, 9.5f, 9.2f, 14.2f); p.cubicTo(10.8f, 18.6f, 16.2f, 20.6f, 20.2f, 18f)
+            p.cubicTo(14.5f, 21.8f, 6.5f, 19f, 4.6f, 12.4f); p.cubicTo(3.2f, 7.5f, 8.5f, 2.5f, 15.5f, 3.8f); p.close()
+        }
+        "hourglass" -> {
+            p.moveTo(6.5f, 3.5f); p.lineTo(17.5f, 3.5f); p.moveTo(6.5f, 20.5f); p.lineTo(17.5f, 20.5f)
+            p.moveTo(8f, 3.5f); p.cubicTo(8f, 8.5f, 12f, 9.5f, 12f, 12f); p.cubicTo(12f, 14.5f, 8f, 15.5f, 8f, 20.5f)
+            p.moveTo(16f, 3.5f); p.cubicTo(16f, 8.5f, 12f, 9.5f, 12f, 12f); p.cubicTo(12f, 14.5f, 16f, 15.5f, 16f, 20.5f)
+        }
         else -> { circle(12f, 12f, 8f) }
     }
     val k = size / 24f
@@ -255,8 +293,9 @@ val IosButton = ios(
         ToggleProp("showIcon", t("Icon", "Иконка")),
         ChoiceProp("icon", t("Icon", "Иконка"), glyphOptions),
         ChoiceProp("tint", t("Tint", "Цвет"), tints),
+        appearanceProp,
     ),
-    mapOf("style" to "glass", "size" to "medium", "iconOnly" to "false", "label" to "Done", "showIcon" to "false", "icon" to "plus", "tint" to "blue"),
+    mapOf("style" to "glass", "size" to "medium", "iconOnly" to "false", "label" to "Done", "showIcon" to "false", "icon" to "plus", "tint" to "blue", "appearance" to "light"),
     visibleIf = { p, v -> when (p.key) { "label", "showIcon" -> !v.on("iconOnly"); "icon" -> v.on("iconOnly") || v.on("showIcon"); else -> true } },
 ) { v ->
     val tint = tintOf(v["tint"])
@@ -271,7 +310,7 @@ val IosButton = ios(
         "tinted" -> Triple(withA(tint, 0x26), tint, emptyList())
         "gray" -> Triple(IOS.fill3, tint, emptyList())
         "plain" -> Triple(null, tint, emptyList())
-        else -> Triple(GLASS_FILL, if (v["tint"] == null || v["tint"] == "blue") IOS.label else tint, iosGlass(depth = 10f))
+        else -> Triple(v.look().glass, if (v["tint"] == null || v["tint"] == "blue") v.look().label else tint, iosGlass(depth = 10f))
     }
     val weight = if (style == "prominent" || style == "filled") 600 else 500
     val ic = when (v["size"]) { "small" -> 16f; "large" -> 22f; else -> 19f }
@@ -358,14 +397,15 @@ val IosStepper = ios(
 
 val IosPageControl = ios(
     "ios-page-control", t("iOS page control", "Точки страниц iOS"),
-    listOf(NumberProp("count", t("Pages", "Страниц"), 2f, 10f), NumberProp("selected", t("Current", "Текущая"), 1f, 10f), ToggleProp("glass", t("Glass capsule", "Стеклянная капсула"))),
-    mapOf("count" to "5", "selected" to "1", "glass" to "true"),
+    listOf(NumberProp("count", t("Pages", "Страниц"), 2f, 10f), NumberProp("selected", t("Current", "Текущая"), 1f, 10f), ToggleProp("glass", t("Glass capsule", "Стеклянная капсула")), appearanceProp),
+    mapOf("count" to "5", "selected" to "1", "glass" to "true", "appearance" to "light"),
 ) { v ->
     val n = v.int("count", 5).coerceIn(2, 10)
     val sel = (v.int("selected", 1) - 1).coerceIn(0, n - 1)
     val w = n * 8f + (n - 1) * 9f + 24f
-    val f = frame(tr("Page control", "Точки страниц"), 0f, 0f, w, 26f, fill = if (v.on("glass")) GLASS_FILL else null, radius = 13f, effects = if (v.on("glass")) iosGlass(clear = true, depth = 8f) else emptyList())
-    for (i in 0 until n) dot("Page", 12f + i * 17f, 9f, 8f, f, if (i == sel) 0xE6000000L else 0x4D000000L)
+    val lk = v.look()
+    val f = frame(tr("Page control", "Точки страниц"), 0f, 0f, w, 26f, fill = if (v.on("glass")) lk.glass else null, radius = 13f, effects = if (v.on("glass")) iosGlass(clear = true, depth = 8f) else emptyList())
+    for (i in 0 until n) dot("Page", 12f + i * 17f, 9f, 8f, f, if (i == sel) lk.dotOn else lk.dotOff)
 }
 
 val IosProgress = ios(
@@ -408,8 +448,8 @@ private fun tabTitle(en: String) = when (en) {
 
 val IosTabBar = ios(
     "ios-tabbar", t("iOS tab bar", "Таб-бар iOS"),
-    listOf(NumberProp("count", t("Tabs", "Вкладок"), 2f, 5f), NumberProp("selected", t("Selected", "Выбрана"), 1f, 5f), ToggleProp("search", t("Search button", "Кнопка поиска")), ChoiceProp("tint", t("Tint", "Цвет"), tints), NumberProp("width", t("Screen width", "Ширина экрана"), 320f, 1024f)),
-    mapOf("count" to "4", "selected" to "1", "search" to "true", "tint" to "blue", "width" to "402"),
+    listOf(NumberProp("count", t("Tabs", "Вкладок"), 2f, 5f), NumberProp("selected", t("Selected", "Выбрана"), 1f, 5f), ToggleProp("search", t("Search button", "Кнопка поиска")), ChoiceProp("tint", t("Tint", "Цвет"), tints), appearanceProp, NumberProp("width", t("Screen width", "Ширина экрана"), 320f, 1024f)),
+    mapOf("count" to "4", "selected" to "1", "search" to "true", "tint" to "blue", "appearance" to "light", "width" to "402"),
 ) { v ->
     val sw = v.num("width", 402f)
     val n = v.int("count", 4).coerceIn(2, 5)
@@ -419,19 +459,20 @@ val IosTabBar = ios(
     val h = 62f
     val root = frame(tr("Tab bar", "Таб-бар"), 0f, 0f, sw, h + 4f)
     val bw = sw - 42f - if (search) h + 12f else 0f
-    val bar = frame("Bar", 21f, 0f, bw, h, root, fill = GLASS_FILL, radius = h / 2f, effects = iosGlass())
+    val lk = v.look()
+    val bar = frame("Bar", 21f, 0f, bw, h, root, fill = lk.glass, radius = h / 2f, effects = iosGlass())
     val iw = (bw - 8f) / n
-    node(Node(newId(), NodeType.RECT, "Selection", null, 0f, 0f, iw, h - 8f, cornerRadius = (h - 8f) / 2f, fills = listOf(Fill(IOS.fill3))), 4f + sel * iw, 4f, bar)
+    node(Node(newId(), NodeType.RECT, "Selection", null, 0f, 0f, iw, h - 8f, cornerRadius = (h - 8f) / 2f, fills = listOf(Fill(lk.selection))), 4f + sel * iw, 4f, bar)
     for (i in 0 until n) {
         val (g, en) = tabGlyphs[i % tabGlyphs.size]
-        val c = if (i == sel) tint else IOS.label
+        val c = if (i == sel) tint else lk.label
         val tab = frame("Tab", 4f + i * iw, 4f, iw, h - 8f, bar)
         glyph(g, (iw - 26f) / 2f, 5f, tab, c, 26f, weight = if (i == sel) 2.3f else 2f)
         itext("Label", 0f, 33f, tabTitle(en), tab, 10f, if (i == sel) 600 else 500, c, width = iw, align = TextAlignment.CENTER)
     }
     if (search) {
-        val s = frame("Search", sw - 21f - h, 0f, h, h, root, fill = GLASS_FILL, radius = h / 2f, effects = iosGlass())
-        glyph("magnifyingglass", (h - 26f) / 2f, (h - 26f) / 2f, s, IOS.label, 26f)
+        val s = frame("Search", sw - 21f - h, 0f, h, h, root, fill = lk.glass, radius = h / 2f, effects = iosGlass())
+        glyph("magnifyingglass", (h - 26f) / 2f, (h - 26f) / 2f, s, lk.label, 26f)
     }
 }
 
@@ -442,49 +483,52 @@ val IosNavBar = ios(
         ChoiceProp("style", t("Title", "Заголовок"), listOf("large" to t("Large", "Большой"), "inline" to t("Inline", "В строке"))),
         ToggleProp("back", t("Back button", "Кнопка «Назад»")),
         NumberProp("actions", t("Buttons on the right", "Кнопок справа"), 0f, 3f),
+        appearanceProp,
         NumberProp("width", t("Screen width", "Ширина экрана"), 320f, 1024f),
     ),
-    mapOf("title" to "Library", "style" to "large", "back" to "true", "actions" to "2", "width" to "402"),
+    mapOf("title" to "Library", "style" to "large", "back" to "true", "actions" to "2", "appearance" to "light", "width" to "402"),
 ) { v ->
     val sw = v.num("width", 402f)
     val large = v["style"] != "inline"
+    val lk = v.look()
     val f = frame(tr("Navigation bar", "Панель навигации"), 0f, 0f, sw, if (large) 106f else 56f)
     if (v.on("back")) {
-        val b = frame("Back", 16f, 6f, 44f, 44f, f, fill = GLASS_FILL, radius = 22f, effects = iosGlass(depth = 10f))
-        glyph("chevron.left", 10f, 10f, b, IOS.label, 24f, 2.2f)
+        val b = frame("Back", 16f, 6f, 44f, 44f, f, fill = lk.glass, radius = 22f, effects = iosGlass(depth = 10f))
+        glyph("chevron.left", 10f, 10f, b, lk.label, 24f, 2.2f)
     }
     val na = v.int("actions", 2).coerceIn(0, 3)
     if (na > 0) {
         val gw = na * 44f
-        val g = frame("Actions", sw - 16f - gw, 6f, gw, 44f, f, fill = GLASS_FILL, radius = 22f, effects = iosGlass(depth = 10f))
+        val g = frame("Actions", sw - 16f - gw, 6f, gw, 44f, f, fill = lk.glass, radius = 22f, effects = iosGlass(depth = 10f))
         val icons = listOf("ellipsis", "share", "plus")
         for (i in 0 until na) {
             val a = frame("Action", i * 44f, 0f, 44f, 44f, g)
-            glyph(icons[na - 1 - i], 10f, 10f, a, IOS.label, 24f, 2.2f)
+            glyph(icons[na - 1 - i], 10f, 10f, a, lk.label, 24f, 2.2f)
         }
     }
     val title = v["title"].orEmpty()
-    if (large) itext("Title", 16f, 58f, title, f, 34f, 700, IOS.label)
-    else itext("Title", 80f, 17f, title, f, 17f, 600, IOS.label, width = sw - 160f, align = TextAlignment.CENTER)
+    if (large) itext("Title", 16f, 58f, title, f, 34f, 700, lk.label)
+    else itext("Title", 80f, 17f, title, f, 17f, 600, lk.label, width = sw - 160f, align = TextAlignment.CENTER)
 }
 
 val IosToolbar = ios(
     "ios-toolbar", t("iOS toolbar", "Тулбар iOS"),
-    listOf(NumberProp("count", t("Buttons in the middle group", "Кнопок в группе"), 1f, 5f), ToggleProp("compose", t("Separate action on the right", "Отдельное действие справа")), NumberProp("width", t("Screen width", "Ширина экрана"), 320f, 1024f)),
-    mapOf("count" to "3", "compose" to "true", "width" to "402"),
+    listOf(NumberProp("count", t("Buttons in the middle group", "Кнопок в группе"), 1f, 5f), ToggleProp("compose", t("Separate action on the right", "Отдельное действие справа")), appearanceProp, NumberProp("width", t("Screen width", "Ширина экрана"), 320f, 1024f)),
+    mapOf("count" to "3", "compose" to "true", "appearance" to "light", "width" to "402"),
 ) { v ->
     val sw = v.num("width", 402f)
     val n = v.int("count", 3).coerceIn(1, 5)
     val f = frame(tr("Toolbar", "Тулбар"), 0f, 0f, sw, 48f)
-    val left = frame("Group", 16f, 0f, 48f, 48f, f, fill = GLASS_FILL, radius = 24f, effects = iosGlass(depth = 10f))
-    glyph("ellipsis", 12f, 12f, left, IOS.label, 24f, 2.2f)
+    val lk = v.look()
+    val left = frame("Group", 16f, 0f, 48f, 48f, f, fill = lk.glass, radius = 24f, effects = iosGlass(depth = 10f))
+    glyph("ellipsis", 12f, 12f, left, lk.label, 24f, 2.2f)
     val gw = n * 48f
     val gx = (sw - gw) / 2f
-    val mid = frame("Group", gx, 0f, gw, 48f, f, fill = GLASS_FILL, radius = 24f, effects = iosGlass(depth = 10f))
+    val mid = frame("Group", gx, 0f, gw, 48f, f, fill = lk.glass, radius = 24f, effects = iosGlass(depth = 10f))
     val icons = listOf("share", "heart", "bookmark", "trash", "info")
     for (i in 0 until n) {
         val b = frame("Item", i * 48f, 0f, 48f, 48f, mid)
-        glyph(icons[i], 12f, 12f, b, IOS.label, 24f, 2.2f)
+        glyph(icons[i], 12f, 12f, b, lk.label, 24f, 2.2f)
     }
     if (v.on("compose")) {
         val r = frame("Group", sw - 64f, 0f, 48f, 48f, f, fill = withA(IOS.blue, 0xE6), radius = 24f, effects = iosGlass(depth = 10f))
@@ -497,21 +541,22 @@ val IosSearch = ios(
     listOf(
         ChoiceProp("style", t("Style", "Стиль"), listOf("glass" to t("Glass, at the bottom", "Стекло, внизу"), "inline" to t("Inline", "В строке"))),
         TextProp("value", t("Text", "Текст")), TextProp("placeholder", t("Placeholder", "Подсказка")), ToggleProp("mic", t("Dictation", "Диктовка")),
-        NumberProp("width", t("Width", "Ширина"), 160f, 900f),
+        appearanceProp, NumberProp("width", t("Width", "Ширина"), 160f, 900f),
     ),
-    mapOf("style" to "glass", "value" to "", "placeholder" to "Search", "mic" to "true", "width" to "370"),
+    mapOf("style" to "glass", "value" to "", "placeholder" to "Search", "mic" to "true", "appearance" to "light", "width" to "370"),
 ) { v ->
     val w = v.num("width", 370f)
     val glass = v["style"] != "inline"
     val h = if (glass) 48f else 36f
-    val f = frame(tr("Search field", "Поиск"), 0f, 0f, w, h, fill = if (glass) GLASS_FILL else IOS.fill3, radius = h / 2f, effects = if (glass) iosGlass() else emptyList())
+    val lk = v.look()
+    val f = frame(tr("Search field", "Поиск"), 0f, 0f, w, h, fill = if (glass) lk.glass else if (lk.dark) 0x3D767680L else IOS.fill3, radius = h / 2f, effects = if (glass) iosGlass() else emptyList())
     val gs = if (glass) 20f else 18f
-    glyph("magnifyingglass", 14f, (h - gs) / 2f, f, IOS.secondaryLabel, gs)
+    glyph("magnifyingglass", 14f, (h - gs) / 2f, f, lk.secondary, gs)
     val value = v["value"].orEmpty()
     val fs = 17f
-    if (value.isEmpty()) itext("Placeholder", 14f + gs + 6f, (h - fs * 1.2f) / 2f, v["placeholder"].orEmpty().ifBlank { tr("Search", "Поиск") }, f, fs, 400, IOS.secondaryLabel)
-    else itext("Value", 14f + gs + 6f, (h - fs * 1.2f) / 2f, value, f, fs, 400, IOS.label)
-    if (v.on("mic") && value.isEmpty()) glyph("mic", w - 14f - gs, (h - gs) / 2f, f, IOS.secondaryLabel, gs)
+    if (value.isEmpty()) itext("Placeholder", 14f + gs + 6f, (h - fs * 1.2f) / 2f, v["placeholder"].orEmpty().ifBlank { tr("Search", "Поиск") }, f, fs, 400, lk.secondary)
+    else itext("Value", 14f + gs + 6f, (h - fs * 1.2f) / 2f, value, f, fs, 400, lk.label)
+    if (v.on("mic") && value.isEmpty()) glyph("mic", w - 14f - gs, (h - gs) / 2f, f, lk.secondary, gs)
     if (value.isNotEmpty()) {
         val c = frame("Clear", w - 12f - 18f, (h - 18f) / 2f, 18f, 18f, f, fill = 0x993C3C43L, radius = 9f)
         glyph("xmark", 3f, 3f, c, IOS.white, 12f, 2.6f)
@@ -538,13 +583,13 @@ val IosTextField = ios(
 
 private data class IosRowData(val title: String, val icon: String, val color: Long, val detail: String)
 private val settingsRows get() = listOf(
-    IosRowData(tr("Wi‑Fi", "Wi‑Fi"), "share", IOS.blue, tr("Home", "Дом")),
-    IosRowData(tr("Bluetooth", "Bluetooth"), "star", IOS.blue, tr("On", "Вкл.")),
-    IosRowData(tr("Mobile Service", "Сотовая связь"), "message", IOS.green, ""),
+    IosRowData(tr("Wi‑Fi", "Wi‑Fi"), "wifi", IOS.blue, tr("Home", "Дом")),
+    IosRowData(tr("Bluetooth", "Bluetooth"), "bluetooth", IOS.blue, tr("On", "Вкл.")),
+    IosRowData(tr("Mobile Service", "Сотовая связь"), "antenna", IOS.green, ""),
     IosRowData(tr("Notifications", "Уведомления"), "bell", IOS.red, ""),
-    IosRowData(tr("Sounds & Haptics", "Звуки, тактильные сигналы"), "music", IOS.pink, ""),
-    IosRowData(tr("Focus", "Фокусирование"), "clock", IOS.indigo, ""),
-    IosRowData(tr("Screen Time", "Экранное время"), "calendar", IOS.purple, ""),
+    IosRowData(tr("Sounds & Haptics", "Звуки, тактильные сигналы"), "speaker", IOS.pink, ""),
+    IosRowData(tr("Focus", "Фокусирование"), "moon", IOS.indigo, ""),
+    IosRowData(tr("Screen Time", "Экранное время"), "hourglass", IOS.purple, ""),
     IosRowData(tr("General", "Основные"), "gear", IOS.gray, ""),
 )
 
@@ -732,17 +777,18 @@ val IosActionSheet = ios(
 
 val IosMenu = ios(
     "ios-menu", t("iOS context menu", "Контекстное меню iOS"),
-    listOf(TextProp("items", t("Items (comma separated)", "Пункты (через запятую)")), ToggleProp("destructive", t("Last one is destructive", "Последний — опасный"))),
-    mapOf("items" to "Copy,Share,Favorite,Delete", "destructive" to "true"),
+    listOf(TextProp("items", t("Items (comma separated)", "Пункты (через запятую)")), ToggleProp("destructive", t("Last one is destructive", "Последний — опасный")), appearanceProp),
+    mapOf("items" to "Copy,Share,Favorite,Delete", "destructive" to "true", "appearance" to "light"),
 ) { v ->
     val items = v.list("items", "Copy,Share,Favorite,Delete")
     val w = 250f
     val rh = 44f
-    val f = frame(tr("Menu", "Меню"), 0f, 0f, w, items.size * rh + 16f, fill = 0xBFFFFFFFL, radius = 26f, effects = iosGlass())
+    val lk = v.look()
+    val f = frame(tr("Menu", "Меню"), 0f, 0f, w, items.size * rh + 16f, fill = lk.panel, radius = 26f, effects = iosGlass())
     val icons = listOf("bookmark", "share", "heart", "trash", "info", "folder", "paperplane")
     items.forEachIndexed { i, s ->
         val danger = v.on("destructive") && i == items.lastIndex && items.size > 1
-        val c = if (danger) IOS.red else IOS.label
+        val c = if (danger) IOS.red else lk.label
         val r = frame("Item", 8f, 8f + i * rh, w - 16f, rh, f, radius = 18f)
         glyph(if (danger) "trash" else icons[i % icons.size], 12f, 11f, r, c, 22f)
         itext("Label", 46f, 12f, s, r, 17f, 400, c)
@@ -772,16 +818,17 @@ val IosSheet = ios(
 
 val IosNotification = ios(
     "ios-notification", t("iOS notification", "Уведомление iOS"),
-    listOf(TextProp("app", t("App", "Приложение")), TextProp("title", t("Title", "Заголовок")), TextProp("body", t("Text", "Текст")), ChoiceProp("tint", t("Icon colour", "Цвет иконки"), tints)),
-    mapOf("app" to "Messages", "title" to "Anna", "body" to "See you at 7 by the river 🙂", "tint" to "green"),
+    listOf(TextProp("app", t("App", "Приложение")), TextProp("title", t("Title", "Заголовок")), TextProp("body", t("Text", "Текст")), ChoiceProp("tint", t("Icon colour", "Цвет иконки"), tints), appearanceProp),
+    mapOf("app" to "Messages", "title" to "Anna", "body" to "See you at 7 by the river 🙂", "tint" to "green", "appearance" to "light"),
 ) { v ->
     val w = 370f
-    val f = frame(tr("Notification", "Уведомление"), 0f, 0f, w, 76f, fill = 0xB3FFFFFFL, radius = 24f, effects = iosGlass())
+    val lk = v.look()
+    val f = frame(tr("Notification", "Уведомление"), 0f, 0f, w, 76f, fill = if (lk.dark) 0x991C1C1EL else 0xB3FFFFFFL, radius = 24f, effects = iosGlass())
     val ic = frame("App icon", 14f, 16f, 40f, 40f, f, fill = tintOf(v["tint"], IOS.green), radius = 10f)
     glyph("message", 8f, 8f, ic, IOS.white, 24f, 2.2f)
-    itext("Title", 66f, 14f, v["title"].orEmpty(), f, 15f, 600, IOS.label, width = w - 66f - 60f)
-    itext("Time", w - 60f, 15f, tr("now", "сейчас"), f, 13f, 400, IOS.secondaryLabel, width = 46f, align = TextAlignment.RIGHT)
-    itext("Body", 66f, 36f, v["body"].orEmpty(), f, 15f, 400, IOS.label, width = w - 66f - 14f)
+    itext("Title", 66f, 14f, v["title"].orEmpty(), f, 15f, 600, lk.label, width = w - 66f - 60f)
+    itext("Time", w - 60f, 15f, tr("now", "сейчас"), f, 13f, 400, lk.secondary, width = 46f, align = TextAlignment.RIGHT)
+    itext("Body", 66f, 36f, v["body"].orEmpty(), f, 15f, 400, lk.label, width = w - 66f - 14f)
 }
 
 // ------------------------------------------------------------------ system
@@ -809,6 +856,9 @@ private fun B.statusBar(x: Float, y: Float, parent: String?, w: Float, dark: Boo
 private val IosStatic: List<LibItem> = listOf(
     LibItem("ios-status-bar", LibCategory.IOS_SYSTEM, { tr("Status bar", "Статус-бар") }, { tr("Time, signal, Wi‑Fi, battery", "Время, сеть, Wi‑Fi, батарея") }, { o ->
         B(o).apply { statusBar(0f, 0f, null, 402f); nodes[0] = nodes[0].copy(libKey = "ios-status-bar") }.nodes
+    }),
+    LibItem("ios-status-bar-light", LibCategory.IOS_SYSTEM, { tr("Status bar · on dark", "Статус-бар · на тёмном") }, { tr("White, for photos and dark screens", "Белый, для фото и тёмных экранов") }, { o ->
+        B(o).apply { statusBar(0f, 0f, null, 402f, dark = true); nodes[0] = nodes[0].copy(libKey = "ios-status-bar-light") }.nodes
     }),
     LibItem("ios-dynamic-island", LibCategory.IOS_SYSTEM, { tr("Dynamic Island", "Dynamic Island") }, { tr("The camera cut-out", "Вырез камеры") }, { o ->
         B(o).apply { frame("Dynamic Island", 0f, 0f, 126f, 37f, fill = 0xFF000000L, radius = 18.5f); nodes[0] = nodes[0].copy(libKey = "ios-dynamic-island") }.nodes

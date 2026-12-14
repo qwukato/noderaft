@@ -208,17 +208,17 @@ class PlayIosTest {
                 val stripes = (0 until 14).map { i -> Node(newId(), NodeType.RECT, "Stripe", s2.id, 442f + i * 30f, 0f, 12f, 874f, rotation = 0f, fills = listOf(Fill(if (i % 2 == 0) 0x33FFFFFF else 0x1AFFD166))) }
                 val big = Node(newId(), NodeType.TEXT, "Big", s2.id, 462f, 120f, 100f, 100f, text = "Aa", fontSize = 160f, fontWeight = 900, fills = listOf(Fill(0xFFFFD166)))
                 val b = listOf(s2) + stripes + big +
-                    place("ios-status-bar", 442f, 0f, s2.id) +
-                    place("ios-btn-glass", 462f, 330f, s2.id) +
+                    place("ios-status-bar-light", 442f, 0f, s2.id) +
+                    place("ios-btn-glass", 462f, 330f, s2.id, mapOf("appearance" to "dark")) +
                     place("ios-btn-prominent", 590f, 322f, s2.id) +
-                    place("ios-btn-circle", 772f, 326f, s2.id) +
+                    place("ios-btn-circle", 772f, 326f, s2.id, mapOf("appearance" to "dark")) +
                     place("ios-toggle", 462f, 410f, s2.id) +
-                    place("ios-slider", 552f, 410f, s2.id, mapOf("width" to "270")) +
+                    place("ios-slider", 552f, 410f, s2.id, mapOf("width" to "260")) +
                     place("ios-segmented", 462f, 470f, s2.id) +
-                    place("ios-search", 458f, 540f, s2.id) +
-                    place("ios-menu", 462f, 610f, s2.id) +
-                    place("ios-page-control", 720f, 640f, s2.id) +
-                    place("ios-toolbar", 442f, 874f - 34f - 48f, s2.id) +
+                    place("ios-search", 458f, 540f, s2.id, mapOf("appearance" to "dark")) +
+                    place("ios-menu", 462f, 600f, s2.id, mapOf("appearance" to "dark")) +
+                    place("ios-page-control", 722f, 650f, s2.id, mapOf("appearance" to "dark")) +
+                    place("ios-toolbar", 442f, 874f - 34f - 48f, s2.id, mapOf("appearance" to "dark")) +
                     place("ios-home-indicator", 442f, 874f - 34f, s2.id, emptyMap())
                 fitTextNodes(a + b, m).normalized()
             }
