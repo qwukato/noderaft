@@ -91,15 +91,18 @@ half4 main(float2 coord) {
     } else {
         c = sampleAt(w + disp);
     }
-    // Light catches the rim: strongest facing the light, softer opposite
+    // Liquid Glass brightens and saturates what it shows a little (vibrancy)
+    half luma = dot(c.rgb, half3(0.299, 0.587, 0.114));
+    c.rgb = clamp(mix(half3(luma), c.rgb, half(1.18)) + half(0.025) * c.a, half3(0.0), half3(c.a));
+    // Light on the rim: a crisp line all round, brightest facing the light, a softer echo opposite
     float vlen = length(v);
-    float2 n = vlen > 0.0001 ? -v / vlen : float2(0.0);
+    float2 n = vlen > 0.02 ? -v / vlen : float2(0.0);
     float k2 = dot(n, lightDir);
-    float facing = pow(max(k2, 0.0), 1.6) + 0.55 * pow(max(-k2, 0.0), 1.6);
+    float facing = 0.28 + 0.72 * pow(max(k2, 0.0), 1.4) + 0.45 * pow(max(-k2, 0.0), 1.4);
     float dist = t * bevel;
-    float rim = min(bevel, 24.0);
-    float edge = exp(-dist / 1.1) * 0.85 + exp(-dist / (rim * 0.35 + 0.5)) * 0.35;
-    float h = clamp(lightAmount * min(vlen * 3.0, 1.0) * facing * edge + lightAmount * vlen * 0.05, 0.0, 1.0);
+    float line = exp(-dist / 0.85);
+    float glow = exp(-dist / (min(bevel, 16.0) * 0.28 + 0.5));
+    float h = clamp(lightAmount * facing * (line * 0.75 + glow * 0.16), 0.0, 1.0);
     return half4(c.rgb * (1.0 - h) + h, c.a * (1.0 - h) + h);
 }
 """

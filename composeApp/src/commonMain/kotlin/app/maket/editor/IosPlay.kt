@@ -111,12 +111,15 @@ private fun mix(a: Long, b: Long, t: Float): Long {
 
 private fun alpha(c: Long, a: Float): Long = (c and 0xFFFFFFL) or ((((c shr 24) and 0xFF) * a.coerceIn(0f, 1f)).roundToInt().toLong() shl 24)
 
-private val pressShadow = Effect(EffectType.DROP_SHADOW, color = 0x24000000L, y = 6f, blur = 18f)
+private val pressShadow = Effect(EffectType.DROP_SHADOW, color = 0x1F000000L, y = 4f, blur = 14f)
 
-/** A part turned into a lens of clear glass (a switch knob, a slider thumb, a tab bar's selection). */
+/**
+ * A part turned into a drop of clear glass (a switch knob, a slider thumb, the selection of a tab bar): no frost,
+ * a thin bending rim, barely any colour split — what's under it stays sharp.
+ */
 private fun lensEffects(h: Float) = listOf(
     pressShadow,
-    Effect(EffectType.GLASS, blur = 0f, refraction = 100f, depth = h * 0.38f, dispersion = 40f, light = 90f),
+    Effect(EffectType.GLASS, blur = 0f, refraction = 90f, depth = (h * 0.22f).coerceIn(5f, 12f), dispersion = 10f, light = 90f),
 )
 
 // ------------------------------------------------------------------ starting a touch
@@ -275,9 +278,10 @@ private fun Node.glow(at: Offset, strength: Float): Node {
 
 /**
  * The page with the touched iOS part as it looks right now. [press] is 0 (at rest) … 1 (held; springs can
- * overshoot), [pull] the elastic pull or swipe, [pos] the switch position / lens centre / picker scroll.
+ * overshoot), [pull] the elastic pull or swipe, [pos] the switch position / lens centre / picker scroll, [speed] the
+ * finger's sideways speed, smoothed (a drop stretches with it).
  */
-internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset, pos: Float, fit: (List<Node>) -> List<Node>): List<Node> {
+internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset, pos: Float, fit: (List<Node>) -> List<Node>, speed: Float = 0f): List<Node> {
     val root = nodes.firstOrNull { it.id == t.root } ?: return nodes
     val pr = press.coerceIn(-0.2f, 1.3f)
     val pin = pr.coerceIn(0f, 1f)
@@ -342,9 +346,9 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
             }
             val f = pos
             val k = 1f + 0.26f * pr
-            val stretch = (abs(t.vel.x) * 0.012f).coerceAtMost(knob.w * 0.35f) * pin
+            val stretch = (abs(speed) * 0.01f).coerceAtMost(knob.w * 0.3f) * pin
             val nw = knob.w * k + stretch
-            val nh = knob.h * k
+            val nh = knob.h * k * (1f - 0.25f * stretch / nw)
             val cx = root.x + inset + knob.w / 2f + f * travel
             val cy = knob.y + knob.h / 2f
             val a = 1f - 0.9f * pin
@@ -362,9 +366,9 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
         IosKind.SLIDER -> {
             val hd = target ?: return nodes
             val k = 1f + 0.45f * pr
-            val stretch = (abs(t.vel.x) * 0.012f).coerceAtMost(hd.w * 0.35f) * pin
+            val stretch = (abs(speed) * 0.01f).coerceAtMost(hd.w * 0.3f) * pin
             val nw = hd.w * k + stretch
-            val nh = hd.h * k
+            val nh = hd.h * k * (1f - 0.25f * stretch / nw)
             // Past either end the track stretches after the finger, a little
             val over = if (!t.finger) 0f else when {
                 t.at.x > root.x + root.w -> rubber(t.at.x - root.x - root.w, 10f)
@@ -390,23 +394,30 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
             val sel = target ?: return nodes
             val (cont, pad, _) = iosLensTrack(nodes, t) ?: return nodes
             val bar = t.key == "ios-tabbar"
-            val k = 1f + (if (bar) 0.24f else 0.16f) * pr
-            val stretch = (abs(t.vel.x) * 0.014f).coerceAtMost(sel.w * 0.35f) * pin
+            // The selection lifts into a drop: bigger (taller than a tab bar), stretched by speed, slightly squashed as it stretches
+            val k = 1f + (if (bar) 0.2f else 0.14f) * pr
+            val stretch = (abs(speed) * 0.01f).coerceAtMost(sel.w * 0.3f) * pin
             val nw = sel.w * k + stretch
-            val nh = sel.h * k
+            val nh = sel.h * k * (1f - 0.2f * stretch / nw)
             val half = sel.w / 2f
             val cx = clampRubber(pos, cont.x + pad + half, cont.x + cont.w - pad - half, 10f)
             val cy = sel.y + sel.h / 2f
             val base = sel.fills.firstOrNull()?.color ?: IOS.white
             val lens = sel.copy(
                 x = cx - nw / 2f, y = cy - nh / 2f, w = nw, h = nh, cornerRadius = nh / 2f,
-                fills = listOf(Fill(mix(base, 0x1AFFFFFFL, pin))),
+                fills = listOf(Fill(mix(base, 0x0FFFFFFFL, pin))),
                 effects = if (pin < 0.12f) sel.effects else lensEffects(nh),
             )
-            // Above the labels while it's glass, so it bends them
+            // Above the tabs while it's glass, so it bends them
             var l = if (pin >= 0.12f) nodes.filter { it.id != sel.id } + lens else nodes.map { if (it.id == sel.id) lens else it }
-            // The whole bar swells a touch, like iOS 26
-            if (bar) l = l.swell(cont.id, 1f + 0.03f * pr, 1f + 0.03f * pr, 1f + 0.03f * pr, Offset.Zero)
+            // What's under the drop looks magnified, more the closer it is to the middle
+            if (pin > 0.01f) {
+                for (item in l.filter { it.parentId == cont.id && (it.name == "Tab" || it.name == "Segment") }) {
+                    val ov = (1f - abs(item.x + item.w / 2f - cx) / (item.w * 0.8f)).coerceIn(0f, 1f)
+                    val z = 1f + 0.15f * pin * ov
+                    if (z > 1.002f) l = l.swell(item.id, z, z, z, Offset.Zero)
+                }
+            }
             l
         }
         IosKind.SHEET, IosKind.BANNER -> nodes.moveTree(root.id, Offset(0f, pull.y))

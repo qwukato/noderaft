@@ -409,6 +409,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     val iosPress = remember { Animatable(0f) }
     val iosPull = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
     val iosPos = remember { Animatable(0f) }
+    // The finger's sideways speed, smoothed: raw touch speeds jump from event to event and would make a drop shiver
+    val iosSpeed = remember { Animatable(0f) }
     val iosSerial = remember { intArrayOf(0) }
     var rippleAt by remember { mutableStateOf(Offset.Zero) }
     val rippleGrow = remember { Animatable(0f) }
@@ -907,7 +909,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         if (hasLoading) list = liveMotion(list, clock)
         val ph = pressNow(list)
         if (ph != null) list = pressedLook(list, ph, pressProg.value.coerceIn(0f, 1f))
-        iosT?.let { t -> list = iosLook(list, t, iosPress.value, iosPull.value, iosPos.value, ::fit) }
+        iosT?.let { t -> list = iosLook(list, t, iosPress.value, iosPull.value, iosPos.value, ::fit, speed = iosSpeed.value) }
         return list to ph
     }
 
@@ -1033,6 +1035,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             if (ios != null) {
                                 iosT = ios
                                 scope.launch { iosPull.snapTo(Offset.Zero) }
+                                scope.launch { iosSpeed.snapTo(0f) }
                                 scope.launch {
                                     iosPos.snapTo(if (ios.kind == IosKind.SWITCH || ios.kind == IosKind.LENS) ios.start else 0f)
                                     // The lens slides to the finger
@@ -1111,6 +1114,14 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             var lastTime = down.uptimeMillis
                             var iosItem: String? = ios?.let { iosItemAt(listS, it, w0)?.id }
                             var iosRow = ios?.let { t -> if (t.kind == IosKind.PICKER) t.start.roundToInt() else iosLensIndex(listS, t, t.start)?.first } ?: 0
+                            /** On an iOS button only a move along a way the page can scroll scrolls it (a sideways drag keeps the press). */
+                            fun iosScrollsAlong(d: Offset): Boolean {
+                                val vertical = abs(d.y) >= abs(d.x)
+                                return scs.any { sc ->
+                                    val r = rangeOf(sc)
+                                    if (vertical) r.y > 0.5f && sc.overflow != 2 else r.x > 0.5f && (sc.overflow == 2 || sc.overflow == 3)
+                                }
+                            }
                             fun iosMove(pScreen: Offset) {
                                 val t0 = iosT?.takeIf { it.serial == ios?.serial } ?: return
                                 val w = toWorld(pScreen)
@@ -1119,11 +1130,12 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 val d = w - w0
                                 val cur = scrolledOf(nodesNow.value)
                                 val root = cur.firstOrNull { it.id == t0.root }
+                                scope.launch { iosSpeed.animateTo(vel.x.coerceIn(-4000f, 4000f), spring(dampingRatio = 1f, stiffness = 220f)) }
                                 when (t0.kind) {
                                     IosKind.GLASS, IosKind.DIM, IosKind.HIGHLIGHT, IosKind.STEPPER, IosKind.NONE -> {
                                         // Like UIKit: the press holds while the finger stays near the part, and comes back when it returns
                                         val part = cur.firstOrNull { it.id == (t0.target ?: t0.root) }
-                                        val inside = part == null || part.rect().inflate(44f).contains(w)
+                                        val inside = part == null || part.rect().inflate(70f).contains(w)
                                         if (inside != t0.inside) {
                                             if (!inside) repeatJob?.cancel()
                                             scope.launch { iosPress.animateTo(if (inside) 1f else 0f, spring(dampingRatio = if (inside) 0.55f else 1f, stiffness = 500f)) }
@@ -1131,7 +1143,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                         iosT = t0.copy(at = w, vel = vel, inside = inside)
                                         if (t0.kind == IosKind.GLASS && part != null) {
                                             // The drop of glass is pulled after the finger, never far
-                                            val lim = (min(part.w, part.h) * 0.3f).coerceIn(6f, 16f)
+                                            val lim = (min(part.w, part.h) * 0.45f).coerceIn(8f, 22f)
                                             scope.launch {
                                                 if (inside) iosPull.snapTo(Offset(rubber(d.x, lim), rubber(d.y, lim)))
                                                 else iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.45f, stiffness = 300f))
@@ -1192,6 +1204,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             /** The finger lifted: true when the iOS part did everything itself (no tap to run). */
                             fun iosRelease(t: IosTouch, wUp: Offset, vel: Offset): Boolean {
                                 val s = t.serial
+                                scope.launch { iosSpeed.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 300f)) }
                                 val cur = scrolledOf(nodesNow.value)
                                 val root = cur.firstOrNull { it.id == t.root }
                                 fun hide(id: String) { compFrom = null; nodes = nodes.map { if (it.id == id) it.copy(visible = false) else it } }
@@ -1329,7 +1342,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                             // On drag: the interaction runs as soon as the finger moves
                                             Haptics.play(Haptic.TICK)
                                             perform(dragR.second, dragR.first.id)
-                                        } else if (!slider && !iosOwns && scs.isNotEmpty() && !edgeStart) {
+                                        } else if (!slider && !iosOwns && scs.isNotEmpty() && !edgeStart && (ios == null || iosScrollsAlong(ch.position - down.position))) {
                                             scrolling = true
                                             release()
                                             // Scrolling takes the finger from an iOS button

@@ -72,15 +72,15 @@ private fun withA(c: Long, a: Int): Long = (c and 0xFFFFFFL) or (a.toLong() shl 
 
 /** Liquid Glass as iOS uses it on bars and buttons: soft shadow, light frost, the rim lit from the top left. */
 fun iosGlass(clear: Boolean = false, depth: Float = 14f): List<Effect> = listOf(
-    Effect(EffectType.DROP_SHADOW, color = 0x14000000L, y = 8f, blur = 32f),
-    Effect(EffectType.GLASS, blur = if (clear) 1f else 6f, refraction = 70f, depth = depth, dispersion = 30f, light = 75f),
+    Effect(EffectType.DROP_SHADOW, color = 0x12000000L, y = 6f, blur = 24f),
+    Effect(EffectType.GLASS, blur = if (clear) 0.5f else 5f, refraction = 75f, depth = depth, dispersion = 15f, light = 80f),
 )
 
 /** Colours of glass parts in light or dark appearance (glass over dark content goes dark, with white content). */
 private class Look(val dark: Boolean) {
     val label = if (dark) IOS.white else IOS.label
     val secondary = if (dark) 0x99EBEBF5L else IOS.secondaryLabel
-    val glass = if (dark) 0x661C1C1EL else GLASS_FILL
+    val glass = if (dark) 0x2E1C1C1EL else GLASS_FILL
     val panel = if (dark) 0xB31C1C1EL else 0xBFFFFFFFL
     val selection = if (dark) 0x33FFFFFFL else IOS.fill3
     val dotOn = if (dark) 0xFFFFFFFFL else 0xE6000000L
@@ -91,8 +91,8 @@ private val appearanceProp = ChoiceProp("appearance", { tr("Appearance", "Офо
 private fun Map<String, String>.look() = Look(this["appearance"] == "dark")
 
 /** The fill on top of glass: white, mostly see-through ("regular" is a bit milkier than "clear"). */
-private const val GLASS_FILL = 0x8CFFFFFFL
-private const val GLASS_FILL_CLEAR = 0x26FFFFFFL
+private const val GLASS_FILL = 0x4DFFFFFFL
+private const val GLASS_FILL_CLEAR = 0x14FFFFFFL
 
 /** SF Pro tracking (pt), halved for the stand-in sans. */
 private fun tracking(size: Float): Float = 0.5f * when {
@@ -956,19 +956,30 @@ val IosNotification = ios(
 private fun B.statusBar(x: Float, y: Float, parent: String?, w: Float, dark: Boolean = false): String {
     val c = if (dark) IOS.white else IOS.label
     val f = frame(tr("Status bar", "Статус-бар"), x, y, w, 54f, parent)
-    // Time centred in the left "ear", glyphs in the right one (iPhone with Dynamic Island)
+    // Everything sits on the Dynamic Island's middle line; the time in the left "ear", the indicators in the right one
+    val cy = 29.5f
     val ear = (w - 126f) / 2f
-    label("Time", 0f, 14f, ear, 26f, "9:41", f, 17f, 600, c)
-    val sx = w - ear / 2f - 38f
-    for (i in 0 until 4) rect("Signal", sx + i * 4.6f, 27f - (4 + i * 2.6f), 3f, 4f + i * 2.6f, f, c, 1f)
+    label("Time", 0f, cy - 13f, ear, 26f, "9:41", f, 17f, 600, c)
+    val sw = 19.2f
+    val ww = 17.1f
+    val bw = 27.4f
+    val gap = 6.6f
+    var sx = w - ear / 2f - (sw + ww + bw + gap * 2f) / 2f
+    // Cellular: four bars, 3 pt wide
+    val cell = frame("Cellular", sx, cy - 6.1f, sw, 12.2f, f)
+    listOf(4f, 6.4f, 8.8f, 12.2f).forEachIndexed { i, h -> rect("Bar", i * 5.4f, 12.2f - h, 3f, h, cell, c, 1f) }
+    sx += sw + gap
+    // Wi‑Fi: the symbol, 17 × 12 pt
     val wp = Path()
-    for (r in listOf(10.5f, 7f, 3.5f)) wp.arcTo(Rect(12f - r, 13f - r, 12f + r, 13f + r), 225f, 90f, true)
-    path("Wi‑Fi", sx + 13f, 11f, f, wp, stroke = StrokeStyle(c, 2.2f, cap = 1), closed = false)
-    dot("Wi‑Fi dot", sx + 23.5f, 23.5f, 3f, f, c)
-    val bx = sx + 41f
-    rect("Battery", bx, 17.5f, 25f, 12f, f, 0x00000000L, 3.5f, StrokeStyle(withA(c, 0x59), 1f, align = 1))
-    rect("Charge", bx + 2f, 19.5f, 21f, 8f, f, c, 2f)
-    rect("Cap", bx + 26f, 21.5f, 1.5f, 4f, f, withA(c, 0x66), 0.75f)
+    IosSymbols.path24("wifi")?.let { p -> wp.addPath(p, Offset(-0.857f, -3.99f)) }
+    wp.transform(Matrix().apply { scale(ww / 22.29f, ww / 22.29f) })
+    path("Wi‑Fi", sx, cy - 6.15f, f, wp, fill = c)
+    sx += ww + gap
+    // Battery: outline at 35 %, full charge, the cap at 40 %
+    val bat = frame("Battery", sx, cy - 6.5f, bw, 13f, f)
+    rect("Body", 0f, 0f, 25f, 13f, bat, 0x00000000L, 4.3f, StrokeStyle(withA(c, 0x59), 1f, align = 1))
+    rect("Charge", 2f, 2f, 21f, 9f, bat, c, 2.5f)
+    rect("Cap", 26f, 4.4f, 1.4f, 4.2f, bat, withA(c, 0x66), 0.7f)
     return f
 }
 
