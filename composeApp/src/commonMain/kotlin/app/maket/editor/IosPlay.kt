@@ -288,7 +288,7 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
             val g = target ?: return nodes
             val m = min(g.w, g.h).coerceAtLeast(1f)
             // Interactive glass swells under the finger (a few points, so wide bars barely change)…
-            val grow = (m * 0.2f).coerceIn(4f, 13f) * pr
+            val grow = (m * 0.17f).coerceIn(4f, 10f) * pr
             // …and is pulled toward it like a drop: longer along the pull, thinner across it
             val ax = abs(pull.x) / g.w.coerceAtLeast(1f)
             val ay = abs(pull.y) / m
@@ -300,8 +300,10 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
         IosKind.DIM -> {
             val g = target ?: return nodes
             val p = iosProps(root)
-            val to = if (g.id != root.id || p["style"] == "plain") 0.3f else 0.7f
-            nodes.edit(g.id) { it.copy(opacity = it.opacity * (1f - (1f - to) * pin)) }
+            // A button with a background darkens it; text and symbols alone fade, as UIKit does
+            val filled = g.fills.any { it.visible } && p["style"] != "plain"
+            if (filled) nodes.edit(g.id) { it.copy(fills = it.fills + Fill(alpha(0x2E000000L, pin))) }
+            else nodes.edit(g.id) { it.copy(opacity = it.opacity * (1f - 0.7f * pin)) }
         }
         IosKind.HIGHLIGHT, IosKind.STEPPER -> {
             val g = target ?: return nodes
@@ -339,7 +341,7 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
                 "indigo" -> IOS.indigo; "black" -> IOS.label; else -> IOS.green
             }
             val f = pos
-            val k = 1f + 0.32f * pr
+            val k = 1f + 0.26f * pr
             val stretch = (abs(t.vel.x) * 0.012f).coerceAtMost(knob.w * 0.35f) * pin
             val nw = knob.w * k + stretch
             val nh = knob.h * k
