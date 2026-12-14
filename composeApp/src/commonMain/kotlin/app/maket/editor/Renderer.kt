@@ -177,7 +177,29 @@ class RenderEnv(
 ) {
     /** Everything painted so far, in order — background blur re-paints it blurred. */
     val drawn = mutableListOf<Node>()
+    /** The clip each of [drawn] was painted under (the frames around it that clip; null = none). */
+    val drawnClip = mutableListOf<Rect?>()
+    /** The clip of the frames being painted into right now (world, upright box). */
+    var clip: Rect? = null
     var inBackdrop = false
+
+    fun remember(n: Node) {
+        drawn += n
+        drawnClip += clip
+    }
+
+    /** Re-paints what was drawn before, as it was clipped, skipping what lies outside [area]. */
+    fun DrawScope.paintBehind(history: Int, area: Rect, tree: Map<String?, List<Node>>) {
+        for (i in 0 until history) {
+            val n = drawn[i]
+            if (!n.paintBounds().overlaps(area)) continue
+            val c = drawnClip[i]
+            if (c != null) {
+                if (!c.overlaps(area)) continue
+                clipRect(c.left, c.top, c.right, c.bottom) { drawNode(n, tree, this@RenderEnv) }
+            } else drawNode(n, tree, this@RenderEnv)
+        }
+    }
 }
 
 /** Outline path of a node in world coordinates (rotation not applied). */
@@ -445,7 +467,8 @@ private fun DrawScope.drawBackgroundBlur(node: Node, path: Path, fx: List<app.ma
     if (env.inBackdrop) return
     val e = fx.firstOrNull { it.visible && it.type == app.maket.model.EffectType.BACKGROUND_BLUR && it.blur > 0f } ?: return
     val c = node.center()
-    val history = env.drawn.toList()
+    val history = env.drawn.size
+    val area = node.paintBounds().inflate(e.blur * 3f + 2f)
     withTransform({
         rotate(node.rotation, c)
         clipPath(path)
@@ -455,7 +478,7 @@ private fun DrawScope.drawBackgroundBlur(node: Node, path: Path, fx: List<app.ma
         try {
             drawBlurredLayer(node.bounds(), e.blur, env.pixelScale) {
                 if (env.background.alpha > 0f) drawRect(env.background, Offset(node.x - e.blur * 3f, node.y - e.blur * 3f), Size(node.w + e.blur * 6f, node.h + e.blur * 6f))
-                history.forEach { drawNode(it, tree, env) }
+                with(env) { paintBehind(history, area, tree) }
             }
         } finally {
             env.inBackdrop = false
@@ -499,10 +522,11 @@ private fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.mode
     val ex = abs(hw * cs) + abs(hh * sn)
     val ey = abs(hw * sn) + abs(hh * cs)
     val region = Rect(c.x - ex - 1f, c.y - ey - 1f, c.x + ex + 1f, c.y + ey + 1f)
-    val history = env.drawn.toList()
+    val history = env.drawn.size
+    val area = region.inflate(spec.frost * 3f + 2f)
     val behind: DrawScope.() -> Unit = {
-        if (env.background.alpha > 0f) drawRect(env.background, Offset(region.left - spec.frost * 3f, region.top - spec.frost * 3f), Size(region.width + spec.frost * 6f, region.height + spec.frost * 6f))
-        history.forEach { drawNode(it, tree, env) }
+        if (env.background.alpha > 0f) drawRect(env.background, Offset(area.left, area.top), Size(area.width, area.height))
+        with(env) { paintBehind(history, area, tree) }
     }
     val paint: DrawScope.() -> Unit = {
         env.inBackdrop = true
@@ -765,7 +789,7 @@ fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEn
             c.restore()
         }
     } else body()
-    if (env.trackBackdrop && !env.inBackdrop && node.type != NodeType.GROUP && node.type != NodeType.FRAME) env.drawn += node
+    if (env.trackBackdrop && !env.inBackdrop && node.type != NodeType.GROUP && node.type != NodeType.FRAME) env.remember(node)
 }
 
 private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>, tree: Map<String?, List<Node>>, env: RenderEnv, alpha: Float) {
@@ -785,9 +809,18 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
                 drawInnerShadows(node, path, fx, alpha)
             }
             // The frame's own paint is part of what children with background blur see
-            if (env.trackBackdrop && !env.inBackdrop) env.drawn += node.copy(id = node.id + "#fill", effects = emptyList(), shadow = null, strokes = emptyList())
+            if (env.trackBackdrop && !env.inBackdrop) env.remember(node.copy(id = node.id + "#fill", effects = emptyList(), shadow = null, strokes = emptyList()))
             val kids = tree[node.id].orEmpty()
             if (kids.isNotEmpty()) {
+                val outerClip = env.clip
+                if (node.clip && env.trackBackdrop && !env.inBackdrop) {
+                    // What the frame lets through, for layers that look behind themselves later
+                    val hw = node.w / 2f; val hh = node.h / 2f
+                    val r = node.rotation * (PI.toFloat() / 180f)
+                    val ex = abs(hw * cos(r)) + abs(hh * sin(r)); val ey = abs(hw * sin(r)) + abs(hh * cos(r))
+                    val box = Rect(c.x - ex, c.y - ey, c.x + ex, c.y + ey)
+                    env.clip = outerClip?.intersect(box) ?: box
+                }
                 if (node.clip) {
                     if (node.rotation == 0f && node.cornerRadius <= 0f && node.cornerRadii.none { it > 0f } && node.type == NodeType.FRAME) {
                         // A square, upright frame: a rectangle clip is far cheaper than a path clip
@@ -802,6 +835,7 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
                 } else {
                     drawNodes(kids, tree, env, alpha)
                 }
+                env.clip = outerClip
             }
             rot(node.rotation, c) {
                 node.strokes.forEach { s -> drawStrokeStyled(path, s, alpha, open = false, node = node) }
