@@ -267,14 +267,15 @@ class PlayIosTest {
                 fun lib(key: String) = app.maket.editor.AllLibrary.first { it.key == key }
                 val bg = Node(newId(), NodeType.FRAME, "Screen", null, 0f, 0f, 430f, 520f, fills = listOf(Fill(type = FillType.LINEAR, angle = 70f, stops = listOf(GradientStop(0f, 0xFFFF9A8B), GradientStop(0.5f, 0xFF7F5AF0), GradientStop(1f, 0xFF2CB67D)))))
                 val deco = (0 until 9).map { i -> Node(newId(), NodeType.TEXT, "T", bg.id, 10f, 10f + i * 56f, 420f, 50f, text = "Photos · Music · Maps", fontSize = 40f, fontWeight = 800, fills = listOf(Fill(0x66FFFFFF))) }
+                val rootOf = HashMap<String, String>()
                 fun place(key: String, x: Float, y: Float, extra: Map<String, String> = emptyMap()): List<Node> {
                     val item = lib(key); val p = item.param!!
                     val props = item.startProps() + extra
-                    return p.build(Offset(x, y), props).mapIndexed { i, n -> if (i == 0) n.copy(parentId = bg.id, libKey = p.id, libProps = props) else n }
+                    return p.build(Offset(x, y), props).mapIndexed { i, n -> if (i == 0) { rootOf[key] = n.id; n.copy(parentId = bg.id, libKey = p.id, libProps = props) } else n }
                 }
                 val base = fit(listOf(bg) + deco + place("ios-tabbar", 0f, 30f) + place("ios-btn-glass", 30f, 150f) + place("ios-btn-circle", 200f, 140f) +
                     place("ios-toggle", 30f, 240f) + place("ios-segmented", 20f, 300f) + place("ios-slider", 30f, 380f)).normalized()
-                fun root(key: String) = base.first { it.libKey == key }
+                fun root(key: String) = base.first { it.id == rootOf[key] }
                 fun touchAt(key: String, fx: Float, fy: Float): Pair<app.maket.editor.IosTouch, Offset> {
                     val r = root(key); val w = Offset(r.x + r.w * fx, r.y + r.h * fy)
                     return app.maket.editor.iosTouchStart(base, playHit(base, bg.id, w)!!, w, bg.id, 1)!! to w
