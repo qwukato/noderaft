@@ -1144,7 +1144,7 @@ internal fun iosSquish(hit: PlayHit): Pair<String, Float>? {
 internal fun iosHighlight(hit: PlayHit): Long? {
     val key = hit.root?.libKey ?: return null
     return when (key) {
-        "ios-list", "ios-menu", "ios-action-sheet" -> 0xFF000000L
+        "ios-list", "ios-menu", "ios-action-sheet", "ios-keyboard" -> 0xFF000000L
         "ios-button" -> if ((componentFor(key)?.defaults.orEmpty() + hit.root.libProps)["style"] in setOf("glass", "plain", "gray", "tinted")) 0xFF000000L else 0xFFFFFFFFL
         "ios-alert", "ios-edit-menu", "ios-pulldown", "ios-date-compact" -> 0xFF000000L
         else -> null
