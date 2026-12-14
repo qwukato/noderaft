@@ -1232,7 +1232,7 @@ internal fun tapIos(nodes: List<Node>, hit: PlayHit, w: Offset, fit: (List<Node>
             // The day's number is the text inside its cell
             val dayIds = date?.let { dn -> nodes.filter { it.parentId == dn.id }.map { it.id }.toSet() + dn.id }.orEmpty()
             val d = nodes.firstOrNull { it.type == NodeType.TEXT && it.parentId in dayIds }?.text?.trim()?.toIntOrNull() ?: return TapOutcome(nodes)
-            if (kotlin.math.abs(date.y + date.h / 2f - w.y) > 26f) return TapOutcome(nodes)
+            if (kotlin.math.abs(date!!.y + date.h / 2f - w.y) > 26f) return TapOutcome(nodes)
             set("day" to d.toString())
         }
         "ios-alert" -> if (named("Button") != null) hide() else TapOutcome(nodes, consumed = true)
