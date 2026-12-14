@@ -2,6 +2,15 @@
 
 A short list of what changed in each version. The newest version is at the top.
 
+## 1.10.0
+
+- **Liquid Glass like iOS:** clear and crisp, no more breaking at high depth or splay, exports to PNG
+- **iOS 26 kit:** components resize and centre text properly, accurate status bar
+- **iOS physics in Play mode:** glass that stretches after your finger, draggable switches and sliders, a tab bar drop that slides and tints icons, swipeable sheets, a spinning picker, key pop-ups
+- **1000+ iOS-style icons** in categories, with search
+- **SF fonts:** an iOS tab in fonts, add Apple's files or use a close stand-in
+- Fixes and more
+
 ## 1.9.0
 
 - **Prototype mode like Figma:** connect screens with ⊕ or by picking a frame, triggers, overlays, flows, scrolling
