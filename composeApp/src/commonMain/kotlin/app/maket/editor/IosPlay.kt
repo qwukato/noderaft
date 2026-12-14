@@ -119,7 +119,7 @@ private val pressShadow = Effect(EffectType.DROP_SHADOW, color = 0x1F000000L, y 
  */
 private fun lensEffects(h: Float) = listOf(
     pressShadow,
-    Effect(EffectType.GLASS, blur = 0f, refraction = 90f, depth = (h * 0.22f).coerceIn(5f, 12f), dispersion = 10f, light = 90f),
+    Effect(EffectType.GLASS, blur = 0f, refraction = 60f, depth = (h * 0.16f).coerceIn(4f, 8f), dispersion = 8f, light = 90f),
 )
 
 // ------------------------------------------------------------------ starting a touch
