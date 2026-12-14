@@ -415,7 +415,8 @@ fun squishOf(nodes: List<Node>, hit: PlayHit): Pair<String, Float>? = squishUpri
 private fun squishUpright(nodes: List<Node>, hit: PlayHit): Pair<String, Float>? {
     if (!hit.feedback) return null
     val key = hit.root?.libKey
-    if (key?.startsWith("ios-") == true) return iosSquish(hit)
+    // iOS parts answer through their own motion (IosPlay), never a Material squish
+    if (key?.startsWith("ios-") == true) return null
     if (key == "p-slider" || key == "p-text-field" || key == "tf-error" || key == "tabs") return null
     val tree = buildTree(nodes)
     if (hit.unit.isSwitchLike(tree)) return null
@@ -461,11 +462,8 @@ private fun stateLayerUpright(nodes: List<Node>, hit: PlayHit): StateLayer? {
     val tree = buildTree(nodes)
     val u = byId[hit.unit.id] ?: hit.unit
     val c = hit.container?.let { byId[it.id] }
-    if (key?.startsWith("ios-") == true) {
-        // iOS: rows and menu items go grey, buttons dim or brighten; switches and sliders show it in the knob
-        val col = iosHighlight(hit) ?: return null
-        return StateLayer((c ?: u).outline(), col)
-    }
+    // iOS: no state layer at all (rows light up inside their own shape, glass swells — see IosPlay)
+    if (key?.startsWith("ios-") == true) return null
     fun circle(cc: Offset, r: Float) = Path().apply { addOval(Rect(cc.x - r, cc.y - r, cc.x + r, cc.y + r)) }
     fun pill(r: Rect, rad: Float) = Path().apply { addRoundRect(RoundRect(r, CornerRadius(rad, rad))) }
     if (u.isSwitchLike(tree)) {

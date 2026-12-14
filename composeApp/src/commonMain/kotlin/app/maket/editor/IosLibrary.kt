@@ -106,7 +106,7 @@ internal fun B.itext(
     color: Long = IOS.label, width: Float? = null, align: TextAlignment = TextAlignment.LEFT,
 ): String = node(Node(
     newId(), NodeType.TEXT, name, null, 0f, 0f, width ?: 10f, size * 1.2f,
-    text = text, fontSize = size, fontWeight = weight, font = FontKind.SANS, fills = listOf(Fill(color)),
+    text = text, fontSize = size, fontWeight = weight, font = FontKind.SANS, fontFamily = "SF Pro", fills = listOf(Fill(color)),
     autoWidth = width == null, textAlign = align, letterSpacing = tracking(size),
 ), x, y, parent)
 
@@ -487,7 +487,7 @@ val IosStepper = ios(
     val w = if (caption.isBlank()) sw else v.wide(280f, sw + 60f)
     val f = frame(tr("Stepper", "Степпер"), 0f, 0f, w, 32f)
     if (caption.isNotBlank()) label("Value", 0f, 0f, w - sw - 12f, 32f, "$caption: $value", f, 17f, 400, IOS.label, TextAlignment.LEFT)
-    val s = frame("Stepper", w - sw, 0f, sw, 32f, f, fill = IOS.fill3, radius = 16f)
+    val s = frame("Stepper", w - sw, 0f, sw, 32f, f, fill = IOS.fill3, radius = 16f, clip = true)
     val minus = cell("Minus", 0f, 0f, sw / 2f, 32f, s)
     glyph("minus", 0f, 0f, minus, if (value <= lo) IOS.gray3 else IOS.label, 18f)
     rect("Divider", sw / 2f - 0.5f, 8f, 1f, 16f, s, IOS.separator)
@@ -772,13 +772,17 @@ val IosPicker = ios(
     val rowH = 34f
     val f = frame(tr("Picker", "Колесо выбора"), 0f, 0f, w, rowH * 7f, fill = IOS.white, radius = 26f, clip = true)
     rect("Selection", 8f, rowH * 3f, w - 16f, rowH, f, IOS.fill4, 10f)
-    for (k in -3..3) {
-        val i = sel + k
+    // Where the wheel is (in rows; fractional while it spins in Play mode)
+    val c = v["_c"]?.toFloatOrNull() ?: sel.toFloat()
+    val mid = c.roundToInt()
+    for (i in mid - 4..mid + 4) {
         if (i !in items.indices) continue
+        val k = i - c
         val d = kotlin.math.abs(k)
-        val size = when (d) { 0 -> 22f; 1 -> 20f; 2 -> 18f; else -> 16f }
-        val col = when (d) { 0 -> IOS.label; 1 -> 0xB3000000L; 2 -> 0x66000000L; else -> 0x33000000L }
-        label("Option", 0f, rowH * (3 + k), w, rowH, items[i], f, size, if (d == 0) 500 else 400, col)
+        if (d > 3.6f) continue
+        val size = (22f - 2f * d).coerceAtLeast(15f)
+        val col = withA(IOS.label, (255f - 76f * d).coerceAtLeast(40f).roundToInt())
+        label("Option", 0f, rowH * (3f + k), w, rowH, items[i], f, size, if (d < 0.5f) 500 else 400, col)
     }
 }
 
@@ -1240,34 +1244,12 @@ internal fun tapIos(nodes: List<Node>, hit: PlayHit, w: Offset, fit: (List<Node>
 }
 
 /** [n] and its parents up to (not including) [root]. */
-private fun chainUp(nodes: List<Node>, n: Node, root: Node): List<Node> {
+internal fun chainUp(nodes: List<Node>, n: Node, root: Node): List<Node> {
     val byId = nodes.associateBy { it.id }
     val out = ArrayList<Node>()
     var c = n.parentId?.let { byId[it] }
     while (c != null && c.id != root.id) { out += c; c = c.parentId?.let { byId[it] } }
     return out
-}
-
-/** iOS press feedback: glass and filled buttons swell a little (Liquid Glass), rows and keys highlight, controls don't. */
-internal fun iosSquish(hit: PlayHit): Pair<String, Float>? {
-    val key = hit.root?.libKey ?: return null
-    return when (key) {
-        "ios-button" -> hit.root.id to 1.06f
-        "ios-tabbar", "ios-navbar", "ios-toolbar", "ios-sheet" -> if (hit.unit.id != hit.root.id) hit.unit.id to 1.08f else null
-        "ios-alert", "ios-action-sheet" -> if (hit.unit.id != hit.root.id) hit.unit.id to 0.97f else null
-        else -> null
-    }
-}
-
-/** The pressed highlight colour for iOS parts (null: none). */
-internal fun iosHighlight(hit: PlayHit): Long? {
-    val key = hit.root?.libKey ?: return null
-    return when (key) {
-        "ios-list", "ios-menu", "ios-action-sheet", "ios-keyboard" -> 0xFF000000L
-        "ios-button" -> if ((componentFor(key)?.defaults.orEmpty() + hit.root.libProps)["style"] in setOf("glass", "plain", "gray", "tinted")) 0xFF000000L else 0xFFFFFFFFL
-        "ios-alert", "ios-edit-menu", "ios-pulldown", "ios-date-compact" -> 0xFF000000L
-        else -> null
-    }
 }
 
 /** Frames of the iOS activity indicator's spin (8 steps a second). */

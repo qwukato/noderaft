@@ -60,7 +60,7 @@ fun FontKind.title(): String = when (this) {
 }
 
 /** Name of the font a text layer uses, as shown in the picker button. */
-fun app.maket.model.Node.fontTitle(): String = fontFamily?.takeIf { FontRegistry.family(it) != null } ?: font.title()
+fun app.maket.model.Node.fontTitle(): String = fontFamily?.takeIf { FontRegistry.family(it) != null || IosFonts.face(it) != null } ?: font.title()
 
 /**
  * Font browser: built-in fonts, fonts you added, Google Fonts (downloaded on demand) and
@@ -88,7 +88,7 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             Text(tr("Fonts", "Шрифты"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 8.dp, bottom = 16.dp))
-            ConnectedToggle(listOf(tr("On device", "На устройстве"), "Google Fonts"), tab, { tab = it })
+            ConnectedToggle(listOf(tr("On device", "На устройстве"), "iOS", "Google Fonts"), tab, { tab = it })
             Spacer(Modifier.height(12.dp))
             // Search
             Row(
@@ -98,7 +98,7 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
                 Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
                 Spacer(Modifier.width(12.dp))
                 Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text(if (tab == 1) tr("Any Google Fonts family", "Любое семейство Google Fonts") else tr("Search fonts", "Поиск шрифтов"), color = colors.onSurfaceVariant)
+                    if (query.isEmpty()) Text(if (tab == 2) tr("Any Google Fonts family", "Любое семейство Google Fonts") else tr("Search fonts", "Поиск шрифтов"), color = colors.onSurfaceVariant)
                     BasicTextField(query, { query = it }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary), modifier = Modifier.fillMaxWidth())
                 }
             }
@@ -135,6 +135,36 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
                         val selected = if (kind != null) n?.fontFamily == null && n?.font == kind else n?.fontFamily == name
                         FontRow(name, fam, selected, i == 0, i == all.lastIndex, subtitle = if (kind == null) tr("Added by you", "Добавлен вами") else tr("Built in", "Встроенный")) {
                             if (kind != null) applyKind(kind) else applyFamily(name)
+                        }
+                    }
+                } else if (tab == 1) {
+                    item { IosFontsHeader(state, scope, onApply = { if (n != null) applyFamily(it) }) }
+                    val faces = IosFonts.faces.filter { q.isEmpty() || q in it.name.lowercase() || q in it.standIn.lowercase() }
+                    items(faces.size, key = { faces[it].name }) { i ->
+                        val f = faces[i]
+                        @Suppress("UNUSED_VARIABLE") val v = FontRegistry.version.value
+                        val apple = IosFonts.hasApple(f)
+                        val standIn = FontRegistry.has(f.standIn)
+                        FontRow(
+                            f.name, FontRegistry.family(f.name) ?: FontFamily.Default, n?.fontFamily == f.name, i == 0, i == faces.lastIndex,
+                            subtitle = when {
+                                busy == f.name -> tr("Downloading ${f.standIn}…", "Загрузка ${f.standIn}…")
+                                apple -> f.about() + " · " + tr("Apple's font", "шрифт Apple")
+                                standIn -> f.about() + " · " + tr("shown with ${f.standIn} until you add it", "пока показан ${f.standIn}")
+                                else -> f.about()
+                            },
+                            loading = busy == f.name,
+                        ) {
+                            if (apple || standIn) applyFamily(f.name)
+                            else if (busy == null) {
+                                busy = f.name
+                                scope.launch {
+                                    val ok = IosFonts.ensure(f)
+                                    busy = null
+                                    if (ok) applyFamily(f.name)
+                                    else state.toast(tr("No connection: ${f.standIn} couldn't be downloaded", "Нет сети: не удалось скачать ${f.standIn}"))
+                                }
+                            }
                         }
                     }
                 } else {
@@ -226,5 +256,50 @@ private fun FontRow(
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         if (trailing != null) trailing() else if (selected) Icon(Icons.Outlined.Check, null, tint = colors.onSecondaryContainer)
+    }
+}
+
+
+/** Where Apple's SF fonts come from, and a button to add their files. */
+@Composable
+private fun IosFontsHeader(state: EditorState, scope: kotlinx.coroutines.CoroutineScope, onApply: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    LaunchedEffect(Unit) { IosFonts.ensure() }
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+            .background(colors.surfaceContainerHigh).padding(16.dp),
+    ) {
+        Text(tr("San Francisco and New York", "San Francisco и New York"), style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            tr(
+                "iOS components use SF Pro (Text under 20 pt, Display from 20 pt, like on iPhone). Apple doesn't allow building its fonts into other apps — download them from Apple and add the .otf files (or a .zip of them) here. Until then a very close open font stands in.",
+                "Компоненты iOS используют SF Pro (Text до 20 pt, Display от 20 pt, как на iPhone). Apple не разрешает встраивать свои шрифты в другие приложения — скачайте их у Apple и добавьте сюда файлы .otf (или .zip с ними). А пока вместо них показан очень похожий открытый шрифт.",
+            ),
+            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.OutlinedButton(onClick = { runCatching { uri.openUri("https://developer.apple.com/fonts/") } }) {
+                Text(tr("Apple's fonts", "Шрифты Apple"))
+            }
+            FilledTonalButton(onClick = {
+                scope.launch {
+                    val file = pickAnyFile(listOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-otf", "application/zip", "application/octet-stream")) ?: return@launch
+                    val added = FontRegistry.import(file.first, file.second)
+                    if (added.isEmpty()) state.toast(tr("No .ttf or .otf fonts found in this file", "В файле не нашлось шрифтов .ttf или .otf"))
+                    else {
+                        state.toast(tr("Added: ${added.joinToString()}", "Добавлено: ${added.joinToString()}"))
+                        state.refitTexts()
+                        IosFonts.faces.firstOrNull { f -> added.any { it in f.apple } }?.let { onApply(it.name) }
+                    }
+                }
+            }) {
+                Icon(Icons.Outlined.FileUpload, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(tr("Add SF files", "Добавить файлы SF"))
+            }
+        }
     }
 }

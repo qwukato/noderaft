@@ -91,7 +91,7 @@ fun Node.textStyle(scale: Float = 1f): TextStyle = TextStyle(
     fontSize = (fontSize * scale).sp,
     fontWeight = FontWeight(fontWeight.coerceIn(100, 900)),
     fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
-    fontFamily = FontRegistry.family(fontFamily) ?: font.family(),
+    fontFamily = FontRegistry.family(fontFamily, fontSize) ?: font.family(),
     letterSpacing = (letterSpacing * scale).sp,
     textDecoration = androidx.compose.ui.text.style.TextDecoration.combine(listOfNotNull(
         if (textDecoration and 1 != 0) androidx.compose.ui.text.style.TextDecoration.Underline else null,

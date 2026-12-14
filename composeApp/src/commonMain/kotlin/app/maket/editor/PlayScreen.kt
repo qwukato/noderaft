@@ -2,6 +2,7 @@ package app.maket.editor
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.spring
@@ -403,6 +404,12 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     var pressUnit by remember { mutableStateOf<String?>(null) }
     var pressFrame by remember { mutableStateOf<String?>(null) }
     val pressProg = remember { Animatable(0f) }
+    // iOS parts: the touch and its three springs (press, elastic pull / swipe, position) — see IosPlay
+    var iosT by remember { mutableStateOf<IosTouch?>(null) }
+    val iosPress = remember { Animatable(0f) }
+    val iosPull = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val iosPos = remember { Animatable(0f) }
+    val iosSerial = remember { intArrayOf(0) }
     var rippleAt by remember { mutableStateOf(Offset.Zero) }
     val rippleGrow = remember { Animatable(0f) }
     val rippleAlpha = remember { Animatable(0f) }
@@ -900,6 +907,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         if (hasLoading) list = liveMotion(list, clock)
         val ph = pressNow(list)
         if (ph != null) list = pressedLook(list, ph, pressProg.value.coerceIn(0f, 1f))
+        iosT?.let { t -> list = iosLook(list, t, iosPress.value, iosPull.value, iosPos.value, ::fit) }
         return list to ph
     }
 
@@ -1011,9 +1019,53 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             val dragR = reactor(ProtoTrigger.DRAG)
                             val longR = reactor(ProtoTrigger.LONG_PRESS)
                             val scs = scrollersAt(chain)
+                            // iOS parts answer with their own motion (IosPlay); everything else with the M3 press
+                            iosSerial[0]++
+                            val ios = hit?.let { iosTouchStart(listS, it, w0, f.id, iosSerial[0]) }
+                            val iosOwns = ios?.kind?.drags == true
+                            /** Runs the springs back, then lets go of the touch (unless another one started meanwhile). */
+                            fun iosSettle(s: Int, vararg anims: suspend () -> Unit) {
+                                scope.launch {
+                                    anims.map { a -> launch { a() } }.forEach { it.join() }
+                                    if (iosT?.serial == s) iosT = null
+                                }
+                            }
+                            if (ios != null) {
+                                iosT = ios
+                                scope.launch { iosPull.snapTo(Offset.Zero) }
+                                scope.launch {
+                                    iosPos.snapTo(if (ios.kind == IosKind.SWITCH || ios.kind == IosKind.LENS) ios.start else 0f)
+                                    // The lens slides to the finger
+                                    if (ios.kind == IosKind.LENS) iosPos.animateTo(w0.x, spring(dampingRatio = 0.72f, stiffness = 650f))
+                                }
+                                scope.launch {
+                                    when (ios.kind) {
+                                        // Liquid Glass: swells with a soft bounce
+                                        IosKind.GLASS, IosKind.PAGES, IosKind.LENS -> iosPress.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = 380f))
+                                        IosKind.SWITCH, IosKind.SLIDER -> iosPress.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 520f))
+                                        // Rows, menu items, keys, dimming: at once, like UIKit
+                                        else -> iosPress.snapTo(1f)
+                                    }
+                                }
+                            }
+                            // Stepper: held, it keeps counting
+                            var iosRepeated = false
+                            val repeatJob: Job? = if (ios?.kind == IosKind.STEPPER) scope.launch {
+                                delay(450)
+                                while (true) {
+                                    val cur = scrolledOf(nodesNow.value)
+                                    val h2 = playHit(cur, f.id, w0) ?: break
+                                    val out = tapComponent(cur, h2, w0, ::fit)
+                                    if (out.nodes === cur) break
+                                    iosRepeated = true
+                                    Haptics.play(Haptic.TICK)
+                                    change(unscroll(out.nodes))
+                                    delay(110)
+                                }
+                            } else null
                             // Press: squish + morph in, ripple from the finger
                             var pressJob: Job? = null
-                            if (hit != null) {
+                            if (hit != null && ios == null) {
                                 pressAt = w0
                                 pressUnit = hit.unit.id
                                 pressFrame = f.id
@@ -1057,6 +1109,208 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             var cancelled = true
                             var last = down.position
                             var lastTime = down.uptimeMillis
+                            var iosItem: String? = ios?.let { iosItemAt(listS, it, w0)?.id }
+                            var iosRow = ios?.let { t -> if (t.kind == IosKind.PICKER) t.start.roundToInt() else iosLensIndex(listS, t, t.start)?.first } ?: 0
+                            fun iosMove(pScreen: Offset) {
+                                val t0 = iosT?.takeIf { it.serial == ios?.serial } ?: return
+                                val w = toWorld(pScreen)
+                                val vv = tracker.calculateVelocity()
+                                val vel = Offset(vv.x, vv.y) / pl.s
+                                val d = w - w0
+                                val cur = scrolledOf(nodesNow.value)
+                                val root = cur.firstOrNull { it.id == t0.root }
+                                when (t0.kind) {
+                                    IosKind.GLASS, IosKind.DIM, IosKind.HIGHLIGHT, IosKind.STEPPER, IosKind.NONE -> {
+                                        // Like UIKit: the press holds while the finger stays near the part, and comes back when it returns
+                                        val part = cur.firstOrNull { it.id == (t0.target ?: t0.root) }
+                                        val inside = part == null || part.rect().inflate(44f).contains(w)
+                                        if (inside != t0.inside) {
+                                            if (!inside) repeatJob?.cancel()
+                                            scope.launch { iosPress.animateTo(if (inside) 1f else 0f, spring(dampingRatio = if (inside) 0.55f else 1f, stiffness = 500f)) }
+                                        }
+                                        iosT = t0.copy(at = w, vel = vel, inside = inside)
+                                        if (t0.kind == IosKind.GLASS && part != null) {
+                                            // The drop of glass is pulled after the finger, never far
+                                            val lim = (min(part.w, part.h) * 0.3f).coerceIn(6f, 16f)
+                                            scope.launch {
+                                                if (inside) iosPull.snapTo(Offset(rubber(d.x, lim), rubber(d.y, lim)))
+                                                else iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.45f, stiffness = 300f))
+                                            }
+                                        }
+                                    }
+                                    IosKind.SWITCH -> {
+                                        iosT = t0.copy(at = w, vel = vel)
+                                        val knob = cur.firstOrNull { it.id == t0.target }
+                                        if (moved && root != null && knob != null) {
+                                            val travel = (root.w - (root.h - knob.h) - knob.w).coerceAtLeast(1f)
+                                            val f0 = clampRubber(t0.start + d.x / travel, 0f, 1f, 0.12f)
+                                            scope.launch { iosPos.snapTo(f0) }
+                                        }
+                                    }
+                                    IosKind.SLIDER -> iosT = t0.copy(at = w, vel = vel)
+                                    IosKind.LENS -> {
+                                        iosT = t0.copy(at = w, vel = vel)
+                                        scope.launch { iosPos.animateTo(w.x, spring(dampingRatio = 0.8f, stiffness = 900f)) }
+                                        val i = iosLensIndex(cur, t0, w.x)?.first
+                                        if (i != null && i != iosRow) { iosRow = i; Haptics.play(Haptic.TICK) }
+                                    }
+                                    IosKind.SHEET -> {
+                                        iosT = t0.copy(at = w, vel = vel)
+                                        scope.launch { iosPull.snapTo(Offset(0f, if (d.y > 0f) d.y else rubber(d.y, 36f))) }
+                                    }
+                                    IosKind.BANNER -> {
+                                        iosT = t0.copy(at = w, vel = vel)
+                                        scope.launch { iosPull.snapTo(Offset(0f, if (d.y < 0f) d.y else rubber(d.y, 28f))) }
+                                    }
+                                    IosKind.PICKER -> {
+                                        iosT = t0.copy(at = w, vel = vel)
+                                        if (root == null) return
+                                        val rowH = (root.h / 7f).coerceAtLeast(1f)
+                                        val p = d.y / rowH
+                                        scope.launch { iosPos.snapTo(p) }
+                                        val r = (t0.start - p).roundToInt()
+                                        if (r != iosRow) { iosRow = r; Haptics.play(Haptic.TICK) }
+                                    }
+                                    IosKind.PAGES -> {
+                                        iosT = t0.copy(at = w, vel = vel)
+                                        if (!moved || root == null) return
+                                        val pp = iosProps(root)
+                                        val n = (pp["count"]?.toFloatOrNull()?.roundToInt() ?: 5).coerceIn(2, 10)
+                                        val i = (((w.x - root.x) / root.w.coerceAtLeast(1f)) * n).toInt().coerceIn(0, n - 1) + 1
+                                        if ((pp["selected"]?.toFloatOrNull()?.roundToInt() ?: 1) != i) {
+                                            Haptics.play(Haptic.TICK)
+                                            change(nodes.withComponentProps(root.id, pp + ("selected" to "$i"), ::fit))
+                                        }
+                                    }
+                                    IosKind.SCRUB, IosKind.KEY -> {
+                                        iosT = t0.copy(at = w, vel = vel)
+                                        val it2 = iosItemAt(cur, t0, w)?.id
+                                        if (it2 != iosItem) { iosItem = it2; if (it2 != null) Haptics.play(Haptic.TICK) }
+                                    }
+                                }
+                            }
+                            /** The finger lifted: true when the iOS part did everything itself (no tap to run). */
+                            fun iosRelease(t: IosTouch, wUp: Offset, vel: Offset): Boolean {
+                                val s = t.serial
+                                val cur = scrolledOf(nodesNow.value)
+                                val root = cur.firstOrNull { it.id == t.root }
+                                fun hide(id: String) { compFrom = null; nodes = nodes.map { if (it.id == id) it.copy(visible = false) else it } }
+                                when (t.kind) {
+                                    IosKind.SWITCH -> {
+                                        if (root == null) { iosSettle(s); return true }
+                                        val pp = iosProps(root)
+                                        val was = pp["on"] == "true"
+                                        // Dragged: where the knob was let go (a flick counts); tapped: flips
+                                        val on = if (moved) iosPos.value + vel.x * 0.0012f > 0.5f else !was
+                                        if (on != was) {
+                                            Haptics.play(Haptic.CLICK)
+                                            compFrom = null
+                                            nodes = nodes.withComponentProps(root.id, pp + ("on" to on.toString()), ::fit)
+                                        }
+                                        iosSettle(s, { iosPress.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 380f)) }, { iosPos.animateTo(if (on) 1f else 0f, spring(dampingRatio = 0.68f, stiffness = 420f)) })
+                                        if (!moved) reactor(ProtoTrigger.TAP)?.let { (n, r) -> perform(r, n.id) }
+                                        return true
+                                    }
+                                    IosKind.SLIDER -> {
+                                        iosSettle(s, { iosPress.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 400f)) })
+                                        return true
+                                    }
+                                    IosKind.LENS -> {
+                                        // Snaps to the item it's over (a flick carries it a little further)
+                                        val (i, cx) = iosLensIndex(cur, t, iosPos.value + vel.x * 0.04f) ?: run { iosSettle(s); return true }
+                                        if (root != null) {
+                                            val pp = iosProps(root)
+                                            if ((pp["selected"]?.toFloatOrNull()?.roundToInt() ?: 1) != i + 1) {
+                                                Haptics.play(Haptic.CLICK)
+                                                change(nodes.withComponentProps(root.id, pp + ("selected" to "${i + 1}"), ::fit))
+                                            }
+                                        }
+                                        iosSettle(s, {
+                                            if (iosPress.value < 0.7f) iosPress.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 900f))
+                                            iosPress.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 360f))
+                                        }, { iosPos.animateTo(cx, spring(dampingRatio = 0.72f, stiffness = 420f)) })
+                                        if (!moved) reactor(ProtoTrigger.TAP)?.let { (n, r) -> perform(r, n.id) }
+                                        return true
+                                    }
+                                    IosKind.SHEET, IosKind.BANNER -> {
+                                        val sheet = t.kind == IosKind.SHEET
+                                        val off = iosPull.value.y
+                                        val away = root != null && moved && if (sheet) off > root.h * 0.28f || vel.y > 900f else off < -24f || vel.y < -500f
+                                        if (away && root != null) {
+                                            Haptics.play(Haptic.TICK)
+                                            scope.launch {
+                                                iosPull.animateTo(Offset(0f, if (sheet) root.h + 80f else -(root.h + 240f)), tween(240, easing = LinearEasing))
+                                                if (iosT?.serial == s) { hide(t.root); iosT = null; iosPull.snapTo(Offset.Zero) }
+                                            }
+                                        } else iosSettle(s, { iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.75f, stiffness = 380f)) })
+                                        return moved
+                                    }
+                                    IosKind.PICKER -> {
+                                        if (root == null || !moved) { scope.launch { iosPos.snapTo(0f) }; if (iosT?.serial == s) iosT = null; return root == null }
+                                        val n = iosProps(root)["items"].orEmpty().split(',').count { it.isNotBlank() }.coerceAtLeast(1)
+                                        val rowH = (root.h / 7f).coerceAtLeast(1f)
+                                        // Spins on with the flick, slows down and settles on a row
+                                        val proj = iosPos.value + vel.y / rowH * 0.22f
+                                        val row = (t.start - proj).roundToInt().coerceIn(0, n - 1)
+                                        scope.launch {
+                                            iosPos.animateTo(t.start - row, spring(dampingRatio = 1f, stiffness = 140f), initialVelocity = vel.y / rowH)
+                                            if (iosT?.serial == s) {
+                                                val r0 = nodes.firstOrNull { it.id == t.root }
+                                                if (r0 != null) { compFrom = null; nodes = nodes.withComponentProps(t.root, iosProps(r0) + ("selected" to "${row + 1}"), ::fit) }
+                                                iosT = null
+                                                iosPos.snapTo(0f)
+                                            }
+                                        }
+                                        return true
+                                    }
+                                    IosKind.PAGES -> {
+                                        iosSettle(s, { iosPress.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 400f)) })
+                                        return moved
+                                    }
+                                    IosKind.SCRUB -> {
+                                        iosSettle(s, { iosPress.animateTo(0f, tween(180)) })
+                                        if (!moved) return false
+                                        // Slid onto an item and let go there: it's chosen
+                                        val item = iosItemAt(cur, t, wUp)
+                                        if (item != null && root != null) {
+                                            Haptics.play(Haptic.CLICK)
+                                            val out = tapComponent(cur, PlayHit(root, item, null, emptyList()), wUp, ::fit)
+                                            if (out.nodes !== cur) change(unscroll(out.nodes))
+                                        }
+                                        return true
+                                    }
+                                    IosKind.KEY -> {
+                                        val key = iosItemAt(cur, t, wUp)
+                                        scope.launch { iosPress.snapTo(0f); if (iosT?.serial == s) iosT = null }
+                                        if (key != null) {
+                                            Haptics.play(Haptic.TICK)
+                                            if (editing != null) {
+                                                when (key.name) {
+                                                    "Delete" -> typed = typed.dropLast(1)
+                                                    "Return" -> stopEditing()
+                                                    else -> iosKeyText(cur, key)?.let { typed += it }
+                                                }
+                                                caretOn = true
+                                            }
+                                        }
+                                        return true
+                                    }
+                                    IosKind.GLASS -> {
+                                        // Even a quick tap gets the whole bounce
+                                        iosSettle(s, {
+                                            if (iosPress.value < 0.6f) iosPress.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 900f))
+                                            iosPress.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 320f))
+                                        }, { iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.42f, stiffness = 280f)) })
+                                        return false
+                                    }
+                                    // A row fades back the way a table cell does
+                                    IosKind.HIGHLIGHT -> { iosSettle(s, { iosPress.animateTo(0f, tween(320)) }); return false }
+                                    IosKind.DIM, IosKind.STEPPER -> { iosSettle(s, { iosPress.animateTo(0f, tween(200)) }); return false }
+                                    IosKind.NONE -> { iosSettle(s, { iosPress.snapTo(0f) }); return false }
+                                }
+                                @Suppress("UNREACHABLE_CODE")
+                                return false
+                            }
                             try {
                                 while (true) {
                                     // A finger held still sends nothing: wait for the long press with a timeout
@@ -1071,16 +1325,23 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                     tracker.addPosition(ch.uptimeMillis, ch.position)
                                     if (!moved && (ch.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                                         moved = true
-                                        if (!slider && dragR != null) {
+                                        if (!slider && !iosOwns && dragR != null) {
                                             // On drag: the interaction runs as soon as the finger moves
                                             Haptics.play(Haptic.TICK)
                                             perform(dragR.second, dragR.first.id)
-                                        } else if (!slider && scs.isNotEmpty() && !edgeStart) {
+                                        } else if (!slider && !iosOwns && scs.isNotEmpty() && !edgeStart) {
                                             scrolling = true
                                             release()
+                                            // Scrolling takes the finger from an iOS button
+                                            if (ios != null) {
+                                                repeatJob?.cancel()
+                                                iosT = iosT?.takeIf { it.serial == ios.serial }?.copy(inside = false)
+                                                iosSettle(ios.serial, { iosPress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 600f)) }, { iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.6f, stiffness = 400f)) })
+                                            }
                                         }
                                     }
                                     if (slider && ch.pressed && moved) { sliderTo(ch.position, glide = false); ch.consume() }
+                                    if (ios != null && !scrolling && ch.pressed) { iosMove(ch.position); if (iosOwns) ch.consume() }
                                     if (scrolling && ch.pressed) {
                                         scrollChain(scs, (last - ch.position) / pl.s)
                                         ch.consume()
@@ -1096,6 +1357,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             } finally {
                                 // Always, even if the gesture is cut short
                                 release()
+                                repeatJob?.cancel()
+                                if (cancelled && ios != null) iosSettle(ios.serial, { iosPress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 500f)) }, { iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.7f, stiffness = 400f)) })
                             }
                             whilePress?.let { undo(it) }
                             if (edgeStart && !cancelled) {
@@ -1112,7 +1375,17 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             }
                             if (cancelled) return@awaitEachGesture
                             reactor(ProtoTrigger.TOUCH_UP)?.let { (n, r) -> perform(r, n.id) }
-                            if (long || moved) return@awaitEachGesture
+                            var iosTap = false
+                            if (ios != null) {
+                                val wUp = toWorld(last)
+                                val vv = tracker.calculateVelocity()
+                                val inside = iosT?.takeIf { it.serial == ios.serial }?.inside ?: true
+                                iosT = iosT?.takeIf { it.serial == ios.serial }?.copy(at = wUp, finger = false) ?: iosT
+                                if (iosRelease(ios, wUp, Offset(vv.x, vv.y) / pl.s)) return@awaitEachGesture
+                                iosTap = !scrolling && !long && !iosRepeated && inside && (ios.kind.tapsInside || !moved)
+                                if (!iosTap) return@awaitEachGesture
+                            }
+                            if (long || (moved && !iosTap)) return@awaitEachGesture
                             val tapR = reactor(ProtoTrigger.TAP)
                             if (hit == null) {
                                 stopEditing()

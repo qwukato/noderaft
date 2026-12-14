@@ -35,7 +35,7 @@ fun EditorState.textOutline(n: Node): Path? {
     val m = measurer ?: return null
     val layout = m.layoutNode(n)
     val text = n.displayText()
-    val family = FontRegistry.family(n.fontFamily) ?: n.font.family()
+    val family = FontRegistry.family(n.fontFamily, n.fontSize) ?: n.font.family()
     val out = Path()
     var any = false
     for (i in 0 until layout.lineCount) {

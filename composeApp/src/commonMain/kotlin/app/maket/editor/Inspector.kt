@@ -1439,7 +1439,7 @@ private fun TextBody(state: EditorState, n: Node) {
             Text(tr("Font", "Шрифт"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 n.fontTitle() + if (fontVersion < 0) "" else "",
-                style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontRegistry.family(n.fontFamily) ?: n.font.family()),
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontRegistry.family(n.fontFamily, n.fontSize) ?: n.font.family()),
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         }
@@ -2533,7 +2533,7 @@ private fun WeightPicker(n: Node, onPick: (Int) -> Unit) {
     val supported = n.availableWeights()
     val weights = FontWeights.filter { it.first in supported }.ifEmpty { FontWeights.filter { it.first == 400 } }
     val current = weights.minBy { kotlin.math.abs(it.first - n.fontWeight) }.first
-    val fam = FontRegistry.family(n.fontFamily) ?: n.font.family()
+    val fam = FontRegistry.family(n.fontFamily, n.fontSize) ?: n.font.family()
     LaunchedEffect(n.id, n.fontFamily, n.font) {
         val i = weights.indexOfFirst { it.first == current }
         if (i > 1) list.scrollToItem(i - 1)

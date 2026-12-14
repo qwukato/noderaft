@@ -204,6 +204,8 @@ private fun LibraryGrid(
 ) {
     val colors = MaterialTheme.colorScheme
     val ios = state.libraryIos
+    // iOS parts are set in SF Pro: make sure something close to it is here before they are placed
+    androidx.compose.runtime.LaunchedEffect(ios) { if (ios) runCatching { IosFonts.ensure() } }
     Column {
         // Kit: Material 3 or iOS 26
         app.maket.ui.components.ConnectedToggle(

@@ -13,6 +13,7 @@ import app.maket.platform.listFileNames
 import app.maket.platform.readBinaryFile
 import app.maket.platform.unzip
 import app.maket.platform.writeBinaryFile
+import app.maket.ui.tr
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.withPermit
@@ -54,13 +55,20 @@ object FontRegistry {
     fun weights(name: String?): List<Int>? {
         if (name == null) return null
         ensure()
-        return weightMap[name]
+        return weightMap[name] ?: IosFonts.resolve(name, 17f, ::has)?.let { weightMap[it] }
     }
 
-    fun family(name: String?): FontFamily? {
+    /** Whether the family's files are here (not an iOS name standing for another family). */
+    fun has(name: String): Boolean { ensure(); return families.containsKey(name) }
+
+    /**
+     * The family for a layer. iOS names ("SF Pro", "SF Mono"…) resolve to Apple's files when they were added
+     * (Text below 20 pt, Display from 20 pt, as iOS does), else to the open font standing in for them.
+     */
+    fun family(name: String?, size: Float = 17f): FontFamily? {
         if (name == null) return null
         ensure()
-        return families[name]
+        return families[name] ?: IosFonts.resolve(name, size, ::has)?.let { families[it] }
     }
 
     private fun loadFamily(fam: String) {
@@ -82,7 +90,9 @@ object FontRegistry {
 
     /** Guesses weight and italic from a file name such as "Inter-SemiBoldItalic.ttf". */
     fun styleFromName(file: String): Pair<Int, Boolean> {
-        val n = file.substringBeforeLast('.').lowercase().replace("-", "").replace("_", "").replace(" ", "")
+        val stem = file.substringAfterLast('/').substringBeforeLast('.')
+        // Apple's files carry the size in the name ("NewYorkMedium-Bold"): only the part after the last dash is the style
+        val n = (if (IosFonts.appleFamily(stem) != null && '-' in stem) stem.substringAfterLast('-') else stem).lowercase().replace("-", "").replace("_", "").replace(" ", "")
         val italic = "italic" in n || n.endsWith("it")
         val w = when {
             "thin" in n || "hairline" in n -> 100
@@ -101,6 +111,7 @@ object FontRegistry {
     /** Family name from a file name: "Inter-Bold.ttf" → "Inter". */
     fun familyFromName(file: String): String {
         val base = file.substringAfterLast('/').substringBeforeLast('.')
+        IosFonts.appleFamily(base)?.let { return it }
         val cut = base.split('-', '_').first().replace(Regex("\\[.*]"), "")
         return cut.ifBlank { base }.replace(Regex("([a-z])([A-Z])"), "$1 $2").trim()
     }
@@ -197,6 +208,59 @@ val PopularGoogleFonts = listOf(
 
 @Suppress("unused")
 private fun keep(f: Font) = f
+
+/**
+ * Apple's typefaces for iOS designs. Their license doesn't allow shipping them inside another app, so the
+ * app uses the files you add (from developer.apple.com/fonts) and, until then, a close open font.
+ */
+object IosFonts {
+    class Face(val name: String, val apple: List<String>, val standIn: String, val about: () -> String)
+
+    val faces = listOf(
+        Face("SF Pro", listOf("SF Pro Text", "SF Pro Display", "SF Pro"), "Inter") { tr("System font of iOS: every label, button and title", "Системный шрифт iOS: все подписи, кнопки и заголовки") },
+        Face("SF Pro Rounded", listOf("SF Pro Rounded"), "Nunito") { tr("Rounded system font: widgets, Fitness, numbers", "Скруглённый системный: виджеты, «Фитнес», цифры") },
+        Face("SF Compact", listOf("SF Compact Text", "SF Compact Display", "SF Compact"), "Inter Tight") { tr("Narrower SF for watchOS", "Узкий SF для watchOS") },
+        Face("SF Mono", listOf("SF Mono"), "JetBrains Mono") { tr("Monospaced: code, Terminal", "Моноширинный: код, «Терминал»") },
+        Face("New York", listOf("New York"), "Source Serif 4") { tr("Apple's serif: Books, News", "Шрифт с засечками Apple: «Книги», News") },
+    )
+
+    fun face(name: String?): Face? = faces.firstOrNull { it.name == name }
+
+    /** The family a layer set to an iOS font is drawn with (null: nothing usable is here yet). */
+    fun resolve(name: String, size: Float, has: (String) -> Boolean): String? {
+        val f = face(name) ?: return null
+        val order = if (f.apple.size > 1 && size >= 20f) listOf(f.apple[1], f.apple[0]) + f.apple.drop(2) else f.apple
+        return order.firstOrNull(has) ?: f.standIn.takeIf(has)
+    }
+
+    /** Whether Apple's own files for [f] were added. */
+    fun hasApple(f: Face): Boolean = f.apple.any { FontRegistry.has(it) }
+
+    /** Downloads the open stand-in for [f] when neither Apple's font nor it is here. */
+    suspend fun ensure(f: Face = faces[0]): Boolean {
+        if (hasApple(f) || FontRegistry.has(f.standIn)) return true
+        return FontRegistry.downloadGoogleFont(f.standIn)
+    }
+
+    /** "SF-Pro-Display-Bold" → "SF Pro Display" (Apple's file names), else null. */
+    fun appleFamily(stem: String): String? {
+        val l = stem.lowercase().replace("_", "-").replace(" ", "-")
+        val k = l.replace("-", "")
+        return when {
+            k.startsWith("sfprodisplay") -> "SF Pro Display"
+            k.startsWith("sfprotext") -> "SF Pro Text"
+            k.startsWith("sfprorounded") -> "SF Pro Rounded"
+            k.startsWith("sfpro") -> "SF Pro"
+            k.startsWith("sfcompactdisplay") -> "SF Compact Display"
+            k.startsWith("sfcompacttext") -> "SF Compact Text"
+            k.startsWith("sfcompactrounded") -> "SF Compact Rounded"
+            k.startsWith("sfcompact") -> "SF Compact"
+            k.startsWith("sfmono") -> "SF Mono"
+            k.startsWith("newyork") -> "New York"
+            else -> null
+        }
+    }
+}
 
 
 /** Weights the layer's font actually supports, so the weight picker never offers a fake one. */

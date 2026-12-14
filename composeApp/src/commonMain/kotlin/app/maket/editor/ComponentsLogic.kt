@@ -178,4 +178,4 @@ val ParamComponent.drawsAtSize: Boolean get() = id.startsWith("ios-")
 
 /** The settings a component is built from: its own, plus the stretched size for the ones that draw at size. */
 fun Map<String, String>.buildProps(comp: ParamComponent): Map<String, String> =
-    filterKeys { !it.startsWith("_") || (comp.drawsAtSize && (it == "_w" || it == "_h")) }
+    filterKeys { !it.startsWith("_") || (comp.drawsAtSize && (it == "_w" || it == "_h" || it == "_c")) }
