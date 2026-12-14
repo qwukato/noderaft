@@ -117,7 +117,7 @@ fun Node.isSwitchLike(tree: Map<String?, List<Node>>): Boolean =
         tree[id].orEmpty().any { it.type == NodeType.ELLIPSE || (it.w == it.h && it.cornerRadius >= it.w / 2f - 0.5f) }
 
 /** Components that show progress and don't react to touch. */
-private val passiveKeys = setOf("p-progress", "p-loading", "divider", "ios-progress", "ios-activity", "ios-status-bar", "ios-status-bar-light", "ios-home-indicator", "ios-dynamic-island")
+private val passiveKeys = setOf("p-progress", "p-loading", "divider", "ios-progress", "ios-activity", "ios-status-bar", "ios-status-bar-light", "ios-home-indicator", "ios-home-indicator-light", "ios-dynamic-island")
 
 /** Components that are pressable as a whole (a button, a chip, a card, a field). */
 private val wholeKeys = setOf(

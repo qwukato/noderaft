@@ -240,6 +240,20 @@ class ScreenshotTest {
     }
 
     @Test
+    fun glassPanelDesktop() = shot("panel_glass", 340 * 2, 2400 * 2, 2f) {
+        Themed {
+            val doc = remember {
+                val d = effectsDoc()
+                d.copy(pages = d.pages.map { pg -> pg.copy(nodes = pg.nodes.map { n ->
+                    if (n.id == "glass") n.copy(fills = listOf(app.maket.model.Fill(0x14FFFFFF)), effects = listOf(app.maket.model.Effect(app.maket.model.EffectType.GLASS, blur = 4f))) else n
+                }) })
+            }
+            val st = remember { EditorState(doc).apply { selection = setOf("glass") } }
+            DesignPanel(st, compact = false, modifier = Modifier.fillMaxSize())
+        }
+    }
+
+    @Test
     fun iosLibrary() = shot("library_ios", 420 * 2, 900 * 2, 2f) {
         Themed {
             val doc = fitted()

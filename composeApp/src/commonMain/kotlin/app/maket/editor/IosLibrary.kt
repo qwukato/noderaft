@@ -870,6 +870,13 @@ private val IosStatic: List<LibItem> = listOf(
             nodes[0] = nodes[0].copy(libKey = "ios-home-indicator")
         }.nodes
     }),
+    LibItem("ios-home-indicator-light", LibCategory.IOS_SYSTEM, { tr("Home indicator · on dark", "Индикатор «Домой» · на тёмном") }, { tr("White bar", "Белая полоска") }, { o ->
+        B(o).apply {
+            val f = frame(tr("Home indicator", "Индикатор «Домой»"), 0f, 0f, 402f, 34f)
+            rect("Indicator", 134f, 21f, 134f, 5f, f, 0xFFFFFFFFL, 2.5f)
+            nodes[0] = nodes[0].copy(libKey = "ios-home-indicator-light")
+        }.nodes
+    }),
     LibItem("ios-keyboard", LibCategory.IOS_SYSTEM, { tr("Keyboard", "Клавиатура") }, { tr("QWERTY, iOS 26", "QWERTY, iOS 26") }, { o ->
         B(o).apply {
             val w = 402f
