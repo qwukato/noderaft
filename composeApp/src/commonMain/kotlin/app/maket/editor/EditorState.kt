@@ -202,6 +202,8 @@ class EditorState(initial: Document) {
     /** Component library kit: false = Material 3, true = iOS 26. */
     var libraryIos by mutableStateOf(false)
     /** The library keeps its place between openings (per kit and tab), and its category. */
+    /** The layers list keeps its place between openings. */
+    val layersList = androidx.compose.foundation.lazy.LazyListState()
     val libraryGrids = HashMap<String, androidx.compose.foundation.lazy.grid.LazyGridState>()
     fun libraryGrid(key: String) = libraryGrids.getOrPut(key) { androidx.compose.foundation.lazy.grid.LazyGridState() }
     var libraryCategory by mutableStateOf<app.maket.editor.LibCategory?>(null)

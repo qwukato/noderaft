@@ -339,6 +339,12 @@ private fun LayersList(
     val indentStepPx = with(LocalDensity.current) { 24.dp.toPx() }
     var dragStartX by remember { mutableFloatStateOf(0f) }
     var dragStart by remember { mutableFloatStateOf(0f) }
+    // The finger in the list's own coordinates (always tracked), and where it was when the row was picked up
+    var listFingerY by remember { mutableFloatStateOf(0f) }
+    var listFingerX by remember { mutableFloatStateOf(0f) }
+    var dragFingerY by remember { mutableFloatStateOf(0f) }
+    var dragMoved by remember { mutableStateOf(false) }
+    var dragPin by remember { mutableStateOf<androidx.compose.ui.layout.PinnableContainer.PinnedHandle?>(null) }
     var dropTarget by remember { mutableStateOf<Pair<String, DropZone>?>(null) }
     var menuFor by remember { mutableStateOf<String?>(null) }
     var lastClickId by remember { mutableStateOf<String?>(null) }
@@ -366,7 +372,7 @@ private fun LayersList(
         }
     }
     val slopPx = with(LocalDensity.current) { 12.dp.toPx() }
-    val listState = rememberLazyListState()
+    val listState = state.layersList
     // A row's gesture lives as long as the row: it must read today's rows, not the list it started with
     // (with the old list, a drag after any edit dropped layers in the wrong place or not at all)
     val rowsNow by androidx.compose.runtime.rememberUpdatedState(rows)
@@ -423,7 +429,59 @@ private fun LayersList(
             dropVisual = if (target == null) null else visual
         }
     }
-    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (state.multiSelect) 84.dp else 8.dp)) {
+    // The drop of a picked-up row: move every selected layer there (or, if it never moved, open its menu)
+    fun finishDrag() {
+        val id = dragId ?: return
+        if (dragMoved) {
+            dropTarget?.let { t ->
+                // Every selected layer goes (in its order), as in Figma — not just the one held
+                val moving = if (id in state.selection) state.nodeMap.topLevelOf(state.selection).ifEmpty { listOf(id) } else listOf(id)
+                when (t.second) {
+                    DropZone.INSIDE -> state.moveIntoContainer(moving, t.first)
+                    DropZone.ABOVE -> state.moveLayers(moving, t.first, above = true)
+                    DropZone.BELOW -> state.moveLayers(moving, t.first, above = false)
+                }
+                app.maket.ui.Haptics.play(app.maket.ui.Haptic.CONFIRM)
+            }
+            dropY = dragStart + dragDy
+            droppedId = id
+            dropScope.launch {
+                dropProgress.snapTo(1f)
+                dropProgress.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 450f))
+                if (droppedId == id) droppedId = null
+            }
+        } else menuFor = id
+        dragId = null
+        dragDy = 0f
+        dragScrolled = 0f
+        dragPin?.release()
+        dragPin = null
+        dropTarget = null
+        dropVisual = null
+    }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+            // Sees every finger move first; while a row is held, the list (not the row) moves it, so it keeps
+            // following even when the row has scrolled out of view
+            awaitPointerEventScope {
+                while (true) {
+                    val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    val ch = ev.changes.firstOrNull() ?: continue
+                    listFingerY = ch.position.y
+                    listFingerX = ch.position.x
+                    if (dragId == null) continue
+                    ev.changes.forEach { it.consume() }
+                    if (ch.pressed) {
+                        dragDy = ch.position.y - dragFingerY
+                        dragX = ch.position.x
+                        if (!dragMoved && kotlin.math.abs(dragDy) > slopPx) dragMoved = true
+                        if (dragMoved) updateTarget()
+                    } else finishDrag()
+                }
+            }
+        },
+        contentPadding = PaddingValues(bottom = if (state.multiSelect) 84.dp else 8.dp)) {
         itemsIndexed(rows, key = { _, r -> r.node.id }) { index, row ->
             val n = row.node
             // Keeps a picked-up row alive while the list scrolls it out of view
@@ -563,15 +621,18 @@ private fun LayersList(
                             if (n.id !in state.selection) {
                                 if (state.multiSelect) state.selection = state.selection + n.id else state.selection = setOf(n.id)
                             }
-                            dragId = n.id
-                            dragDy = 0f
-                            dragStartX = down.position.x
-                            dragX = down.position.x
+                            // From here the list itself follows the finger (see the list below): the row may
+                            // scroll out of view, and then it would stop hearing the finger — that was the stall
                             dragStart = (listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == n.id }?.offset ?: 0).toFloat()
-                            dragScrolled = 0f
                             dragGrabY = down.position.y
-                            var dragged = mouseDrag
-                            val pin = pinnable?.pin()
+                            dragFingerY = listFingerY
+                            dragStartX = listFingerX
+                            dragX = listFingerX
+                            dragDy = 0f
+                            dragScrolled = 0f
+                            dragMoved = mouseDrag
+                            dragPin = pinnable?.pin()
+                            dragId = n.id
                             // Near the top or bottom edge the list scrolls on its own, faster the closer the
                             // finger is to the edge — the row stays under the finger, the drop line follows
                             val edgePx = rowPx * 1.5f
@@ -584,59 +645,19 @@ private fun LayersList(
                                         val info = listState.layoutInfo
                                         val top = info.viewportStartOffset.toFloat()
                                         val bottom = info.viewportEndOffset.toFloat() - info.afterContentPadding
-                                        val y = dragStart + dragDy + dragGrabY
+                                        val y = dragFingerY + dragDy
                                         val k = when {
                                             y < top + edgePx -> -((top + edgePx - y) / edgePx).coerceIn(0f, 1.6f)
                                             y > bottom - edgePx -> ((y - (bottom - edgePx)) / edgePx).coerceIn(0f, 1.6f)
                                             else -> 0f
                                         }
-                                        if (k != 0f && dragged) {
+                                        if (k != 0f && dragMoved) {
                                             val used = listState.dispatchRawDelta(k * k * kotlin.math.sign(k) * rowPx * 22f * dt)
                                             if (used != 0f) { dragScrolled += used; updateTarget() }
                                         }
                                     }
                                 }
                             }
-                            while (true) {
-                                val ev = awaitPointerEvent()
-                                val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!ch.pressed) break
-                                ch.consume()
-                                // Where the finger is on the row now vs where it grabbed it: the row is moved by that
-                                // much. Measured against the row itself, so it holds while the list scrolls under it
-                                dragDy += ch.position.y - dragGrabY
-                                dragX = ch.position.x
-                                if (!dragged && kotlin.math.abs(dragDy) > slopPx) dragged = true
-                                if (dragged) updateTarget()
-                            }
-                            if (dragged) {
-                                // Rows are listed top-most first: "above" in the list means above in z-order
-                                dropTarget?.let { t ->
-                                    // Every selected layer goes (in its order), as in Figma — not just the one held
-                                    val moving = if (n.id in state.selection) state.nodeMap.topLevelOf(state.selection).ifEmpty { listOf(n.id) } else listOf(n.id)
-                                    when (t.second) {
-                                        DropZone.INSIDE -> state.moveIntoContainer(moving, t.first)
-                                        DropZone.ABOVE -> state.moveLayers(moving, t.first, above = true)
-                                        DropZone.BELOW -> state.moveLayers(moving, t.first, above = false)
-                                    }
-                                    app.maket.ui.Haptics.play(app.maket.ui.Haptic.CONFIRM)
-                                }
-                            } else menuFor = n.id
-                            if (dragged) {
-                                dropY = dragStart + dragDy
-                                droppedId = n.id
-                                dropScope.launch {
-                                    dropProgress.snapTo(1f)
-                                    dropProgress.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 450f))
-                                    if (droppedId == n.id) droppedId = null
-                                }
-                            }
-                            dragId = null
-                            dragDy = 0f
-                            dragScrolled = 0f
-                            pin?.release()
-                            dropTarget = null
-                            dropVisual = null
                         }
                     }
                     .padding(start = (8 + row.depth * 16).dp),
