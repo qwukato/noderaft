@@ -612,6 +612,10 @@ private val glassEffect: org.jetbrains.skia.RuntimeEffect? by lazy {
     runCatching { org.jetbrains.skia.RuntimeEffect.makeForShader(GLASS_SHADER) }
         .onFailure { System.err.println("Glass shader: ${it.message}") }.getOrNull()
 }
+private val glassRRectEffect: org.jetbrains.skia.RuntimeEffect? by lazy {
+    runCatching { org.jetbrains.skia.RuntimeEffect.makeForShader(GLASS_RRECT_SHADER) }
+        .onFailure { System.err.println("Glass shader: ${it.message}") }.getOrNull()
+}
 
 private fun GlassMask.skiaImage(): org.jetbrains.skia.Image {
     (native as? org.jetbrains.skia.Image)?.let { return it }
@@ -653,22 +657,34 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
     // A picture shader puts its tile (the recording's bounds) at (0, 0): move it back to where it was recorded.
     // (Passing the tile rectangle explicitly paints nothing on this Skia.)
     val behind = picture.makeShader(org.jetbrains.skia.FilterTileMode.DECAL, org.jetbrains.skia.FilterTileMode.DECAL, org.jetbrains.skia.FilterMode.LINEAR, org.jetbrains.skia.Matrix33.makeTranslate(r.left, r.top), null)
+    val rr = g.rrect
     val m = g.mask
-    val maskShader = m.skiaImage().makeShader(org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.SamplingMode.LINEAR, null)
-    val b = org.jetbrains.skia.RuntimeShaderBuilder(effect)
+    val maskShader = if (rr == null && m != null) m.skiaImage().makeShader(org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.SamplingMode.LINEAR, null) else null
+    val b = org.jetbrains.skia.RuntimeShaderBuilder(if (rr != null) (glassRRectEffect ?: return false) else effect)
     b.uniform("coordScale", 1f)
     b.uniform("coordOffset", 0f, 0f)
     b.uniform("center", g.centerX, g.centerY)
     b.uniform("rot", g.cos, g.sin)
-    b.uniform("maskOrigin", g.maskX, g.maskY)
-    b.uniform("maskScale", g.maskSX, g.maskSY)
-    b.uniform("bevel", g.bevel)
-    b.uniform("refraction", g.refraction)
-    b.uniform("dispersion", g.dispersion)
-    b.uniform("lightDir", g.lightX, g.lightY)
-    b.uniform("lightAmount", g.light)
+    if (rr != null) {
+        b.uniform("halfSize", rr[0], rr[1])
+        b.uniform("cornerRadii", rr[2], rr[3], rr[4], rr[5])
+        b.uniform("refractionHeight", g.bevel)
+        b.uniform("refractionAmount", g.refraction)
+        b.uniform("chromaticAberration", g.chromatic)
+        b.uniform("saturation", g.saturation)
+        b.uniform("lightDir", g.lightX, g.lightY)
+        b.uniform("lightAmount", g.light)
+    } else {
+        b.uniform("maskOrigin", g.maskX, g.maskY)
+        b.uniform("maskScale", g.maskSX, g.maskSY)
+        b.uniform("bevel", g.bevel)
+        b.uniform("refraction", g.refraction)
+        b.uniform("dispersion", g.dispersion)
+        b.uniform("lightDir", g.lightX, g.lightY)
+        b.uniform("lightAmount", g.light)
+        b.child("mask", maskShader!!)
+    }
     b.child("content", behind)
-    b.child("mask", maskShader)
     val lens = b.makeShader(null)
     drawIntoCanvas { c ->
         val paint = org.jetbrains.skia.Paint()
@@ -676,6 +692,6 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
         c.nativeCanvas.drawRect(org.jetbrains.skia.Rect.makeLTRB(region.left, region.top, region.right, region.bottom), paint)
         paint.close()
     }
-    lens.close(); behind.close(); maskShader.close(); picture.close(); b.close()
+    lens.close(); behind.close(); maskShader?.close(); picture.close(); b.close()
     return true
 }

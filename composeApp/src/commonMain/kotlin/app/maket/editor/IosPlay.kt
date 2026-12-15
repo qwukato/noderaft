@@ -127,15 +127,16 @@ private fun mix(a: Long, b: Long, t: Float): Long {
 
 private fun alpha(c: Long, a: Float): Long = (c and 0xFFFFFFL) or ((((c shr 24) and 0xFF) * a.coerceIn(0f, 1f)).roundToInt().toLong() shl 24)
 
-private val pressShadow = Effect(EffectType.DROP_SHADOW, color = 0x1F000000L, y = 4f, blur = 14f)
 
 /**
- * A part turned into a drop of clear glass (a switch knob, a slider thumb, the selection of a tab bar): no frost,
- * a thin bending rim, barely any colour split — what's under it stays sharp.
+ * A part turned into a drop of clear glass (a switch knob, a slider thumb, the selection of a tab bar), as
+ * Kyant0/AndroidLiquidGlass's catalog draws it: no frost, a lens with chromatic aberration — lens(5, 10) on a 24 pt
+ * knob, lens(10, 14) on the tab bar's drop — and a faint 4 pt shadow. [tab]: the tab bar's drop.
  */
-private fun lensEffects(h: Float) = listOf(
-    pressShadow,
-    Effect(EffectType.GLASS, blur = 0f, refraction = 60f, depth = (h * 0.16f).coerceIn(4f, 8f), dispersion = 8f, light = 90f),
+private fun lensEffects(h: Float, tab: Boolean = false) = listOf(
+    Effect(EffectType.DROP_SHADOW, color = if (tab) 0x1A000000L else 0x0D000000L, y = if (tab) 4f else 0.7f, blur = if (tab) 24f else 4f),
+    if (tab) Effect(EffectType.GLASS, blur = 0f, refraction = 70f, depth = 10f.coerceAtMost(h / 2f), dispersion = 50f, light = 100f)
+    else Effect(EffectType.GLASS, blur = 0f, refraction = 100f, depth = (h * 5f / 24f).coerceIn(3f, 10f), dispersion = 50f, light = 70f),
 )
 
 // ------------------------------------------------------------------ starting a touch
@@ -311,15 +312,21 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
             val g = target ?: return nodes
             val m = min(g.w, g.h).coerceAtLeast(1f)
             val big = max(g.w, g.h).coerceAtLeast(1f)
-            // Lifts a few points under the finger (after Kyant0/AndroidLiquidGlass's LiquidButton)…
-            val lift = 1f + (min(m * 0.14f, 7f) / m) * pr
-            // …leans after the finger, less and less the further it goes (tanh), and stretches along that way
-            val lean = Offset(m * tanh(0.08f * pull.x / m), m * tanh(0.08f * pull.y / m))
-            val stretch = 6f / m
+            // Lifts 4 pt under the finger, as Kyant0/AndroidLiquidGlass's LiquidButton…
+            val lift = 1f + 4f / g.h.coerceAtLeast(1f) * pr
+            // …and follows the finger like a drop: it moves after it (tanh, so less and less), and grows only toward it —
+            // the far edge stays where it was, the near one is drawn out (a soft limit, so a long pull never balloons)
+            val lean = Offset(m * tanh(0.05f * pull.x / m), m * tanh(0.05f * pull.y / m))
+            val reachX = 1.5f * tanh(abs(pull.x) / (1.5f * big))
+            val reachY = 1.5f * tanh(abs(pull.y) / (1.5f * big))
             val ang = kotlin.math.atan2(pull.y, pull.x)
-            val kx = lift + stretch * abs(kotlin.math.cos(ang) * pull.x / big) * (g.w / g.h).coerceAtMost(1f)
-            val ky = lift + stretch * abs(kotlin.math.sin(ang) * pull.y / big) * (g.h / g.w).coerceAtMost(1f)
-            nodes.swell(g.id, kx, ky, lift, lean).edit(g.id) { it.glow(t.at, if (t.finger && t.inside) pin else pin * 0.6f) }
+            val ex = 6f / g.h.coerceAtLeast(1f) * abs(kotlin.math.cos(ang)) * reachX * (g.w / g.h).coerceAtMost(1f)
+            val ey = 6f / g.w.coerceAtLeast(1f) * abs(kotlin.math.sin(ang)) * reachY * (g.h / g.w).coerceAtMost(1f)
+            val kx = lift + ex
+            val ky = lift + ey
+            val drawn = Offset(kotlin.math.sign(pull.x) * ex * g.w / 2f, kotlin.math.sign(pull.y) * ey * g.h / 2f)
+            val shift = lean + drawn
+            nodes.swell(g.id, kx, ky, lift, shift).edit(g.id) { it.glow(t.at, if (t.finger && t.inside) pin else pin * 0.6f) }
         }
         IosKind.DIM -> {
             val g = target ?: return nodes
@@ -422,7 +429,7 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
                 x = cx - nw / 2f, y = cy - nh / 2f, w = nw, h = nh, cornerRadius = nh / 2f,
                 // At rest the grey pill; lifted, a clear drop with a breath of shade
                 fills = listOf(Fill(mix(base, 0x08000000L, pin))),
-                effects = if (pin < 0.12f) sel.effects else lensEffects(nh),
+                effects = if (pin < 0.12f) sel.effects else lensEffects(nh, tab = true),
             )
             var l = if (pin >= 0.12f) nodes.filter { it.id != sel.id } + lens else nodes.map { if (it.id == sel.id) lens else it }
             if (pin > 0.01f) {

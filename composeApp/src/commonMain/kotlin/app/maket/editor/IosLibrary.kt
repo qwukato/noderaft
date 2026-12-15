@@ -71,9 +71,18 @@ private fun tintOf(v: String?, d: Long = IOS.blue): Long = when (v) {
 private fun withA(c: Long, a: Int): Long = (c and 0xFFFFFFL) or (a.toLong() shl 24)
 
 /** Liquid Glass as iOS uses it on bars and buttons: soft shadow, light frost, the rim lit from the top left. */
-fun iosGlass(clear: Boolean = false, depth: Float = 14f): List<Effect> = listOf(
-    Effect(EffectType.DROP_SHADOW, color = 0x12000000L, y = 6f, blur = 24f),
-    Effect(EffectType.GLASS, blur = if (clear) 0.5f else 5f, refraction = 75f, depth = depth, dispersion = 15f, light = 80f),
+/**
+ * Liquid Glass as Kyant0/AndroidLiquidGlass's catalog sets it up: vibrancy, blur([blurDp]), lens([depth], [amount]),
+ * Highlight.Default and Shadow.Default (24 radius, 4 down, black 10 %). Buttons: lens(12, 24), blur 2; bars: lens(24, 24), blur 8.
+ */
+fun iosGlass(clear: Boolean = false, depth: Float = 12f, amount: Float = 2f * depth, blurDp: Float = 2f): List<Effect> = listOf(
+    Effect(EffectType.DROP_SHADOW, color = 0x1A000000L, y = 4f, blur = 24f),
+    Effect(
+        EffectType.GLASS,
+        // A RenderEffect blur of radius r has σ ≈ 0.577 r + 0.5 px; our frost is 2σ
+        blur = if (clear) 0.5f else 1.155f * blurDp + 0.35f,
+        refraction = (amount / (2f * depth) * 100f).coerceIn(0f, 100f), depth = depth, dispersion = 0f, light = 100f,
+    ),
 )
 
 /** Colours of glass parts in light or dark appearance (glass over dark content goes dark, with white content). */
@@ -402,12 +411,12 @@ val IosButton = ios(
     val fs = when (size) { "small" -> 15f; else -> 17f }
     val ph = when (size) { "small" -> 12f; "large" -> 20f; else -> 16f }
     val (bg, fg, fx) = when (style) {
-        "prominent" -> Triple(withA(tint, 0xE6), IOS.white, iosGlass(depth = 10f))
+        "prominent" -> Triple(withA(tint, 0xE6), IOS.white, iosGlass())
         "filled" -> Triple(tint, IOS.white, emptyList())
         "tinted" -> Triple(withA(tint, 0x26), tint, emptyList())
         "gray" -> Triple(if (lk.dark) 0x3D767680L else IOS.fill3, tint, emptyList())
         "plain" -> Triple(null, tint, emptyList())
-        else -> Triple(lk.glass, if (v["tint"] == null || v["tint"] == "blue") lk.label else tint, iosGlass(depth = 10f))
+        else -> Triple(lk.glass, if (v["tint"] == null || v["tint"] == "blue") lk.label else tint, iosGlass())
     }
     val weight = if (style == "prominent" || style == "filled" || size == "large") 600 else 500
     val ic = when (size) { "small" -> 16f; "large" -> 22f; else -> 19f }
@@ -560,7 +569,7 @@ val IosTabBar = ios(
     val h = 62f
     val root = frame(tr("Tab bar", "Таб-бар"), 0f, 0f, sw, h)
     val bw = sw - 42f - if (search) h + 12f else 0f
-    val bar = frame("Bar", 21f, 0f, bw, h, root, fill = lk.glass, radius = h / 2f, effects = iosGlass())
+    val bar = frame("Bar", 21f, 0f, bw, h, root, fill = lk.glass, radius = h / 2f, effects = iosGlass(depth = 24f, amount = 24f, blurDp = 8f))
     val iw = (bw - 8f) / n
     node(Node(newId(), NodeType.RECT, "Selection", null, 0f, 0f, iw, h - 8f, cornerRadius = (h - 8f) / 2f, fills = listOf(Fill(lk.selection))), 4f + sel * iw, 4f, bar)
     for (i in 0 until n) {
@@ -603,13 +612,13 @@ val IosNavBar = ios(
     val lk = v.look()
     val f = frame(tr("Navigation bar", "Панель навигации"), 0f, 0f, sw, if (large) 104f else 56f)
     if (v.on("back")) {
-        val b = cell("Back", 16f, 6f, 44f, 44f, f, fill = lk.glass, radius = 22f, effects = iosGlass(depth = 10f))
+        val b = cell("Back", 16f, 6f, 44f, 44f, f, fill = lk.glass, radius = 22f, effects = iosGlass())
         glyph("chevron.left", 0f, 0f, b, lk.label, 22f)
     }
     val na = v.int("actions", 2).coerceIn(0, 3)
     if (na > 0) {
         val gw = na * 44f
-        val g = frame("Actions", sw - 16f - gw, 6f, gw, 44f, f, fill = lk.glass, radius = 22f, effects = iosGlass(depth = 10f), layout = row())
+        val g = frame("Actions", sw - 16f - gw, 6f, gw, 44f, f, fill = lk.glass, radius = 22f, effects = iosGlass(), layout = row())
         val icons = listOf("ellipsis", "share", "plus")
         for (i in 0 until na) {
             val a = cell("Action", 0f, 0f, 44f, 44f, g)
@@ -630,17 +639,17 @@ val IosToolbar = ios(
     val n = v.int("count", 3).coerceIn(1, 5)
     val lk = v.look()
     val f = frame(tr("Toolbar", "Тулбар"), 0f, 0f, sw, 48f)
-    val left = cell("Group", 16f, 0f, 48f, 48f, f, fill = lk.glass, radius = 24f, effects = iosGlass(depth = 10f))
+    val left = cell("Group", 16f, 0f, 48f, 48f, f, fill = lk.glass, radius = 24f, effects = iosGlass())
     glyph("ellipsis", 0f, 0f, left, lk.label, 22f)
     val gw = n * 48f
-    val mid = frame("Group", (sw - gw) / 2f, 0f, gw, 48f, f, fill = lk.glass, radius = 24f, effects = iosGlass(depth = 10f), layout = row())
+    val mid = frame("Group", (sw - gw) / 2f, 0f, gw, 48f, f, fill = lk.glass, radius = 24f, effects = iosGlass(), layout = row())
     val icons = listOf("share", "heart.outline", "bookmark", "trash", "info")
     for (i in 0 until n) {
         val b = cell("Item", 0f, 0f, 48f, 48f, mid)
         glyph(icons[i], 0f, 0f, b, lk.label, 22f)
     }
     if (v.on("compose")) {
-        val r = cell("Group", sw - 64f, 0f, 48f, 48f, f, fill = withA(IOS.blue, 0xE6), radius = 24f, effects = iosGlass(depth = 10f))
+        val r = cell("Group", sw - 64f, 0f, 48f, 48f, f, fill = withA(IOS.blue, 0xE6), radius = 24f, effects = iosGlass())
         glyph("compose", 0f, 0f, r, IOS.white, 22f)
     }
 }
@@ -942,10 +951,10 @@ val IosSheet = ios(
     val h = v.tall(420f, 160f)
     val f = frame(tr("Sheet", "Шторка"), 0f, 0f, w, h, fill = 0xE6FFFFFFL, radius = 38f, effects = iosGlass())
     rect("Grabber", (w - 36f) / 2f, 6f, 36f, 5f, f, IOS.gray3, 2.5f)
-    val close = cell("Close", 16f, 18f, 44f, 44f, f, fill = GLASS_FILL, radius = 22f, effects = iosGlass(depth = 10f))
+    val close = cell("Close", 16f, 18f, 44f, 44f, f, fill = GLASS_FILL, radius = 22f, effects = iosGlass())
     glyph("xmark", 0f, 0f, close, IOS.label, 19f)
     label("Title", 70f, 18f, w - 140f, 44f, v["title"].orEmpty(), f, 17f, 600, IOS.label)
-    val done = cell("Done", w - 60f, 18f, 44f, 44f, f, fill = withA(IOS.blue, 0xE6), radius = 22f, effects = iosGlass(depth = 10f))
+    val done = cell("Done", w - 60f, 18f, 44f, 44f, f, fill = withA(IOS.blue, 0xE6), radius = 22f, effects = iosGlass())
     glyph("checkmark", 0f, 0f, done, IOS.white, 19f)
     val box = frame("Content", 16f, 80f, w - 32f, 104f, f, fill = IOS.white, radius = 26f)
     label("Field", 20f, 0f, w - 72f, 52f, tr("Title", "Название"), box, 17f, 400, IOS.tertiaryLabel, TextAlignment.LEFT)
@@ -1089,7 +1098,7 @@ private val IosStatic: List<LibItem> = listOf(
     LibItem("ios-edit-menu", LibCategory.IOS_PRESENT, { tr("Edit menu", "Меню правки") }, { tr("Cut · Copy · Paste", "Вырезать · Скопировать · Вставить") }, { o ->
         B(o).apply {
             val labels = listOf(tr("Cut", "Вырезать"), tr("Copy", "Скопировать"), tr("Paste", "Вставить"))
-            val f = frame(tr("Edit menu", "Меню правки"), 0f, 0f, 10f, 40f, fill = 0xBFFFFFFFL, radius = 20f, effects = iosGlass(depth = 10f), layout = row(padH = 6f, hug = true))
+            val f = frame(tr("Edit menu", "Меню правки"), 0f, 0f, 10f, 40f, fill = 0xBFFFFFFFL, radius = 20f, effects = iosGlass(), layout = row(padH = 6f, hug = true))
             labels.forEachIndexed { i, l ->
                 val b = frame("Action", 0f, 0f, 10f, 40f, f, layout = row(padH = 12f, padV = 10f, hug = true))
                 itext("Label", 0f, 0f, l, b, 15f, 500, IOS.label)

@@ -546,6 +546,11 @@ private fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.mode
     val depth = e.depth.coerceAtLeast(0f)
     val bevel = min(minHalf, depth + (e.splay / 100f).coerceIn(0f, 1f) * max(0f, minHalf - depth)).coerceAtLeast(0.5f)
     val layout = if (node.type == NodeType.TEXT) env.measurer.layoutNodeCached(node) else null
+    val rrect = node.glassRRect()
+    if (rrect != null) {
+        drawGlassOver(node, path, e, tree, env, alpha, null, rrect, layout)
+        return
+    }
     // Largest shift through the rim: a lens as strong as the rim is deep (folds are eased off in the mask)
     val amount = (e.refraction / 100f).coerceIn(0f, 1f) * bevel * 1.6f
     val key = Triple(node.copy(id = "", name = "", x = 0f, y = 0f, rotation = 0f, opacity = 1f, fills = emptyList(), strokes = emptyList(), effects = emptyList(), shadow = null, locked = false, visible = true, interactions = emptyList(), libProps = emptyMap()), bevel, amount)
@@ -558,21 +563,59 @@ private fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.mode
             translate(-node.x, -node.y) { drawPath(path, Color.Black) }
         }
     } ?: return
-    val mask = sized.mask
+    drawGlassOver(node, path, e, tree, env, alpha, sized, null, layout)
+}
+
+/**
+ * A rectangle, rounded rectangle, capsule or circle as AndroidLiquidGlass draws it: half size, then the radii
+ * (top left, top right, bottom right, bottom left), each no more than half the short side. Null for any other outline.
+ */
+private fun Node.glassRRect(): FloatArray? {
+    val hw = w / 2f
+    val hh = h / 2f
+    if (hw < 0.5f || hh < 0.5f) return null
+    val lim = min(hw, hh)
+    return when (type) {
+        NodeType.RECT, NodeType.FRAME, NodeType.IMAGE -> {
+            var r = FloatArray(4) { radiusAt(it).coerceIn(0f, lim) }
+            if (flipX) r = floatArrayOf(r[1], r[0], r[3], r[2])
+            if (flipY) r = floatArrayOf(r[3], r[2], r[1], r[0])
+            floatArrayOf(hw, hh, r[0], r[1], r[2], r[3])
+        }
+        NodeType.ELLIPSE -> if (abs(w - h) < 0.01f && arcSweep >= 359.99f && arcRatio <= 0f) floatArrayOf(hw, hh, lim, lim, lim, lim) else null
+        else -> null
+    }
+}
+
+private fun DrawScope.drawGlassOver(
+    node: Node, path: Path?, e: app.maket.model.Effect, tree: Map<String?, List<Node>>, env: RenderEnv, alpha: Float,
+    sized: GlassMasks.Sized?, rrect: FloatArray?, layout: TextLayoutResult?,
+) {
+    val minHalf = min(node.w, node.h) / 2f
+    val depth = e.depth.coerceAtLeast(0f)
+    val bevel = min(minHalf, depth + (e.splay / 100f).coerceIn(0f, 1f) * max(0f, minHalf - depth)).coerceAtLeast(0.5f)
+    val mask = sized?.mask
     // A mask made for another size (while the layer animates) is stretched over this box
-    val kx = node.w / sized.w0
-    val ky = node.h / sized.h0
+    val kx = if (sized != null) node.w / sized.w0 else 1f
+    val ky = if (sized != null) node.h / sized.h0 else 1f
+    val px = mask?.px ?: 1f
     val c = node.center()
     val rad = node.rotation * (PI.toFloat() / 180f)
     val cs = cos(rad)
     val sn = sin(rad)
     val la = e.angle * (PI.toFloat() / 180f)
+    val refr = (e.refraction / 100f).coerceIn(0f, 1f)
     val spec = app.maket.platform.GlassSpec(
-        mask = mask, maskX = node.x + mask.originX * kx, maskY = node.y + mask.originY * ky, maskSX = 1f / (mask.px * kx), maskSY = 1f / (mask.px * ky),
+        mask = mask, maskX = node.x + (mask?.originX ?: 0f) * kx, maskY = node.y + (mask?.originY ?: 0f) * ky, maskSX = 1f / (px * kx), maskSY = 1f / (px * ky),
         centerX = c.x, centerY = c.y, cos = cs, sin = sn,
-        bevel = bevel, refraction = amount,
+        bevel = bevel,
+        // AndroidLiquidGlass bends by up to twice the rim's height (lens(12dp, 24dp)); the baked mask eases folds off at 1.6
+        refraction = refr * bevel * (if (rrect != null) 2f else 1.6f),
         dispersion = (e.dispersion / 100f).coerceIn(0f, 1f),
         lightX = sin(la), lightY = -cos(la), light = (e.light / 100f).coerceIn(0f, 1f), frost = e.blur.coerceAtLeast(0f),
+        rrect = rrect,
+        chromatic = if (rrect != null) (e.dispersion / 50f).coerceIn(0f, 1f) else 0f,
+        saturation = if (rrect != null) 1.5f else 1f,
     )
     // Axis-aligned box around the (rotated) layer
     val hw = node.w / 2f

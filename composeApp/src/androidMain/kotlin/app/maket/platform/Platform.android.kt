@@ -672,6 +672,7 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
 }
 
 private var glassShader: android.graphics.RuntimeShader? = null
+private var glassRRectShader: android.graphics.RuntimeShader? = null
 private var glassShaderFailed = false
 
 @androidx.annotation.RequiresApi(33)
@@ -683,8 +684,14 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlass33(
     content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
 ): Boolean {
     if (glassShaderFailed) return false
-    val shader = glassShader ?: runCatching { android.graphics.RuntimeShader(GLASS_SHADER) }
-        .onFailure { glassShaderFailed = true }.getOrNull()?.also { glassShader = it } ?: return false
+    val rr = g.rrect
+    val shader = if (rr != null) {
+        glassRRectShader ?: runCatching { android.graphics.RuntimeShader(GLASS_RRECT_SHADER) }
+            .onFailure { glassShaderFailed = true }.getOrNull()?.also { glassRRectShader = it } ?: return false
+    } else {
+        glassShader ?: runCatching { android.graphics.RuntimeShader(GLASS_SHADER) }
+            .onFailure { glassShaderFailed = true }.getOrNull()?.also { glassShader = it } ?: return false
+    }
     var ok = false
     val outer = this
     drawIntoCanvas { c ->
@@ -712,22 +719,34 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlass33(
             node.endRecording()
             node
         }
-        val m = g.mask
-        val bmp = (m.native as? Bitmap) ?: Bitmap.createBitmap(m.argb, m.w, m.h, Bitmap.Config.ARGB_8888).also { m.native = it }
-        val maskShader = android.graphics.BitmapShader(bmp, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
-        maskShader.filterMode = android.graphics.BitmapShader.FILTER_MODE_LINEAR
-        shader.setInputShader("mask", maskShader)
         shader.setFloatUniform("coordScale", 1f / s)
         shader.setFloatUniform("coordOffset", r.left, r.top)
         shader.setFloatUniform("center", g.centerX, g.centerY)
         shader.setFloatUniform("rot", g.cos, g.sin)
-        shader.setFloatUniform("maskOrigin", g.maskX, g.maskY)
-        shader.setFloatUniform("maskScale", g.maskSX, g.maskSY)
-        shader.setFloatUniform("bevel", g.bevel)
-        shader.setFloatUniform("refraction", g.refraction)
-        shader.setFloatUniform("dispersion", g.dispersion)
-        shader.setFloatUniform("lightDir", g.lightX, g.lightY)
-        shader.setFloatUniform("lightAmount", g.light)
+        if (rr != null) {
+            // A rounded rectangle: the exact edge, nothing to bake (AndroidLiquidGlass's lens)
+            shader.setFloatUniform("halfSize", rr[0], rr[1])
+            shader.setFloatUniform("cornerRadii", rr[2], rr[3], rr[4], rr[5])
+            shader.setFloatUniform("refractionHeight", g.bevel)
+            shader.setFloatUniform("refractionAmount", g.refraction)
+            shader.setFloatUniform("chromaticAberration", g.chromatic)
+            shader.setFloatUniform("saturation", g.saturation)
+            shader.setFloatUniform("lightDir", g.lightX, g.lightY)
+            shader.setFloatUniform("lightAmount", g.light)
+        } else {
+            val m = g.mask!!
+            val bmp = (m.native as? Bitmap) ?: Bitmap.createBitmap(m.argb, m.w, m.h, Bitmap.Config.ARGB_8888).also { m.native = it }
+            val maskShader = android.graphics.BitmapShader(bmp, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+            maskShader.filterMode = android.graphics.BitmapShader.FILTER_MODE_LINEAR
+            shader.setInputShader("mask", maskShader)
+            shader.setFloatUniform("maskOrigin", g.maskX, g.maskY)
+            shader.setFloatUniform("maskScale", g.maskSX, g.maskSY)
+            shader.setFloatUniform("bevel", g.bevel)
+            shader.setFloatUniform("refraction", g.refraction)
+            shader.setFloatUniform("dispersion", g.dispersion)
+            shader.setFloatUniform("lightDir", g.lightX, g.lightY)
+            shader.setFloatUniform("lightAmount", g.light)
+        }
         val lens = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content")
         val effect = if (g.frost > 0.5f) {
             val sigma = g.frost / 2f * s

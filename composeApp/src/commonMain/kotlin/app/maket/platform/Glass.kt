@@ -13,7 +13,8 @@ class GlassMask(val w: Int, val h: Int, val argb: IntArray, val px: Float, val o
 
 /** Everything the glass shader needs for one layer. Coordinates are world units. */
 class GlassSpec(
-    val mask: GlassMask,
+    /** The baked shape (any outline); null for a rounded rectangle, which [rrect] describes exactly. */
+    val mask: GlassMask?,
     /** World position of mask pixel (0, 0) before rotation. */
     val maskX: Float,
     val maskY: Float,
@@ -36,9 +37,139 @@ class GlassSpec(
     /** Blur radius of what is behind (same units as background blur). */
     val frost: Float,
     /** Mask pixels per world unit, per axis (a mask stretched over a layer that is changing size). */
-    val maskSX: Float = 1f / mask.px,
-    val maskSY: Float = 1f / mask.px,
+    val maskSX: Float = 1f / (mask?.px ?: 1f),
+    val maskSY: Float = 1f / (mask?.px ?: 1f),
+    /**
+     * A rounded rectangle (capsule, circle): half width, half height, then the corner radii (top left, top right,
+     * bottom right, bottom left). Drawn with [GLASS_RRECT_SHADER]: an exact edge, nothing baked.
+     */
+    val rrect: FloatArray? = null,
+    /** Kyant0's chromatic aberration (0 = none, 1 = as in AndroidLiquidGlass). */
+    val chromatic: Float = 0f,
+    /** Saturation of what is seen through (AndroidLiquidGlass's vibrancy is 1.5). */
+    val saturation: Float = 1f,
 )
+
+/**
+ * Liquid Glass of a rounded rectangle, ported from Kyant0/AndroidLiquidGlass (Copyright 2025 Kyant, Apache License 2.0,
+ * http://www.apache.org/licenses/LICENSE-2.0): the rounded-rect SDF, its smoothed gradient, the circle-map lens, the
+ * seven-sample chromatic aberration and the two-sided highlight — in world units, for a layer that may be rotated.
+ * `coord * coordScale + coordOffset` turns the shader's own coordinates into world units.
+ */
+const val GLASS_RRECT_SHADER = """
+uniform shader content;
+uniform float coordScale;
+uniform float2 coordOffset;
+uniform float2 center;
+uniform float2 rot;
+uniform float2 halfSize;
+uniform float4 cornerRadii;
+uniform float refractionHeight;
+uniform float refractionAmount;
+uniform float chromaticAberration;
+uniform float saturation;
+uniform float2 lightDir;
+uniform float lightAmount;
+
+float radiusAt(float2 centeredCoord, float4 radii) {
+    if (centeredCoord.x >= 0.0) {
+        if (centeredCoord.y <= 0.0) return radii.y;
+        else return radii.z;
+    } else {
+        if (centeredCoord.y <= 0.0) return radii.x;
+        else return radii.w;
+    }
+}
+
+float sdRoundedRect(float2 coord, float2 hs, float radius) {
+    float2 cornerCoord = abs(coord) - (hs - float2(radius));
+    float outside = length(max(cornerCoord, 0.0)) - radius;
+    float inside = min(max(cornerCoord.x, cornerCoord.y), 0.0);
+    return outside + inside;
+}
+
+float2 gradSdRoundedRect(float2 coord, float2 hs, float radius) {
+    float2 cornerCoord = abs(coord) - (hs - float2(radius));
+    if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
+        return sign(coord) * normalize(max(cornerCoord, 0.0));
+    } else {
+        float gradX = step(cornerCoord.y, cornerCoord.x);
+        return sign(coord) * float2(gradX, 1.0 - gradX);
+    }
+}
+
+float circleMap(float x) {
+    return 1.0 - sqrt(1.0 - x * x);
+}
+
+half4 sampleAt(float2 w) {
+    return content.eval((w - coordOffset) / coordScale);
+}
+
+float2 toWorld(float2 v) {
+    return float2(v.x * rot.x - v.y * rot.y, v.x * rot.y + v.y * rot.x);
+}
+
+half4 main(float2 coord) {
+    float2 w = coord * coordScale + coordOffset;
+    float2 dw = w - center;
+    float2 c = float2(dw.x * rot.x + dw.y * rot.y, -dw.x * rot.y + dw.y * rot.x);
+    float radius = radiusAt(c, cornerRadii);
+    float sd = sdRoundedRect(c, halfSize, radius);
+    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
+    float2 g0 = gradSdRoundedRect(c, halfSize, gradRadius);
+    half4 color;
+    if (-sd >= refractionHeight || refractionAmount <= 0.0) {
+        color = sampleAt(w);
+    } else {
+        float s = min(sd, 0.0);
+        float d = circleMap(1.0 - -s / refractionHeight) * -refractionAmount;
+        float2 grad = normalize(g0);
+        float2 refracted = w + toWorld(d * grad);
+        if (chromaticAberration > 0.001) {
+            float intensity = chromaticAberration * ((c.x * c.y) / (halfSize.x * halfSize.y));
+            float2 dispersed = toWorld(d * grad * intensity);
+            color = half4(0.0);
+            half4 red = sampleAt(refracted + dispersed);
+            color.r += red.r / 3.5;
+            color.a += red.a / 7.0;
+            half4 orange = sampleAt(refracted + dispersed * (2.0 / 3.0));
+            color.r += orange.r / 3.5;
+            color.g += orange.g / 7.0;
+            color.a += orange.a / 7.0;
+            half4 yellow = sampleAt(refracted + dispersed * (1.0 / 3.0));
+            color.r += yellow.r / 3.5;
+            color.g += yellow.g / 3.5;
+            color.a += yellow.a / 7.0;
+            half4 green = sampleAt(refracted);
+            color.g += green.g / 3.5;
+            color.a += green.a / 7.0;
+            half4 cyan = sampleAt(refracted - dispersed * (1.0 / 3.0));
+            color.g += cyan.g / 3.5;
+            color.b += cyan.b / 3.0;
+            color.a += cyan.a / 7.0;
+            half4 blue = sampleAt(refracted - dispersed * (2.0 / 3.0));
+            color.b += blue.b / 3.0;
+            color.a += blue.a / 7.0;
+            half4 purple = sampleAt(refracted - dispersed);
+            color.r += purple.r / 7.0;
+            color.b += purple.b / 3.0;
+            color.a += purple.a / 7.0;
+        } else {
+            color = sampleAt(refracted);
+        }
+    }
+    // Vibrancy (a saturation matrix with Rec. 709 luma, as AndroidLiquidGlass's colour controls)
+    if (saturation != 1.0) {
+        half luma = dot(color.rgb, half3(0.213, 0.715, 0.072));
+        color.rgb = clamp(mix(half3(luma), color.rgb, half(saturation)), half3(0.0), half3(color.a));
+    }
+    // Highlight.Default: a half-point line inside the edge, white at 50 %, lit by |grad · light|, added (Plus)
+    float cover = 1.0 - smoothstep(0.25, 0.75, -sd);
+    float h = lightAmount * 0.5 * abs(dot(g0, lightDir)) * cover;
+    return half4(min(color.rgb + half3(h), half3(1.0)), min(color.a + h, 1.0));
+}
+"""
 
 /**
  * Liquid Glass, after Figma's Glass effect (and Kyant0/AndroidLiquidGlass's lens): the rim works like a lens and bends
