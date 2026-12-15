@@ -204,9 +204,6 @@ fun sectionsFor(sel: List<Node>, inMain: Boolean = false): List<Section> {
     // Most used first, rarely used last
     if (n.isComponent || n.isComponentSet || n.mainId != null || sel.count { it.isComponent } >= 2 || (inMain && sel.size == 1) ||
         (n.libKey != null && (componentFor(n.libKey) != null || AllLibrary.any { it.key == n.libKey }))) out += Section.COMPONENT
-    // An icon: "Replace icon" first
-    val icon = sel.size == 1 && n.type == NodeType.PATH && n.libKey == null && n.isIconLike()
-    if (icon) out += Section.VECTOR
     if (n.type == NodeType.TEXT) out += Section.TEXT
     if (n.type == NodeType.IMAGE) out += Section.IMAGE
     if (n.type != NodeType.GROUP && n.type != NodeType.IMAGE) out += Section.FILL
@@ -221,7 +218,7 @@ fun sectionsFor(sel: List<Node>, inMain: Boolean = false): List<Section> {
     if (n.type == NodeType.POLYGON || n.type == NodeType.STAR || n.type == NodeType.ELLIPSE) out += Section.SHAPE
     // Figma's "Selection colors": every colour inside a group, frame, component or multi-selection
     if (sel.size > 1 || n.isContainer) out += Section.COLORS
-    if ((n.type == NodeType.PATH || n.type == NodeType.LINE) && n.libKey == null && !icon) out += Section.VECTOR
+    if ((n.type == NodeType.PATH || n.type == NodeType.LINE) && n.libKey == null) out += Section.VECTOR
     out += Section.EXPORT
     out += Section.ARRANGE
     // Skew & perspective (the Figma "Skew" plugin, built in)
@@ -240,7 +237,7 @@ fun Section.title(n: Node?): String = when (this) {
     }
     Section.TEXT -> tr("Text", "Текст")
     Section.IMAGE -> tr("Image", "Изображение")
-    Section.VECTOR -> if (n?.isIconLike() == true) tr("Icon", "Иконка") else tr("Points", "Точки")
+    Section.VECTOR -> tr("Points", "Точки")
     Section.SHAPE -> if (n?.type == NodeType.ELLIPSE) tr("Arc", "Дуга") else tr("Shape", "Форма")
     Section.FILL -> if (n?.type == NodeType.TEXT) tr("Color", "Цвет") else tr("Fill", "Заливка")
     Section.COLORS -> tr("Selection colors", "Цвета выделения")
@@ -870,6 +867,13 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
         return
     }
     if (n.type == NodeType.FRAME && state.document.varModes.isNotEmpty()) FrameModeRow(state, n)
+    if (n.type == NodeType.PATH && n.isIconLike()) Row(Modifier.padding(horizontal = H, vertical = 2.dp)) {
+        androidx.compose.material3.FilledTonalButton(onClick = { Haptics.play(Haptic.CLICK); state.swapIcon(n.id) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp), modifier = Modifier.height(36.dp)) {
+            Icon(Icons.Outlined.SwapHoriz, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(tr("Replace icon", "Заменить иконку"), style = MaterialTheme.typography.labelLarge)
+        }
+    }
     if (n.fills.isEmpty()) {
         Hint(tr("This layer has no fill.", "У этого слоя нет заливки."))
         AddButton(tr("Add fill", "Добавить заливку")) {
@@ -1111,7 +1115,7 @@ private fun ParamBody(state: EditorState, n: Node, comp: ParamComponent) {
     var iconFor by remember { mutableStateOf<String?>(null) }
     Row(Modifier.padding(horizontal = H), verticalAlignment = Alignment.CenterVertically) {
         Text(comp.title(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        Text(tr("Material 3", "Material 3"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text(if (comp.id.startsWith("ios-") || n.libKey?.startsWith("ios-") == true) "iOS 26" else "Material 3", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
     }
     comp.props.filter { comp.visibleIf(it, values) }.forEach { p ->
         when (p) {
@@ -1418,7 +1422,7 @@ private fun ImageBody(state: EditorState, n: Node) {
 @Composable
 private fun VectorBody(state: EditorState, n: Node) {
     // Any vector (an icon or a shape drawn by hand) can be swapped for an icon from the library
-    if (n.type == NodeType.PATH) IconSwapRow(state, listOf(n), single = true)
+
     if (n.type == NodeType.PATH && n.segs.isNotEmpty() && n.segs.contours().size > 1) {
         Hint(tr("This vector has several contours. Split it into separate vectors to edit their points.", "В векторе несколько контуров. Разделите его на отдельные векторы, чтобы менять точки."))
         Row(Modifier.padding(horizontal = H)) {
@@ -2920,8 +2924,7 @@ private fun IconSwapRow(state: EditorState, icons: List<Node>, single: Boolean) 
             Row(
                 Modifier.clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHighest)
                     .clickable { Haptics.play(Haptic.CLICK); state.swapIcon(ic.id) }
-                    .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp)
-                    .then(if (single) Modifier.fillMaxWidth() else Modifier),
+                    .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val path = remember(ic.segs, ic.w, ic.h) { ic.copy(x = 0f, y = 0f, rotation = 0f).outline() }
@@ -2933,10 +2936,7 @@ private fun IconSwapRow(state: EditorState, icons: List<Node>, single: Boolean) 
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                Column(if (single) Modifier.weight(1f) else Modifier) {
-                    Text(if (single) tr("Replace icon", "Заменить иконку") else ic.name.removePrefix("Icon / "), style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                    if (single) Text(tr("Any icon from the Material and iOS libraries", "Любая иконка из библиотек Material и iOS"), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                }
+                Text(ic.name.removePrefix("Icon / ").take(18), style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 Spacer(Modifier.width(8.dp))
                 Icon(Icons.Outlined.SwapHoriz, null, Modifier.size(20.dp), tint = colors.primary)
             }
