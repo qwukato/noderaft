@@ -130,6 +130,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import app.maket.model.CompPropType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -197,11 +198,11 @@ import kotlin.math.roundToInt
 
 enum class Section { CODE, COMPONENT, TEXT, IMAGE, VECTOR, SHAPE, FILL, COLORS, STROKE, DISTORT, LAYOUT, CORNERS, OPACITY, EFFECTS, AUTO_LAYOUT, ARRANGE, PROTOTYPE, EXPORT }
 
-fun sectionsFor(sel: List<Node>): List<Section> {
+fun sectionsFor(sel: List<Node>, inMain: Boolean = false): List<Section> {
     val n = sel.firstOrNull() ?: return emptyList()
     val out = mutableListOf<Section>()
     // Most used first, rarely used last
-    if (n.isComponent || n.isComponentSet || n.mainId != null || sel.count { it.isComponent } >= 2 ||
+    if (n.isComponent || n.isComponentSet || n.mainId != null || sel.count { it.isComponent } >= 2 || (inMain && sel.size == 1) ||
         (n.libKey != null && (componentFor(n.libKey) != null || AllLibrary.any { it.key == n.libKey }))) out += Section.COMPONENT
     if (n.type == NodeType.TEXT) out += Section.TEXT
     if (n.type == NodeType.IMAGE) out += Section.IMAGE
@@ -231,6 +232,7 @@ fun Section.title(n: Node?): String = when (this) {
         n.isComponentSet -> tr("Component set", "Набор вариантов")
         n.isComponent -> tr("Main component", "Главный компонент")
         n.mainId != null -> tr("Instance", "Экземпляр")
+        n.libKey == null -> tr("Component property", "Свойство компонента")
         else -> tr("Component", "Компонент")
     }
     Section.TEXT -> tr("Text", "Текст")
@@ -295,7 +297,7 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
     // While the dock slides away after the selection is cleared, it keeps showing what it showed
     val sel = app.maket.ui.components.lingering(state.selectedNodes.takeIf { it.isNotEmpty() }) ?: return
     val n = sel.firstOrNull() ?: return
-    val sections = (if (state.devMode) listOf(Section.CODE) else emptyList()) + sectionsFor(sel)
+    val sections = (if (state.devMode) listOf(Section.CODE) else emptyList()) + sectionsFor(sel, sel.size == 1 && state.mainAround(sel[0].id) != null)
     var colorTarget by remember { mutableStateOf<ColorTarget?>(null) }
     val active = state.dockSection?.takeIf { it in sections } ?: sections.first()
     val colors = MaterialTheme.colorScheme
@@ -538,7 +540,7 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
             }
             // Sections in labelled groups (Content · Layout · Appearance · Export & more), each group a segmented
             // card; a header click folds a section away. Rare sections start folded.
-            val secs = (if (state.devMode) listOf(Section.CODE) else emptyList()) + sectionsFor(sel)
+            val secs = (if (state.devMode) listOf(Section.CODE) else emptyList()) + sectionsFor(sel, sel.size == 1 && state.mainAround(sel[0].id) != null)
             val groups = listOf(
                 tr("Content", "Содержимое") to listOf(Section.CODE, Section.COMPONENT, Section.TEXT, Section.IMAGE, Section.SHAPE, Section.VECTOR),
                 tr("Layout", "Расположение") to listOf(Section.LAYOUT, Section.AUTO_LAYOUT, Section.ARRANGE),
@@ -1170,7 +1172,7 @@ private fun ParamBody(state: EditorState, n: Node, comp: ParamComponent) {
 /** Library components: switch variant, edit texts and swap icons without digging into layers. */
 @Composable
 private fun ComponentBody(state: EditorState, n: Node) {
-    if (n.isComponent || n.isComponentSet || n.mainId != null || state.selectedNodes.count { it.isComponent } >= 2) {
+    if (n.isComponent || n.isComponentSet || n.mainId != null || state.selectedNodes.count { it.isComponent } >= 2 || (n.libKey == null && state.mainAround(n.id) != null)) {
         UserComponentBody(state, n)
         return
     }
@@ -2729,6 +2731,68 @@ private fun UserComponentBody(state: EditorState, n: Node) {
         n.isComponentSet -> SetBody(state, n)
         n.isComponent -> MainBody(state, n)
     }
+    // A layer inside a main component: which properties drive it
+    val main = if (n.isComponent) null else state.mainAround(n.id)
+    if (main != null) LayerPropsBody(state, n, state.propOwner(main))
+}
+
+private fun CompPropType.label(): String = when (this) {
+    CompPropType.TEXT -> tr("Text", "Текст")
+    CompPropType.BOOLEAN -> tr("Boolean", "Вкл/выкл")
+    CompPropType.SWAP -> tr("Instance swap", "Замена экземпляра")
+}
+
+/** Pick which property (of [type]) drives this layer, or make a new one. */
+@Composable
+private fun PropBindRow(state: EditorState, title: String, n: Node, owner: Node, type: CompPropType, current: String?) {
+    val props = owner.componentProps.filter { it.type == type }
+    GroupLabel(title)
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        app.maket.ui.components.TonalChip(selected = current == null, onClick = { if (current != null) state.bindProp(n.id, type, null) }, label = { Text(tr("None", "Нет")) })
+        props.forEach { p ->
+            app.maket.ui.components.TonalChip(
+                selected = p.id == current, onClick = { Haptics.play(Haptic.TICK); state.bindProp(n.id, type, p.id) }, label = { Text(p.name) },
+                leadingIcon = if (p.id == current) ({ Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)) }) else null,
+            )
+        }
+        app.maket.ui.components.TonalChip(selected = false, onClick = { Haptics.play(Haptic.CLICK); state.addCompProp(owner.id, type, n.id) }, label = { Text(tr("New", "Новое")) }, leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) })
+    }
+}
+
+@Composable
+private fun LayerPropsBody(state: EditorState, n: Node, owner: Node) {
+    if (n.type == NodeType.TEXT) PropBindRow(state, tr("Text comes from", "Текст берётся из"), n, owner, CompPropType.TEXT, n.propText)
+    PropBindRow(state, tr("Shown by", "Видимость берётся из"), n, owner, CompPropType.BOOLEAN, n.propVisible)
+    if (n.mainId != null) PropBindRow(state, tr("Swapped by", "Замена берётся из"), n, owner, CompPropType.SWAP, n.propSwap)
+    Hint(tr("Instances get a field for each property: type a text, switch a layer on or off, swap a nested instance.", "У экземпляров для каждого свойства появится поле: ввести текст, включить или выключить слой, заменить вложенный экземпляр."))
+}
+
+/** The list of a component's (or set's) properties: rename, remove, add. */
+@Composable
+private fun PropsEditor(state: EditorState, owner: Node) {
+    GroupLabel(tr("Properties", "Свойства"))
+    owner.componentProps.forEach { p ->
+        var name by remember(owner.id, p.id) { mutableStateOf(p.name) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = H), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.OutlinedTextField(
+                value = name, onValueChange = { name = it; state.renameCompProp(owner.id, p.id, it) },
+                label = { Text(p.type.label()) }, singleLine = true, shape = MaterialTheme.shapes.large, modifier = Modifier.weight(1f),
+            )
+            app.maket.ui.components.TipIconButton(Icons.Outlined.Delete, tr("Remove property", "Удалить свойство"), { Haptics.play(Haptic.CLICK); state.deleteCompProp(owner.id, p.id) })
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(CompPropType.TEXT, CompPropType.BOOLEAN, CompPropType.SWAP).forEach { t ->
+            app.maket.ui.components.TonalChip(selected = false, onClick = { Haptics.play(Haptic.CLICK); state.addCompProp(owner.id, t) }, label = { Text(t.label()) }, leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) })
+        }
+    }
+    if (owner.componentProps.isNotEmpty()) Hint(tr("Select a layer inside to connect it to a property.", "Выделите слой внутри, чтобы связать его со свойством."))
 }
 
 @Composable
@@ -2747,6 +2811,27 @@ private fun InstanceBody(state: EditorState, n: Node) {
         val mine = variantProps(main.name)
         variantAxes(variants).forEach { (axis, values) ->
             VariantAxis(axis, values, mine[axis]) { v -> state.setVariant(n.id, axis, v) }
+        }
+    }
+    state.instanceProps(n).forEach { p ->
+        val cur = state.nodes.currentPropValue(n, p)
+        when (p.type) {
+            CompPropType.TEXT -> {
+                var v by remember(n.id, p.id) { mutableStateOf(cur.orEmpty()) }
+                androidx.compose.material3.OutlinedTextField(
+                    value = v, onValueChange = { v = it; state.setInstanceProp(n.id, p.id, it, "iprop-${n.id}-${p.id}") },
+                    label = { Text(p.name) }, singleLine = v.length < 40, shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = H),
+                )
+            }
+            CompPropType.BOOLEAN -> SwitchRow(p.name, cur != "false") { on -> state.setInstanceProp(n.id, p.id, on.toString()) }
+            CompPropType.SWAP -> {
+                val options = remember(state.document) { state.mainComponents() }
+                val curMain = cur?.let { id -> state.document.allNodes().firstOrNull { it.id == id } }
+                VariantAxis(p.name, options.map { it.name }, options.firstOrNull { it.id == cur || it.id == curMain?.parentId }?.name) { name ->
+                    options.firstOrNull { it.name == name }?.let { state.setInstanceProp(n.id, p.id, it.id) }
+                }
+            }
         }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = H, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2776,6 +2861,7 @@ private fun MainBody(state: EditorState, n: Node) {
             )
         }
     }
+    if (set == null) PropsEditor(state, n)
     Row(Modifier.fillMaxWidth().padding(horizontal = H, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton(onClick = { Haptics.play(Haptic.CLICK); state.addVariant(n.id) }, modifier = Modifier.weight(1f)) {
             Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr("Add variant", "Вариант"), maxLines = 1)
@@ -2808,5 +2894,6 @@ private fun SetBody(state: EditorState, n: Node) {
         }
         androidx.compose.material3.OutlinedButton(onClick = { state.addVariantProp(n.id) }, modifier = Modifier.weight(1f)) { Text(tr("Property", "Свойство"), maxLines = 1) }
     }
+    PropsEditor(state, n)
     androidx.compose.material3.OutlinedButton(onClick = { state.insertInstanceBeside(n.id) }, modifier = Modifier.fillMaxWidth().padding(horizontal = H)) { Text(tr("Add an instance", "Добавить экземпляр")) }
 }

@@ -101,6 +101,13 @@ enum class LayerBlend {
     SOFT_LIGHT, HARD_LIGHT, DIFFERENCE, EXCLUSION, HUE, SATURATION, COLOR, LUMINOSITY,
 }
 
+@Serializable
+enum class CompPropType { TEXT, BOOLEAN, SWAP }
+
+/** A property of a component (Figma): a name and what it changes. */
+@Serializable
+data class CompProp(val id: String, val name: String, val type: CompPropType)
+
 /** A selection saved to the file's own component library (coordinates relative to its top-left). */
 @Serializable
 data class SavedComponent(
@@ -204,6 +211,14 @@ data class Node(
     val isComponentSet: Boolean = false,
     /** An instance: the main component it was made from (null = not an instance). */
     val mainId: String? = null,
+    /** Main component / set: its properties (Figma's Text, Boolean and Instance swap; variants are in the names). */
+    val componentProps: List<CompProp> = emptyList(),
+    /** A layer inside a main component bound to a property: its text, its visibility, or (a nested instance) which component it is. */
+    val propText: String? = null,
+    val propVisible: String? = null,
+    val propSwap: String? = null,
+    /** An instance: values set for its component's properties (property id → text / "true" / main component id). */
+    val propValues: Map<String, String> = emptyMap(),
     /** Which part of its component this layer is ("/Section#0/Row#2"): edits to it survive the component being rebuilt. */
     val part: String? = null,
     /** Ignores the auto layout of its frame (Figma's "absolute position"): stays where it is put. */

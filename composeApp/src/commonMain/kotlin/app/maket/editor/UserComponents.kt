@@ -90,6 +90,8 @@ fun instanceBuild(sub: List<Node>, rootId: String, at: Offset, size: Size?, fit:
             part = if (isRoot) null else keys[n.id],
             isComponent = false, isComponentSet = false,
             mainId = if (isRoot) main.id else n.mainId,
+            componentProps = if (isRoot) emptyList() else n.componentProps,
+            propValues = if (isRoot) emptyMap() else n.propValues,
         )
     }
     if (size != null && (abs(size.width - m0.w) > 0.5f || abs(size.height - m0.h) > 0.5f)) {
@@ -102,7 +104,10 @@ fun instanceBuild(sub: List<Node>, rootId: String, at: Offset, size: Size?, fit:
  * Rebuilds instance [instId] from [newSub] (a main component's subtree), keeping what was changed in it by hand —
  * compared with [oldSub], the main it was made from as it was (Figma's overrides).
  */
-fun List<Node>.rebuildInstance(instId: String, oldSub: List<Node>, newSub: List<Node>, fit: (List<Node>) -> List<Node>): List<Node> {
+fun List<Node>.rebuildInstance(
+    instId: String, oldSub: List<Node>, newSub: List<Node>, fit: (List<Node>) -> List<Node>,
+    subOf: ((String) -> List<Node>?)? = null,
+): List<Node> {
     val inst = firstOrNull { it.id == instId } ?: return this
     if (oldSub.isEmpty() || newSub.isEmpty()) return this
     // Never an instance inside its own main (it would grow forever)
@@ -128,10 +133,13 @@ fun List<Node>.rebuildInstance(instId: String, oldSub: List<Node>, newSub: List<
             parentId = inst.parentId, mainId = newSub.first().id, isComponent = false, isComponentSet = false,
             part = inst.part, constraintH = inst.constraintH, constraintV = inst.constraintV, absolute = inst.absolute,
             fillW = inst.fillW, fillH = inst.fillH, locked = inst.locked, visible = inst.visible, rotation = 0f,
+            propValues = inst.propValues, propSwap = inst.propSwap, propVisible = inst.propVisible, componentProps = emptyList(),
             // An instance renamed by hand keeps its name; otherwise it follows its main's
             name = if (oldMain.id == newSub.first().id && inst.name == oldMain.name) newSub.first().name else inst.name,
         ) else it
     }
+    // Its property values (texts, shown layers, swapped instances) win over what the main has
+    merged = merged.withPropValues(instId, subOf, fit)
     if (rot != 0f) merged = merged.rotateSubtree(merged.map { it.id }.toSet(), merged.first { it.id == instId }.center(), rot)
     val idx = indexOfFirst { it.id == instId }
     val rest = filter { it.id !in ids }.toMutableList()
@@ -169,7 +177,7 @@ fun changedMains(old: List<Node>, new: List<Node>): Map<String, Pair<List<Node>,
  * After [new] replaced [old]: every instance of a main component that changed follows it — on this page and, through
  * [others], on the other pages; instances nested in mains are followed a few levels up. Null when nothing changed.
  */
-fun syncComponents(old: List<Node>, new: List<Node>, fit: (List<Node>) -> List<Node>): Pair<List<Node>, Map<String, Pair<List<Node>, List<Node>>>>? {
+fun syncComponents(old: List<Node>, new: List<Node>, fit: (List<Node>) -> List<Node>, subOf: ((String) -> List<Node>?)? = null): Pair<List<Node>, Map<String, Pair<List<Node>, List<Node>>>>? {
     if (new.none { it.isComponent }) return null
     var prev = old
     var cur = new
@@ -178,7 +186,7 @@ fun syncComponents(old: List<Node>, new: List<Node>, fit: (List<Node>) -> List<N
         val ch = changedMains(prev, cur)
         if (ch.isEmpty()) break
         for ((k, v) in ch) all[k] = (all[k]?.first ?: v.first) to v.second
-        val synced = cur.syncedWith(ch, fit)
+        val synced = cur.syncedWith(ch, fit, subOf)
         if (synced === cur) break
         prev = cur
         cur = synced
@@ -188,11 +196,11 @@ fun syncComponents(old: List<Node>, new: List<Node>, fit: (List<Node>) -> List<N
 }
 
 /** Every instance of the changed mains in [list] follows its main (nested instances too, a few levels deep). */
-fun List<Node>.syncedWith(changed: Map<String, Pair<List<Node>, List<Node>>>, fit: (List<Node>) -> List<Node>): List<Node> {
+fun List<Node>.syncedWith(changed: Map<String, Pair<List<Node>, List<Node>>>, fit: (List<Node>) -> List<Node>, subOf: ((String) -> List<Node>?)? = null): List<Node> {
     if (changed.isEmpty()) return this
     var list = this
     for ((mainId, subs) in changed) {
-        for (inst in list.filter { it.mainId == mainId }) list = list.rebuildInstance(inst.id, subs.first, subs.second, fit)
+        for (inst in list.filter { it.mainId == mainId }) list = list.rebuildInstance(inst.id, subs.first, subs.second, fit, subOf)
     }
     return list
 }
@@ -516,4 +524,148 @@ fun EditorState.inComponent(n: Node): Boolean {
 fun EditorState.isVariant(id: String): Boolean {
     val n = nodeMap[id] ?: return false
     return n.isComponent && nodeMap[n.parentId ?: ""]?.isComponentSet == true
+}
+
+// ------------------------------------------------------------------ component properties (Figma)
+
+/**
+ * Instance [instId] with its property values applied: bound texts, bound shown / hidden layers, and nested instances
+ * swapped for another component ([subOf] gives a main component's subtree; a set gives its first variant).
+ */
+fun List<Node>.withPropValues(instId: String, subOf: ((String) -> List<Node>?)?, fit: (List<Node>) -> List<Node>): List<Node> {
+    val inst = firstOrNull { it.id == instId } ?: return this
+    val values = inst.propValues
+    if (values.isEmpty()) return this
+    val tree = groupBy { it.parentId }
+    val targets = ArrayList<Node>()
+    fun walk(id: String) {
+        tree[id]?.forEach { c -> targets += c; if (c.mainId == null) walk(c.id) }
+    }
+    walk(instId)
+    val edits = HashMap<String, Node>()
+    val swaps = ArrayList<Pair<String, String>>()
+    for (c in targets) {
+        var m = c
+        c.propText?.let { values[it] }?.let { t -> if (m.type == NodeType.TEXT && m.text != t) m = m.copy(text = t) }
+        c.propVisible?.let { values[it] }?.let { v -> val vis = v == "true"; if (m.visible != vis) m = m.copy(visible = vis) }
+        if (m !== c) edits[c.id] = m
+        val t = c.propSwap?.let { values[it] }
+        if (t != null && c.mainId != null && c.mainId != t) swaps += c.id to t
+    }
+    var list = if (edits.isEmpty()) this else map { edits[it.id] ?: it }
+    var swapped = false
+    if (subOf != null) for ((id, t) in swaps) {
+        val n = list.firstOrNull { it.id == id } ?: continue
+        val old = subOf(n.mainId ?: continue) ?: continue
+        // Already a variant of the set it is swapped to
+        if (old.first().parentId == t) continue
+        val fresh = subOf(t) ?: continue
+        if (fresh.first().id == n.mainId) continue
+        list = list.rebuildInstance(id, old, fresh, fit, subOf)
+        swapped = true
+    }
+    return if (edits.isEmpty() && !swapped) this else fit(list).normalized()
+}
+
+/** A main component's subtree by id, on [cur] (this page as it is now) or any page; a set → its first variant. */
+fun EditorState.subLookup(cur: List<Node>? = null): (String) -> List<Node>? = { id ->
+    val pages = sequence { if (cur != null) yield(cur); for (p in document.pages) yield(p.nodes) }
+    var out: List<Node>? = null
+    for (nodesOf in pages) {
+        val n = nodesOf.firstOrNull { it.id == id } ?: continue
+        val main = if (n.isComponentSet) nodesOf.variantsOf(n.id).firstOrNull() else n.takeIf { it.isComponent }
+        if (main != null) out = nodesOf.subtreeOf(main.id)
+        break
+    }
+    out
+}
+
+/** The main component around layer [id] (or itself), on this page. */
+fun EditorState.mainAround(id: String): Node? {
+    val map = nodeMap
+    var n = map[id]
+    while (n != null) {
+        if (n.isComponent) return n
+        n = n.parentId?.let { map[it] }
+    }
+    return null
+}
+
+/** Where a main component's properties are kept: its set if it is a variant, else itself. */
+fun EditorState.propOwner(main: Node): Node = nodeMap[main.parentId ?: ""]?.takeIf { it.isComponentSet && main.isComponent } ?: main
+
+/** The properties an instance offers (from its main component or its set). */
+fun EditorState.instanceProps(inst: Node): List<app.maket.model.CompProp> {
+    val (main, pageNodes) = mainOf(inst) ?: return emptyList()
+    val set = pageNodes.firstOrNull { it.id == main.parentId && it.isComponentSet }
+    return (set ?: main).componentProps
+}
+
+/** Adds a property to [ownerId] (a main component or set) and, if given, binds layer [bind] to it. Returns its id. */
+fun EditorState.addCompProp(ownerId: String, type: app.maket.model.CompPropType, bind: String? = null): String {
+    val owner = nodeMap[ownerId] ?: return ""
+    val base = when (type) {
+        app.maket.model.CompPropType.TEXT -> tr("Text", "Текст")
+        app.maket.model.CompPropType.BOOLEAN -> tr("Show", "Показать")
+        app.maket.model.CompPropType.SWAP -> tr("Instance", "Экземпляр")
+    }
+    var name = base
+    var i = 2
+    while (owner.componentProps.any { it.name == name }) name = "$base ${i++}"
+    val p = app.maket.model.CompProp(newId(), bind?.let { nodeMap[it]?.name?.takeIf { n -> owner.componentProps.none { it.name == n } } } ?: name, type)
+    commit(nodes.map {
+        when (it.id) {
+            ownerId -> it.copy(componentProps = it.componentProps + p)
+            bind -> it.bound(type, p.id)
+            else -> it
+        }
+    })
+    return p.id
+}
+
+private fun Node.bound(type: app.maket.model.CompPropType, id: String?): Node = when (type) {
+    app.maket.model.CompPropType.TEXT -> copy(propText = id)
+    app.maket.model.CompPropType.BOOLEAN -> copy(propVisible = id)
+    app.maket.model.CompPropType.SWAP -> copy(propSwap = id)
+}
+
+/** Binds (or, with null, unbinds) layer [id] to property [propId] of [type]. */
+fun EditorState.bindProp(id: String, type: app.maket.model.CompPropType, propId: String?) = updateNode(id) { it.bound(type, propId) }
+
+fun EditorState.renameCompProp(ownerId: String, propId: String, name: String) {
+    if (name.isBlank()) return
+    updateNode(ownerId, "prop-name-$propId") { o -> o.copy(componentProps = o.componentProps.map { if (it.id == propId) it.copy(name = name.trim()) else it }) }
+}
+
+/** Removes a property and unbinds every layer of the component (all variants) from it. */
+fun EditorState.deleteCompProp(ownerId: String, propId: String) {
+    val inside = nodes.descendantIds(ownerId)
+    commit(nodes.map {
+        when {
+            it.id == ownerId -> it.copy(componentProps = it.componentProps.filterNot { p -> p.id == propId })
+            it.id in inside && (it.propText == propId || it.propVisible == propId || it.propSwap == propId) -> it.copy(
+                propText = it.propText.takeIf { v -> v != propId }, propVisible = it.propVisible.takeIf { v -> v != propId }, propSwap = it.propSwap.takeIf { v -> v != propId },
+            )
+            else -> it
+        }
+    })
+}
+
+/** Sets an instance's property value (a text, "true"/"false", or a component id to swap to). */
+fun EditorState.setInstanceProp(instId: String, propId: String, value: String, key: String? = null) {
+    val list = nodes.map { if (it.id == instId) it.copy(propValues = it.propValues + (propId to value)) else it }
+    val applied = list.withPropValues(instId, subLookup(list), ::fitTexts)
+    if (key != null) commitCoalesced(key, applied) else commit(applied)
+}
+
+/** What a property shows in instance [inst] now: the bound layer's text / visibility / component. */
+fun List<Node>.currentPropValue(inst: Node, p: app.maket.model.CompProp): String? {
+    inst.propValues[p.id]?.let { return it }
+    val inside = descendantIds(inst.id)
+    val n = firstOrNull { it.id in inside && (it.propText == p.id || it.propVisible == p.id || it.propSwap == p.id) } ?: return null
+    return when (p.type) {
+        app.maket.model.CompPropType.TEXT -> n.text
+        app.maket.model.CompPropType.BOOLEAN -> n.visible.toString()
+        app.maket.model.CompPropType.SWAP -> n.mainId
+    }
 }

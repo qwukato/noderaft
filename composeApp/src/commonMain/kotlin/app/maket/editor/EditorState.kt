@@ -514,14 +514,15 @@ class EditorState(initial: Document) {
     fun setNodes(list: List<Node>) {
         val pid = pageId
         // Instances follow their main component (Figma), here and on the other pages
-        val synced = syncComponents(page.nodes, list, ::fitTexts)
+        val lookup = subLookup(list)
+        val synced = syncComponents(page.nodes, list, ::fitTexts, lookup)
         val next = synced?.first ?: list
         val changed = synced?.second
         document = document.copy(
             pages = document.pages.map {
                 when {
                     it.id == pid -> it.copy(nodes = next)
-                    changed != null && it.nodes.any { n -> n.mainId != null && n.mainId in changed } -> it.copy(nodes = it.nodes.syncedWith(changed, ::fitTexts).normalized())
+                    changed != null && it.nodes.any { n -> n.mainId != null && n.mainId in changed } -> it.copy(nodes = it.nodes.syncedWith(changed, ::fitTexts, lookup).normalized())
                     else -> it
                 }
             },

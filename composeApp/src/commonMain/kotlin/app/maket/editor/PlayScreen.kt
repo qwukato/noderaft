@@ -723,7 +723,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         val from = mainNode(inst.mainId) ?: return null
         if (from.id == goal.id) return null
         val before = settled()
-        val next = list.rebuildInstance(inst.id, pageOf.getValue(from.id).subtreeOf(from.id), pageOf.getValue(goal.id).subtreeOf(goal.id), ::fit)
+        val next = list.rebuildInstance(inst.id, pageOf.getValue(from.id).subtreeOf(from.id), pageOf.getValue(goal.id).subtreeOf(goal.id), ::fit, state.subLookup())
         val rc = r.canonical()
         nodes = next
         if (rc.anim != ProtoAnim.INSTANT && rc.motionMillis() > 0) {

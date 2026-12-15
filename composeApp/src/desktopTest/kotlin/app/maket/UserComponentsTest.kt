@@ -9,6 +9,7 @@ import app.maket.editor.subtreeOf
 import app.maket.editor.syncComponents
 import app.maket.editor.variantAxes
 import app.maket.editor.variantProps
+import app.maket.editor.withPropValues
 import app.maket.model.Fill
 import app.maket.model.Node
 import app.maket.model.NodeType
@@ -88,5 +89,21 @@ class UserComponentsTest {
         val l = swapped.first { it.id == label.id }
         assertEquals("Go", l.text, "the text typed into the instance survives the switch")
         assertEquals(18f, l.fontSize, "the new variant's own look comes through")
+    }
+
+    @Test
+    fun propertiesDriveInstances() {
+        val main = button("m", "Button", 0xFF6750A4).map { if (it.name == "Label") it.copy(propText = "p1") else if (it.name == "Shine") it.copy(propVisible = "p2") else it }
+        var page = (main + instanceBuild(main, "i", Offset(0f, 200f), null, fit)).normalized()
+        page = page.map { if (it.id == "i") it.copy(propValues = mapOf("p1" to "Hello", "p2" to "false")) else it }.withPropValues("i", null, fit)
+        val kids = page.subtreeOf("i")
+        assertEquals("Hello", kids.first { it.name == "Label" }.text)
+        assertFalse(kids.first { it.name == "Shine" }.visible)
+        // The main changes its text: the instance keeps its property value
+        val next = page.map { if (it.id == "m-t") it.copy(text = "Sale", fontSize = 20f) else it }
+        val out = syncComponents(page, next, fit)!!.first
+        val l = out.subtreeOf("i").first { it.name == "Label" }
+        assertEquals("Hello", l.text)
+        assertEquals(20f, l.fontSize)
     }
 }
