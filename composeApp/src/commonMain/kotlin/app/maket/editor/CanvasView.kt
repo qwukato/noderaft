@@ -1091,9 +1091,10 @@ private fun DrawScope.drawOverlays(
             val p = state.toScreen(Offset(f.x, f.y))
             val maxW = max(1, (f.w * state.scale).roundToInt())
             val selected = f.id in state.selection
+            val comp = f.isComponent || f.isComponentSet || f.mainId != null
             val layout = measurer.measure(
-                f.name,
-                labelStyle.copy(color = if (selected) primary else labelColor),
+                if (comp) "◆ " + f.name else f.name,
+                labelStyle.copy(color = if (comp) Color(COMPONENT_PURPLE) else if (selected) primary else labelColor),
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 1,
                 constraints = Constraints(maxWidth = max(maxW, (48 * d).roundToInt())),
@@ -1105,14 +1106,16 @@ private fun DrawScope.drawOverlays(
     // Hover outline
     val hover = state.hoverId?.let { map[it] }
     if (hover != null && hover.id !in state.selection && state.editingTextId == null) {
-        polygon(hover.corners().map { state.toScreen(it) }, primary, 1.5f * d)
+        polygon(hover.corners().map { state.toScreen(it) }, if (state.inComponent(hover)) Color(COMPONENT_PURPLE) else primary, 1.5f * d)
     }
 
     // Alt / Option: red distance guides to the hovered layer (or the parent), like Figma
     if (state.altDown && state.editingTextId == null) drawMeasureGuides(state, measurer, labelStyle)
 
-    // Selection
+    // Selection (in Figma's purple on components, instances and what's inside them)
     val sel = state.selectedNodes
+    @Suppress("NAME_SHADOWING")
+    val primary = if (sel.isNotEmpty() && sel.all { state.inComponent(it) }) Color(COMPONENT_PURPLE) else primary
     if (sel.isNotEmpty()) {
         val single = sel.singleOrNull()
         if (single == null) {

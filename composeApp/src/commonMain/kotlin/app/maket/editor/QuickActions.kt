@@ -74,7 +74,7 @@ internal fun quickCommands(state: EditorState, insertImage: () -> Unit, showShor
         QuickCommand(tr("Ungroup", "Разгруппировать"), "Ctrl+Shift+G", sel) { state.ungroup() },
         QuickCommand(tr("Frame selection", "Обернуть во фрейм"), "Ctrl+Alt+G", sel) { state.wrapInFrame() },
         QuickCommand(tr("Add auto layout", "Добавить автолэйаут"), "Shift+A", sel) { state.addAutoLayout() },
-        QuickCommand(tr("Create component", "Создать компонент"), "Ctrl+Alt+K", sel) { state.saveSelectionAsComponent() },
+        QuickCommand(tr("Create component", "Создать компонент"), "Ctrl+Alt+K", sel) { state.createComponent() },
         QuickCommand(tr("Use as mask", "Использовать как маску"), "Ctrl+Alt+M", sel) { state.useAsMask() },
         QuickCommand(tr("Flatten", "Объединить в вектор"), "Ctrl+E", sel) { state.flatten() },
         QuickCommand(tr("Outline stroke", "Обводку в контур"), "Ctrl+Shift+O", sel) { state.outlineStroke() },

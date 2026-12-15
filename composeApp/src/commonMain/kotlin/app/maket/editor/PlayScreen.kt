@@ -334,6 +334,8 @@ private sealed interface Done {
     class Went(val visit: Visit) : Done
     class Opened(val overlay: Overlay) : Done
     class Toggled(val id: String) : Done
+    /** An interactive component switched [inst] from variant [from] ("while…" triggers switch it back). */
+    class Changed(val inst: String, val from: String, val r: Reaction) : Done
 }
 
 /** Built-in moves: the ‹ › buttons (an M3 emphasized push) and picking a frame from the list. */
@@ -695,6 +697,46 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         return Done.Toggled(t)
     }
 
+    /**
+     * Figma's interactive components: the instance around [sourceId] (made from a variant of the same set as the
+     * target) becomes that variant, keeping what was changed in it; matching layers glide (Smart animate).
+     */
+    fun changeTo(r: Reaction, sourceId: String?, instId: String? = null): Done? {
+        val target = r.target ?: return null
+        val pages = state.document.pages
+        val pageOf = HashMap<String, List<Node>>()
+        fun mainNode(id: String?): Node? {
+            if (id == null) return null
+            for (p in pages) p.nodes.firstOrNull { it.id == id && it.isComponent }?.let { pageOf[id] = p.nodes; return it }
+            return null
+        }
+        val goal = mainNode(target) ?: return null
+        val list = nodes
+        val map = list.associateBy { it.id }
+        var n = (instId ?: sourceId)?.let { map[it] }
+        while (n != null) {
+            val m = mainNode(n.mainId)
+            if (m != null && m.parentId == goal.parentId) break
+            n = n.parentId?.let { map[it] }
+        }
+        val inst = n ?: return null
+        val from = mainNode(inst.mainId) ?: return null
+        if (from.id == goal.id) return null
+        val before = settled()
+        val next = list.rebuildInstance(inst.id, pageOf.getValue(from.id).subtreeOf(from.id), pageOf.getValue(goal.id).subtreeOf(goal.id), ::fit)
+        val rc = r.canonical()
+        nodes = next
+        if (rc.anim != ProtoAnim.INSTANT && rc.motionMillis() > 0) {
+            compFrom = before
+            scope.launch {
+                cProg.snapTo(0f)
+                cProg.animateTo(1f, tween(rc.motionMillis(), easing = androidx.compose.animation.core.Easing { rc.ease(it) }))
+                compFrom = null
+            }
+        } else compFrom = null
+        return Done.Changed(inst.id, from.id, r)
+    }
+
     /** Runs an interaction of layer [sourceId]; returns what it did (for the "while…" triggers to undo). */
     fun perform(r0: Reaction, sourceId: String?): Done? {
         val r = r0.canonical()
@@ -718,6 +760,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                 null
             }
             ProtoAction.SCROLL_TO -> { r.target?.let { scrollTo(it, r) }; null }
+            ProtoAction.CHANGE_TO -> changeTo(r, sourceId)
         }
     }
 
@@ -726,6 +769,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             is Done.Went -> if (stack.lastOrNull() === d.visit) back()
             is Done.Opened -> closeOverlay(d.overlay)
             is Done.Toggled -> toggleLayer(d.id)
+            is Done.Changed -> changeTo(d.r.copy(target = d.from), null, d.inst)
         }
     }
 

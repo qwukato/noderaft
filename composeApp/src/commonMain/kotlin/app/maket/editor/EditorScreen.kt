@@ -935,7 +935,7 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
                     state.toast(tr("CSS copied", "CSS скопирован"))
                 })
             }
-            MenuRow(MaketIcons.Components, tr("Create component", "Создать компонент"), onClick = act { state.saveSelectionAsComponent() })
+            MenuRow(MaketIcons.Components, tr("Create component", "Создать компонент"), onClick = act { state.createComponent() })
         }
         }
         }
@@ -1293,7 +1293,7 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
                 state.updateSelected("fontSize") { n -> if (n.type == NodeType.TEXT) n.copy(fontSize = (n.fontSize + dv * if (alt) 10f else 1f).coerceIn(1f, 999f)) else n }
                 state.refitTexts()
             } else return false
-            Key.K -> if (alt) state.saveSelectionAsComponent() else if (shift) insertImage() else return false
+            Key.K -> if (alt) state.createComponent() else if (shift) insertImage() else return false
             Key.L -> if (alt && state.selectedNodes.any { it.type == NodeType.TEXT }) setTextAlign(state, TextAlignment.LEFT) else if (shift) state.toggleLocked() else return false
             Key.DirectionLeft -> state.resizeBy(-step, 0f)
             Key.DirectionRight -> state.resizeBy(step, 0f)

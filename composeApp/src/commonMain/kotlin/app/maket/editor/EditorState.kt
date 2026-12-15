@@ -513,8 +513,18 @@ class EditorState(initial: Document) {
     /** Replaces nodes of the current page without touching history. */
     fun setNodes(list: List<Node>) {
         val pid = pageId
+        // Instances follow their main component (Figma), here and on the other pages
+        val synced = syncComponents(page.nodes, list, ::fitTexts)
+        val next = synced?.first ?: list
+        val changed = synced?.second
         document = document.copy(
-            pages = document.pages.map { if (it.id == pid) it.copy(nodes = list) else it },
+            pages = document.pages.map {
+                when {
+                    it.id == pid -> it.copy(nodes = next)
+                    changed != null && it.nodes.any { n -> n.mainId != null && n.mainId in changed } -> it.copy(nodes = it.nodes.syncedWith(changed, ::fitTexts).normalized())
+                    else -> it
+                }
+            },
             updatedAt = nowMillis(),
         )
     }

@@ -111,7 +111,7 @@ import app.maket.ui.icons.MaketIcons
 import app.maket.ui.tr
 import kotlin.math.roundToInt
 
-fun Node.icon(): ImageVector = if (isMask) MaketIcons.Mask else when (type) {
+fun Node.icon(): ImageVector = if (isMask) MaketIcons.Mask else if (isComponent || isComponentSet || mainId != null) MaketIcons.Components else when (type) {
     NodeType.FRAME -> if (layout != null && layout.direction != LayoutDirection.NONE) MaketIcons.AutoLayout else MaketIcons.Frame
     NodeType.GROUP -> MaketIcons.Group
     NodeType.RECT -> MaketIcons.Rectangle
@@ -656,11 +656,14 @@ private fun LayersList(
                     }
                 } else Spacer(Modifier.width(28.dp))
                 val top = n.type == NodeType.FRAME && row.depth == 0
+                // Components and instances in Figma's purple
+                val comp = n.isComponent || n.isComponentSet || n.mainId != null
+                val iconTint = if (comp) androidx.compose.ui.graphics.Color(COMPONENT_PURPLE) else if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
                 if (top) {
                     Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(if (selected) colors.onSecondaryContainer.copy(alpha = 0.12f) else colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-                        Icon(n.icon(), null, Modifier.size(16.dp), tint = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
+                        Icon(n.icon(), null, Modifier.size(16.dp), tint = iconTint)
                     }
-                } else Icon(n.icon(), null, Modifier.size(18.dp), tint = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
+                } else Icon(n.icon(), null, Modifier.size(18.dp), tint = iconTint)
                 Spacer(Modifier.width(10.dp))
                 Text(
                     n.name,

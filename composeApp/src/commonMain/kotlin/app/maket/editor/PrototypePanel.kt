@@ -189,6 +189,7 @@ fun ProtoAction.title(): String = when (this) {
     ProtoAction.SWAP_OVERLAY -> tr("Swap overlay", "Заменить оверлей")
     ProtoAction.CLOSE_OVERLAY -> tr("Close overlay", "Закрыть оверлей")
     ProtoAction.TOGGLE_LAYER -> tr("Show / hide layer", "Показать / скрыть слой")
+    ProtoAction.CHANGE_TO -> tr("Change to", "Сменить на")
 }
 
 fun ProtoAction.icon(): ImageVector = when (this) {
@@ -200,6 +201,7 @@ fun ProtoAction.icon(): ImageVector = when (this) {
     ProtoAction.SWAP_OVERLAY -> Icons.Outlined.SwapHoriz
     ProtoAction.CLOSE_OVERLAY -> Icons.Outlined.Close
     ProtoAction.TOGGLE_LAYER -> Icons.Outlined.Visibility
+    ProtoAction.CHANGE_TO -> Icons.Outlined.SwapHoriz
 }
 
 fun ProtoAnim.title(): String = when (this) {
@@ -261,6 +263,7 @@ fun EditorState.summaryOf(r: Reaction): String {
     return when (r.action) {
         ProtoAction.NAVIGATE, ProtoAction.OPEN_OVERLAY, ProtoAction.SWAP_OVERLAY, ProtoAction.SCROLL_TO, ProtoAction.TOGGLE_LAYER ->
             r.action.title() + " " + (t?.name ?: tr("—", "—"))
+        ProtoAction.CHANGE_TO -> r.action.title() + " " + (r.target?.let { id -> document.allNodes().firstOrNull { it.id == id }?.name } ?: tr("—", "—"))
         ProtoAction.OPEN_URL -> r.action.title() + (if (r.url.isNotBlank()) " " + r.url else "")
         else -> r.action.title()
     }
@@ -831,7 +834,9 @@ private fun InteractionDetails(state: EditorState, n: Node, i: Int, r0: Reaction
             else -> {}
         }
         // Action
-        SelectField(tr("Action", "Действие"), r.action, ActionGroups, { it.title() }, icon = { it.icon() }) { a ->
+        val variantSet = state.variantSetAround(n.id)
+        val actions = if (variantSet != null || r.action == ProtoAction.CHANGE_TO) ActionGroups + listOf(listOf(ProtoAction.CHANGE_TO)) else ActionGroups
+        SelectField(tr("Action", "Действие"), r.action, actions, { it.title() }, icon = { it.icon() }) { a ->
             set { old ->
                 old.copy(
                     action = a,
@@ -840,7 +845,7 @@ private fun InteractionDetails(state: EditorState, n: Node, i: Int, r0: Reaction
                         a.toLayer && old.action.toLayer -> old.target
                         else -> null
                     },
-                    anim = if (a.toLayer && old.anim !in listOf(ProtoAnim.INSTANT, ProtoAnim.SMART, ProtoAnim.DISSOLVE)) ProtoAnim.SMART else old.anim,
+                    anim = if ((a.toLayer || a == ProtoAction.CHANGE_TO) && old.anim !in listOf(ProtoAnim.INSTANT, ProtoAnim.SMART, ProtoAnim.DISSOLVE)) ProtoAnim.SMART else old.anim,
                 )
             }
         }
@@ -867,6 +872,19 @@ private fun InteractionDetails(state: EditorState, n: Node, i: Int, r0: Reaction
                     icon = { id -> id?.let { state.nodeMap[it] }?.icon() ?: Icons.Outlined.Close },
                 ) { t -> set { it.copy(target = t) } }
             }
+            r.action == ProtoAction.CHANGE_TO -> {
+                val variants = variantSet?.let { s -> state.nodes.variantsOf(s.id) }.orEmpty()
+                val own = state.variantAround(n.id)?.id
+                val options = variants.filter { it.id != own }
+                if (options.isEmpty()) ProtoHint(tr("Add another variant to change to.", "Добавьте ещё один вариант, на который менять."))
+                else SelectField<String?>(
+                    tr("Variant", "Вариант"), r.target?.takeIf { t -> options.any { it.id == t } },
+                    listOf(listOf<String?>(null) + options.map { it.id }),
+                    { id -> id?.let { state.nodeMap[it]?.name } ?: tr("None", "Не выбрано") },
+                    icon = { id -> if (id == null) Icons.Outlined.Close else Icons.Outlined.SwapHoriz },
+                ) { t -> set { it.copy(target = t) } }
+                ProtoHint(tr("Every instance of this component switches to that variant when played, keeping its own texts and colours.", "Каждый экземпляр этого компонента в просмотре переключается на этот вариант, сохраняя свои тексты и цвета."))
+            }
             r.action == ProtoAction.OPEN_URL -> {
                 var url by remember(n.id, i) { mutableStateOf(r.url) }
                 OutlinedTextField(
@@ -885,10 +903,10 @@ private fun InteractionDetails(state: EditorState, n: Node, i: Int, r0: Reaction
             r.target?.let { state.nodeMap[it] }?.let { OverlaySettingsBlock(state, it) }
         }
         // Animation
-        val animated = r.action.toFrame || r.action.toLayer
+        val animated = r.action.toFrame || r.action.toLayer || r.action == ProtoAction.CHANGE_TO
         if (animated) {
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 2.dp), color = colors.outlineVariant)
-            val options = if (r.action.toLayer) listOf(ProtoAnim.INSTANT, ProtoAnim.SMART) else AnimOptions
+            val options = if (r.action.toLayer || r.action == ProtoAction.CHANGE_TO) listOf(ProtoAnim.INSTANT, ProtoAnim.SMART) else AnimOptions
             SelectField(
                 tr("Animation", "Анимация"), r.anim, listOf(options),
                 { if (r.action.toLayer && it == ProtoAnim.SMART) tr("Animate", "Плавно") else it.title() },

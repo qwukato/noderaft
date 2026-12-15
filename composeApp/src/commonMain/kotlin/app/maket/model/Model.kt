@@ -198,6 +198,12 @@ data class Node(
     val libKey: String? = null,
     /** Settings of a configurable library component. */
     val libProps: Map<String, String> = emptyMap(),
+    /** A main component (Figma): instances made from it follow every change to it. */
+    val isComponent: Boolean = false,
+    /** A component set: the main components inside it are its variants, named "Property=Value, Other=Value". */
+    val isComponentSet: Boolean = false,
+    /** An instance: the main component it was made from (null = not an instance). */
+    val mainId: String? = null,
     /** Which part of its component this layer is ("/Section#0/Row#2"): edits to it survive the component being rebuilt. */
     val part: String? = null,
     /** Ignores the auto layout of its frame (Figma's "absolute position"): stays where it is put. */
@@ -287,7 +293,7 @@ data class Node(
 enum class ProtoTrigger { TAP, LONG_PRESS, DRAG, HOVER, PRESS, MOUSE_ENTER, MOUSE_LEAVE, TOUCH_DOWN, TOUCH_UP, AFTER_DELAY, KEY }
 
 @Serializable
-enum class ProtoAction { NAVIGATE, BACK, TOGGLE_LAYER, OPEN_URL, OPEN_OVERLAY, SWAP_OVERLAY, CLOSE_OVERLAY, SCROLL_TO }
+enum class ProtoAction { NAVIGATE, BACK, TOGGLE_LAYER, OPEN_URL, OPEN_OVERLAY, SWAP_OVERLAY, CLOSE_OVERLAY, SCROLL_TO, CHANGE_TO }
 
 /** Transitions. SLIDE_LEFT, SLIDE_UP and SCALE come from older files (Slide in ← / ↑ and a zoom). */
 @Serializable

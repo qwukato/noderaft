@@ -1080,7 +1080,7 @@ private fun Node.overriddenBy(o: Node, c: Node): Node {
  * Lays [fresh] (the new build) over [current] (the component as it is): parts deleted by hand stay deleted, parts
  * changed keep their changes, layers added by hand keep their place among their siblings.
  */
-private fun mergeOverrides(root: Node, current: List<Node>, before: List<Node>, fresh: List<Node>, fit: (List<Node>) -> List<Node>): List<Node> {
+internal fun mergeOverrides(root: Node, current: List<Node>, before: List<Node>, fresh: List<Node>, fit: (List<Node>) -> List<Node>): List<Node> {
     val legacy by lazy { playKeys(current) { n -> if (n.id == root.id) "root" else null } }
     fun partOf(c: Node): String? = if (c.id == root.id) "root" else c.part ?: legacy[c.id]
     fun keyOf(n: Node): String = if (n.id == root.id) "root" else n.part ?: ""

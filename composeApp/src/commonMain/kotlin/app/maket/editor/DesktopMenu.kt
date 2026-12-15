@@ -128,7 +128,7 @@ internal fun DesktopContextMenu(state: EditorState, at: Offset?, maxHeight: Dp, 
         }
         Divider()
         Item(tr("Add auto layout", "Добавить автолэйаут"), "Shift+A", onClick = act { state.addAutoLayout() })
-        Item(tr("Create component", "Создать компонент"), "Ctrl+Alt+K", onClick = act { state.saveSelectionAsComponent() })
+        Item(tr("Create component", "Создать компонент"), "Ctrl+Alt+K", onClick = act { state.createComponent() })
         Divider()
         Item(if (single != null) tr("Rename", "Переименовать") else tr("Rename all…", "Переименовать все…"), "Ctrl+R",
             onClick = act { if (single != null) state.renamingId = single.id else state.renamingMany = true })

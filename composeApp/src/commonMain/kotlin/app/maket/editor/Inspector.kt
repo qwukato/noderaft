@@ -201,7 +201,8 @@ fun sectionsFor(sel: List<Node>): List<Section> {
     val n = sel.firstOrNull() ?: return emptyList()
     val out = mutableListOf<Section>()
     // Most used first, rarely used last
-    if (n.libKey != null && (componentFor(n.libKey) != null || AllLibrary.any { it.key == n.libKey })) out += Section.COMPONENT
+    if (n.isComponent || n.isComponentSet || n.mainId != null || sel.count { it.isComponent } >= 2 ||
+        (n.libKey != null && (componentFor(n.libKey) != null || AllLibrary.any { it.key == n.libKey }))) out += Section.COMPONENT
     if (n.type == NodeType.TEXT) out += Section.TEXT
     if (n.type == NodeType.IMAGE) out += Section.IMAGE
     if (n.type != NodeType.GROUP && n.type != NodeType.IMAGE) out += Section.FILL
@@ -225,7 +226,13 @@ fun sectionsFor(sel: List<Node>): List<Section> {
 }
 
 fun Section.title(n: Node?): String = when (this) {
-    Section.COMPONENT -> tr("Component", "Компонент")
+    Section.COMPONENT -> when {
+        n == null -> tr("Component", "Компонент")
+        n.isComponentSet -> tr("Component set", "Набор вариантов")
+        n.isComponent -> tr("Main component", "Главный компонент")
+        n.mainId != null -> tr("Instance", "Экземпляр")
+        else -> tr("Component", "Компонент")
+    }
     Section.TEXT -> tr("Text", "Текст")
     Section.IMAGE -> tr("Image", "Изображение")
     Section.VECTOR -> tr("Points", "Точки")
@@ -1163,6 +1170,10 @@ private fun ParamBody(state: EditorState, n: Node, comp: ParamComponent) {
 /** Library components: switch variant, edit texts and swap icons without digging into layers. */
 @Composable
 private fun ComponentBody(state: EditorState, n: Node) {
+    if (n.isComponent || n.isComponentSet || n.mainId != null || state.selectedNodes.count { it.isComponent } >= 2) {
+        UserComponentBody(state, n)
+        return
+    }
     componentFor(n.libKey)?.let { comp ->
         ParamBody(state, n, comp)
         return
@@ -2379,7 +2390,7 @@ private fun ArrangeBody(state: EditorState, count: Int) {
         Triple(Icons.Outlined.LayersClear, tr("Ungroup", "Разгруппир.")) { state.ungroup() },
         Triple(MaketIcons.Frame, tr("Frame it", "Во фрейм")) { state.wrapInFrame() },
         Triple(MaketIcons.AutoLayout, tr("Auto layout", "Автолэйаут")) { state.addAutoLayout() },
-        Triple(MaketIcons.Components, tr("Component", "Компонент")) { state.saveSelectionAsComponent() },
+        Triple(MaketIcons.Components, tr("Component", "Компонент")) { state.createComponent() },
         Triple(MaketIcons.Mask, tr("Mask", "Маска")) { state.useAsMask() },
     ).chunked(3).forEach { ConnectedActions(it) }
     val hidden = sel.all { !it.visible }
@@ -2661,4 +2672,141 @@ private fun PrototypeBody(state: EditorState, n: Node) {
         Spacer(Modifier.width(8.dp))
         Text(tr("Open Prototype mode", "Открыть режим прототипа"))
     }
+}
+
+
+// ======================================================================= the file's own components (Figma)
+
+@Composable
+private fun PurpleTitle(text: String, sub: String? = null) {
+    val purple = Color(COMPONENT_PURPLE)
+    Row(Modifier.fillMaxWidth().padding(horizontal = H, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(32.dp).clip(MaterialTheme.shapes.small).background(purple.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+            Icon(MaketIcons.Components, null, Modifier.size(18.dp), tint = purple)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** One property of a set: its values as chips ([selected] marked), tapping one calls [onPick]. */
+@Composable
+private fun VariantAxis(name: String, values: List<String>, selected: String?, onPick: (String) -> Unit) {
+    GroupLabel(name)
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        values.forEach { v ->
+            app.maket.ui.components.TonalChip(
+                selected = v == selected,
+                onClick = { if (v != selected) onPick(v) },
+                label = { Text(v) },
+                leadingIcon = if (v == selected) ({ Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)) }) else null,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UserComponentBody(state: EditorState, n: Node) {
+    val mains = state.selectedNodes.filter { it.isComponent && state.nodeMap[it.parentId ?: ""]?.isComponentSet != true }
+    if (state.selectedNodes.size > 1) {
+        if (mains.size >= 2) {
+            PurpleTitle(tr("${mains.size} main components", "Главных компонентов: ${mains.size}"))
+            FilledTonalButton(onClick = { Haptics.play(Haptic.CLICK); state.combineAsVariants() }, modifier = Modifier.fillMaxWidth().padding(horizontal = H)) {
+                Icon(MaketIcons.Components, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Combine as variants", "Объединить в варианты"))
+            }
+            Hint(tr("Variants live in one set and switch in an instance's properties — or by themselves in Play with “Change to”.", "Варианты живут в одном наборе и переключаются в свойствах экземпляра — или сами в просмотре через «Сменить на»."))
+        }
+        return
+    }
+    when {
+        n.mainId != null -> InstanceBody(state, n)
+        n.isComponentSet -> SetBody(state, n)
+        n.isComponent -> MainBody(state, n)
+    }
+}
+
+@Composable
+private fun InstanceBody(state: EditorState, n: Node) {
+    val found = state.mainOf(n)
+    if (found == null) {
+        PurpleTitle(n.name, tr("Its main component was deleted", "Главный компонент удалён"))
+        FilledTonalButton(onClick = { state.detachInstance(n.id) }, modifier = Modifier.fillMaxWidth().padding(horizontal = H)) { Text(tr("Detach instance", "Отсоединить экземпляр")) }
+        return
+    }
+    val (main, pageNodes) = found
+    val set = pageNodes.firstOrNull { it.id == main.parentId && it.isComponentSet }
+    PurpleTitle(set?.name ?: main.name, tr("Instance — follows its main component", "Экземпляр — следует за главным компонентом"))
+    if (set != null) {
+        val variants = pageNodes.variantsOf(set.id)
+        val mine = variantProps(main.name)
+        variantAxes(variants).forEach { (axis, values) ->
+            VariantAxis(axis, values, mine[axis]) { v -> state.setVariant(n.id, axis, v) }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = H, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.OutlinedButton(onClick = { state.goToMain(n.id) }, modifier = Modifier.weight(1f)) { Text(tr("Main", "Главный"), maxLines = 1) }
+        androidx.compose.material3.OutlinedButton(onClick = { state.resetInstance(n.id) }, modifier = Modifier.weight(1f)) { Text(tr("Reset", "Сбросить"), maxLines = 1) }
+        androidx.compose.material3.OutlinedButton(onClick = { state.detachInstance(n.id) }, modifier = Modifier.weight(1f)) { Text(tr("Detach", "Отсоединить"), maxLines = 1) }
+    }
+    Hint(tr("Change any layer inside — your changes stay when the main component changes or the variant is switched.", "Меняйте любой слой внутри — изменения сохранятся, когда изменится главный компонент или вариант."))
+}
+
+@Composable
+private fun MainBody(state: EditorState, n: Node) {
+    val count = remember(state.document) { state.document.allNodes().count { it.mainId == n.id } }
+    val set = state.nodeMap[n.parentId ?: ""]?.takeIf { it.isComponentSet }
+    PurpleTitle(
+        if (set != null) set.name else n.name,
+        if (set != null) tr("Variant", "Вариант") + " · " + tr("instances: $count", "экземпляров: $count") else tr("Instances: $count", "Экземпляров: $count"),
+    )
+    if (set != null) {
+        variantProps(n.name).forEach { (k, v) ->
+            var value by remember(n.id, k) { mutableStateOf(v) }
+            androidx.compose.material3.OutlinedTextField(
+                value = value,
+                onValueChange = { value = it; if (it.isNotBlank() && ',' !in it && '=' !in it) state.setVariantValue(n.id, k, it) },
+                label = { Text(k) }, singleLine = true, shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = H),
+            )
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = H, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = { Haptics.play(Haptic.CLICK); state.addVariant(n.id) }, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr("Add variant", "Вариант"), maxLines = 1)
+        }
+        androidx.compose.material3.OutlinedButton(onClick = { state.insertInstanceBeside(n.id) }, modifier = Modifier.weight(1f)) { Text(tr("Instance", "Экземпляр"), maxLines = 1) }
+    }
+    Hint(
+        if (set != null) tr("To make it interactive: Prototype → an interaction with “Change to” another variant.", "Чтобы он стал интерактивным: Прототип → взаимодействие «Сменить на» другой вариант.")
+        else tr("Every instance follows changes made here. Add variants for states (pressed, on/off…).", "Все экземпляры следуют за изменениями здесь. Добавьте варианты для состояний (нажат, вкл/выкл…).")
+    )
+}
+
+@Composable
+private fun SetBody(state: EditorState, n: Node) {
+    val variants = state.nodes.variantsOf(n.id)
+    PurpleTitle(n.name, tr("Variants: ${variants.size}", "Вариантов: ${variants.size}"))
+    variantAxes(variants).forEach { (axis, values) ->
+        var name by remember(n.id, axis) { mutableStateOf(axis) }
+        androidx.compose.material3.OutlinedTextField(
+            value = name,
+            onValueChange = { name = it; if (it.isNotBlank() && ',' !in it && '=' !in it) state.renameVariantProp(n.id, axis, it) },
+            label = { Text(tr("Property", "Свойство")) }, singleLine = true, shape = MaterialTheme.shapes.large,
+            supportingText = { Text(values.joinToString(" · "), maxLines = 1) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = H),
+        )
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = H, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = { Haptics.play(Haptic.CLICK); state.addVariant(n.id) }, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr("Variant", "Вариант"), maxLines = 1)
+        }
+        androidx.compose.material3.OutlinedButton(onClick = { state.addVariantProp(n.id) }, modifier = Modifier.weight(1f)) { Text(tr("Property", "Свойство"), maxLines = 1) }
+    }
+    androidx.compose.material3.OutlinedButton(onClick = { state.insertInstanceBeside(n.id) }, modifier = Modifier.fillMaxWidth().padding(horizontal = H)) { Text(tr("Add an instance", "Добавить экземпляр")) }
 }

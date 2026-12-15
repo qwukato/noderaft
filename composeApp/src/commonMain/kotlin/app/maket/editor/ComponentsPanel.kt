@@ -134,7 +134,7 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
             SearchPill(query, { query = it }, Modifier.padding(horizontal = 16.dp))
             Spacer(Modifier.height(12.dp))
             // Source: components · shapes · icons · this file
-            val mine = state.document.components.size
+            val mine = state.document.components.size + state.mainComponents().size
             app.maket.ui.components.ConnectedToggle(
                 listOf(tr("Components", "Компоненты"), tr("Shapes", "Фигуры"), tr("Icons", "Иконки"), tr("Mine", "Мои") + if (mine > 0) " $mine" else ""),
                 state.libraryTab, { state.libraryTab = it },
@@ -272,22 +272,28 @@ private fun LibraryGrid(
 
 @Composable
 private fun SavedGrid(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit, measurer: androidx.compose.ui.text.TextMeasurer) {
+    // Live main components (Figma's local components) first, then selections saved as copies by older versions
+    val mains = remember(state.document) { state.mainComponents() }.filter { matches(query, it.name) }
     val comps = state.document.components.filter { matches(query, it.name) }
-    if (state.document.components.isEmpty()) {
+    val nothingYet = state.document.components.isEmpty() && state.mainComponents().isEmpty()
+    if (nothingYet) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(72.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
                 Icon(MaketIcons.Components, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
             }
             Text(tr("Make your own components", "Создавайте свои компоненты"), style = MaterialTheme.typography.titleMedium)
             Text(
-                tr("Select layers and save them here to reuse them anywhere in this file.", "Выделите слои и сохраните их сюда, чтобы использовать где угодно в этом файле."),
+                tr(
+                    "Select layers and make a component: its instances follow every change to it. Add variants for states and make them interactive in Prototype.",
+                    "Выделите слои и создайте компонент: его экземпляры следуют за всеми изменениями. Добавьте варианты для состояний и оживите их в «Прототипе».",
+                ),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
-            FilledTonalButton(onClick = { state.saveSelectionAsComponent() }, enabled = state.selection.isNotEmpty()) {
+            FilledTonalButton(onClick = { state.createComponent() }, enabled = state.selection.isNotEmpty()) {
                 Icon(MaketIcons.Components, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(tr("Save selection", "Сохранить выделение"))
+                Text(tr("Create component", "Создать компонент"))
             }
         }
         return
@@ -295,14 +301,14 @@ private fun SavedGrid(state: EditorState, query: String, compact: Boolean, onClo
     Column {
         if (state.selection.isNotEmpty()) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                FilledTonalButton(onClick = { state.saveSelectionAsComponent() }, modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = { state.createComponent() }, modifier = Modifier.fillMaxWidth()) {
                     Icon(MaketIcons.Components, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(tr("Save selection as component", "Сохранить выделение как компонент"))
+                    Text(tr("Create component from selection", "Создать компонент из выделения"))
                 }
             }
         } else Spacer(Modifier.height(8.dp))
-        if (comps.isEmpty()) {
+        if (comps.isEmpty() && mains.isEmpty()) {
             EmptyNote(tr("Nothing found", "Ничего не найдено"), tr("Try another word.", "Попробуйте другое слово."))
             return@Column
         }
@@ -313,6 +319,25 @@ private fun SavedGrid(state: EditorState, query: String, compact: Boolean, onClo
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            items(mains.size, key = { "m" + mains[it].id }) { i ->
+                val m = mains[i]
+                val all = remember(state.document) { state.document.allNodes().toList() }
+                val shown = if (m.isComponentSet) all.variantsOf(m.id).firstOrNull() ?: m else m
+                val nodes = remember(shown, state.document) {
+                    val sub = all.subtreeOf(shown.id)
+                    prepare(sub.map { it.copy(x = it.x - shown.x, y = it.y - shown.y, parentId = if (it.id == shown.id) null else it.parentId, rotation = if (it.id == shown.id) 0f else it.rotation) }, measurer)
+                }
+                val note = if (m.isComponentSet) tr("Variants: ${all.variantsOf(m.id).size}", "Вариантов: ${all.variantsOf(m.id).size}") else "${m.w.toInt()} × ${m.h.toInt()}"
+                ComponentTile(
+                    m.name, note, nodes, measurer,
+                    onClick = {
+                        state.insertInstance(m.id)
+                        state.toast(tr("${m.name} added", "Добавлено: ${m.name}"))
+                        if (compact) onClose()
+                    },
+                    onLongClick = { Haptics.play(Haptic.LONG_PRESS) },
+                )
+            }
             items(comps.size, key = { comps[it].id }) { i ->
                 val c = comps[i]
                 val nodes = remember(c.id, c.nodes) { prepare(c.nodes, measurer) }
@@ -348,17 +373,6 @@ private fun SavedGrid(state: EditorState, query: String, compact: Boolean, onClo
     }
 }
 
-@Composable
-private fun EmptyNote(title: String, body: String) {
-    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Outlined.Search, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(8.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-/** Builds the layers exactly as they will be inserted (texts measured, auto layout applied). */
 private fun prepare(raw: List<Node>, measurer: androidx.compose.ui.text.TextMeasurer): List<Node> =
     fitTextNodes(raw, measurer).normalized()
 
