@@ -100,10 +100,8 @@ private val PreviewBg = Color(0xFFF7F2FA)
 @Composable
 fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    // Kept in the editor: the panel opens again where it was left
-    var query by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(state.libraryQuery) }
-    androidx.compose.runtime.LaunchedEffect(query) { state.libraryQuery = query }
-    val category = state.libraryCategory
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf<LibCategory?>(null) }
     val measurer = rememberTextMeasurer()
 
     // Phone: a floating card that becomes a full sheet as you pull it (or scroll it) up; one animation drives it
@@ -149,7 +147,7 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                 modifier = Modifier.weight(1f),
             ) { t ->
                 when (t) {
-                    0 -> LibraryGrid(state, query, category, { state.libraryCategory = it }, compact, onClose, measurer)
+                    0 -> LibraryGrid(state, query, category, { category = it }, compact, onClose, measurer)
                     1 -> ShapesGrid(state, query, compact, onClose, measurer)
                     2 -> IconsTab(state, query, compact, onClose)
                     else -> SavedGrid(state, query, compact, onClose, measurer)
@@ -244,7 +242,7 @@ private fun LibraryGrid(
             return@Column
         }
         val grouped = items.groupBy { it.category }.entries.sortedBy { it.key.ordinal }.associate { it.key to it.value }
-        val gridState = state.libraryGrid(if (query.isNotBlank()) "lib-search" else if (ios) "lib-ios" else "lib-m3")
+        val gridState = rememberLazyGridState()
         LazyVerticalGrid(
             columns = GridCells.Adaptive(152.dp),
             state = gridState,
@@ -315,7 +313,7 @@ private fun SavedGrid(state: EditorState, query: String, compact: Boolean, onClo
             return@Column
         }
         var renaming by remember { mutableStateOf<String?>(null) }
-        LazyVerticalGrid(state = state.libraryGrid("lib-mine"),
+        LazyVerticalGrid(state = rememberLazyGridState(),
             columns = GridCells.Adaptive(152.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -447,7 +445,7 @@ private fun ShapesGrid(state: EditorState, query: String, compact: Boolean, onCl
         EmptyNote(tr("Nothing found", "Ничего не найдено"), tr("Try another word.", "Попробуйте другое слово."))
         return
     }
-    LazyVerticalGrid(state = state.libraryGrid("lib-shapes"),
+    LazyVerticalGrid(state = rememberLazyGridState(),
         columns = GridCells.Adaptive(100.dp),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

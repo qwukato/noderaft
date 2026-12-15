@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudDownload
@@ -161,7 +162,7 @@ private fun IosIconsTab(state: EditorState, query: String, compact: Boolean, onC
                 style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
         }
-        LazyVerticalGrid(state = state.libraryGrid("icons-ios"),
+        LazyVerticalGrid(state = rememberLazyGridState(),
             columns = GridCells.Adaptive(64.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -256,7 +257,7 @@ private fun MaterialIconsTab(state: EditorState, query: String, compact: Boolean
                 style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
         }
-        LazyVerticalGrid(state = state.libraryGrid("icons-m3"),
+        LazyVerticalGrid(state = rememberLazyGridState(),
             columns = GridCells.Adaptive(56.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
