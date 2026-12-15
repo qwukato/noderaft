@@ -381,7 +381,7 @@ fun List<Node>.applyAutoLayout(): List<Node> {
         if (rot != 0f) list = list.rotateSubtree(inside, pivot, -rot)
         val f = fWorld.copy(rotation = 0f)
         val lay = f.layout ?: return@forEach
-        val kids = list.filter { it.parentId == f.id && it.visible }
+        val kids = list.filter { it.parentId == f.id && it.visible && !it.absolute }
         val horizontal = lay.direction == LayoutDirection.HORIZONTAL
         val contentMain = kids.sumOf { (if (horizontal) it.bounds().width else it.bounds().height).toDouble() }.toFloat() +
             lay.gap * max(0, kids.size - 1)

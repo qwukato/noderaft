@@ -35,6 +35,9 @@ class GlassSpec(
     val light: Float,
     /** Blur radius of what is behind (same units as background blur). */
     val frost: Float,
+    /** Mask pixels per world unit, per axis (a mask stretched over a layer that is changing size). */
+    val maskSX: Float = 1f / mask.px,
+    val maskSY: Float = 1f / mask.px,
 )
 
 /**
@@ -50,7 +53,7 @@ uniform float2 coordOffset;
 uniform float2 center;
 uniform float2 rot;
 uniform float2 maskOrigin;
-uniform float maskScale;
+uniform float2 maskScale;
 uniform float bevel;
 uniform float refraction;
 uniform float dispersion;

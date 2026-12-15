@@ -190,6 +190,10 @@ data class Node(
     val libKey: String? = null,
     /** Settings of a configurable library component. */
     val libProps: Map<String, String> = emptyMap(),
+    /** Which part of its component this layer is ("/Section#0/Row#2"): edits to it survive the component being rebuilt. */
+    val part: String? = null,
+    /** Ignores the auto layout of its frame (Figma's "absolute position"): stays where it is put. */
+    val absolute: Boolean = false,
     /** Masks the layers above it in the same parent (Figma "Use as mask"). */
     val isMask: Boolean = false,
     val clip: Boolean = true,

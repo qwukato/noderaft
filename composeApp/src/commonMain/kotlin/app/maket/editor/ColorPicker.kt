@@ -338,6 +338,13 @@ fun ColorPickerContent(
                 0xFFFEF7FF, 0xFFF3EDF7, 0xFFE6E0E9, 0xFF1D1B20, 0xFF49454F, 0xFF79747E, 0xFFCAC4D0, 0xFFB3261E,
             ).forEach { c -> ColorSwatch(c.toColor(), size = 30.dp) { update(c.toColor().toHsv().copy(a = currentHsv.a)) } }
         }
+        // iOS system colours (light appearance) for the iOS kit
+        SwatchSection("iOS") {
+            listOf(
+                0xFFFF383C, 0xFFFF8D28, 0xFFFFCC00, 0xFF34C759, 0xFF00C8B3, 0xFF00C3D0, 0xFF00C0E8, 0xFF0088FF,
+                0xFF6155F5, 0xFFCB30E0, 0xFFFF2D55, 0xFFAC7F5E, 0xFF8E8E93, 0xFFF2F2F7, 0xFF1C1C1E,
+            ).forEach { c -> ColorSwatch(c.toColor(), size = 30.dp) { update(c.toColor().toHsv().copy(a = currentHsv.a)) } }
+        }
         if (documentColors.isNotEmpty()) {
             SwatchSection(app.maket.ui.tr("In this file", "В документе")) {
                 documentColors.take(24).forEach { c -> ColorSwatch(c.toColor(), size = 30.dp) { update(c.toColor().toHsv()) } }
@@ -595,6 +602,19 @@ private val Material2 = ColorLibrary({ "Material" }, listOf(
     "Blue grey" to ramp(0xFFECEFF1, 0xFFCFD8DC, 0xFFB0BEC5, 0xFF90A4AE, 0xFF78909C, 0xFF607D8B, 0xFF546E7A, 0xFF455A64, 0xFF37474F, 0xFF263238).reversed(),
 ))
 
+/** Apple's iOS 26 system colours: each strip is light, then dark appearance; greys and backgrounds as iOS layers them. */
+private val IosColors = ColorLibrary({ "iOS" }, listOf(
+    "Red" to ramp(0xFFFF383C, 0xFFFF4245), "Orange" to ramp(0xFFFF8D28, 0xFFFF9230), "Yellow" to ramp(0xFFFFCC00, 0xFFFFD600),
+    "Green" to ramp(0xFF34C759, 0xFF30D158), "Mint" to ramp(0xFF00C8B3, 0xFF00DAC3), "Teal" to ramp(0xFF00C3D0, 0xFF00D2E0),
+    "Cyan" to ramp(0xFF00C0E8, 0xFF3CD3FE), "Blue" to ramp(0xFF0088FF, 0xFF0091FF), "Indigo" to ramp(0xFF6155F5, 0xFF6D7CFF),
+    "Purple" to ramp(0xFFCB30E0, 0xFFDB34F2), "Pink" to ramp(0xFFFF2D55, 0xFFFF375F), "Brown" to ramp(0xFFAC7F5E, 0xFFB78A66),
+    "Gray (light)" to ramp(0xFF8E8E93, 0xFFAEAEB2, 0xFFC7C7CC, 0xFFD1D1D6, 0xFFE5E5EA, 0xFFF2F2F7),
+    "Gray (dark)" to ramp(0xFF8E8E93, 0xFF636366, 0xFF48484A, 0xFF3A3A3C, 0xFF2C2C2E, 0xFF1C1C1E),
+    "Backgrounds" to ramp(0xFF000000, 0xFF1C1C1E, 0xFF2C2C2E, 0xFFF2F2F7, 0xFFFFFFFF),
+    "Labels" to ramp(0xFF000000, 0x993C3C43, 0x4D3C3C43, 0x2E3C3C43, 0xFFFFFFFF, 0x99EBEBF5, 0x4DEBEBF5),
+    "Fills" to ramp(0x33787880, 0x29787880, 0x1F767680, 0x14747480),
+))
+
 private val Greys = ColorLibrary({ app.maket.ui.tr("Greys", "Серые") }, listOf(
     "Grey" to (0..10).map { k -> val v = (k * 25.5f).toInt().coerceIn(0, 255).toLong(); 0xFF000000 or (v shl 16) or (v shl 8) or v },
     "Warm" to (0..10).map { k -> Color.hsv(30f, 0.06f, (k / 10f).coerceIn(0.04f, 1f)).toArgbLong() },
@@ -611,7 +631,7 @@ private fun tonalRamp(c: Long): List<Long> {
     }
 }
 
-val ColorLibraries: List<ColorLibrary> = listOf(M3Baseline, M3Accents, Material2, Greys)
+val ColorLibraries: List<ColorLibrary> = listOf(M3Baseline, M3Accents, IosColors, Material2, Greys)
 
 /**
  * Colour libraries: a chip row to switch, then compact tonal strips — each ramp is one connected bar,

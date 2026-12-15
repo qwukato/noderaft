@@ -121,7 +121,9 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                 Column(Modifier.weight(1f)) {
                     Text(tr("Components", "Компоненты"), style = MaterialTheme.typography.titleLarge)
                     Text(
-                        tr("Material 3, M3 Expressive and iOS 26 · tap to add", "Material 3, M3 Expressive и iOS 26 · нажмите, чтобы добавить"),
+                        // Names the kit that's open
+                        if (state.libraryIos) tr("iOS 26 · tap to add", "iOS 26 · нажмите, чтобы добавить")
+                        else tr("Material 3 and M3 Expressive · tap to add", "Material 3 и M3 Expressive · нажмите, чтобы добавить"),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }

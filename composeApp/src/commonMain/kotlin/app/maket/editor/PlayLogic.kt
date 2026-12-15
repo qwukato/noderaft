@@ -21,6 +21,7 @@ import app.maket.model.hitSelf
 import app.maket.model.normalized
 import app.maket.model.resizeComponent
 import app.maket.model.rotateSubtree
+import app.maket.model.translateSubtrees
 import app.maket.model.center
 import kotlin.math.abs
 import kotlin.math.max
@@ -979,45 +980,167 @@ private fun tapTimeBox(nodes: List<Node>, root: Node, box: Node): List<Node> {
  * Rebuilds a configurable component with new settings, keeping the identity of every part that still
  * exists (matched by its place and name), so the change can glide instead of jumping.
  */
+/**
+ * Rebuilds the component [rootId] with [props] — keeping what was done to it by hand, like an instance in Figma:
+ * the current parts are compared with a clean build from the settings they had, and every difference (a part hidden
+ * or deleted, a colour, a text, an icon, a layer added inside it) is carried over to the new build.
+ */
 fun List<Node>.withComponentProps(rootId: String, props: Map<String, String>, fit: (List<Node>) -> List<Node>): List<Node> {
     val root = firstOrNull { it.id == rootId } ?: return this
     val comp = componentFor(root.libKey) ?: return this
     val ids = setOf(rootId) + descendantIds(rootId)
-    val old = filter { it.id in ids }
+    val current = filter { it.id in ids }
+    val fresh = pristineBuild(root, comp, props, fit)
+    val before = pristineBuild(root, comp, root.libProps, fit)
+    var merged = mergeOverrides(root, current, before, fresh, fit)
+    merged = merged.map {
+        if (it.id == rootId) it.copy(
+            parentId = root.parentId, libKey = comp.id, libProps = props, rotation = 0f, opacity = root.opacity, name = root.name,
+            visible = root.visible, locked = root.locked, reaction = root.reaction, interactions = root.interactions, scrollFixed = root.scrollFixed,
+            constraintH = root.constraintH, constraintV = root.constraintV, absolute = root.absolute, part = root.part,
+        ) else it
+    }
+    if (root.rotation != 0f) merged = merged.rotateSubtree(merged.map { it.id }.toSet(), merged.first { it.id == rootId }.center(), root.rotation)
+    val idx = indexOfFirst { it.id == rootId }
+    val rest = filter { it.id !in ids }.toMutableList()
+    rest.addAll(take(idx).count { it.id !in ids }, merged)
+    return rest
+}
+
+/** The component as its settings alone make it, laid out, at [root]'s place, upright, each part named by its key. */
+private fun pristineBuild(root: Node, comp: ParamComponent, props: Map<String, String>, fit: (List<Node>) -> List<Node>): List<Node> {
     val built = comp.build(Offset(root.x, root.y), props.buildProps(comp)).themed()
+    if (built.isEmpty()) return built
     val rootNew = built.first { r -> built.none { it.id == r.parentId } }
     var adjusted = built.map {
-        if (it.id == rootNew.id) it.copy(
-            id = rootId, parentId = root.parentId, libKey = comp.id, libProps = props,
-            rotation = 0f, opacity = root.opacity, name = root.name, visible = root.visible, reaction = root.reaction,
-            interactions = root.interactions, scrollFixed = root.scrollFixed,
-        ) else if (it.parentId == rootNew.id) it.copy(parentId = rootId) else it
+        if (it.id == rootNew.id) it.copy(id = root.id, parentId = null) else if (it.parentId == rootNew.id) it.copy(parentId = root.id) else it
     }
     val fw = props["_w"]?.toFloatOrNull()
     val fh = props["_h"]?.toFloatOrNull()
     if (fw != null && fh != null && !comp.drawsAtSize) {
-        val r0 = fit(adjusted).normalized().first { it.id == rootId }
-        adjusted = fit(adjusted).normalized().resizeComponent(rootId, Rect(r0.x, r0.y, r0.x + fw, r0.y + fh))
+        val laid = fit(adjusted).normalized()
+        val r0 = laid.first { it.id == root.id }
+        adjusted = laid.resizeComponent(root.id, Rect(r0.x, r0.y, r0.x + fw, r0.y + fh))
     }
-    var prepared = fit(adjusted).normalized()
-    if (root.rotation != 0f) prepared = prepared.rotateSubtree(prepared.map { it.id }.toSet(), prepared.first { it.id == rootId }.center(), root.rotation)
-    // Same part, same id
-    val anchor: (Node) -> String? = { n -> if (n.id == rootId) "root" else null }
-    val oldKeys = playKeys(old, anchor)
-    val newKeys = playKeys(prepared, anchor)
-    val oldByKey = old.associateBy { oldKeys[it.id] }
-    val remap = HashMap<String, String>()
-    for (n in prepared) {
-        val o = oldByKey[newKeys[n.id]] ?: continue
-        if (o.type == n.type && o.id != n.id) remap[n.id] = o.id
-    }
-    if (remap.isNotEmpty()) prepared = prepared.map { n -> n.copy(id = remap[n.id] ?: n.id, parentId = n.parentId?.let { remap[it] ?: it }) }
-    val idx = indexOfFirst { it.id == rootId }
-    val rest = filter { it.id !in ids }.toMutableList()
-    rest.addAll(take(idx).count { it.id !in ids }, prepared)
-    return rest
+    val prepared = fit(adjusted).normalized()
+    return prepared.withParts(root.id)
 }
 
+/** Names every part of the component [rootId] by its key (once named, a part keeps its key even if siblings go). */
+fun List<Node>.withParts(rootId: String): List<Node> {
+    val keys = playKeys(this) { n -> if (n.id == rootId) "root" else null }
+    return map { if (it.id == rootId) it else it.copy(part = keys[it.id]) }
+}
+
+private fun near(a: Float, b: Float) = kotlin.math.abs(a - b) < 0.5f
+
+/** [this] (a part of the new build) with what was changed by hand: [c] as it is now, compared with [o] as it was built. */
+private fun Node.overriddenBy(o: Node, c: Node): Node {
+    var m = this
+    if (c.visible != o.visible) m = m.copy(visible = c.visible)
+    if (!near(c.opacity * 100f, o.opacity * 100f)) m = m.copy(opacity = c.opacity)
+    if (c.fills != o.fills) m = m.copy(fills = c.fills)
+    if (c.strokes != o.strokes) m = m.copy(strokes = c.strokes)
+    if (c.effects != o.effects) m = m.copy(effects = c.effects)
+    if (c.shadow != o.shadow) m = m.copy(shadow = c.shadow)
+    if (c.blend != o.blend) m = m.copy(blend = c.blend)
+    if (!near(c.cornerRadius, o.cornerRadius)) m = m.copy(cornerRadius = c.cornerRadius)
+    if (c.cornerRadii != o.cornerRadii) m = m.copy(cornerRadii = c.cornerRadii)
+    if (c.name != o.name) m = m.copy(name = c.name)
+    if (c.locked != o.locked) m = m.copy(locked = c.locked)
+    if (c.clip != o.clip) m = m.copy(clip = c.clip)
+    if (c.layout != o.layout) m = m.copy(layout = c.layout)
+    if (c.absolute != o.absolute) m = m.copy(absolute = c.absolute)
+    if (c.interactions != o.interactions) m = m.copy(interactions = c.interactions)
+    if (c.reaction != o.reaction) m = m.copy(reaction = c.reaction)
+    if (c.isMask != o.isMask) m = m.copy(isMask = c.isMask)
+    if (c.flipX != o.flipX || c.flipY != o.flipY) m = m.copy(flipX = c.flipX, flipY = c.flipY)
+    if (!near(c.rotation, o.rotation)) m = m.copy(rotation = c.rotation)
+    // Text
+    if (c.text != o.text) m = m.copy(text = c.text)
+    if (!near(c.fontSize, o.fontSize)) m = m.copy(fontSize = c.fontSize)
+    if (c.fontWeight != o.fontWeight) m = m.copy(fontWeight = c.fontWeight)
+    if (c.italic != o.italic) m = m.copy(italic = c.italic)
+    if (c.font != o.font || c.fontFamily != o.fontFamily) m = m.copy(font = c.font, fontFamily = c.fontFamily)
+    if (c.textAlign != o.textAlign) m = m.copy(textAlign = c.textAlign)
+    if (!near(c.letterSpacing * 10f, o.letterSpacing * 10f)) m = m.copy(letterSpacing = c.letterSpacing)
+    if (!near(c.lineHeight, o.lineHeight)) m = m.copy(lineHeight = c.lineHeight)
+    if (c.textDecoration != o.textDecoration || c.textCase != o.textCase) m = m.copy(textDecoration = c.textDecoration, textCase = c.textCase)
+    // Shape (an icon swapped for another) and image
+    val shapeChanged = c.type != o.type || c.segs != o.segs || c.points != o.points
+    if (shapeChanged) m = m.copy(type = c.type, segs = c.segs, points = c.points, closed = c.closed, smooth = c.smooth, evenOdd = c.evenOdd, w = c.w, h = c.h)
+    if (c.imageId != o.imageId || c.imageScale != o.imageScale) m = m.copy(imageId = c.imageId, imageScale = c.imageScale, imgX = c.imgX, imgY = c.imgY, imgW = c.imgW, imgH = c.imgH)
+    // A size set by hand (not one that comes from text or from hugging the content)
+    val sized = !shapeChanged && m.type != NodeType.TEXT && o.layout?.hug != true && (!near(c.w, o.w) || !near(c.h, o.h))
+    if (sized) m = m.copy(w = c.w, h = c.h)
+    return m
+}
+
+/**
+ * Lays [fresh] (the new build) over [current] (the component as it is): parts deleted by hand stay deleted, parts
+ * changed keep their changes, layers added by hand keep their place among their siblings.
+ */
+private fun mergeOverrides(root: Node, current: List<Node>, before: List<Node>, fresh: List<Node>, fit: (List<Node>) -> List<Node>): List<Node> {
+    val legacy by lazy { playKeys(current) { n -> if (n.id == root.id) "root" else null } }
+    fun partOf(c: Node): String? = if (c.id == root.id) "root" else c.part ?: legacy[c.id]
+    fun keyOf(n: Node): String = if (n.id == root.id) "root" else n.part ?: ""
+    val beforeByPart = before.associateBy { keyOf(it) }
+    val freshByPart = fresh.associateBy { keyOf(it) }
+    val curByPart = HashMap<String, Node>()
+    val extras = ArrayList<Node>()
+    for (c in current) {
+        val k = partOf(c)
+        if (k != null && k !in curByPart && (k in beforeByPart || k in freshByPart)) curByPart[k] = c else extras += c
+    }
+    val freshById = fresh.associateBy { it.id }
+    val beforeById = before.associateBy { it.id }
+    val curById = current.associateBy { it.id }
+    // Final ids: a part keeps the id it has now
+    val finalId = HashMap<String, String>()
+    for (n in fresh) finalId[n.id] = curByPart[keyOf(n)]?.id ?: n.id
+    val out = ArrayList<Node>()
+    val kept = HashSet<String>()
+    val shift = HashMap<String, Offset>()
+    for (n in fresh) {
+        val k = keyOf(n)
+        val parentKept = n.parentId == null || n.parentId !in freshById || finalId[n.parentId] in kept
+        if (!parentKept) continue
+        val o = beforeByPart[k]
+        val c = curByPart[k]
+        // Built before, gone now: deleted by hand
+        if (o != null && c == null && n.id != root.id) continue
+        var m = if (o != null && c != null) n.overriddenBy(o, c) else n
+        // Moved by hand inside a frame that doesn't lay itself out: the same nudge, relative to its parent
+        if (o != null && c != null && n.id != root.id) {
+            val np = n.parentId?.let { freshById[it] }
+            val op = o.parentId?.let { beforeById[it] }
+            val cp = c.parentId?.let { curById[it] }
+            if (np != null && op != null && cp != null && (np.layout == null || np.layout.direction == app.maket.model.LayoutDirection.NONE || c.absolute)) {
+                val d = Offset((c.x - cp.x) - (o.x - op.x), (c.y - cp.y) - (o.y - op.y))
+                if (!near(d.x, 0f) || !near(d.y, 0f)) shift[m.id] = d
+            }
+        }
+        m = m.copy(id = finalId[n.id]!!, parentId = n.parentId?.let { finalId[it] ?: it })
+        out += m
+        kept += m.id
+    }
+    // Layers added by hand: after the sibling they followed, or first inside their parent
+    for (e in extras) {
+        val pid = e.parentId ?: continue
+        if (pid !in kept) continue
+        val siblings = current.filter { it.parentId == pid }
+        val prev = siblings.subList(0, siblings.indexOf(e)).lastOrNull { it.id in kept }
+        val at = if (prev != null) {
+            val sub = out.descendantIds(prev.id) + prev.id
+            out.indexOfLast { it.id in sub } + 1
+        } else out.indexOfFirst { it.id == pid } + 1
+        out.add(at.coerceIn(0, out.size), e)
+        kept += e.id
+    }
+    var list: List<Node> = out
+    if (shift.isNotEmpty()) for ((id, d) in shift) list = list.translateSubtrees(listOf(id), d.x, d.y)
+    return fit(list).normalized()
+}
 
 /** Keys by place and name (the n-th "Handle" in the same parent); [anchor] fixes some keys. */
 fun playKeys(list: List<Node>, anchor: (Node) -> String?): Map<String, String> {

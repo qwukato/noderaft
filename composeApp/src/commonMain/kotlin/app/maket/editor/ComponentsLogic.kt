@@ -56,7 +56,7 @@ fun EditorState.insertNodes(raw: List<Node>, name: String? = null, libKey: Strin
 
 fun EditorState.insertLibraryItem(item: LibItem) {
     val p = item.param
-    if (p != null) insertNodes(p.build(Offset.Zero, item.startProps()), libKey = p.id, libProps = item.startProps())
+    if (p != null) insertNodes(p.build(Offset.Zero, item.startProps()).let { b -> b.withParts(b.first { r -> b.none { it.id == r.parentId } }.id) }, libKey = p.id, libProps = item.startProps())
     // The iPhone screen is a plain frame (it resizes by its constraints), not a component
     else insertNodes(item.build(Offset.Zero), libKey = item.key.takeUnless { it == "ios-screen" })
     toast(tr("${item.title()} added", "Добавлено: ${item.title()}"))
@@ -140,33 +140,8 @@ fun EditorState.setComponentProps(rootId: String, comp: ParamComponent, props0: 
         if (props["width"] != null && props["width"] != root.libProps["width"]) props = props - "_w"
         if (props["height"] != null && props["height"] != root.libProps["height"]) props = props - "_h"
     }
-    val ids = setOf(rootId) + nodes.descendantIds(rootId)
-    val built = comp.build(Offset(root.x, root.y), props.buildProps(comp)).themed()
-    val rootNew = built.first { r -> built.none { it.id == r.parentId } }
-    var adjusted = built.map {
-        if (it.id == rootNew.id) it.copy(
-            id = rootId, parentId = root.parentId, libKey = comp.id, libProps = props,
-            rotation = 0f, opacity = root.opacity, name = root.name, visible = root.visible, locked = root.locked,
-        ) else if (it.parentId == rootNew.id) it.copy(parentId = rootId) else it
-    }
-    // Keep the size the user gave it (like a resized instance in Figma)…
-    val fw = props["_w"]?.toFloatOrNull()
-    val fh = props["_h"]?.toFloatOrNull()
-    if (fw != null && fh != null && !comp.drawsAtSize) {
-        val r0 = fitTexts(adjusted).normalized().first { it.id == rootId }
-        adjusted = fitTexts(adjusted).normalized().resizeComponent(rootId, androidx.compose.ui.geometry.Rect(r0.x, r0.y, r0.x + fw, r0.y + fh))
-    }
-    // …and its turn: the parts are built upright, so the whole thing is rotated afterwards
-    var prepared = fitTexts(adjusted).normalized()
-    if (root.rotation != 0f) {
-        val ids2 = prepared.map { it.id }.toSet()
-        val c = prepared.first { it.id == rootId }.center()
-        prepared = prepared.rotateSubtree(ids2, c, root.rotation)
-    }
-    val idx = nodes.indexOfFirst { it.id == rootId }
-    val rest = nodes.filter { it.id !in ids }.toMutableList()
-    val at = nodes.take(idx).count { it.id !in ids }
-    rest.addAll(at, prepared)
+    // Rebuilt like an instance: what was changed inside it by hand stays (see withComponentProps)
+    val rest = nodes.withComponentProps(rootId, props, ::fitTexts)
     if (coalesceKey != null) commitCoalesced(coalesceKey, rest) else commit(rest)
     selection = setOf(rootId)
 }

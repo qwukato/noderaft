@@ -146,6 +146,9 @@ fun TextMeasurer.layoutNode(node: Node, maxWidthOverride: Float? = null): TextLa
 /** Image cache keyed by image id. Decoding happens once per document image. */
 class ImageCache {
     private val cache = HashMap<String, ImageBitmap?>()
+    /** Images decoded so far (a picture that just loaded changes what's behind a glass). */
+    var loaded = 0
+        private set
     fun get(id: String?, images: Map<String, String>): ImageBitmap? {
         if (id == null) return null
         if (cache.containsKey(id)) return cache[id]
@@ -156,6 +159,7 @@ class ImageCache {
             null
         }
         cache[id] = bmp
+        loaded++
         return bmp
     }
 }
@@ -186,6 +190,26 @@ class RenderEnv(
 
     /** How much each of [drawn] frosted what was behind it (glass, background blur); 0 = not at all. */
     val drawnFrost = mutableListOf<Float>()
+
+    /**
+     * What a blurred / glass layer would see behind [area] with [history] layers painted: compared with == from frame
+     * to frame, so its recording is reused while nothing there changes (see [app.maket.platform.BackdropSlot]).
+     */
+    fun backdropKey(history: Int, area: Rect): Any {
+        val a = area.inflate(48f)
+        val parts = ArrayList<Any?>()
+        for (i in 0 until history) {
+            val n = drawn[i]
+            if (!n.paintBounds().overlaps(a)) continue
+            parts += n
+            parts += drawnClip[i]
+            parts += drawnFrost.getOrElse(i) { 0f }
+        }
+        parts += background
+        parts += imageCache.loaded
+        parts += app.maket.editor.FontRegistry.version.value
+        return parts
+    }
 
     fun remember(n: Node, frost: Float = 0f) {
         drawn += n
@@ -504,7 +528,7 @@ private fun DrawScope.drawBackgroundBlur(node: Node, path: Path, fx: List<app.ma
     }) {
         env.inBackdrop = true
         try {
-            drawBlurredLayer(node.bounds(), e.blur, env.pixelScale) {
+            drawBlurredLayer(node.bounds(), e.blur, env.pixelScale, app.maket.platform.BackdropSlot(node.id, env.backdropKey(history, area))) {
                 if (env.background.alpha > 0f) drawRect(env.background, Offset(node.x - e.blur * 3f, node.y - e.blur * 3f), Size(node.w + e.blur * 6f, node.h + e.blur * 6f))
                 with(env) { paintBehind(history, area, tree) }
             }
@@ -525,7 +549,7 @@ private fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.mode
     // Largest shift through the rim: a lens as strong as the rim is deep (folds are eased off in the mask)
     val amount = (e.refraction / 100f).coerceIn(0f, 1f) * bevel * 1.6f
     val key = Triple(node.copy(id = "", name = "", x = 0f, y = 0f, rotation = 0f, opacity = 1f, fills = emptyList(), strokes = emptyList(), effects = emptyList(), shadow = null, locked = false, visible = true, interactions = emptyList(), libProps = emptyMap()), bevel, amount)
-    val mask = GlassMasks.get(key, node.w, node.h, bevel, amount) {
+    val sized = GlassMasks.getLive(node.id, key, node.w, node.h, bevel, amount) {
         if (layout != null) {
             flipped(node.flipX, node.flipY, Offset(node.w / 2f, node.h / 2f)) {
                 drawText(layout, color = Color.Black, topLeft = Offset.Zero, shadow = androidx.compose.ui.graphics.Shadow.None, drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
@@ -534,13 +558,17 @@ private fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.mode
             translate(-node.x, -node.y) { drawPath(path, Color.Black) }
         }
     } ?: return
+    val mask = sized.mask
+    // A mask made for another size (while the layer animates) is stretched over this box
+    val kx = node.w / sized.w0
+    val ky = node.h / sized.h0
     val c = node.center()
     val rad = node.rotation * (PI.toFloat() / 180f)
     val cs = cos(rad)
     val sn = sin(rad)
     val la = e.angle * (PI.toFloat() / 180f)
     val spec = app.maket.platform.GlassSpec(
-        mask = mask, maskX = node.x + mask.originX, maskY = node.y + mask.originY,
+        mask = mask, maskX = node.x + mask.originX * kx, maskY = node.y + mask.originY * ky, maskSX = 1f / (mask.px * kx), maskSY = 1f / (mask.px * ky),
         centerX = c.x, centerY = c.y, cos = cs, sin = sn,
         bevel = bevel, refraction = amount,
         dispersion = (e.dispersion / 100f).coerceIn(0f, 1f),
@@ -561,10 +589,11 @@ private fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.mode
     val paint: DrawScope.() -> Unit = {
         env.inBackdrop = true
         try {
-            val ok = drawGlassLayer(region, spec, env.pixelScale, behind)
+            val slot = app.maket.platform.BackdropSlot(node.id, env.backdropKey(history, area))
+            val ok = drawGlassLayer(region, spec, env.pixelScale, slot, behind)
             if (!ok) {
                 // No shader here (older Android, software canvas): frosted backdrop and a painted rim
-                if (!drawBlurredLayer(region, spec.frost, env.pixelScale, behind)) behind()
+                if (!drawBlurredLayer(region, spec.frost, env.pixelScale, slot, behind)) behind()
                 if (path != null) rot(node.rotation, c) {
                     val lx = spec.lightX * hw
                     val ly = spec.lightY * hh

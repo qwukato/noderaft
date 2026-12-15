@@ -204,13 +204,8 @@ fun EditorCanvas(
                 }
             }
     ) {
-        Canvas(
-            Modifier
-                .fillMaxSize()
-                .pointerHoverIcon(cursor)
-                .pointerInput(state) { hoverAndScroll(state) }
-                .pointerInput(state) { gestures(state, tapTracker, onCanvasFocus) }
-        ) {
+        // The document on its own layer: selection, hover and guides (drawn above) change without repainting it
+        Canvas(Modifier.fillMaxSize().graphicsLayer()) {
             drawRect(bg)
             if (state.scale >= 8f) drawPixelGrid(state, if (bg.luminanceApprox() < 0.5f) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f))
             // The visible world rectangle: layers outside it are skipped (the biggest win with many objects)
@@ -227,6 +222,15 @@ fun EditorCanvas(
             }) {
                 drawNodes(tree[null].orEmpty(), tree, env)
             }
+        }
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer()
+                .pointerHoverIcon(cursor)
+                .pointerInput(state) { hoverAndScroll(state) }
+                .pointerInput(state) { gestures(state, tapTracker, onCanvasFocus) }
+        ) {
             val f = selFade.value
             drawOverlays(state, measurer, colors.primary.copy(alpha = f), colors.onPrimary.copy(alpha = f), colors.tertiary, colors.onSurfaceVariant, colors.surface, labelStyle)
             drawPrototype(state, measurer, colors.primary, colors.onPrimary, colors.surface, labelStyle)

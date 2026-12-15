@@ -548,8 +548,8 @@ private fun tabTitle(en: String) = when (en) {
 
 val IosTabBar = ios(
     "ios-tabbar", t("iOS tab bar", "Таб-бар iOS"),
-    listOf(NumberProp("count", t("Tabs", "Вкладок"), 2f, 5f), NumberProp("selected", t("Selected", "Выбрана"), 1f, 5f), ToggleProp("search", t("Search button", "Кнопка поиска")), ChoiceProp("tint", t("Tint", "Цвет"), tints), appearanceProp, TextProp("badge", t("Badge on the 2nd tab", "Бейдж на 2-й вкладке")), NumberProp("width", t("Screen width", "Ширина экрана"), 320f, 1366f)),
-    mapOf("count" to "4", "selected" to "1", "search" to "true", "tint" to "blue", "appearance" to "light", "width" to "402", "badge" to "3"),
+    listOf(NumberProp("count", t("Tabs", "Вкладок"), 2f, 5f), NumberProp("selected", t("Selected", "Выбрана"), 1f, 5f), ToggleProp("search", t("Search button", "Кнопка поиска")), ChoiceProp("tint", t("Tint", "Цвет"), tints), appearanceProp, TextProp("badges", t("Badges by tab (comma separated, e.g. ,3,,•)", "Бейджи по вкладкам (через запятую, напр. ,3,,•)")), NumberProp("width", t("Screen width", "Ширина экрана"), 320f, 1366f)),
+    mapOf("count" to "4", "selected" to "1", "search" to "true", "tint" to "blue", "appearance" to "light", "width" to "402", "badges" to ",3"),
 ) { v ->
     val sw = v.wide(402f, 280f)
     val n = v.int("count", 4).coerceIn(2, 5)
@@ -569,12 +569,15 @@ val IosTabBar = ios(
         val tab = frame("Tab", 4f + i * iw, 4f, iw, h - 8f, bar, layout = column(gap = 1f, justify = LayoutAlign.CENTER))
         glyph(g, 0f, 0f, tab, c, 26f)
         itext("Label", 0f, 0f, tabTitle(en), tab, 10f, if (i == sel) 600 else 500, c, width = iw - 4f, align = TextAlignment.CENTER)
-        val badge = v["badge"].orEmpty()
-        if (i == 1 && badge.isNotBlank()) {
+        // Any tab can carry a badge (older files: one "badge", on the second tab); "•" is a dot without a number
+        val badges = v["badges"]?.split(',')?.map { it.trim() } ?: listOf("", v["badge"].orEmpty())
+        val badge = badges.getOrNull(i).orEmpty()
+        if (badge.isNotBlank()) {
             // Floats over the icon (outside the tab's layout, so nothing shifts)
-            val bdw = max(18f, 8f + badge.length * 8f)
-            val b = cell("Badge", 4f + i * iw + iw / 2f + 6f, 5f, bdw, 18f, bar, fill = IOS.red, radius = 9f)
-            itext("Count", 0f, 0f, badge, b, 12f, 600, IOS.white, width = bdw, align = TextAlignment.CENTER)
+            val dot = badge == "•" || badge == "."
+            val bdw = if (dot) 10f else max(18f, 8f + badge.length * 8f)
+            val b = cell("Badge", 4f + i * iw + iw / 2f + 6f, if (dot) 8f else 5f, bdw, if (dot) 10f else 18f, bar, fill = IOS.red, radius = if (dot) 5f else 9f)
+            if (!dot) itext("Count", 0f, 0f, badge, b, 12f, 600, IOS.white, width = bdw, align = TextAlignment.CENTER)
         }
     }
     if (search) {
@@ -728,13 +731,14 @@ val IosList = ios(
     val header = v["header"].orEmpty()
     val footer = v["footer"].orEmpty()
     val rowH = 52f
-    val top = if (header.isNotBlank()) 40f else 16f
-    val bodyH = n * rowH
-    val total = top + bodyH + (if (footer.isNotBlank()) 46f else 16f)
-    val root = frame(tr("List", "Список"), 0f, 0f, sw, total, fill = IOS.grouped)
-    if (header.isNotBlank()) label("Header", 32f, 8f, sw - 64f, 28f, header, root, 15f, 600, IOS.label, TextAlignment.LEFT)
     val rw = sw - 32f
-    val sec = frame("Section", 16f, top, rw, bodyH, root, fill = IOS.white, radius = 26f, clip = true)
+    // Everything stacks by auto layout: rows can be hidden, deleted or duplicated by hand and the list closes up / grows
+    val root = frame(tr("List", "Список"), 0f, 0f, sw, 10f, fill = IOS.grouped, layout = column(gap = 6f, padH = 16f, padV = 14f, align = LayoutAlign.START, hug = true))
+    if (header.isNotBlank()) {
+        val hc = cell("Header", 0f, 0f, rw, 30f, root, padH = 16f, justify = LayoutAlign.START)
+        itext("Label", 0f, 0f, header, hc, 15f, 600, IOS.label, width = rw - 32f)
+    }
+    val sec = frame("Section", 0f, 0f, rw, 10f, root, fill = IOS.white, radius = 26f, clip = true, layout = column(align = LayoutAlign.START, hug = true))
     val onBits = v.list("on", "1,0,1,0").map { it == "1" || it == "true" }
     val sel = (v.int("selected", 1) - 1)
     val rows = settingsRows
@@ -756,9 +760,14 @@ val IosList = ios(
             "toggle" -> iosSwitch(0f, 0f, rowF, onBits.getOrElse(i) { false })
             "check" -> if (i == sel) glyph("checkmark", 0f, 0f, rowF, IOS.blue, 18f) else frame("Space", 0f, 0f, 20f, 20f, rowF)
         }
-        if (i < n - 1) rect("Separator", textX, (i + 1) * rowH - 0.5f, rw - textX, 0.5f, sec, IOS.separator)
+        // The separator belongs to its row (a copy of the row brings one) and ignores the row's layout
+        rect("Separator", textX, rowH - 0.5f, rw - textX, 0.5f, rowF, IOS.separator)
+        nodes[nodes.lastIndex] = nodes.last().copy(absolute = true, visible = i < n - 1)
     }
-    if (footer.isNotBlank()) label("Footer", 32f, top + bodyH + 6f, sw - 64f, 34f, footer, root, 13f, 400, IOS.secondaryLabel, TextAlignment.LEFT)
+    if (footer.isNotBlank()) {
+        val fc = cell("Footer", 0f, 0f, rw, 34f, root, padH = 16f, justify = LayoutAlign.START)
+        itext("Label", 0f, 0f, footer, fc, 13f, 400, IOS.secondaryLabel, width = rw - 32f)
+    }
 }
 
 val IosPicker = ios(
@@ -878,13 +887,15 @@ val IosActionSheet = ios(
     val title = v["title"].orEmpty()
     val th = if (title.isNotBlank()) 44f else 0f
     val h = th + items.size * 56f + 8f
-    val root = frame(tr("Action sheet", "Меню действий"), 0f, 0f, w, h + 12f + 56f)
-    val f = frame("Actions", 0f, 0f, w, h, root, fill = 0xD9FFFFFFL, radius = 30f, effects = iosGlass())
-    if (title.isNotBlank()) label("Title", 16f, 4f, w - 32f, 40f, title, f, 13f, 600, IOS.secondaryLabel)
+    val root = frame(tr("Action sheet", "Меню действий"), 0f, 0f, w, h + 12f + 56f, layout = column(gap = 12f, align = LayoutAlign.START, hug = true))
+    val f = frame("Actions", 0f, 0f, w, h, root, fill = 0xD9FFFFFFL, radius = 30f, effects = iosGlass(), layout = column(padH = 8f, padV = 4f, align = LayoutAlign.START, hug = true))
+    if (title.isNotBlank()) label("Title", 0f, 0f, w - 16f, 40f, title, f, 13f, 600, IOS.secondaryLabel)
     items.forEachIndexed { i, s ->
         val danger = v.on("destructive") && i == items.lastIndex
-        label("Label", 8f, th + 4f + i * 56f, w - 16f, 56f, s, f, 17f, 400, if (danger) IOS.red else IOS.blue, boxName = "Action")
-        if (i < items.lastIndex) rect("Separator", 20f, th + 4f + (i + 1) * 56f - 0.25f, w - 40f, 0.5f, f, IOS.separator)
+        val a = label("Label", 0f, 0f, w - 16f, 56f, s, f, 17f, 400, if (danger) IOS.red else IOS.blue, boxName = "Action")
+        // Separator inside the action (copies bring one), outside its layout
+        rect("Separator", 12f, 55.5f, w - 40f, 0.5f, a, IOS.separator)
+        nodes[nodes.lastIndex] = nodes.last().copy(absolute = true, visible = i < items.lastIndex)
     }
     val c = cell("Cancel", 0f, h + 12f, w, 56f, root, fill = 0xF2FFFFFFL, radius = 28f, effects = iosGlass())
     itext("Label", 0f, 0f, tr("Cancel", "Отмена"), c, 17f, 600, IOS.blue, width = w - 32f, align = TextAlignment.CENTER)
@@ -899,7 +910,7 @@ val IosMenu = ios(
     val w = v.wide(250f, 180f)
     val rh = 44f
     val lk = v.look()
-    val f = frame(tr("Menu", "Меню"), 0f, 0f, w, items.size * rh + 16f, fill = lk.panel, radius = 26f, effects = iosGlass())
+    val f = frame(tr("Menu", "Меню"), 0f, 0f, w, items.size * rh + 16f, fill = lk.panel, radius = 26f, effects = iosGlass(), layout = column(padH = 8f, padV = 8f, align = LayoutAlign.START, hug = true))
     val icons = listOf("doc", "share", "heart.outline", "trash", "info", "folder", "paperplane")
     items.forEachIndexed { i, s ->
         val danger = v.on("destructive") && i == items.lastIndex && items.size > 1

@@ -83,8 +83,16 @@ expect fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
     bounds: androidx.compose.ui.geometry.Rect,
     radius: Float,
     pixelScale: Float,
+    slot: BackdropSlot? = null,
     content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
 ): Boolean
+
+/**
+ * Lets a blurred / glass layer keep the recording of what is behind it from one frame to the next: when [key] (what
+ * lies behind, compared with ==) is the same as last time for this [id], [content] isn't drawn again — the picture
+ * on screen is exactly the same, only cheaper.
+ */
+class BackdropSlot(val id: String, val key: Any)
 
 /**
  * Paints Liquid Glass over [region] (world units): [content] is what is behind the layer, drawn in world coordinates;
@@ -95,6 +103,7 @@ expect fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
     region: androidx.compose.ui.geometry.Rect,
     glass: GlassSpec,
     pixelScale: Float,
+    slot: BackdropSlot? = null,
     content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
 ): Boolean
 

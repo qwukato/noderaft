@@ -29,6 +29,35 @@ object GlassMasks {
     private val cache = LinkedHashMap<Any, GlassMask>(16, 0.75f, true)
     private var pixels = 0
 
+    /** A mask built for a [w0] × [h0] layer. */
+    class Sized(val mask: GlassMask, val w0: Float, val h0: Float)
+
+    /** Per layer: the size it was last drawn at, and the last mask built for it. */
+    private class Live(var w: Float, var h: Float, var built: Sized)
+    private val live = HashMap<String, Live>()
+
+    /**
+     * The mask for layer [id] at [w] × [h]. While the layer keeps changing size (an iOS part swelling, a resize by hand)
+     * the last mask is reused, stretched to the new box — building one per frame is what made animations stutter; once
+     * the size holds still for a frame the exact one is built, so what's seen at rest is unchanged.
+     */
+    fun getLive(id: String, key: Any, w: Float, h: Float, bevel: Float, amount: Float, silhouette: DrawScope.() -> Unit): Sized? {
+        cache[key]?.let { m -> live[id]?.let { it.w = w; it.h = h }; return Sized(m, w, h) }
+        val l = live[id]
+        if (l != null) {
+            val moving = l.w != w || l.h != h
+            l.w = w; l.h = h
+            val rx = w / l.built.w0
+            val ry = h / l.built.h0
+            if (moving && rx in 0.55f..1.8f && ry in 0.55f..1.8f) return l.built
+        }
+        val m = get(key, w, h, bevel, amount, silhouette) ?: return null
+        val sized = Sized(m, w, h)
+        if (live.size > 512) live.clear()
+        live[id] = Live(w, h, sized)
+        return sized
+    }
+
     fun get(key: Any, w: Float, h: Float, bevel: Float, amount: Float, silhouette: DrawScope.() -> Unit): GlassMask? {
         cache[key]?.let { return it }
         val m = build(w, h, bevel, amount, silhouette) ?: return null

@@ -187,22 +187,55 @@ actual fun drawNativeShadow(
 ): Boolean = false // Skia mask filter blur is used instead (see applyBlur)
 
 
+/** A recording of what is behind a layer, kept while it stays the same (see [BackdropSlot]). */
+private class Recorded(val key: Any, val r: org.jetbrains.skia.Rect, val picture: org.jetbrains.skia.Picture)
+private val recordings = LinkedHashMap<String, Recorded>(64, 0.75f, true)
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.record(r: org.jetbrains.skia.Rect, content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit): org.jetbrains.skia.Picture {
+    val recorder = org.jetbrains.skia.PictureRecorder()
+    val rc = recorder.beginRecording(r)
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection, rc.asComposeCanvas(), size) { content() }
+    return recorder.finishRecordingAsPicture()
+}
+
+/** What is behind, as a picture: the kept one for [slot] if nothing changed, else recorded now (and kept when there's a slot). */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.behindPicture(slot: BackdropSlot?, tag: String, r: org.jetbrains.skia.Rect, content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit): Pair<org.jetbrains.skia.Picture, Boolean> {
+    if (slot == null) return record(r, content) to false
+    val id = tag + slot.id
+    recordings[id]?.let { if (it.r == r && it.key == slot.key) return it.picture to true }
+    val pic = record(r, content)
+    recordings.put(id, Recorded(slot.key, r, pic))?.picture?.close()
+    while (recordings.size > 96) {
+        val k = recordings.keys.first()
+        recordings.remove(k)?.picture?.close()
+    }
+    return pic to true
+}
+
 actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
     bounds: androidx.compose.ui.geometry.Rect,
     radius: Float,
     pixelScale: Float,
+    slot: BackdropSlot?,
     content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
 ): Boolean {
     val sigma = (radius / 2f).coerceAtLeast(0.01f)
     val pad = radius * 1.5f + 2f
+    val r = org.jetbrains.skia.Rect.makeLTRB(bounds.left - pad, bounds.top - pad, bounds.right + pad, bounds.bottom + pad)
     drawIntoCanvas { c ->
         val sk = c.nativeCanvas
         val paint = org.jetbrains.skia.Paint().apply {
             imageFilter = org.jetbrains.skia.ImageFilter.makeBlur(sigma, sigma, org.jetbrains.skia.FilterTileMode.DECAL)
         }
-        sk.saveLayer(org.jetbrains.skia.Rect.makeLTRB(bounds.left - pad, bounds.top - pad, bounds.right + pad, bounds.bottom + pad), paint)
-        content()
+        sk.saveLayer(r, paint)
+        if (slot == null) content()
+        else {
+            val (pic, kept) = behindPicture(slot, "blur:", r, content)
+            sk.drawPicture(pic)
+            if (!kept) pic.close()
+        }
         sk.restore()
+        paint.close()
     }
     return true
 }
@@ -598,24 +631,25 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
     region: androidx.compose.ui.geometry.Rect,
     glass: GlassSpec,
     pixelScale: Float,
+    slot: BackdropSlot?,
     content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
 ): Boolean {
     val effect = glassEffect ?: return false
     val g = glass
     val pad = g.frost * 1.5f + 2f
     val r = org.jetbrains.skia.Rect.makeLTRB(region.left - pad, region.top - pad, region.right + pad, region.bottom + pad)
-    // What is behind, recorded in world coordinates (frosted inside the recording)
+    // What is behind, recorded in world coordinates (kept while it doesn't change), then frosted
+    val (raw, kept) = behindPicture(slot, "glass:", r, content)
     val recorder = org.jetbrains.skia.PictureRecorder()
     val rc = recorder.beginRecording(r)
     if (g.frost > 0.5f) {
         val sigma = g.frost / 2f
         rc.saveLayer(r, org.jetbrains.skia.Paint().apply { imageFilter = org.jetbrains.skia.ImageFilter.makeBlur(sigma, sigma, org.jetbrains.skia.FilterTileMode.CLAMP) })
     }
-    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
-        this, layoutDirection, rc.asComposeCanvas(), size,
-    ) { content() }
+    rc.drawPicture(raw)
     if (g.frost > 0.5f) rc.restore()
     val picture = recorder.finishRecordingAsPicture()
+    if (!kept) raw.close()
     // A picture shader puts its tile (the recording's bounds) at (0, 0): move it back to where it was recorded.
     // (Passing the tile rectangle explicitly paints nothing on this Skia.)
     val behind = picture.makeShader(org.jetbrains.skia.FilterTileMode.DECAL, org.jetbrains.skia.FilterTileMode.DECAL, org.jetbrains.skia.FilterMode.LINEAR, org.jetbrains.skia.Matrix33.makeTranslate(r.left, r.top), null)
@@ -627,7 +661,7 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
     b.uniform("center", g.centerX, g.centerY)
     b.uniform("rot", g.cos, g.sin)
     b.uniform("maskOrigin", g.maskX, g.maskY)
-    b.uniform("maskScale", 1f / m.px)
+    b.uniform("maskScale", g.maskSX, g.maskSY)
     b.uniform("bevel", g.bevel)
     b.uniform("refraction", g.refraction)
     b.uniform("dispersion", g.dispersion)

@@ -299,10 +299,29 @@ actual fun drawNativeShadow(
 }
 
 
+/** A recording of what is behind a layer, kept while it stays the same (see [BackdropSlot]). */
+private class Recorded(val key: Any, val r: androidx.compose.ui.geometry.Rect, val s: Float, val node: android.graphics.RenderNode)
+private val recordings = LinkedHashMap<String, Recorded>(64, 0.75f, true)
+
+/** The recording for [slot] if nothing changed, else a fresh one made by [record] (and kept). */
+private fun recorded(slot: BackdropSlot?, tag: String, r: androidx.compose.ui.geometry.Rect, s: Float, record: () -> android.graphics.RenderNode): android.graphics.RenderNode {
+    if (slot == null) return record()
+    val id = tag + slot.id
+    recordings[id]?.let { if (it.s == s && it.r == r && it.key == slot.key) return it.node }
+    val node = record()
+    recordings[id] = Recorded(slot.key, r, s, node)
+    while (recordings.size > 96) {
+        val k = recordings.keys.first()
+        recordings.remove(k)?.node?.discardDisplayList()
+    }
+    return node
+}
+
 actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
     bounds: androidx.compose.ui.geometry.Rect,
     radius: Float,
     pixelScale: Float,
+    slot: BackdropSlot?,
     content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
 ): Boolean {
     if (Build.VERSION.SDK_INT < 31) return false
@@ -320,17 +339,20 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
         if (r.height * s > maxSide) s = maxSide / r.height
         val wpx = kotlin.math.ceil(r.width * s).toInt().coerceAtLeast(1)
         val hpx = kotlin.math.ceil(r.height * s).toInt().coerceAtLeast(1)
-        val node = android.graphics.RenderNode("blur")
-        node.setPosition(0, 0, wpx, hpx)
-        val rc = node.beginRecording()
-        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
-            outer, outer.layoutDirection, androidx.compose.ui.graphics.Canvas(rc), androidx.compose.ui.geometry.Size(wpx.toFloat(), hpx.toFloat()),
-        ) {
-            scale(s, s, androidx.compose.ui.geometry.Offset.Zero) {
-                translate(-r.left, -r.top) { content() }
+        val node = recorded(slot, "blur:", r, s) {
+            val node = android.graphics.RenderNode("blur")
+            node.setPosition(0, 0, wpx, hpx)
+            val rc = node.beginRecording()
+            androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+                outer, outer.layoutDirection, androidx.compose.ui.graphics.Canvas(rc), androidx.compose.ui.geometry.Size(wpx.toFloat(), hpx.toFloat()),
+            ) {
+                scale(s, s, androidx.compose.ui.geometry.Offset.Zero) {
+                    translate(-r.left, -r.top) { content() }
+                }
             }
+            node.endRecording()
+            node
         }
-        node.endRecording()
         // Android takes a blur radius and turns it into sigma ≈ 0.577 r + 0.5; we want sigma = blur / 2
         val sigma = radius / 2f * s
         val rad = ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.5f)
@@ -642,10 +664,11 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
     region: androidx.compose.ui.geometry.Rect,
     glass: GlassSpec,
     pixelScale: Float,
+    slot: BackdropSlot?,
     content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
 ): Boolean {
     if (Build.VERSION.SDK_INT < 33) return false
-    return drawGlass33(region, glass, pixelScale, content)
+    return drawGlass33(region, glass, pixelScale, slot, content)
 }
 
 private var glassShader: android.graphics.RuntimeShader? = null
@@ -656,6 +679,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlass33(
     region: androidx.compose.ui.geometry.Rect,
     g: GlassSpec,
     pixelScale: Float,
+    slot: BackdropSlot?,
     content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
 ): Boolean {
     if (glassShaderFailed) return false
@@ -674,17 +698,20 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlass33(
         if (r.height * s > maxSide) s = maxSide / r.height
         val wpx = kotlin.math.ceil(r.width * s).toInt().coerceAtLeast(1)
         val hpx = kotlin.math.ceil(r.height * s).toInt().coerceAtLeast(1)
-        val node = android.graphics.RenderNode("glass")
-        node.setPosition(0, 0, wpx, hpx)
-        val rc = node.beginRecording()
-        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
-            outer, outer.layoutDirection, androidx.compose.ui.graphics.Canvas(rc), androidx.compose.ui.geometry.Size(wpx.toFloat(), hpx.toFloat()),
-        ) {
-            scale(s, s, androidx.compose.ui.geometry.Offset.Zero) {
-                translate(-r.left, -r.top) { content() }
+        val node = recorded(slot, "glass:", r, s) {
+            val node = android.graphics.RenderNode("glass")
+            node.setPosition(0, 0, wpx, hpx)
+            val rc = node.beginRecording()
+            androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+                outer, outer.layoutDirection, androidx.compose.ui.graphics.Canvas(rc), androidx.compose.ui.geometry.Size(wpx.toFloat(), hpx.toFloat()),
+            ) {
+                scale(s, s, androidx.compose.ui.geometry.Offset.Zero) {
+                    translate(-r.left, -r.top) { content() }
+                }
             }
+            node.endRecording()
+            node
         }
-        node.endRecording()
         val m = g.mask
         val bmp = (m.native as? Bitmap) ?: Bitmap.createBitmap(m.argb, m.w, m.h, Bitmap.Config.ARGB_8888).also { m.native = it }
         val maskShader = android.graphics.BitmapShader(bmp, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
@@ -695,7 +722,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlass33(
         shader.setFloatUniform("center", g.centerX, g.centerY)
         shader.setFloatUniform("rot", g.cos, g.sin)
         shader.setFloatUniform("maskOrigin", g.maskX, g.maskY)
-        shader.setFloatUniform("maskScale", 1f / m.px)
+        shader.setFloatUniform("maskScale", g.maskSX, g.maskSY)
         shader.setFloatUniform("bevel", g.bevel)
         shader.setFloatUniform("refraction", g.refraction)
         shader.setFloatUniform("dispersion", g.dispersion)
