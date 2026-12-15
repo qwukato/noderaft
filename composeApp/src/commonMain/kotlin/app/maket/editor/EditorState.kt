@@ -29,6 +29,7 @@ import app.maket.model.bounds
 import app.maket.model.byId
 import app.maket.model.center
 import app.maket.model.copySubtrees
+import app.maket.model.duplicatedAfter
 import app.maket.model.corners
 import app.maket.model.depth
 import app.maket.model.descendantIds
@@ -1187,8 +1188,37 @@ class EditorState(initial: Document) {
                 }
             }
         }
-        setNodes(dragStartNodes.translateSubtrees(dragIds, d.x, d.y).normalizeGroups())
+        setNodes(dragStartNodes.translateSubtrees(dragIds, d.x, d.y).liveLayoutDrag(dragIds).normalizeGroups())
         activeOverlay = null
+    }
+
+    /**
+     * While layers are dragged, the auto layout frames they're in make room as in Figma: inside its frame a layer
+     * opens a gap where it would land (its neighbours slide), pulled out of it the gap closes; the layer itself stays
+     * under the finger.
+     */
+    private fun List<Node>.liveLayoutDrag(ids: List<String>): List<Node> {
+        val map = associateBy { it.id }
+        val inLayout = ids.filter { id -> map[id]?.parentId?.let { map[it] }?.layout?.let { it.direction != app.maket.model.LayoutDirection.NONE } == true && map[id]?.absolute == false }
+        if (inLayout.isEmpty()) return this
+        val want = inLayout.associateWith { id -> map.getValue(id).let { Offset(it.x, it.y) } }
+        var r = this
+        val outside = HashSet<String>()
+        for (id in inLayout) {
+            val n = map.getValue(id)
+            val p = map.getValue(n.parentId!!)
+            if (p.rect().inflate(8f).contains(n.center())) r = r.autoLayoutReorder(id) else outside += id
+        }
+        // Pulled out: laid out as if it weren't there
+        if (outside.isNotEmpty()) r = r.map { if (it.id in outside) it.copy(absolute = true) else it }
+        r = r.applyAutoLayout()
+        if (outside.isNotEmpty()) r = r.map { if (it.id in outside) it.copy(absolute = false) else it }
+        for (id in inLayout) {
+            val now = r.first { it.id == id }
+            val w = want.getValue(id)
+            if (now.x != w.x || now.y != w.y) r = r.translateSubtrees(listOf(id), w.x - now.x, w.y - now.y)
+        }
+        return r
     }
 
     fun endMove(world: Offset) {
@@ -1208,6 +1238,10 @@ class EditorState(initial: Document) {
             if (parent != null && parent.type == NodeType.GROUP) continue
             // Top-level frames (screens) are never nested by dragging them around
             if (n.parentId == null && n.type == NodeType.FRAME) continue
+            // Dragged within its auto layout frame it stays in it (reordered), never dropped into a sibling — as in Figma
+            val keep = parent != null && parent.layout?.let { it.direction != app.maket.model.LayoutDirection.NONE } == true && !n.absolute &&
+                parent.rect().inflate(8f).contains(n.center())
+            val target = if (keep) parent else target
             if (target?.id != n.parentId) {
                 list = list.filterNot { it.id == id } + n.copy(parentId = target?.id)
             }
@@ -1765,9 +1799,9 @@ class EditorState(initial: Document) {
     fun duplicate() {
         val roots = nodeMap.topLevelOf(selection)
         if (roots.isEmpty()) return
-        val (copies, newRoots) = nodes.copySubtrees(roots, 16f, 16f)
-        val renamed = copies.map { if (it.id in newRoots) it else it }
-        commit(nodes + renamed)
+        // Each copy right after its original (in auto layout it lands next to it, like Figma)
+        val (list, newRoots) = nodes.duplicatedAfter(roots, 16f, 16f)
+        commit(list)
         selection = newRoots.toSet()
     }
 
@@ -1775,8 +1809,8 @@ class EditorState(initial: Document) {
     fun duplicateInPlace() {
         val roots = nodeMap.topLevelOf(selection)
         if (roots.isEmpty()) return
-        val (copies, newRoots) = nodes.copySubtrees(roots, 0f, 0f)
-        commit(nodes + copies)
+        val (list, newRoots) = nodes.duplicatedAfter(roots, 0f, 0f)
+        commit(list)
         selection = newRoots.toSet()
     }
 

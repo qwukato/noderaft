@@ -1071,7 +1071,7 @@ private fun Node.overriddenBy(o: Node, c: Node): Node {
     if (shapeChanged) m = m.copy(type = c.type, segs = c.segs, points = c.points, closed = c.closed, smooth = c.smooth, evenOdd = c.evenOdd, w = c.w, h = c.h)
     if (c.imageId != o.imageId || c.imageScale != o.imageScale) m = m.copy(imageId = c.imageId, imageScale = c.imageScale, imgX = c.imgX, imgY = c.imgY, imgW = c.imgW, imgH = c.imgH)
     // A size set by hand (not one that comes from text or from hugging the content)
-    val sized = !shapeChanged && m.type != NodeType.TEXT && o.layout?.hug != true && (!near(c.w, o.w) || !near(c.h, o.h))
+    val sized = !shapeChanged && m.type != NodeType.TEXT && o.layout?.let { it.hugsW || it.hugsH } != true && (!near(c.w, o.w) || !near(c.h, o.h))
     if (sized) m = m.copy(w = c.w, h = c.h)
     return m
 }

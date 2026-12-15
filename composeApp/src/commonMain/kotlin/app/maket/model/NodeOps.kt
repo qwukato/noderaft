@@ -179,6 +179,26 @@ fun List<Node>.copySubtrees(rootIds: Collection<String>, dx: Float = 0f, dy: Flo
     return copies to rootIds.mapNotNull { mapping[it] }
 }
 
+/**
+ * Copies of [rootIds] put right after each original (its whole subtree), as Figma does: in an auto layout frame
+ * the copy comes next to the original, not at the end. In a frame that lays itself out nothing is offset.
+ */
+fun List<Node>.duplicatedAfter(rootIds: Collection<String>, dx: Float, dy: Float): Pair<List<Node>, List<String>> {
+    val byId = associateBy { it.id }
+    val out = toMutableList()
+    val newRoots = ArrayList<String>()
+    for (id in rootIds) {
+        val n = byId[id] ?: continue
+        val inLayout = n.parentId?.let { byId[it] }?.layout?.let { it.direction != LayoutDirection.NONE } == true && !n.absolute
+        val (copies, roots) = out.copySubtrees(listOf(id), if (inLayout) 0f else dx, if (inLayout) 0f else dy)
+        val sub = out.descendantIds(id) + id
+        val at = out.indexOfLast { it.id in sub } + 1
+        out.addAll(at, copies)
+        newRoots += roots
+    }
+    return out to newRoots
+}
+
 fun List<Node>.replace(updated: Map<String, Node>): List<Node> =
     if (updated.isEmpty()) this else map { updated[it.id] ?: it }
 
@@ -378,6 +398,12 @@ fun List<Node>.applyAutoLayout(): List<Node> {
  * an iOS list alone has a dozen layout frames — that copying was what made every edit and drag slow).
  */
 private fun List<Node>.applyAutoLayoutFast(): List<Node> {
+    // Children that fill their frame change size, which can change the frames inside them: a second pass settles it
+    val once = applyAutoLayoutPass()
+    return if (once.any { it.fillW || it.fillH }) once.applyAutoLayoutPass() else once
+}
+
+private fun List<Node>.applyAutoLayoutPass(): List<Node> {
     val arr = ArrayList(this)
     val index = HashMap<String, Int>(size * 2)
     arr.forEachIndexed { i, n -> index[n.id] = i }
@@ -411,29 +437,50 @@ private fun List<Node>.applyAutoLayoutFast(): List<Node> {
         val lay = f.layout ?: continue
         val kids = kidsOf[f.id].orEmpty().filter { arr[it].visible && !arr[it].absolute }
         val horizontal = lay.direction == LayoutDirection.HORIZONTAL
-        var contentMain = lay.gap * max(0, kids.size - 1)
+        val hugMain = if (horizontal) lay.hugsW else lay.hugsH
+        val hugCross = if (horizontal) lay.hugsH else lay.hugsW
+        fun mainFill(n: Node) = if (horizontal) n.fillW else n.fillH
+        fun crossFill(n: Node) = if (horizontal) n.fillH else n.fillW
+        // Fill container: along the frame, the fillers share what the others leave; across it, they take it all
+        if (!hugMain || !hugCross) {
+            val innerMain = if (horizontal) f.w - lay.paddingH * 2 else f.h - lay.paddingV * 2
+            val innerCross = if (horizontal) f.h - lay.paddingV * 2 else f.w - lay.paddingH * 2
+            val fillers = if (hugMain) emptyList() else kids.filter { mainFill(arr[it]) }
+            if (fillers.isNotEmpty()) {
+                var fixed = if (lay.spaceBetween) 0f else lay.gap * max(0, kids.size - 1)
+                for (k in kids) if (k !in fillers) arr[k].bounds().let { fixed += if (horizontal) it.width else it.height }
+                val each = max(1f, (innerMain - fixed) / fillers.size)
+                for (k in fillers) arr[k] = if (horizontal) arr[k].copy(w = each) else arr[k].copy(h = each)
+            }
+            if (!hugCross) for (k in kids) if (crossFill(arr[k])) {
+                val c = max(1f, innerCross)
+                arr[k] = if (horizontal) arr[k].copy(h = c) else arr[k].copy(w = c)
+            }
+        }
+        var contentMain = 0f
         var contentCross = 0f
         for (k in kids) {
             val b = arr[k].bounds()
             contentMain += if (horizontal) b.width else b.height
             contentCross = max(contentCross, if (horizontal) b.height else b.width)
         }
+        val itemsMain = contentMain
+        contentMain += lay.gap * max(0, kids.size - 1)
         var fw = f.w
         var fh = f.h
-        if (lay.hug) {
-            if (horizontal) {
-                fw = contentMain + lay.paddingH * 2
-                fh = contentCross + lay.paddingV * 2
-            } else {
-                fw = contentCross + lay.paddingH * 2
-                fh = contentMain + lay.paddingV * 2
-            }
-            fw = max(fw, 1f)
-            fh = max(fh, 1f)
+        if (horizontal) {
+            if (lay.hugsW) fw = max(contentMain + lay.paddingH * 2, 1f)
+            if (lay.hugsH) fh = max(contentCross + lay.paddingV * 2, 1f)
+        } else {
+            if (lay.hugsW) fw = max(contentCross + lay.paddingH * 2, 1f)
+            if (lay.hugsH) fh = max(contentMain + lay.paddingV * 2, 1f)
         }
+        val innerMainNow = if (horizontal) fw - lay.paddingH * 2 else fh - lay.paddingV * 2
+        // "Auto" spacing spreads the children edge to edge
+        val gap = if (lay.spaceBetween && !hugMain && kids.size > 1) (innerMainNow - itemsMain) / (kids.size - 1) else lay.gap
         var cursor = if (horizontal) f.x + lay.paddingH else f.y + lay.paddingV
-        if (!lay.hug && lay.justify != LayoutAlign.START) {
-            val free = (if (horizontal) fw - lay.paddingH * 2 else fh - lay.paddingV * 2) - contentMain
+        if (!hugMain && !(lay.spaceBetween && kids.size > 1) && lay.justify != LayoutAlign.START) {
+            val free = innerMainNow - contentMain
             cursor += if (lay.justify == LayoutAlign.CENTER) free / 2f else free
         }
         for (k in kids) {
@@ -450,11 +497,11 @@ private fun List<Node>.applyAutoLayoutFast(): List<Node> {
             if (horizontal) {
                 targetLeft = cursor
                 targetTop = f.y + lay.paddingV + crossOffset
-                cursor += b.width + lay.gap
+                cursor += b.width + gap
             } else {
                 targetTop = cursor
                 targetLeft = f.x + lay.paddingH + crossOffset
-                cursor += b.height + lay.gap
+                cursor += b.height + gap
             }
             val dx = targetLeft - b.left
             val dy = targetTop - b.top
@@ -682,6 +729,9 @@ fun Node.scaledContent(old: Rect, new: Rect): Node {
                     paddingH = l.paddingH * sx, paddingV = l.paddingV * sy,
                     // A stretched frame keeps the size it was stretched to (Figma turns "hug" into "fixed")
                     hug = if (even) l.hug else false,
+                    // Per axis: only the side that was stretched stops hugging
+                    hugW = if (even || sx == 1f) l.hugsW else false,
+                    hugH = if (even || sy == 1f) l.hugsH else false,
                 )
             },
         )
@@ -713,7 +763,7 @@ fun List<Node>.resizeComponent(rootId: String, newBox: Rect): List<Node> {
             // A row that hugged its content (a button, a chip) keeps it in the middle when stretched, like Figma's centred packing
             n.id == rootId -> n.copy(
                 x = newBox.left, y = newBox.top, w = newBox.width, h = newBox.height,
-                layout = lay?.copy(hug = false, justify = if (lay.hug && lay.direction == LayoutDirection.HORIZONTAL) LayoutAlign.CENTER else lay.justify) ?: n.layout,
+                layout = lay?.copy(hug = false, hugW = null, hugH = null, justify = if (lay.hug && lay.direction == LayoutDirection.HORIZONTAL) LayoutAlign.CENTER else lay.justify) ?: n.layout,
             )
             n.id !in inside -> n
             // Auto layout re-places everything; just keep the parts with the root for now

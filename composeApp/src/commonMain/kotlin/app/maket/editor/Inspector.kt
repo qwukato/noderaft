@@ -2223,6 +2223,25 @@ fun LayerBlend.title(): String = when (this) {
 @Composable
 private fun AutoLayoutBody(state: EditorState, n: Node, count: Int) {
     val lay = n.layout
+    // A layer inside an auto layout frame: how it sizes there (Figma's Fixed / Fill container) or ignores it
+    val parentLay = n.parentId?.let { state.nodeMap[it] }?.layout?.takeIf { it.direction != LayoutDirection.NONE }
+    if (count == 1 && parentLay != null) {
+        GroupLabel(tr("In its auto layout frame", "Внутри автолэйаута"))
+        if (!n.absolute) {
+            FieldRow {
+                SizingChoice(tr("Width", "Ширина"), if (n.fillW) 1 else 0, listOf(tr("Fixed", "Фикс."), tr("Fill", "Заполнить")), Modifier.weight(1f)) { k ->
+                    state.updateSelected("fillW") { it.copy(fillW = k == 1) }
+                }
+                SizingChoice(tr("Height", "Высота"), if (n.fillH) 1 else 0, listOf(tr("Fixed", "Фикс."), tr("Fill", "Заполнить")), Modifier.weight(1f)) { k ->
+                    state.updateSelected("fillH") { it.copy(fillH = k == 1) }
+                }
+            }
+        }
+        SwitchRow(tr("Ignore auto layout (absolute position)", "Игнорировать автолэйаут (абсолютная позиция)"), n.absolute) { v ->
+            state.updateSelected("absolute") { it.copy(absolute = v) }
+        }
+        if (n.type != NodeType.FRAME || lay == null) Spacer(Modifier.height(8.dp))
+    }
     if (n.type != NodeType.FRAME || count > 1 || lay == null) {
         Hint(
             tr(
@@ -2252,9 +2271,27 @@ private fun AutoLayoutBody(state: EditorState, n: Node, count: Int) {
             { k -> upd("align") { it.copy(align = opts[k].first) } }, Modifier.padding(horizontal = H), height = 40.dp,
         )
     }
-    SwitchRow(tr("Hug contents", "По содержимому"), lay.hug) { v -> upd("hug") { it.copy(hug = v) } }
+    SwitchRow(tr("Auto spacing (space between)", "Авто-промежуток (поровну)"), lay.spaceBetween) { v -> upd("between") { it.copy(spaceBetween = v) } }
+    // Hug / Fixed per side, as in Figma
+    FieldRow {
+        SizingChoice(tr("Width", "Ширина"), if (lay.hugsW) 0 else 1, listOf(tr("Hug", "По содерж."), tr("Fixed", "Фикс.")), Modifier.weight(1f)) { k ->
+            upd("hugW") { it.copy(hugW = k == 0, hugH = it.hugsH) }
+        }
+        SizingChoice(tr("Height", "Высота"), if (lay.hugsH) 0 else 1, listOf(tr("Hug", "По содерж."), tr("Fixed", "Фикс.")), Modifier.weight(1f)) { k ->
+            upd("hugH") { it.copy(hugH = k == 0, hugW = it.hugsW) }
+        }
+    }
     Row(Modifier.padding(horizontal = 8.dp)) {
         TextButton(onClick = { state.setAutoLayout(false) }) { Text(tr("Remove auto layout", "Убрать автолэйаут")) }
+    }
+}
+
+/** A small labelled two-way choice (Fixed / Fill, Hug / Fixed). */
+@Composable
+private fun SizingChoice(label: String, selected: Int, options: List<String>, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+        app.maket.ui.components.ConnectedToggle(options, selected, onPick, height = 36.dp)
     }
 }
 

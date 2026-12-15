@@ -133,7 +133,15 @@ data class AutoLayout(
     val hug: Boolean = true,
     /** Where the children sit along the main axis when the frame is larger than they are (Figma's packed alignment). */
     val justify: LayoutAlign = LayoutAlign.START,
-)
+    /** Figma's "Auto" spacing: children spread over the frame, the space between them shared out (gap unused). */
+    val spaceBetween: Boolean = false,
+    /** Hug the content in width / height separately (null: as [hug]); Figma's "Hug" vs "Fixed" per axis. */
+    val hugW: Boolean? = null,
+    val hugH: Boolean? = null,
+) {
+    val hugsW: Boolean get() = hugW ?: hug
+    val hugsH: Boolean get() = hugH ?: hug
+}
 
 @Serializable
 data class Pt(
@@ -194,6 +202,9 @@ data class Node(
     val part: String? = null,
     /** Ignores the auto layout of its frame (Figma's "absolute position"): stays where it is put. */
     val absolute: Boolean = false,
+    /** In an auto layout frame: fills the frame's width / height (Figma's "Fill container"). */
+    val fillW: Boolean = false,
+    val fillH: Boolean = false,
     /** Masks the layers above it in the same parent (Figma "Use as mask"). */
     val isMask: Boolean = false,
     val clip: Boolean = true,
