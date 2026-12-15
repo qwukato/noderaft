@@ -72,7 +72,7 @@ object M3 {
 
 enum class LibCategory {
     EXPRESSIVE, BUTTONS, FAB, CHIPS, SELECTION, INPUTS, NAVIGATION, CONTAINMENT, COMMUNICATION, PICKERS,
-    IOS_CONTROLS, IOS_BARS, IOS_LISTS, IOS_PRESENT, IOS_SYSTEM;
+    IOS_CONTROLS, IOS_BARS, IOS_LISTS, IOS_PRESENT, IOS_MATERIALS, IOS_SYSTEM;
 
     /** Part of the iOS 26 kit (the rest are Material 3). */
     val ios: Boolean get() = name.startsWith("IOS_")
@@ -93,6 +93,7 @@ enum class LibCategory {
             IOS_BARS -> tr("Bars", "Панели")
             IOS_LISTS -> tr("Lists & pickers", "Списки и выбор")
             IOS_PRESENT -> tr("Alerts & sheets", "Алерты и шторки")
+            IOS_MATERIALS -> tr("Glass & materials", "Стекло и материалы")
             IOS_SYSTEM -> tr("System", "Система")
         }
 }

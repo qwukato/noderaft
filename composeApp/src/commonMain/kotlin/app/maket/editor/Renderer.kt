@@ -545,12 +545,51 @@ private fun DrawScope.drawBackgroundBlur(node: Node, path: Path, fx: List<app.ma
     }) {
         env.inBackdrop = true
         try {
-            drawBlurredLayer(node.bounds(), e.blur, env.pixelScale, app.maket.platform.BackdropSlot(node.id, env.backdropKey(history, area))) {
+            val key = env.backdropKey(history, area)
+            val paint: DrawScope.() -> Unit = {
                 if (env.background.alpha > 0f) drawRect(env.background, Offset(node.x - e.blur * 3f, node.y - e.blur * 3f), Size(node.w + e.blur * 6f, node.h + e.blur * 6f))
                 with(env) { paintBehind(history, area, tree) }
             }
+            if (!e.progressive) drawBlurredLayer(node.bounds(), e.blur, env.pixelScale, app.maket.platform.BackdropSlot(node.id, key), paint)
+            else drawProgressiveBlur(node, e, env, key, paint)
         } finally {
             env.inBackdrop = false
+        }
+    }
+}
+
+/**
+ * Progressive background blur (iOS bars, Figma's progressive blur): three blurs, a third, two thirds and all of the
+ * radius, each faded in along the direction over its own stretch and covering the one before — the blur grows
+ * smoothly from none to full. Each level's backdrop is cached like a plain blur, so it costs three blurs once.
+ */
+private fun DrawScope.drawProgressiveBlur(node: Node, e: app.maket.model.Effect, env: RenderEnv, key: Any, paint: DrawScope.() -> Unit) {
+    val b = node.bounds()
+    val s0 = (e.progStart / 100f).coerceIn(0f, 1f)
+    val s1 = (e.progEnd / 100f).coerceIn(0f, 1f)
+    fun at(f: Float): Offset = when (e.progDir) {
+        1 -> Offset(b.left, b.top + b.height * f)
+        2 -> Offset(b.left + b.width * (1f - f), b.top)
+        3 -> Offset(b.left + b.width * f, b.top)
+        else -> Offset(b.left, b.top + b.height * (1f - f))
+    }
+    // Position along the direction, as a fraction of the layer: 0 = the clear end, 1 = the full end
+    // (progStart / progEnd are measured from the full end like Figma's handles: 100 % = far side)
+    val clear = 1f - s0
+    val full = 1f - s1
+    val levels = 3
+    for (k in 1..levels) {
+        val a = clear + (full - clear) * (k - 1) / levels
+        val z = clear + (full - clear) * k / levels
+        drawIntoCanvas { c ->
+            c.saveLayer(b.inflate(1f), Paint())
+            drawBlurredLayer(b, e.blur * k / levels, env.pixelScale, app.maket.platform.BackdropSlot(node.id + "#p" + k, key), paint)
+            val brush = Brush.linearGradient(
+                0f to Color.Transparent, 1f to Color.Black,
+                start = at(a), end = at(if (abs(z - a) < 0.001f) a + 0.001f else z),
+            )
+            drawRect(brush, b.topLeft, b.size, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            c.restore()
         }
     }
 }

@@ -94,6 +94,14 @@ data class Effect(
     val dispersion: Float = 50f,
     /** Glass: how far the bend reaches toward the middle (0..100). */
     val splay: Float = 0f,
+    /**
+     * Background blur: progressive (Figma / iOS) — no blur at [progStart] (0..100 % of the layer), full at [progEnd].
+     * [progDir]: where the full blur is — 0 top, 1 bottom, 2 left, 3 right.
+     */
+    val progressive: Boolean = false,
+    val progStart: Float = 100f,
+    val progEnd: Float = 0f,
+    val progDir: Int = 0,
 )
 
 /** True for effects that look through the layer at what is painted behind it. */

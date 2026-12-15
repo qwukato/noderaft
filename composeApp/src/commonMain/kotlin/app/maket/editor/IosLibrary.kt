@@ -1061,6 +1061,39 @@ val IosKeyboard = ios(
     rect("Home indicator", (w - 134f) / 2f, 291f - 13f, 134f, 5f, f, 0xFF000000L, 2.5f)
 }
 
+/** One ready-made glass or material swatch: a frame with [effects] and [fill], named like Figma's iOS 26 kit. */
+private fun material(key: String, en: String, ru: String, nEn: String, nRu: String, w: Float, h: Float, radius: Float, fill: Long?, effects: List<Effect>) =
+    LibItem(key, LibCategory.IOS_MATERIALS, { tr(en, ru) }, { tr(nEn, nRu) }, { o ->
+        B(o).apply {
+            frame(tr(en, ru), 0f, 0f, w, h, fill = fill, radius = radius, effects = effects)
+            nodes[0] = nodes[0].copy(libKey = key)
+        }.nodes
+    })
+
+/** Background blur materials of iOS (light appearance): blur and the white wash over it. */
+private fun blurMaterial(blur: Float, @Suppress("UNUSED_PARAMETER") wash: Long) = listOf(Effect(EffectType.BACKGROUND_BLUR, blur = blur))
+
+/** iOS scroll edge effect: a progressive blur fading out from a bar's edge. */
+private fun edgeBlur(dir: Int) = listOf(Effect(EffectType.BACKGROUND_BLUR, blur = 24f, progressive = true, progDir = dir, progEnd = 30f, progStart = 100f))
+
+private val IosMaterials: List<LibItem> = listOf(
+    material("ios-glass-regular", "Liquid Glass · Regular", "Liquid Glass · обычное", "Bars, buttons, menus", "Панели, кнопки, меню", 240f, 120f, 34f, GLASS_FILL, iosGlass()),
+    material("ios-glass-clear", "Liquid Glass · Clear", "Liquid Glass · прозрачное", "Over photos and video", "Поверх фото и видео", 240f, 120f, 34f, 0x14FFFFFFL, iosGlass(clear = true)),
+    material("ios-glass-capsule", "Glass capsule", "Стеклянная капсула", "44 pt high", "Высота 44 pt", 160f, 44f, 22f, GLASS_FILL, iosGlass()),
+    material("ios-glass-circle", "Glass circle", "Стеклянный круг", "44 pt, for icons", "44 pt, для иконок", 44f, 44f, 22f, GLASS_FILL, iosGlass()),
+    material("ios-glass-bar", "Glass bar", "Стеклянная панель", "Like the tab bar", "Как таб-бар", 360f, 62f, 31f, GLASS_FILL, iosGlass(depth = 24f, amount = 24f, blurDp = 8f)),
+    material("ios-glass-card", "Glass card", "Стеклянная карточка", "Sheets and popovers", "Шторки и поповеры", 320f, 200f, 34f, GLASS_FILL, iosGlass(depth = 24f, amount = 24f, blurDp = 8f)),
+    material("ios-mat-ultrathin", "Ultra thin material", "Ультратонкий материал", "Blur, most see-through", "Размытие, самое прозрачное", 240f, 120f, 26f, 0x4DFFFFFFL, blurMaterial(30f, 0)),
+    material("ios-mat-thin", "Thin material", "Тонкий материал", "Blur, light wash", "Размытие, лёгкая заливка", 240f, 120f, 26f, 0x80FFFFFFL, blurMaterial(36f, 0)),
+    material("ios-mat-regular", "Regular material", "Обычный материал", "Blur, the default", "Размытие, по умолчанию", 240f, 120f, 26f, 0xA6FFFFFFL, blurMaterial(48f, 0)),
+    material("ios-mat-thick", "Thick material", "Плотный материал", "Blur, most opaque", "Размытие, самое плотное", 240f, 120f, 26f, 0xCCFFFFFFL, blurMaterial(60f, 0)),
+    material("ios-mat-chrome", "Chrome material", "Материал Chrome", "Blur with a grey wash", "Размытие с серой заливкой", 240f, 120f, 26f, 0xBFF2F2F7L, blurMaterial(48f, 0)),
+    material("ios-edge-top", "Scroll edge · top", "Край прокрутки · сверху", "Progressive blur under a bar", "Прогрессивное размытие под панелью", 402f, 140f, 0f, null, edgeBlur(0)),
+    material("ios-edge-bottom", "Scroll edge · bottom", "Край прокрутки · снизу", "Progressive blur above a tab bar", "Прогрессивное размытие над таб-баром", 402f, 140f, 0f, null, edgeBlur(1)),
+    material("ios-progressive", "Progressive blur", "Прогрессивное размытие", "Sharp → blurred, any direction", "Чётко → размыто, любое направление", 300f, 300f, 0f, null,
+        listOf(Effect(EffectType.BACKGROUND_BLUR, blur = 32f, progressive = true, progDir = 1, progEnd = 0f, progStart = 100f))),
+)
+
 private val IosStatic: List<LibItem> = listOf(
     LibItem("ios-typography", LibCategory.IOS_SYSTEM, { tr("Text styles", "Стили текста") }, { tr("Large Title to Caption", "От Large Title до Caption") }, { o ->
         B(o).apply {
@@ -1186,7 +1219,7 @@ val IosLibrary: List<LibItem> by lazy {
         pi("ios-menu", LibCategory.IOS_PRESENT, "Context menu", "Контекстное меню", "Glass; slide a finger over it", "Стекло; можно вести пальцем", IosMenu),
         pi("ios-sheet", LibCategory.IOS_PRESENT, "Sheet", "Шторка", "Floating glass; swipe down to close", "Плавающее стекло; смахните вниз", IosSheet),
         pi("ios-notification", LibCategory.IOS_PRESENT, "Notification", "Уведомление", "Glass banner; swipe up to dismiss", "Стеклянный баннер; смахните вверх", IosNotification),
-    ) + IosStatic
+    ) + IosStatic + IosMaterials
 }
 
 // ------------------------------------------------------------------ Play mode

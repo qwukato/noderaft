@@ -2110,6 +2110,14 @@ private fun EffectEditor(state: EditorState, e: Effect, i: Int, upd: (String?, (
                 else tr("Frosts what is behind the layer. Lower the fill opacity to see through it.", "Матовое стекло: размывает всё, что под слоем. Уменьшите прозрачность заливки, чтобы видеть сквозь него.")
             )
             if (e.type == EffectType.BACKGROUND_BLUR) {
+                SwitchRow(tr("Progressive", "Прогрессивное"), e.progressive) { on -> upd(null) { it.copy(progressive = on) } }
+                if (e.progressive) {
+                    ChipRow(
+                        listOf(0 to tr("Top", "Сверху"), 1 to tr("Bottom", "Снизу"), 2 to tr("Left", "Слева"), 3 to tr("Right", "Справа")), e.progDir,
+                    ) { d -> upd(null) { it.copy(progDir = d) } }
+                    SliderRow(tr("Full blur to", "Полное размытие до"), e.progEnd, 0f..100f, "%") { v -> upd("fx$i-pe") { it.copy(progEnd = v.coerceAtMost(it.progStart)) } }
+                    SliderRow(tr("Clear from", "Чётко начиная с"), e.progStart, 0f..100f, "%") { v -> upd("fx$i-ps") { it.copy(progStart = v.coerceAtLeast(it.progEnd)) } }
+                }
                 Row(Modifier.padding(horizontal = 8.dp)) {
                     TextButton(onClick = {
                         state.updateSelected { nn -> nn.copy(fills = nn.fills.map { f -> if (alphaPercent(f.color) > 60f) f.copy(color = withAlpha(f.color, 40f)) else f }) }
