@@ -452,8 +452,10 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
                     }
                 }
                 if (tinted.isNotEmpty()) {
+                    // Under the drop, so the drop bends the tinted copy (not the plain icon under it) — no doubled icons
                     val clip = Node(clipId, NodeType.FRAME, "Tint", cont.id, lens.x, lens.y, lens.w, lens.h, cornerRadius = lens.cornerRadius, clip = true, opacity = pin)
-                    l = l + clip + tinted
+                    val at = l.indexOfFirst { it.id == lens.id }.let { if (it < 0) l.size else it }
+                    l = l.subList(0, at) + clip + tinted + l.subList(at, l.size)
                 }
             }
             // The whole bar swells a touch and leans after the finger (a few points at most)
