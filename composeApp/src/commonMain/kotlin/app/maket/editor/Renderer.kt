@@ -188,6 +188,23 @@ class RenderEnv(
     var clip: Rect? = null
     var inBackdrop = false
 
+    private val subPaint = HashMap<String, Rect>()
+
+    /** Everything [node] and what is inside it can paint (worked out once per frame). */
+    fun subtreePaint(node: Node, tree: Map<String?, List<Node>>): Rect {
+        subPaint[node.id]?.let { return it }
+        var r = node.paintBounds()
+        if (node.type == NodeType.GROUP || (node.type == NodeType.FRAME && !node.clip)) {
+            tree[node.id]?.forEach { k ->
+                if (!k.visible) return@forEach
+                val b = subtreePaint(k, tree)
+                r = Rect(min(r.left, b.left), min(r.top, b.top), max(r.right, b.right), max(r.bottom, b.bottom))
+            }
+        }
+        subPaint[node.id] = r
+        return r
+    }
+
     /** How much each of [drawn] frosted what was behind it (glass, background blur); 0 = not at all. */
     val drawnFrost = mutableListOf<Float>()
 
@@ -837,6 +854,11 @@ fun DrawScope.drawNodes(list: List<Node>, tree: Map<String?, List<Node>>, env: R
  * shadows and blur. Generous on purpose — it only decides what is certainly off screen.
  */
 fun Node.paintBounds(): Rect {
+    (cachedPaint as? Rect)?.let { return it }
+    return paintBoundsRaw().also { cachedPaint = it }
+}
+
+private fun Node.paintBoundsRaw(): Rect {
     val box = if (rotation == 0f) Rect(x, y, x + w, y + h) else {
         val c = center()
         val r = kotlin.math.hypot(w, h) / 2f
@@ -867,12 +889,13 @@ fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEn
         withTransform({ scale(k, k, node.center()) }) { drawNode(node, tree, env, parentAlpha, scaled = true) }
         return
     }
-    // Off screen: a leaf, or a frame that clips its children, can be skipped whole
+    // Off screen: a leaf, or a frame that clips its children, can be skipped whole; a group or an unclipped
+    // frame when everything in it is off screen too
     val view = env.view
-    if (view != null && node.blend == app.maket.model.LayerBlend.NORMAL &&
-        (node.type != NodeType.GROUP && (node.type != NodeType.FRAME || node.clip)) &&
-        !node.paintBounds().overlaps(view)
-    ) return
+    if (view != null && node.blend == app.maket.model.LayerBlend.NORMAL) {
+        val open = node.type == NodeType.GROUP || (node.type == NodeType.FRAME && !node.clip)
+        if (!(if (open) env.subtreePaint(node, tree) else node.paintBounds()).overlaps(view)) return
+    }
     val alpha = (parentAlpha * node.opacity).coerceIn(0f, 1f)
     if (alpha <= 0.001f) return
     val fx = node.allEffects()

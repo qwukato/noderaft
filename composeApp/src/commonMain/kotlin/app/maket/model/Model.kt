@@ -286,6 +286,7 @@ data class Node(
     @kotlinx.serialization.Transient internal var cachedLayout: Any? = null
     @kotlinx.serialization.Transient internal var cachedLayoutBy: Any? = null
     @kotlinx.serialization.Transient internal var cachedFx: Any? = null
+    @kotlinx.serialization.Transient internal var cachedPaint: Any? = null
 }
 
 /** Prototype (Play mode) — Figma's interactions. New values go at the end (files store names). */
