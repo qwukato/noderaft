@@ -268,7 +268,7 @@ fun EditorState.noodles(): List<Noodle> {
         n.allInteractions.forEachIndexed { i, r ->
             val dragging = protoDrag?.let { it.from == n.id && it.index == i } == true
             if (dragging) return@forEachIndexed
-            val t = r.target?.let { map[it] }?.takeIf { (r.action.toFrame && it.parentId == null) || (r.action.toLayer && it.id != n.id) }
+            val t = r.target?.let { map[it] }?.takeIf { (r.action.toFrame && it.parentId == null) || (r.action.toLayer && it.id != n.id) || (r.action == ProtoAction.CHANGE_TO && it.isComponent) }
             val incoming = t != null && t.id in sel
             if (!mine && !incoming) return@forEachIndexed
             val hov = protoHover
@@ -285,6 +285,7 @@ fun EditorState.noodles(): List<Noodle> {
                 val label = when {
                     r.action.toFrame -> tr("Pick a frame", "Выберите фрейм")
                     r.action.toLayer -> tr("Pick a layer", "Выберите слой")
+                    r.action == ProtoAction.CHANGE_TO -> tr("Pick a variant", "Выберите вариант")
                     else -> r.action.stubLabel()
                 }
                 out += Noodle(n.id, i, r, a, b, a + Offset(16f * d, 0f), b - Offset(16f * d, 0f), null, label, emph)
@@ -342,6 +343,11 @@ fun EditorState.protoHitAt(p: Offset, touch: Boolean): ProtoHit? {
 
 /** The frame a connection dragged from [from] would lead to at [world] (not the layer's own screen). */
 fun EditorState.protoDropTarget(world: Offset, from: String, layer: Boolean): String? {
+    // Inside a variant: another variant of the same set (Figma's interactive components)
+    variantAround(from)?.let { v ->
+        val other = nodes.variantsOf(v.parentId ?: "").lastOrNull { o -> o.id != v.id && o.visible && Rect(o.x, o.y, o.x + o.w, o.y + o.h).contains(world) }
+        if (other != null) return other.id
+    }
     val own = topFrameOf(from)?.id
     if (layer) {
         val h = hitTest(world, false) ?: return null
@@ -437,7 +443,10 @@ internal suspend fun AwaitPointerEventScope.protoGesture(state: EditorState, dow
                     Haptics.play(Haptic.CLICK)
                 } else if (drop?.target != null) {
                     if (from !in state.selection) state.selection = setOf(from)
-                    state.addInteraction(from, drop.target)
+                    if (state.isVariant(drop.target)) {
+                        val i = state.addInteraction(from, drop.target, ProtoAction.CHANGE_TO)
+                        state.updateInteraction(from, i) { it.copy(anim = ProtoAnim.SMART, easing = ProtoEasing.EASE_OUT, duration = 300) }
+                    } else state.addInteraction(from, drop.target)
                     Haptics.play(Haptic.CONFIRM)
                     state.nodeMap[drop.target]?.let { t -> state.toast(tr("Connected to “${t.name}”", "Связано с «${t.name}»")) }
                 }
@@ -448,7 +457,8 @@ internal suspend fun AwaitPointerEventScope.protoGesture(state: EditorState, dow
                     drop?.target != null -> {
                         // A stub (Back, a link…) dragged onto a frame becomes "Navigate to" it
                         state.updateInteraction(from, index) {
-                            if (it.action.toFrame || it.action.toLayer) it.copy(target = drop.target)
+                            if (state.isVariant(drop.target)) it.copy(action = ProtoAction.CHANGE_TO, target = drop.target, anim = if (it.anim == ProtoAnim.INSTANT) it.anim else ProtoAnim.SMART)
+                            else if (it.action.toFrame || it.action.toLayer) it.copy(target = drop.target)
                             else it.copy(action = ProtoAction.NAVIGATE, target = drop.target, url = "")
                         }
                         state.protoOpen = from to index

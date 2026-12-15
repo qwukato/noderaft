@@ -511,3 +511,9 @@ fun EditorState.inComponent(n: Node): Boolean {
     }
     return false
 }
+
+/** A main component inside a set (a variant). */
+fun EditorState.isVariant(id: String): Boolean {
+    val n = nodeMap[id] ?: return false
+    return n.isComponent && nodeMap[n.parentId ?: ""]?.isComponentSet == true
+}
