@@ -373,6 +373,16 @@ private fun SavedGrid(state: EditorState, query: String, compact: Boolean, onClo
     }
 }
 
+@Composable
+private fun EmptyNote(title: String, body: String) {
+    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Outlined.Search, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 private fun prepare(raw: List<Node>, measurer: androidx.compose.ui.text.TextMeasurer): List<Node> =
     fitTextNodes(raw, measurer).normalized()
 
