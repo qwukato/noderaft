@@ -84,12 +84,13 @@ fun iconNode(path24: Path, name: String, size: Float, color: Long): Node {
     )
 }
 
-private fun String.isIconLayer() = startsWith("Icon / ")
+internal fun String.isIconLayer() = startsWith("Icon / ")
 
 /** Inserts the icon, or swaps the selected icon layer for it (keeping size, colour and place). */
 fun EditorState.placeIcon(path24: Path, name: String) {
     // An icon layer, or any vector picked with "Swap" (the inspector), takes the new icon
-    val sel = selectedNodes.singleOrNull()?.takeIf { it.type == NodeType.PATH && (it.name.isIconLayer() || it.id == iconSwapTarget) }
+    val sel = iconSwapTarget?.let { nodeMap[it] }?.takeIf { it.type == NodeType.PATH }
+        ?: selectedNodes.singleOrNull()?.takeIf { it.type == NodeType.PATH && (it.name.isIconLayer() || it.id == iconSwapTarget) }
     if (sel != null) {
         val fresh = iconNode(path24, name, kotlin.math.min(sel.w, sel.h).coerceAtLeast(4f), sel.fills.firstOrNull()?.color ?: M3.onSurface)
         val c = sel.center()
@@ -101,6 +102,7 @@ fun EditorState.placeIcon(path24: Path, name: String) {
             fills = if (filled) sel.fills else listOf(app.maket.model.Fill(color)), strokes = if (filled) sel.strokes else emptyList(),
         )
         iconSwapTarget = null
+        iconSheetFor = null
         commit(nodes.map { if (it.id == sel.id) nn else it })
         Haptics.play(Haptic.CONFIRM)
         toast(tr("Icon replaced", "Иконка заменена"))
@@ -129,7 +131,7 @@ private fun IosIconsTab(state: EditorState, query: String, compact: Boolean, onC
     val colors = MaterialTheme.colorScheme
     var fill by remember { mutableStateOf(false) }
     var cat by remember { mutableStateOf(IosSymbolCategory.POPULAR) }
-    val swapping = state.selectedNodes.singleOrNull()?.let { it.type == NodeType.PATH && (it.name.isIconLayer() || it.id == state.iconSwapTarget) } == true
+    val swapping = state.iconSwapTarget != null || state.selectedNodes.singleOrNull()?.let { it.type == NodeType.PATH && it.name.isIconLayer() } == true
     val searching = query.isNotBlank()
     val names = remember(query, cat) { if (searching) IosSymbols.search(query) else IosSymbols.byCategory[cat].orEmpty() }
     Column {
@@ -215,7 +217,7 @@ private fun MaterialIconsTab(state: EditorState, query: String, compact: Boolean
     var family by remember { mutableStateOf(0) }
     var fill by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val swapping = state.selectedNodes.singleOrNull()?.let { it.type == NodeType.PATH && (it.name.isIconLayer() || it.id == state.iconSwapTarget) } == true
+    val swapping = state.iconSwapTarget != null || state.selectedNodes.singleOrNull()?.let { it.type == NodeType.PATH && it.name.isIconLayer() } == true
     val q = query.trim().lowercase().replace(" ", "")
     val bundled = BundledIcons.filter { q.isEmpty() || q in it.name.lowercase() }
     val symbolStyle = family

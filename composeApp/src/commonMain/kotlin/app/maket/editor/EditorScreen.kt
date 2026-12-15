@@ -595,6 +595,8 @@ fun EditorScreen(
     if (renamingDoc) {
         RenameDialog(tr("Rename file", "Название файла"), state.document.name, onConfirm = { state.renameDocument(it); renamingDoc = false }, onDismiss = { renamingDoc = false })
     }
+    if (state.iconSheetFor != null) IconSwapSheet(state)
+    if (state.varsSheet) VariablesSheet(state)
     if (showShortcuts || state.shortcutsOpen) ShortcutsDialog { showShortcuts = false; state.shortcutsOpen = false }
     if (state.quickActionsOpen) QuickActionsDialog(state, ::insertImage, { showShortcuts = true }) { state.quickActionsOpen = false }
     if (state.renamingMany) {

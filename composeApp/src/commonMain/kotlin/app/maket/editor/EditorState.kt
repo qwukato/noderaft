@@ -39,6 +39,7 @@ import app.maket.model.scaledContent
 import app.maket.model.scaleKeepingFixed
 import app.maket.model.resizeComponent
 import app.maket.model.normalized
+import app.maket.model.withVariables
 import app.maket.model.displayName
 import app.maket.model.flipped
 import app.maket.model.hitSelf
@@ -516,7 +517,7 @@ class EditorState(initial: Document) {
         // Instances follow their main component (Figma), here and on the other pages
         val lookup = subLookup(list)
         val synced = syncComponents(page.nodes, list, ::fitTexts, lookup)
-        val next = synced?.first ?: list
+        val next = (synced?.first ?: list).withVariables(document.varModes, document.colorVars)
         val changed = synced?.second
         document = document.copy(
             pages = document.pages.map {
@@ -533,6 +534,16 @@ class EditorState(initial: Document) {
     fun commit(list: List<Node>, record: Boolean = true) {
         if (record) checkpoint()
         setNodes(fitTexts(list).normalized())
+    }
+
+    /** A change to the file itself (variables…), one undo step ([key]: rapid edits merge); bound colours follow on every page. */
+    fun commitDocument(doc: app.maket.model.Document, key: String? = null) {
+        val now = nowMillis()
+        val record = key == null || !(key == coalesceKey && now - coalesceTime < 1200)
+        if (record) checkpoint()
+        coalesceKey = key
+        coalesceTime = now
+        document = doc.copy(pages = doc.pages.map { p -> p.copy(nodes = p.nodes.withVariables(doc.varModes, doc.colorVars)) }, updatedAt = nowMillis())
     }
 
     /** Commit that merges rapid edits of the same property (sliders, typing) into one undo step. */
@@ -2464,6 +2475,10 @@ class EditorState(initial: Document) {
 
     /** A vector picked to be swapped for an icon (any vector, not only "Icon / …" layers). */
     var iconSwapTarget by mutableStateOf<String?>(null)
+    /** The icon layer the icon sheet is open for (Replace icon). */
+    var iconSheetFor by mutableStateOf<String?>(null)
+    /** The colour variables sheet is open. */
+    var varsSheet by mutableStateOf(false)
 
     /** The image layer a picked picture goes into (Replace image). */
     var imageReplaceTarget: String? = null

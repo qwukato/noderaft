@@ -36,6 +36,8 @@ data class Fill(
     /** Gradient handles in the layer's box, normalised 0..1 (start/center and end/edge). Null = derived from [angle]. */
     val from: Pt? = null,
     val to: Pt? = null,
+    /** Bound to a colour variable (Figma): [color] follows its value in the layer's mode. */
+    val varId: String? = null,
 )
 
 @Serializable
@@ -55,6 +57,8 @@ data class StrokeStyle(
     val round: Boolean = false,
     /** Gradient paint for the stroke; null or SOLID = [color]. */
     val paint: Fill? = null,
+    /** Bound to a colour variable (Figma). */
+    val varId: String? = null,
     /** -1 = from [round]; 0 miter, 1 round, 2 bevel. */
     val join: Int = -1,
     /** -1 = from [round]; 0 none, 1 round, 2 square. */
@@ -99,6 +103,43 @@ fun Effect.seesBackdrop(): Boolean = visible && (type == EffectType.BACKGROUND_B
 enum class LayerBlend {
     NORMAL, DARKEN, MULTIPLY, COLOR_BURN, LIGHTEN, SCREEN, COLOR_DODGE, OVERLAY,
     SOFT_LIGHT, HARD_LIGHT, DIFFERENCE, EXCLUSION, HUE, SATURATION, COLOR, LUMINOSITY,
+}
+
+@Serializable
+data class VarMode(val id: String, val name: String)
+
+/** A colour variable: one value per mode. */
+@Serializable
+data class ColorVar(val id: String, val name: String, val values: Map<String, Long>)
+
+/**
+ * Bound fills and strokes take their variable's value in each layer's mode (the nearest frame with a mode, else the
+ * first mode). The same list when nothing changes.
+ */
+fun List<Node>.withVariables(modes: List<VarMode>, vars: List<ColorVar>): List<Node> {
+    if (vars.isEmpty() || modes.isEmpty()) return this
+    val byId = vars.associateBy { it.id }
+    val first = modes.first().id
+    val all = associateBy { it.id }
+    val modeOf = HashMap<String, String>()
+    fun mode(n: Node): String {
+        modeOf[n.id]?.let { return it }
+        val m = n.varMode ?: n.parentId?.let { all[it] }?.let { mode(it) } ?: first
+        modeOf[n.id] = m
+        return m
+    }
+    fun value(id: String?, n: Node): Long? {
+        val v = byId[id ?: return null] ?: return null
+        return v.values[mode(n)] ?: v.values[first]
+    }
+    var changed = false
+    val out = map { n ->
+        if (n.fills.none { it.varId != null } && n.strokes.none { it.varId != null }) return@map n
+        val fills = n.fills.map { f -> value(f.varId, n)?.takeIf { it != f.color }?.let { f.copy(color = it) } ?: f }
+        val strokes = n.strokes.map { s -> value(s.varId, n)?.takeIf { it != s.color }?.let { s.copy(color = it) } ?: s }
+        if (fills != n.fills || strokes != n.strokes) { changed = true; n.copy(fills = fills, strokes = strokes) } else n
+    }
+    return if (changed) out else this
 }
 
 @Serializable
@@ -217,6 +258,8 @@ data class Node(
     val propText: String? = null,
     val propVisible: String? = null,
     val propSwap: String? = null,
+    /** Variable mode of a frame (Figma: Light / Dark…); what is inside takes it. Null = from the frame around it. */
+    val varMode: String? = null,
     /** An instance: values set for its component's properties (property id → text / "true" / main component id). */
     val propValues: Map<String, String> = emptyMap(),
     /** Which part of its component this layer is ("/Section#0/Row#2"): edits to it survive the component being rebuilt. */
@@ -446,6 +489,9 @@ data class Document(
     val components: List<SavedComponent> = emptyList(),
     /** The file's own styles (Figma "local styles"): a saved look — fills, strokes, effects, corners, type. */
     val styles: List<SavedStyle> = emptyList(),
+    /** Colour variables (Figma) and their modes; the first mode is the default. */
+    val varModes: List<VarMode> = emptyList(),
+    val colorVars: List<ColorVar> = emptyList(),
     /** Dev mode: frame id → its page's HTML as edited by hand in the code editor. */
     val devCode: Map<String, String> = emptyMap(),
     val createdAt: Long = 0L,

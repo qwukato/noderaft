@@ -204,6 +204,9 @@ fun sectionsFor(sel: List<Node>, inMain: Boolean = false): List<Section> {
     // Most used first, rarely used last
     if (n.isComponent || n.isComponentSet || n.mainId != null || sel.count { it.isComponent } >= 2 || (inMain && sel.size == 1) ||
         (n.libKey != null && (componentFor(n.libKey) != null || AllLibrary.any { it.key == n.libKey }))) out += Section.COMPONENT
+    // An icon: "Replace icon" first
+    val icon = sel.size == 1 && n.type == NodeType.PATH && n.libKey == null && n.isIconLike()
+    if (icon) out += Section.VECTOR
     if (n.type == NodeType.TEXT) out += Section.TEXT
     if (n.type == NodeType.IMAGE) out += Section.IMAGE
     if (n.type != NodeType.GROUP && n.type != NodeType.IMAGE) out += Section.FILL
@@ -218,7 +221,7 @@ fun sectionsFor(sel: List<Node>, inMain: Boolean = false): List<Section> {
     if (n.type == NodeType.POLYGON || n.type == NodeType.STAR || n.type == NodeType.ELLIPSE) out += Section.SHAPE
     // Figma's "Selection colors": every colour inside a group, frame, component or multi-selection
     if (sel.size > 1 || n.isContainer) out += Section.COLORS
-    if ((n.type == NodeType.PATH || n.type == NodeType.LINE) && n.libKey == null) out += Section.VECTOR
+    if ((n.type == NodeType.PATH || n.type == NodeType.LINE) && n.libKey == null && !icon) out += Section.VECTOR
     out += Section.EXPORT
     out += Section.ARRANGE
     // Skew & perspective (the Figma "Skew" plugin, built in)
@@ -237,7 +240,7 @@ fun Section.title(n: Node?): String = when (this) {
     }
     Section.TEXT -> tr("Text", "Текст")
     Section.IMAGE -> tr("Image", "Изображение")
-    Section.VECTOR -> tr("Points", "Точки")
+    Section.VECTOR -> if (n?.isIconLike() == true) tr("Icon", "Иконка") else tr("Points", "Точки")
     Section.SHAPE -> if (n?.type == NodeType.ELLIPSE) tr("Arc", "Дуга") else tr("Shape", "Форма")
     Section.FILL -> if (n?.type == NodeType.TEXT) tr("Color", "Цвет") else tr("Fill", "Заливка")
     Section.COLORS -> tr("Selection colors", "Цвета выделения")
@@ -866,6 +869,7 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
         Hint(tr("Lines and open paths have no fill. Use Stroke to color them.", "У линий и открытых контуров нет заливки — цвет задаётся в «Обводке»."))
         return
     }
+    if (n.type == NodeType.FRAME && state.document.varModes.isNotEmpty()) FrameModeRow(state, n)
     if (n.fills.isEmpty()) {
         Hint(tr("This layer has no fill.", "У этого слоя нет заливки."))
         AddButton(tr("Add fill", "Добавить заливку")) {
@@ -905,12 +909,13 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
             if (solid) {
                 PaintEditor(
                     state, f.color, f.visible, "fill$i",
-                    onColor = { c, key -> updFill(key) { it.copy(color = c) } },
+                    onColor = { c, key -> updFill(key) { it.copy(color = c, varId = null) } },
                     onToggle = { updFill(null) { it.copy(visible = !it.visible) } },
                     onRemove = { state.updateSelected { nn -> nn.copy(fills = nn.fills.filterIndexed { j, _ -> j != i }) } },
                     onCustom = { pick(ColorTarget.FillAt(i)) },
                     inline = i == 0,
                 )
+                VarBindRow(state, f.varId, f.color) { id -> state.bindFillVar(i, id) }
             } else {
                 GradientEditor(state, f, "fill$i", onCustom = { stop -> pick(ColorTarget.StopAt(i, stop)) }) { key, g -> updFill(key, g) }
             }
@@ -961,12 +966,13 @@ private fun StrokeBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit)
         if (paintType == FillType.SOLID) {
             PaintEditor(
                 state, s.color, s.visible, "stroke$i",
-                onColor = { c, key -> updS(key) { it.copy(color = c) } },
+                onColor = { c, key -> updS(key) { it.copy(color = c, varId = null) } },
                 onToggle = { updS(null) { it.copy(visible = !it.visible) } },
                 onRemove = { state.updateSelected { nn -> nn.copy(strokes = nn.strokes.filterIndexed { j, _ -> j != i }) } },
                 onCustom = { pick(ColorTarget.StrokeAt(i)) },
                 inline = i == 0,
             )
+            VarBindRow(state, s.varId, s.color) { id -> state.bindStrokeVar(i, id) }
         } else {
             val paint = s.paint ?: Fill(s.color)
             GradientEditor(state, paint.copy(visible = s.visible), "strokeg$i", onCustom = { stop -> pick(ColorTarget.StrokeStopAt(i, stop)) }) { key, g ->
@@ -1412,13 +1418,7 @@ private fun ImageBody(state: EditorState, n: Node) {
 @Composable
 private fun VectorBody(state: EditorState, n: Node) {
     // Any vector (an icon or a shape drawn by hand) can be swapped for an icon from the library
-    if (n.type == NodeType.PATH) Row(Modifier.padding(horizontal = H)) {
-        androidx.compose.material3.OutlinedButton(onClick = { state.swapIcon(n.id) }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Outlined.SwapHoriz, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(tr("Replace with an icon", "Заменить на иконку"))
-        }
-    }
+    if (n.type == NodeType.PATH) IconSwapRow(state, listOf(n), single = true)
     if (n.type == NodeType.PATH && n.segs.isNotEmpty() && n.segs.contours().size > 1) {
         Hint(tr("This vector has several contours. Split it into separate vectors to edit their points.", "В векторе несколько контуров. Разделите его на отдельные векторы, чтобы менять точки."))
         Row(Modifier.padding(horizontal = H)) {
@@ -2564,10 +2564,10 @@ fun ColorPickerFor(state: EditorState, target: ColorTarget?, compact: Boolean, o
             val v = c.toArgbLong()
             when (target) {
                 is ColorTarget.FillAt -> state.updateSelected("fill-color") { nn ->
-                    nn.copy(fills = nn.fills.mapIndexed { i, f -> if (i == target.index) f.copy(color = v) else f }.ifEmpty { listOf(Fill(v)) })
+                    nn.copy(fills = nn.fills.mapIndexed { i, f -> if (i == target.index) f.copy(color = v, varId = null) else f }.ifEmpty { listOf(Fill(v)) })
                 }
                 is ColorTarget.StrokeAt -> state.updateSelected("stroke-color") { nn ->
-                    nn.copy(strokes = nn.strokes.mapIndexed { i, s -> if (i == target.index) s.copy(color = v) else s })
+                    nn.copy(strokes = nn.strokes.mapIndexed { i, s -> if (i == target.index) s.copy(color = v, varId = null) else s })
                 }
                 is ColorTarget.StopAt -> state.updateSelected("stop-color") { nn ->
                     nn.copy(fills = nn.fills.mapIndexed { i, f ->
@@ -2797,6 +2797,11 @@ private fun PropsEditor(state: EditorState, owner: Node) {
 
 @Composable
 private fun InstanceBody(state: EditorState, n: Node) {
+    run {
+        val ids = state.nodes.descendantIds(n.id)
+        val icons = state.nodes.filter { it.id in ids && it.type == NodeType.PATH && it.isIconLike() }
+        if (icons.isNotEmpty()) IconSwapRow(state, icons, single = false)
+    }
     val found = state.mainOf(n)
     if (found == null) {
         PurpleTitle(n.name, tr("Its main component was deleted", "Главный компонент удалён"))
@@ -2896,4 +2901,45 @@ private fun SetBody(state: EditorState, n: Node) {
     }
     PropsEditor(state, n)
     androidx.compose.material3.OutlinedButton(onClick = { state.insertInstanceBeside(n.id) }, modifier = Modifier.fillMaxWidth().padding(horizontal = H)) { Text(tr("Add an instance", "Добавить экземпляр")) }
+}
+
+
+/** A small square vector, or one named like a library icon. */
+fun Node.isIconLike(): Boolean = type == NodeType.PATH && (name.startsWith("Icon / ") || (w <= 64f && h <= 64f && segs.isNotEmpty() && kotlin.math.abs(w - h) <= maxOf(w, h) * 0.5f))
+
+/** The icons of a layer / component: each with its picture; tap to choose another from the libraries. */
+@Composable
+private fun IconSwapRow(state: EditorState, icons: List<Node>, single: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    if (!single) GroupLabel(tr("Icons", "Иконки"))
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        icons.forEach { ic ->
+            Row(
+                Modifier.clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHighest)
+                    .clickable { Haptics.play(Haptic.CLICK); state.swapIcon(ic.id) }
+                    .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp)
+                    .then(if (single) Modifier.fillMaxWidth() else Modifier),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val path = remember(ic.segs, ic.w, ic.h) { ic.copy(x = 0f, y = 0f, rotation = 0f).outline() }
+                val tint = colors.onSurface
+                Box(Modifier.size(36.dp).clip(MaterialTheme.shapes.small).background(colors.surfaceContainerLow), contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
+                        val k = size.width / max(ic.w, ic.h).coerceAtLeast(1f)
+                        scale(k, k, Offset.Zero) { drawPath(path, tint) }
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(if (single) Modifier.weight(1f) else Modifier) {
+                    Text(if (single) tr("Replace icon", "Заменить иконку") else ic.name.removePrefix("Icon / "), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    if (single) Text(tr("Any icon from the Material and iOS libraries", "Любая иконка из библиотек Material и iOS"), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Outlined.SwapHoriz, null, Modifier.size(20.dp), tint = colors.primary)
+            }
+        }
+    }
 }
