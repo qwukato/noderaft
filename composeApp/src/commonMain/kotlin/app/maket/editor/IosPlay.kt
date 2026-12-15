@@ -18,6 +18,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sign
+import kotlin.math.tanh
 
 // ================================================================================================
 // iOS in Play mode: how parts of the iOS kit answer a finger.
@@ -58,6 +59,15 @@ internal data class IosTouch(
     /** Switch: 0 / 1 when touched. Lens: the selection's centre x. Picker: the selected row (0-based). */
     val start: Float = 0f,
 )
+
+/**
+ * How a drop deforms at speed [f] (its value range per second, scaled as in Kyant0/AndroidLiquidGlass): longer along
+ * the way it moves, flatter across it, never more than 25 % / 20 %.
+ */
+private fun squash(f: Float): Pair<Float, Float> {
+    val a = abs(f)
+    return 1f / (1f - min(a * 0.75f, 0.2f)) to (1f - min(a * 0.25f, 0.2f))
+}
 
 /** A component's tint colour by name ([d] when it has none). */
 internal fun iosTint(v: String?, d: Long): Long = when (v) {
@@ -272,12 +282,14 @@ private fun Node.glow(at: Offset, strength: Float): Node {
     if (strength <= 0.01f || w <= 0f || h <= 0f) return this
     val fx = ((at.x - x) / w).coerceIn(0f, 1f)
     val fy = ((at.y - y) / h).coerceIn(0f, 1f)
-    val r = max(w, h) * 0.7f
+    // A little light all over and a soft spot under the finger, as the glass is pressed (Kyant0's InteractiveHighlight)
+    val r = min(w, h) * 1.5f
+    val wash = Fill(alpha(0xFFFFFFFFL, 0.08f * strength))
     val glow = Fill(
-        type = FillType.RADIAL, stops = listOf(GradientStop(0f, alpha(0xFFFFFFFFL, 0.38f * strength)), GradientStop(1f, 0x00FFFFFFL)),
+        type = FillType.RADIAL, stops = listOf(GradientStop(0f, alpha(0xFFFFFFFFL, 0.2f * strength)), GradientStop(0.5f, alpha(0xFFFFFFFFL, 0.2f * strength)), GradientStop(1f, 0x00FFFFFFL)),
         from = Pt(fx, fy), to = Pt(fx + r / w, fy),
     )
-    return copy(fills = fills + glow, effects = effects.map { if (it.type == EffectType.GLASS) it.copy(light = (it.light + 25f * strength).coerceAtMost(100f)) else it })
+    return copy(fills = fills + wash + glow, effects = effects.map { if (it.type == EffectType.GLASS) it.copy(light = (it.light + 25f * strength).coerceAtMost(100f)) else it })
 }
 
 // ------------------------------------------------------------------ the look
@@ -285,9 +297,10 @@ private fun Node.glow(at: Offset, strength: Float): Node {
 /**
  * The page with the touched iOS part as it looks right now. [press] is 0 (at rest) … 1 (held; springs can
  * overshoot), [pull] the elastic pull or swipe, [pos] the switch position / lens centre / picker scroll, [speed] the
- * finger's sideways speed, smoothed (a drop stretches with it).
+ * finger's sideways speed, smoothed (a drop stretches with it); [sx] / [sy] the drop's own swell, two springs with
+ * different damping (after Kyant0/AndroidLiquidGlass), which is what makes it wobble like liquid.
  */
-internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset, pos: Float, fit: (List<Node>) -> List<Node>, speed: Float = 0f): List<Node> {
+internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset, pos: Float, fit: (List<Node>) -> List<Node>, speed: Float = 0f, sx: Float = 1f, sy: Float = 1f): List<Node> {
     val root = nodes.firstOrNull { it.id == t.root } ?: return nodes
     val pr = press.coerceIn(-0.2f, 1.3f)
     val pin = pr.coerceIn(0f, 1f)
@@ -297,15 +310,16 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
         IosKind.GLASS -> {
             val g = target ?: return nodes
             val m = min(g.w, g.h).coerceAtLeast(1f)
-            // Interactive glass swells under the finger (a few points, so wide bars barely change)…
-            val grow = (m * 0.17f).coerceIn(4f, 10f) * pr
-            // …and is pulled toward it like a drop: longer along the pull, thinner across it
-            val ax = abs(pull.x) / g.w.coerceAtLeast(1f)
-            val ay = abs(pull.y) / m
-            val sx = (g.w + grow) / g.w.coerceAtLeast(1f) * (1f + ax * 1.2f - ay * 0.35f)
-            val sy = (g.h + grow) / g.h.coerceAtLeast(1f) * (1f + ay * 1.2f - ax * 0.35f)
-            val k = 1f + grow / m * 0.8f
-            nodes.swell(g.id, sx, sy, k, pull * 0.5f).edit(g.id) { it.glow(t.at, if (t.finger && t.inside) pin else pin * 0.5f) }
+            val big = max(g.w, g.h).coerceAtLeast(1f)
+            // Lifts a few points under the finger (after Kyant0/AndroidLiquidGlass's LiquidButton)…
+            val lift = 1f + (min(m * 0.14f, 7f) / m) * pr
+            // …leans after the finger, less and less the further it goes (tanh), and stretches along that way
+            val lean = Offset(m * tanh(0.08f * pull.x / m), m * tanh(0.08f * pull.y / m))
+            val stretch = 6f / m
+            val ang = kotlin.math.atan2(pull.y, pull.x)
+            val kx = lift + stretch * abs(kotlin.math.cos(ang) * pull.x / big) * (g.w / g.h).coerceAtMost(1f)
+            val ky = lift + stretch * abs(kotlin.math.sin(ang) * pull.y / big) * (g.h / g.w).coerceAtMost(1f)
+            nodes.swell(g.id, kx, ky, lift, lean).edit(g.id) { it.glow(t.at, if (t.finger && t.inside) pin else pin * 0.6f) }
         }
         IosKind.DIM -> {
             val g = target ?: return nodes
@@ -348,10 +362,9 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
             val p = iosProps(root)
             val onC = iosTint(p["tint"], IOS.green)
             val f = pos
-            val k = 1f + 0.26f * pr
-            val stretch = (abs(speed) * 0.02f).coerceAtMost(knob.w * 0.45f) * pin
-            val nw = knob.w * k + stretch
-            val nh = knob.h * k * (1f - 0.25f * stretch / nw)
+            val (vx, vy) = squash(speed / travel.coerceAtLeast(1f) / 50f)
+            val nw = knob.w * sx * vx
+            val nh = knob.h * sy * vy
             val cx = root.x + inset + knob.w / 2f + f * travel
             val cy = knob.y + knob.h / 2f
             val a = 1f - 0.9f * pin
@@ -368,10 +381,9 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
         }
         IosKind.SLIDER -> {
             val hd = target ?: return nodes
-            val k = 1f + 0.45f * pr
-            val stretch = (abs(speed) * 0.02f).coerceAtMost(hd.w * 0.45f) * pin
-            val nw = hd.w * k + stretch
-            val nh = hd.h * k * (1f - 0.25f * stretch / nw)
+            val (vx, vy) = squash(speed / root.w.coerceAtLeast(1f) * 10f)
+            val nw = hd.w * sx * vx
+            val nh = hd.h * sy * vy
             // Past either end the track stretches after the finger, a little
             val over = if (!t.finger) 0f else when {
                 t.at.x > root.x + root.w -> rubber(t.at.x - root.x - root.w, 10f)
@@ -395,45 +407,61 @@ internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset,
         }
         IosKind.LENS -> {
             val sel = target ?: return nodes
-            val (cont, pad, _) = iosLensTrack(nodes, t) ?: return nodes
+            val (cont, pad, count) = iosLensTrack(nodes, t) ?: return nodes
             val bar = t.key == "ios-tabbar"
-            // The selection lifts into a drop: bigger (taller than a tab bar), stretched by speed, slightly squashed as it stretches
-            val k = 1f + (if (bar) 0.2f else 0.14f) * pr
-            val stretch = (abs(speed) * 0.02f).coerceAtMost(sel.w * 0.45f) * pin
-            val nw = sel.w * k + stretch
-            val nh = sel.h * k * (1f - 0.3f * stretch / nw)
+            val itemW = ((cont.w - pad * 2f) / count).coerceAtLeast(1f)
+            // The selection lifts into a drop (bigger than the bar), squashed by its speed
+            val (vx, vy) = squash(speed / itemW / 10f)
+            val nw = sel.w * sx * vx
+            val nh = sel.h * sy * vy
             val half = sel.w / 2f
             val cx = clampRubber(pos, cont.x + pad + half, cont.x + cont.w - pad - half, 10f)
             val cy = sel.y + sel.h / 2f
             val base = sel.fills.firstOrNull()?.color ?: IOS.white
             val lens = sel.copy(
                 x = cx - nw / 2f, y = cy - nh / 2f, w = nw, h = nh, cornerRadius = nh / 2f,
-                fills = listOf(Fill(mix(base, 0x0FFFFFFFL, pin))),
+                // At rest the grey pill; lifted, a clear drop with a breath of shade
+                fills = listOf(Fill(mix(base, 0x08000000L, pin))),
                 effects = if (pin < 0.12f) sel.effects else lensEffects(nh),
             )
-            // Above the tabs while it's glass, so it bends them
             var l = if (pin >= 0.12f) nodes.filter { it.id != sel.id } + lens else nodes.map { if (it.id == sel.id) lens else it }
-            // What's under the drop looks magnified, more the closer it is to the middle; in a tab bar it also takes the
-            // tint (the selected tab loses it while the drop is away), as on iOS
             if (pin > 0.01f) {
                 val p = iosProps(root)
                 val tint = iosTint(p["tint"], IOS.blue)
                 val plain = if (p["appearance"] == "dark") IOS.white else IOS.label
                 val tree = children(l)
-                for (item in l.filter { it.parentId == cont.id && (it.name == "Tab" || it.name == "Segment") }) {
+                val items = l.filter { it.parentId == cont.id && (it.name == "Tab" || it.name == "Segment") }
+                val tinted = ArrayList<Node>()
+                val clipId = "ios-drop-tint"
+                for (item in items) {
+                    // Every tab grows a little while the bar is held; the one under the drop, a little more
                     val ov = (1f - abs(item.x + item.w / 2f - cx) / (item.w * 0.8f)).coerceIn(0f, 1f)
+                    val z = 1f + (if (bar) 0.12f else 0f) * pin + 0.08f * pin * ov
+                    if (z > 1.002f) l = l.swell(item.id, z, z, z, Offset.Zero)
                     if (bar) {
                         val ids = descendantsOf(tree, item.id)
-                        val want = mix(plain, tint, ov)
+                        // Outside the drop every tab is plain; inside it, its icon and label take the tint (a tinted copy
+                        // cut to the drop's shape, like Kyant0's tinted tabs seen through the lens)
                         l = l.map { n ->
                             if (n.id in ids && (n.type == NodeType.PATH || n.type == NodeType.TEXT) && n.fills.isNotEmpty())
-                                n.copy(fills = listOf(Fill(mix(n.fills[0].color, want, pin))))
+                                n.copy(fills = listOf(Fill(mix(n.fills[0].color, plain, pin))))
                             else n
                         }
+                        for (n in l) if (n.id in ids && (n.type == NodeType.PATH || n.type == NodeType.TEXT) && n.fills.isNotEmpty())
+                            tinted += n.copy(id = "ios-tint-" + n.id, parentId = clipId, fills = listOf(Fill(tint)), effects = emptyList())
                     }
-                    val z = 1f + 0.15f * pin * ov
-                    if (z > 1.002f) l = l.swell(item.id, z, z, z, Offset.Zero)
                 }
+                if (tinted.isNotEmpty()) {
+                    val clip = Node(clipId, NodeType.FRAME, "Tint", cont.id, lens.x, lens.y, lens.w, lens.h, cornerRadius = lens.cornerRadius, clip = true, opacity = pin)
+                    l = l + clip + tinted
+                }
+            }
+            // The whole bar swells a touch and leans after the finger (a few points at most)
+            if (bar && pr > 0.001f) {
+                val k = 1f + 16f / cont.w.coerceAtLeast(1f) * pr
+                val frac = ((t.at.x - t.down.x) / cont.w.coerceAtLeast(1f)).coerceIn(-1f, 1f)
+                val lean = 4f * sign(frac) * (1f - (1f - abs(frac)) * (1f - abs(frac))) * pin
+                l = l.swell(cont.id, k, k, k, Offset(lean, 0f))
             }
             l
         }

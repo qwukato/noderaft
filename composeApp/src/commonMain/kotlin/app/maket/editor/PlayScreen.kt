@@ -413,6 +413,9 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     val iosPos = remember { Animatable(0f) }
     // The finger's sideways speed, smoothed: raw touch speeds jump from event to event and would make a drop shiver
     val iosSpeed = remember { Animatable(0f) }
+    // A drop's swell, across and along: two springs with different damping wobble like liquid (Kyant0/AndroidLiquidGlass)
+    val iosSX = remember { Animatable(1f) }
+    val iosSY = remember { Animatable(1f) }
     val iosSerial = remember { intArrayOf(0) }
     var rippleAt by remember { mutableStateOf(Offset.Zero) }
     val rippleGrow = remember { Animatable(0f) }
@@ -911,7 +914,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         if (hasLoading) list = liveMotion(list, clock)
         val ph = pressNow(list)
         if (ph != null) list = pressedLook(list, ph, pressProg.value.coerceIn(0f, 1f))
-        iosT?.let { t -> list = iosLook(list, t, iosPress.value, iosPull.value, iosPos.value, ::fit, speed = iosSpeed.value) }
+        iosT?.let { t -> list = iosLook(list, t, iosPress.value, iosPull.value, iosPos.value, ::fit, speed = iosSpeed.value, sx = iosSX.value, sy = iosSY.value) }
         return list to ph
     }
 
@@ -1040,18 +1043,29 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 scope.launch { iosSpeed.snapTo(0f) }
                                 scope.launch {
                                     iosPos.snapTo(if (ios.kind == IosKind.SWITCH || ios.kind == IosKind.LENS) ios.start else 0f)
-                                    // The lens slides to the finger
-                                    if (ios.kind == IosKind.LENS) iosPos.animateTo(w0.x, spring(dampingRatio = 0.72f, stiffness = 650f))
+                                    // The drop goes to the finger
+                                    if (ios.kind == IosKind.LENS) iosPos.animateTo(w0.x, spring(dampingRatio = 1f, stiffness = 1000f))
                                 }
                                 scope.launch {
                                     when (ios.kind) {
-                                        // Liquid Glass: swells with a soft bounce
-                                        IosKind.GLASS, IosKind.PAGES, IosKind.LENS -> iosPress.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = 380f))
-                                        IosKind.SWITCH, IosKind.SLIDER -> iosPress.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 520f))
+                                        // Liquid Glass lifts with a soft bounce
+                                        IosKind.GLASS, IosKind.PAGES -> iosPress.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 300f))
+                                        IosKind.SWITCH, IosKind.SLIDER, IosKind.LENS -> iosPress.animateTo(1f, spring(dampingRatio = 1f, stiffness = 1000f))
                                         // Rows, menu items, keys, dimming: at once, like UIKit
                                         else -> iosPress.snapTo(1f)
                                     }
                                 }
+                                // The drop swells: a switch knob or a slider thumb by half, a tab bar's selection to 78 / 56
+                                val swell = when {
+                                    ios.kind == IosKind.SWITCH || ios.kind == IosKind.SLIDER -> 1.5f
+                                    ios.kind == IosKind.LENS && ios.key == "ios-tabbar" -> 78f / 56f
+                                    ios.kind == IosKind.LENS -> 1.3f
+                                    else -> 1f
+                                }
+                                if (swell != 1f) {
+                                    scope.launch { iosSX.animateTo(swell, spring(dampingRatio = 0.6f, stiffness = 250f)) }
+                                    scope.launch { iosSY.animateTo(swell, spring(dampingRatio = 0.7f, stiffness = 250f)) }
+                                } else scope.launch { iosSX.snapTo(1f); iosSY.snapTo(1f) }
                             }
                             // Stepper: held, it keeps counting
                             var iosRepeated = false
@@ -1144,13 +1158,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                             scope.launch { iosPress.animateTo(if (inside) 1f else 0f, spring(dampingRatio = if (inside) 0.55f else 1f, stiffness = 500f)) }
                                         }
                                         iosT = t0.copy(at = w, vel = vel, inside = inside)
-                                        if (t0.kind == IosKind.GLASS && part != null) {
-                                            // The drop of glass is pulled after the finger, never far
-                                            // The drop follows the finger on an elastic: freely at first, then ever more reluctantly
-                                            val lim = (min(part.w, part.h) * 0.6f).coerceIn(10f, 32f)
-                                            val target = Offset(rubber(d.x, lim), rubber(d.y, lim))
-                                            scope.launch { iosPull.animateTo(target, spring(dampingRatio = 0.62f, stiffness = 900f)) }
-                                        }
+                                        // How far the finger has gone: the glass leans and stretches after it (damped in the look)
+                                        if (t0.kind == IosKind.GLASS && part != null) scope.launch { iosPull.snapTo(d) }
                                     }
                                     IosKind.SWITCH -> {
                                         iosT = t0.copy(at = w, vel = vel)
@@ -1164,7 +1173,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                     IosKind.SLIDER -> iosT = t0.copy(at = w, vel = vel)
                                     IosKind.LENS -> {
                                         iosT = t0.copy(at = w, vel = vel)
-                                        scope.launch { iosPos.animateTo(w.x, spring(dampingRatio = 0.8f, stiffness = 900f)) }
+                                        scope.launch { iosPos.animateTo(w.x, spring(dampingRatio = 1f, stiffness = 1000f)) }
                                         val i = iosLensIndex(cur, t0, w.x)?.first
                                         if (i != null && i != iosRow) { iosRow = i; Haptics.play(Haptic.TICK) }
                                     }
@@ -1222,12 +1231,19 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                             compFrom = null
                                             nodes = nodes.withComponentProps(root.id, pp + ("on" to on.toString()), ::fit)
                                         }
-                                        iosSettle(s, { iosPress.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 380f)) }, { iosPos.animateTo(if (on) 1f else 0f, spring(dampingRatio = 0.68f, stiffness = 420f)) })
+                                        iosSettle(
+                                            s, { iosPress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 1000f)) },
+                                            { iosPos.animateTo(if (on) 1f else 0f, spring(dampingRatio = 0.68f, stiffness = 420f)) },
+                                            { iosSX.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 250f)) }, { iosSY.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 250f)) },
+                                        )
                                         if (!moved) reactor(ProtoTrigger.TAP)?.let { (n, r) -> perform(r, n.id) }
                                         return true
                                     }
                                     IosKind.SLIDER -> {
-                                        iosSettle(s, { iosPress.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 400f)) })
+                                        iosSettle(
+                                            s, { iosPress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 1000f)) },
+                                            { iosSX.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 250f)) }, { iosSY.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 250f)) },
+                                        )
                                         return true
                                     }
                                     IosKind.LENS -> {
@@ -1241,10 +1257,21 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                                 change(nodes.withComponentProps(root.id, pp + ("selected" to "${i + 1}"), ::fit))
                                             }
                                         }
-                                        iosSettle(s, {
-                                            if (iosPress.value < 0.7f) iosPress.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 900f))
-                                            iosPress.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 360f))
-                                        }, { iosPos.animateTo(cx, spring(dampingRatio = 0.72f, stiffness = 420f)) })
+                                        // Flies to the tab still lifted, and only there settles back into the pill (Kyant0's tab bar)
+                                        val swell = if (t.key == "ios-tabbar") 78f / 56f else 1.3f
+                                        scope.launch {
+                                            val lift = launch {
+                                                launch { iosPress.animateTo(1f, spring(dampingRatio = 1f, stiffness = 1000f)) }
+                                                launch { iosSX.animateTo(swell, spring(dampingRatio = 0.6f, stiffness = 250f)) }
+                                                launch { iosSY.animateTo(swell, spring(dampingRatio = 0.7f, stiffness = 250f)) }
+                                            }
+                                            iosPos.animateTo(cx, spring(dampingRatio = 1f, stiffness = 1000f))
+                                            lift.cancel()
+                                            iosSettle(
+                                                s, { iosPress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 1000f)) },
+                                                { iosSX.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 250f)) }, { iosSY.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 250f)) },
+                                            )
+                                        }
                                         if (!moved) reactor(ProtoTrigger.TAP)?.let { (n, r) -> perform(r, n.id) }
                                         return true
                                     }
@@ -1315,8 +1342,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                         // Even a quick tap gets the whole bounce
                                         iosSettle(s, {
                                             if (iosPress.value < 0.6f) iosPress.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 900f))
-                                            iosPress.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 300f))
-                                        }, { iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.35f, stiffness = 260f)) })
+                                            iosPress.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 300f))
+                                        }, { iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.5f, stiffness = 300f)) })
                                         return false
                                     }
                                     // A row fades back the way a table cell does
@@ -1374,7 +1401,10 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 // Always, even if the gesture is cut short
                                 release()
                                 repeatJob?.cancel()
-                                if (cancelled && ios != null) iosSettle(ios.serial, { iosPress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 500f)) }, { iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.7f, stiffness = 400f)) })
+                                if (cancelled && ios != null) iosSettle(
+                                    ios.serial, { iosPress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 500f)) }, { iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.7f, stiffness = 400f)) },
+                                    { iosSX.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 250f)) }, { iosSY.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 250f)) },
+                                )
                             }
                             whilePress?.let { undo(it) }
                             if (edgeStart && !cancelled) {
