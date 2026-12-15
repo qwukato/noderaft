@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import app.maket.editor.AllLibrary
 import app.maket.editor.withComponentProps
 import app.maket.editor.withParts
+import app.maket.editor.startProps
 import app.maket.model.Fill
 import app.maket.model.Node
 import app.maket.model.copySubtrees
