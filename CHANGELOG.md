@@ -2,6 +2,16 @@
 
 A short list of what changed in each version. The newest version is at the top.
 
+## 1.11.0
+
+- **Your own components like Figma:** instances, variants, Text / Boolean / Instance swap properties, interactive components
+- **Colour variables** with modes (light / dark)
+- **Liquid Glass from AndroidLiquidGlass:** exact iOS look, drops follow the finger, much faster with lots of glass
+- **Progressive blur** and ready-made iOS glass & materials
+- **Replace any icon or image** in one tap
+- **Auto layout like Figma:** Fill / Hug, auto spacing, ignore auto layout; expandable iOS components
+- 19 devices, iOS colours, smoother layers panel, fixes and more
+
 ## 1.10.0
 
 - **Liquid Glass like iOS:** clear and crisp, no more breaking at high depth or splay, exports to PNG
