@@ -367,6 +367,106 @@ fun List<Node>.normalizeGroups(): List<Node> {
 /** Applies auto layout to every frame that has it (deepest first). */
 fun List<Node>.applyAutoLayout(): List<Node> {
     if (none { it.layout != null && it.layout.direction != LayoutDirection.NONE }) return this
+    // Rotated layout frames lay out in their own turned space: the general path below handles them
+    if (any { it.rotation != 0f && it.type == NodeType.FRAME && it.layout != null && it.layout.direction != LayoutDirection.NONE }) return applyAutoLayoutGeneral()
+    return applyAutoLayoutFast()
+}
+
+/**
+ * Auto layout for upright frames, by index: the same stacking as [applyAutoLayoutGeneral], but each child's subtree
+ * is moved through a parent → children index instead of copying the whole page per child (with many components —
+ * an iOS list alone has a dozen layout frames — that copying was what made every edit and drag slow).
+ */
+private fun List<Node>.applyAutoLayoutFast(): List<Node> {
+    val arr = ArrayList(this)
+    val index = HashMap<String, Int>(size * 2)
+    arr.forEachIndexed { i, n -> index[n.id] = i }
+    val kidsOf = HashMap<String, MutableList<Int>>()
+    arr.forEachIndexed { i, n -> val p = n.parentId; if (p != null && p in index) kidsOf.getOrPut(p) { ArrayList() }.add(i) }
+    val depthMemo = IntArray(arr.size) { -1 }
+    fun depth(i: Int): Int {
+        if (depthMemo[i] >= 0) return depthMemo[i]
+        var d = 0
+        var p = arr[i].parentId?.let { index[it] }
+        var guard = 0
+        while (p != null && guard++ < 200) { d++; p = arr[p].parentId?.let { index[it] } }
+        depthMemo[i] = d
+        return d
+    }
+    val frames = arr.indices.filter { val n = arr[it]; n.type == NodeType.FRAME && n.layout != null && n.layout.direction != LayoutDirection.NONE }
+        .sortedByDescending { depth(it) }
+    fun shift(i: Int, dx: Float, dy: Float) {
+        val stack = ArrayList<Int>()
+        stack.add(i)
+        var guard = 0
+        while (stack.isNotEmpty() && guard++ < 100_000) {
+            val j = stack.removeAt(stack.lastIndex)
+            val n = arr[j]
+            arr[j] = n.copy(x = n.x + dx, y = n.y + dy)
+            kidsOf[n.id]?.let { stack.addAll(it) }
+        }
+    }
+    for (fi in frames) {
+        val f = arr[fi]
+        val lay = f.layout ?: continue
+        val kids = kidsOf[f.id].orEmpty().filter { arr[it].visible && !arr[it].absolute }
+        val horizontal = lay.direction == LayoutDirection.HORIZONTAL
+        var contentMain = lay.gap * max(0, kids.size - 1)
+        var contentCross = 0f
+        for (k in kids) {
+            val b = arr[k].bounds()
+            contentMain += if (horizontal) b.width else b.height
+            contentCross = max(contentCross, if (horizontal) b.height else b.width)
+        }
+        var fw = f.w
+        var fh = f.h
+        if (lay.hug) {
+            if (horizontal) {
+                fw = contentMain + lay.paddingH * 2
+                fh = contentCross + lay.paddingV * 2
+            } else {
+                fw = contentCross + lay.paddingH * 2
+                fh = contentMain + lay.paddingV * 2
+            }
+            fw = max(fw, 1f)
+            fh = max(fh, 1f)
+        }
+        var cursor = if (horizontal) f.x + lay.paddingH else f.y + lay.paddingV
+        if (!lay.hug && lay.justify != LayoutAlign.START) {
+            val free = (if (horizontal) fw - lay.paddingH * 2 else fh - lay.paddingV * 2) - contentMain
+            cursor += if (lay.justify == LayoutAlign.CENTER) free / 2f else free
+        }
+        for (k in kids) {
+            val b = arr[k].bounds()
+            val crossAvail = if (horizontal) fh - lay.paddingV * 2 else fw - lay.paddingH * 2
+            val crossSize = if (horizontal) b.height else b.width
+            val crossOffset = when (lay.align) {
+                LayoutAlign.START -> 0f
+                LayoutAlign.CENTER -> (crossAvail - crossSize) / 2f
+                LayoutAlign.END -> crossAvail - crossSize
+            }
+            val targetLeft: Float
+            val targetTop: Float
+            if (horizontal) {
+                targetLeft = cursor
+                targetTop = f.y + lay.paddingV + crossOffset
+                cursor += b.width + lay.gap
+            } else {
+                targetTop = cursor
+                targetLeft = f.x + lay.paddingH + crossOffset
+                cursor += b.height + lay.gap
+            }
+            val dx = targetLeft - b.left
+            val dy = targetTop - b.top
+            if (dx != 0f || dy != 0f) shift(k, dx, dy)
+        }
+        if (fw != f.w || fh != f.h) arr[fi] = arr[fi].copy(w = fw, h = fh)
+    }
+    return arr
+}
+
+/** Auto layout that also handles rotated layout frames (turns their content upright, stacks it, turns it back). */
+private fun List<Node>.applyAutoLayoutGeneral(): List<Node> {
     var list = this
     val depthMap = list.byId()
     val frames = list.filter { it.type == NodeType.FRAME && it.layout != null && it.layout.direction != LayoutDirection.NONE }

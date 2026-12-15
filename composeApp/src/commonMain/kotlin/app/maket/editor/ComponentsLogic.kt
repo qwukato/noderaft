@@ -125,6 +125,7 @@ fun EditorState.switchVariant(rootId: String, item: LibItem) {
 
 /** Selects an icon inside a component and opens the icon library to swap it. */
 fun EditorState.swapIcon(iconId: String) {
+    iconSwapTarget = iconId
     selection = setOf(iconId)
     dockOpen = false
     libraryTab = 2

@@ -360,15 +360,47 @@ data class Page(
     val protoDevice: String = "",
 )
 
-/** Devices for Play mode: the screen's proportions, corners and bezel (Figma's prototype device). */
-enum class PlayDevice(val id: String, val en: String, val ru: String, val aspect: Float, val corner: Float, val bezel: Float, val phone: Boolean) {
-    PHONE("phone", "Android phone", "Android-телефон", 915f / 412f, 0.105f, 0.032f, true),
-    IPHONE("iphone", "iPhone", "iPhone", 852f / 393f, 0.14f, 0.034f, true),
-    TABLET("tablet", "Tablet", "Планшет", 1280f / 800f, 0.04f, 0.03f, false),
-    DESKTOP("desktop", "Desktop", "Компьютер", 900f / 1440f, 0.012f, 0.012f, false);
+/**
+ * Devices for Play mode (Figma's prototype device): the screen in points, the radius of the screen's corners and the
+ * bezel around it. "auto" picks the device whose screen is the size of the frame being played.
+ */
+enum class PlayDevice(
+    val id: String, val en: String, val ru: String, val w: Float, val h: Float,
+    /** Screen corner radius, points. */ val radius: Float,
+    /** Bezel, as a share of the screen's width. */ val bezel: Float,
+    val phone: Boolean,
+) {
+    IPHONE_17_PRO("iphone17pro", "iPhone 17 Pro", "iPhone 17 Pro", 402f, 874f, 62f, 0.034f, true),
+    IPHONE_17_PRO_MAX("iphone17promax", "iPhone 17 Pro Max", "iPhone 17 Pro Max", 440f, 956f, 62f, 0.032f, true),
+    IPHONE_AIR("iphoneair", "iPhone Air", "iPhone Air", 420f, 912f, 62f, 0.03f, true),
+    IPHONE("iphone", "iPhone 16", "iPhone 16", 393f, 852f, 55f, 0.034f, true),
+    IPHONE_16E("iphone16e", "iPhone 16e", "iPhone 16e", 390f, 844f, 47f, 0.036f, true),
+    PIXEL_9("pixel9", "Pixel 9", "Pixel 9", 412f, 923f, 44f, 0.034f, true),
+    PIXEL_9_PRO_XL("pixel9proxl", "Pixel 9 Pro XL", "Pixel 9 Pro XL", 448f, 998f, 46f, 0.03f, true),
+    GALAXY_S25("galaxys25", "Galaxy S25", "Galaxy S25", 360f, 780f, 38f, 0.034f, true),
+    GALAXY_S25_ULTRA("galaxys25ultra", "Galaxy S25 Ultra", "Galaxy S25 Ultra", 412f, 891f, 22f, 0.03f, true),
+    PHONE("phone", "Android phone", "Android-телефон", 412f, 917f, 43f, 0.032f, true),
+    IPAD_MINI("ipadmini", "iPad mini", "iPad mini", 744f, 1133f, 22f, 0.05f, false),
+    IPAD_AIR_11("ipadair11", "iPad Air 11\"", "iPad Air 11\"", 820f, 1180f, 18f, 0.045f, false),
+    IPAD_PRO_11("ipadpro11", "iPad Pro 11\"", "iPad Pro 11\"", 834f, 1210f, 18f, 0.04f, false),
+    IPAD_PRO_13("ipadpro13", "iPad Pro 13\"", "iPad Pro 13\"", 1032f, 1376f, 18f, 0.035f, false),
+    TABLET("tablet", "Android tablet", "Android-планшет", 800f, 1280f, 32f, 0.03f, false),
+    MACBOOK_AIR("macbookair", "MacBook Air 13\"", "MacBook Air 13\"", 1280f, 832f, 10f, 0.014f, false),
+    MACBOOK_PRO_14("macbookpro14", "MacBook Pro 14\"", "MacBook Pro 14\"", 1512f, 982f, 10f, 0.012f, false),
+    DESKTOP("desktop", "Desktop", "Компьютер", 1440f, 900f, 17f, 0.012f, false),
+    WATCH("watch46", "Apple Watch 46 mm", "Apple Watch 46 мм", 208f, 248f, 52f, 0.09f, true);
+
+    /** Screen height ÷ width. */
+    val aspect: Float get() = h / w
+    /** Corner radius as a share of the screen's width. */
+    val corner: Float get() = radius / w
 
     companion object {
+        const val AUTO = "auto"
         fun of(id: String): PlayDevice? = entries.firstOrNull { it.id == id }
+        /** The device whose screen is [w] × [h] (a point or two either way), if any. */
+        fun matching(w: Float, h: Float): PlayDevice? =
+            entries.firstOrNull { kotlin.math.abs(it.w - w) <= 2f && kotlin.math.abs(it.h - h) <= 2f }
     }
 }
 
@@ -428,14 +460,28 @@ data class FramePreset(val name: String, val w: Float, val h: Float, val group: 
 
 /** Print sizes are in points (1/72 inch), like Figma. */
 val FramePresets = listOf(
+    FramePreset("iPhone 17 Pro", 402f, 874f, PresetGroup.PHONE),
+    FramePreset("iPhone 17 Pro Max", 440f, 956f, PresetGroup.PHONE),
+    FramePreset("iPhone Air", 420f, 912f, PresetGroup.PHONE),
+    FramePreset("iPhone 16", 393f, 852f, PresetGroup.PHONE),
+    FramePreset("iPhone 16e", 390f, 844f, PresetGroup.PHONE),
+    FramePreset("iPhone 16 Pro Max", 440f, 956f, PresetGroup.PHONE),
     FramePreset("Android Compact", 412f, 917f, PresetGroup.PHONE),
     FramePreset("Android Small", 360f, 800f, PresetGroup.PHONE),
-    FramePreset("iPhone 16", 393f, 852f, PresetGroup.PHONE),
-    FramePreset("iPhone 16 Pro Max", 440f, 956f, PresetGroup.PHONE),
+    FramePreset("Pixel 9", 412f, 923f, PresetGroup.PHONE),
+    FramePreset("Pixel 9 Pro XL", 448f, 998f, PresetGroup.PHONE),
+    FramePreset("Galaxy S25", 360f, 780f, PresetGroup.PHONE),
+    FramePreset("Galaxy S25 Ultra", 412f, 891f, PresetGroup.PHONE),
+    FramePreset("Apple Watch 46 mm", 208f, 248f, PresetGroup.PHONE),
+    FramePreset("iPad mini", 744f, 1133f, PresetGroup.TABLET),
+    FramePreset("iPad Air 11\"", 820f, 1180f, PresetGroup.TABLET),
+    FramePreset("iPad Pro 11\"", 834f, 1210f, PresetGroup.TABLET),
+    FramePreset("iPad Pro 13\"", 1032f, 1376f, PresetGroup.TABLET),
     FramePreset("Android Tablet", 800f, 1280f, PresetGroup.TABLET),
-    FramePreset("iPad Pro 11\"", 834f, 1194f, PresetGroup.TABLET),
     FramePreset("Desktop", 1440f, 1024f, PresetGroup.DESKTOP),
+    FramePreset("Desktop HD", 1920f, 1080f, PresetGroup.DESKTOP),
     FramePreset("MacBook Air", 1280f, 832f, PresetGroup.DESKTOP),
+    FramePreset("MacBook Pro 14\"", 1512f, 982f, PresetGroup.DESKTOP),
     FramePreset("Slide 16:9", 1920f, 1080f, PresetGroup.OTHER),
     FramePreset("Post 1:1", 1080f, 1080f, PresetGroup.SOCIAL),
     FramePreset("Story 9:16", 1080f, 1920f, PresetGroup.SOCIAL),
@@ -471,6 +517,7 @@ fun FramePreset.title(): String = when (name) {
     "Poster 18×24\"" -> tr("Poster 18×24\"", "Постер 18×24\"")
     "Business card" -> tr("Business card", "Визитка")
     "Wallpaper 4K" -> tr("Wallpaper 4K", "Обои 4K")
+    "Apple Watch 46 mm" -> tr("Apple Watch 46 mm", "Apple Watch 46 мм")
     else -> name
 }
 

@@ -366,7 +366,12 @@ private fun LayersList(
     }
     val slopPx = with(LocalDensity.current) { 12.dp.toPx() }
     val listState = rememberLazyListState()
+    // A row's gesture lives as long as the row: it must read today's rows, not the list it started with
+    // (with the old list, a drag after any edit dropped layers in the wrong place or not at all)
+    val rowsNow by androidx.compose.runtime.rememberUpdatedState(rows)
+    val onRenameNow by androidx.compose.runtime.rememberUpdatedState(onRename)
     fun updateTarget() {
+        val rows = rowsNow
         val id = dragId ?: return
         val centerY = dragStart + dragDy + rowPx / 2f
         val items = listState.layoutInfo.visibleItemsInfo
@@ -540,7 +545,7 @@ private fun LayersList(
                                     val now = down.uptimeMillis
                                     if (mouse && lastClickId == n.id && now - lastClickAt < viewConfiguration.doubleTapTimeoutMillis) {
                                         lastClickId = null
-                                        onRename(n)
+                                        onRenameNow(state.nodeMap[n.id] ?: n)
                                     } else {
                                         lastClickId = n.id; lastClickAt = now
                                         onTapLatest(n, mods.isCtrlPressed || mods.isMetaPressed, mods.isShiftPressed)

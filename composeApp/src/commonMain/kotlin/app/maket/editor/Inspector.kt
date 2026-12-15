@@ -1205,7 +1205,26 @@ private fun ComponentBody(state: EditorState, n: Node) {
             )
         }
     }
-    val icons = state.nodes.filter { it.id in ids && it.type == NodeType.PATH && it.name.startsWith("Icon / ") }
+    // Any small vector inside the component counts as an icon (named "Icon / …" or drawn by hand)
+    val icons = state.nodes.filter { it.id in ids && it.type == NodeType.PATH && (it.name.startsWith("Icon / ") || (it.w <= 64f && it.h <= 64f && it.segs.isNotEmpty())) }
+    val images = state.nodes.filter { it.id in ids && it.type == NodeType.IMAGE }
+    if (images.isNotEmpty()) {
+        GroupLabel(tr("Images", "Изображения"))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            images.forEach { im ->
+                Column(
+                    Modifier.clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHighest).clickable { state.requestReplaceImage(im.id) }.padding(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val bmp = remember(im.imageId) { state.imageCache.get(im.imageId, state.document.images) }
+                    if (bmp != null) androidx.compose.foundation.Image(bmp, null, Modifier.size(40.dp).clip(MaterialTheme.shapes.small), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                    else Box(Modifier.size(40.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(tr("Replace", "Заменить"), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                }
+            }
+        }
+    }
     if (icons.isNotEmpty()) {
         GroupLabel(tr("Icons", "Иконки"))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1361,6 +1380,8 @@ private fun ImageBody(state: EditorState, n: Node) {
         }
     )
     Row(Modifier.padding(horizontal = 8.dp)) {
+        // Like Figma: another picture in the same layer (size, place, crop mode and adjustments kept)
+        TextButton(onClick = { state.requestReplaceImage(n.id) }) { Text(tr("Replace image", "Заменить изображение")) }
         TextButton(onClick = { state.resetImageSize() }) { Text(tr("Original proportions", "Исходные пропорции")) }
     }
     GroupLabel(tr("Adjust", "Коррекция"))
@@ -1377,6 +1398,14 @@ private fun ImageBody(state: EditorState, n: Node) {
 
 @Composable
 private fun VectorBody(state: EditorState, n: Node) {
+    // Any vector (an icon or a shape drawn by hand) can be swapped for an icon from the library
+    if (n.type == NodeType.PATH) Row(Modifier.padding(horizontal = H)) {
+        androidx.compose.material3.OutlinedButton(onClick = { state.swapIcon(n.id) }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Outlined.SwapHoriz, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(tr("Replace with an icon", "Заменить на иконку"))
+        }
+    }
     if (n.type == NodeType.PATH && n.segs.isNotEmpty() && n.segs.contours().size > 1) {
         Hint(tr("This vector has several contours. Split it into separate vectors to edit their points.", "В векторе несколько контуров. Разделите его на отдельные векторы, чтобы менять точки."))
         Row(Modifier.padding(horizontal = H)) {

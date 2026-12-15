@@ -376,7 +376,9 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         }
     }
     // The device the screens are shown in (Prototype settings): its screen's proportions; taller frames scroll
-    val device = app.maket.model.PlayDevice.of(state.page.protoDevice)
+    // "Auto": the device whose screen is the size of the first screen (an iPhone frame plays in an iPhone)
+    val device = app.maket.model.PlayDevice.of(state.page.protoDevice) ?: if (state.page.protoDevice == app.maket.model.PlayDevice.AUTO)
+        setup.second.firstOrNull { it.id == setup.third }?.let { app.maket.model.PlayDevice.matching(it.w, it.h) } else null
     fun viewH(f: Node) = if (device != null && f.parentId == null) f.w * device.aspect else f.h
     val flows = remember(state.pageId) { state.liveFlows().filter { f -> setup.second.any { it.id == f.frameId } } }
     var nodes by remember { mutableStateOf(setup.first) }
@@ -1786,19 +1788,38 @@ private fun PlayControls(
     }
 }
 
-/** Devices to show the prototype in (picked right in Play mode). */
+/** Devices to show the prototype in (picked right in Play mode): none, automatic, then by kind. */
 @Composable
-private fun DeviceItems(current: String, onPick: (String) -> Unit) {
+internal fun DeviceItems(current: String, onPick: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    (listOf("" to tr("No device", "Без устройства")) + app.maket.model.PlayDevice.entries.map { it.id to tr(it.en, it.ru) }).forEach { (id, label) ->
-        val on = id == current || (id.isEmpty() && app.maket.model.PlayDevice.of(current) == null)
+    @Composable
+    fun item(id: String, label: String, sub: String? = null) {
+        val on = id == current || (id.isEmpty() && current != app.maket.model.PlayDevice.AUTO && app.maket.model.PlayDevice.of(current) == null)
         DropdownMenuItem(
-            text = { Text(label) },
+            text = {
+                Column {
+                    Text(label)
+                    if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                }
+            },
             trailingIcon = { if (on) Icon(Icons.Outlined.Check, null, tint = colors.primary) },
             onClick = { onPick(id) },
-            modifier = Modifier.widthIn(min = 220.dp),
+            modifier = Modifier.widthIn(min = 240.dp),
         )
     }
+    @Composable
+    fun header(t: String) = Text(t, style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp))
+    item("", tr("No device", "Без устройства"))
+    item(app.maket.model.PlayDevice.AUTO, tr("Automatic", "Автоматически"), tr("Matches the frame's size", "По размеру фрейма"))
+    val all = app.maket.model.PlayDevice.entries
+    header(tr("Phones", "Телефоны"))
+    all.filter { it.phone && it != app.maket.model.PlayDevice.WATCH }.forEach { item(it.id, tr(it.en, it.ru), "${it.w.toInt()} × ${it.h.toInt()}") }
+    header(tr("Tablets", "Планшеты"))
+    all.filter { !it.phone && it.w < 1100f && it.h > it.w }.forEach { item(it.id, tr(it.en, it.ru), "${it.w.toInt()} × ${it.h.toInt()}") }
+    header(tr("Computers", "Компьютеры"))
+    all.filter { !it.phone && it.w > it.h }.forEach { item(it.id, tr(it.en, it.ru), "${it.w.toInt()} × ${it.h.toInt()}") }
+    header(tr("Watch", "Часы"))
+    item(app.maket.model.PlayDevice.WATCH.id, tr(app.maket.model.PlayDevice.WATCH.en, app.maket.model.PlayDevice.WATCH.ru), "208 × 248")
 }
 
 /**

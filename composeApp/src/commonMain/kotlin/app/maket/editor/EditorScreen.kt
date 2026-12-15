@@ -253,7 +253,7 @@ fun EditorScreen(
     fun insertImage() {
         scope.launch {
             val bytes = pickImageBytes()
-            if (bytes != null) state.insertImage(bytes) else state.imageFillTarget = null
+            if (bytes != null) state.insertImage(bytes) else { state.imageFillTarget = null; state.imageReplaceTarget = null }
         }
     }
     SideEffect { state.pickImage = ::insertImage }
@@ -1127,8 +1127,8 @@ private fun EmptyCanvas(state: EditorState) {
             )
             Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { val p = FramePresets[0]; state.insertPresetFrame(p.w, p.h, p.name) }) { Text(tr("Phone", "Телефон")) }
-                OutlinedButton(onClick = { val p = FramePresets[6]; state.insertPresetFrame(p.w, p.h, p.name) }) { Text(tr("Desktop", "Компьютер")) }
+                FilledTonalButton(onClick = { val p = app.maket.model.presetNamed("Android Compact"); state.insertPresetFrame(p.w, p.h, p.name) }) { Text(tr("Phone", "Телефон")) }
+                OutlinedButton(onClick = { val p = app.maket.model.presetNamed("Desktop"); state.insertPresetFrame(p.w, p.h, p.name) }) { Text(tr("Desktop", "Компьютер")) }
             }
         }
     }

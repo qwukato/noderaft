@@ -555,17 +555,14 @@ private fun SettingsStrip(state: EditorState) {
     ) {
         StripChip(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), accent = true, onClick = { state.play() })
         run {
-            StripChip(Icons.Outlined.TouchApp, dev?.let { tr(it.en, it.ru) } ?: tr("No device", "Без устройства"), menu = { dismiss ->
+            val label = when {
+                state.page.protoDevice == app.maket.model.PlayDevice.AUTO -> tr("Automatic device", "Устройство: авто")
+                dev != null -> tr(dev.en, dev.ru)
+                else -> tr("No device", "Без устройства")
+            }
+            StripChip(Icons.Outlined.TouchApp, label, menu = { dismiss ->
                 Text(tr("Show the screens in", "Показывать экраны в"), style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 4.dp))
-                (listOf("" to tr("No device", "Без устройства")) + app.maket.model.PlayDevice.entries.map { it.id to tr(it.en, it.ru) }).forEach { (id, label) ->
-                    val on = (dev?.id ?: "") == id
-                    DropdownMenuItem(
-                        text = { Text(label) },
-                        trailingIcon = { if (on) Icon(Icons.Outlined.Check, null, tint = colors.primary) },
-                        modifier = Modifier.widthIn(min = 220.dp),
-                        onClick = { dismiss(); state.updatePage("protoDevice") { it.copy(protoDevice = id) } },
-                    )
-                }
+                DeviceItems(state.page.protoDevice) { id -> dismiss(); state.updatePage("protoDevice") { it.copy(protoDevice = id) } }
             })
         }
         run {

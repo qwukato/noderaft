@@ -2417,6 +2417,42 @@ class EditorState(initial: Document) {
     fun canTakeImageFill(n: Node) = n.libKey == null &&
         (n.type in setOf(NodeType.RECT, NodeType.ELLIPSE, NodeType.POLYGON, NodeType.STAR, NodeType.FRAME) || (n.type == NodeType.PATH && n.closed))
 
+    /** A vector picked to be swapped for an icon (any vector, not only "Icon / …" layers). */
+    var iconSwapTarget by mutableStateOf<String?>(null)
+
+    /** The image layer a picked picture goes into (Replace image). */
+    var imageReplaceTarget: String? = null
+
+    /** Picks a picture to replace the one in image layer [id]. */
+    fun requestReplaceImage(id: String) {
+        imageReplaceTarget = id
+        imageFillTarget = null
+        pickImage?.invoke()
+    }
+
+    /** The picture in image layer [id] becomes [bytes]: the layer keeps its size, place, crop mode and adjustments. */
+    fun replaceImage(id: String, bytes: ByteArray) {
+        val n = nodeMap[id] ?: return
+        val bmp = decodeImage(bytes)
+        if (bmp == null) {
+            toast(tr("Couldn’t open this image", "Не удалось открыть изображение"))
+            return
+        }
+        val imgId = newId()
+        checkpoint()
+        document = document.copy(images = document.images + (imgId to Base64.Default.encode(bytes)))
+        // Crop mode: the new picture covers the layer from its middle (its own proportions)
+        val nn = if (n.imageScale == app.maket.model.ImageScale.CROP) {
+            val k = kotlin.math.max(n.w / bmp.width, n.h / bmp.height)
+            val iw = bmp.width * k
+            val ih = bmp.height * k
+            n.copy(imageId = imgId, imgX = (n.w - iw) / 2f, imgY = (n.h - ih) / 2f, imgW = iw, imgH = ih)
+        } else n.copy(imageId = imgId)
+        commit(nodes.map { if (it.id == id) nn else it }, record = false)
+        Haptics.play(Haptic.CONFIRM)
+        toast(tr("Image replaced", "Изображение заменено"))
+    }
+
     /** Picks a photo and puts it inside [id] as its fill. */
     fun requestImageFill(id: String) {
         imageFillTarget = id
@@ -2464,6 +2500,7 @@ class EditorState(initial: Document) {
     }
 
     fun insertImage(bytes: ByteArray) {
+        imageReplaceTarget?.let { t -> imageReplaceTarget = null; replaceImage(t, bytes); return }
         // A photo picked for a layer's fill, or dropped while one shape is selected, fills it
         val target = imageFillTarget ?: selectedNodes.singleOrNull()?.takeIf { it.type != NodeType.FRAME && canTakeImageFill(it) }?.id
         imageFillTarget = null

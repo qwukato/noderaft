@@ -664,12 +664,12 @@ val IosSearch = ios(
     val clear = value.isNotEmpty()
     val f = frame(
         tr("Search field", "Поиск"), 0f, 0f, w, h, fill = if (glass) lk.glass else if (lk.dark) 0x3D767680L else IOS.fill3, radius = h / 2f,
-        effects = if (glass) iosGlass() else emptyList(), layout = row(gap = 6f, padH = if (glass) 16f else 10f),
+        effects = if (glass) iosGlass() else emptyList(), layout = row(gap = 6f, padH = if (glass) 16f else 10f), clip = true,
     )
     glyph("magnifyingglass", 0f, 0f, f, lk.secondary, gs)
     val tw = w - (if (glass) 32f else 20f) - gs - 6f - (if (mic || clear) gs + 6f else 0f)
     if (value.isEmpty()) itext("Placeholder", 0f, 0f, v["placeholder"].orEmpty().ifBlank { tr("Search", "Поиск") }, f, 17f, 400, lk.secondary, width = tw)
-    else itext("Value", 0f, 0f, value, f, 17f, 400, lk.label, width = tw)
+    else itext("Value", 0f, 0f, oneLine(value, tw), f, 17f, 400, lk.label, width = tw)
     if (mic) glyph("mic", 0f, 0f, f, lk.secondary, gs)
     if (clear) {
         val c = cell("Clear", 0f, 0f, 18f, 18f, f, fill = 0x993C3C43L, radius = 9f)
@@ -685,14 +685,24 @@ val IosTextField = ios(
     val w = v.wide(370f, 100f)
     val value = v["value"].orEmpty()
     val clear = value.isNotEmpty() && v["state"] == "focused"
-    val f = frame(tr("Text field", "Поле ввода"), 0f, 0f, w, 52f, fill = IOS.white, radius = 26f, stroke = StrokeStyle(0x1F000000L, 1f, align = 1), layout = row(gap = 8f, padH = 20f))
+    val f = frame(tr("Text field", "Поле ввода"), 0f, 0f, w, 52f, fill = IOS.white, radius = 26f, stroke = StrokeStyle(0x1F000000L, 1f, align = 1), layout = row(gap = 8f, padH = 20f), clip = true)
     val tw = w - 40f - if (clear) 26f else 0f
     if (value.isEmpty()) itext("Placeholder", 0f, 0f, v["placeholder"].orEmpty().ifBlank { tr("Name", "Имя") }, f, 17f, 400, IOS.tertiaryLabel, width = tw)
-    else itext("Value", 0f, 0f, value, f, 17f, 400, IOS.label, width = tw)
+    else itext("Value", 0f, 0f, oneLine(value, tw), f, 17f, 400, IOS.label, width = tw)
     if (clear) {
         val c = cell("Clear", 0f, 0f, 18f, 18f, f, fill = 0x4D3C3C43L, radius = 9f)
         glyph("xmark", 0f, 0f, c, IOS.white, 10f)
     }
+}
+
+/**
+ * What a one-line iOS field shows of [text] in [width] points at 17 pt: all of it if it fits, else its end (the
+ * caret's side), like a field scrolled to where you type — never a second line that would stretch the field.
+ */
+private fun oneLine(text: String, width: Float): String {
+    val firstLine = text.substringAfterLast('\n')
+    val fits = (width / 8.6f).toInt().coerceAtLeast(4)
+    return if (firstLine.length <= fits) firstLine else "…" + firstLine.takeLast(fits - 1)
 }
 
 // ------------------------------------------------------------------ lists and pickers
