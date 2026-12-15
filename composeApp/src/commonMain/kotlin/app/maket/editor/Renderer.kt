@@ -225,7 +225,7 @@ class RenderEnv(
         parts += background
         parts += imageCache.loaded
         parts += app.maket.editor.FontRegistry.version.value
-        return parts
+        return IdentityKey(parts)
     }
 
     fun remember(n: Node, frost: Float = 0f) {
@@ -248,7 +248,8 @@ class RenderEnv(
                 if (f > 0.5f && n.type != NodeType.TEXT) {
                     val sub = n.paintBounds().inflate(f * 3f + 2f)
                     clipPath(n.outlineCached()) {
-                        drawBlurredLayer(n.bounds(), f, pixelScale) {
+                        // Cached like any backdrop: re-made only when what is under that layer changes
+                        drawBlurredLayer(n.bounds(), f, pixelScale, app.maket.platform.BackdropSlot(n.id + "#under", backdropKey(i, sub))) {
                             if (background.alpha > 0f) drawRect(background, Offset(sub.left, sub.top), Size(sub.width, sub.height))
                             paintBehind(i, sub, tree)
                         }
@@ -258,6 +259,24 @@ class RenderEnv(
             }
             if (c != null) clipRect(c.left, c.top, c.right, c.bottom) { one() } else one()
         }
+    }
+}
+
+/**
+ * A backdrop key compared by identity: layers are immutable and an unchanged one is the very same object, so the
+ * check is a pointer compare per layer instead of comparing every field of every layer under every glass each frame.
+ */
+private class IdentityKey(private val parts: List<Any?>) {
+    private val hash = parts.fold(1) { h, p -> 31 * h + (if (p is Node) p.id.hashCode() else p.hashCode()) }
+    override fun hashCode() = hash
+    override fun equals(other: Any?): Boolean {
+        if (other !is IdentityKey || other.hash != hash || other.parts.size != parts.size) return false
+        for (i in parts.indices) {
+            val a = parts[i]
+            val b = other.parts[i]
+            if (a is Node || b is Node) { if (a !== b) return false } else if (a != b) return false
+        }
+        return true
     }
 }
 
