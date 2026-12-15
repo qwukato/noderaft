@@ -99,6 +99,7 @@ import androidx.compose.ui.draw.drawWithContent
 import app.maket.model.LayoutDirection
 import app.maket.model.Node
 import app.maket.model.NodeType
+import app.maket.model.topLevelOf
 import app.maket.model.ancestors
 import app.maket.platform.isDesktopPlatform
 import app.maket.ui.components.ConfirmDialog
@@ -390,10 +391,14 @@ private fun LayersList(
             val row = rows.getOrNull(rowIndex)
             if (row == null) null else {
                 val r = (centerY - hit.offset) / hit.size
+                // Just under an open frame the line sits at the top of its children: the layer goes into it,
+                // on top (Figma), not behind the frame where it would jump past all of the frame's rows
+                val openBelow = row.node.isContainer && (rows.getOrNull(rowIndex + 1)?.depth ?: -1) > row.depth
                 val zone = when {
                     forcedBelow || forcedSelf -> DropZone.BELOW
                     row.node.isContainer && r > 0.25f && r < 0.75f -> DropZone.INSIDE
                     r < 0.5f -> DropZone.ABOVE
+                    openBelow -> DropZone.INSIDE
                     else -> DropZone.BELOW
                 }
                 visual = Triple(row.node.id, zone, row.depth)
@@ -607,10 +612,12 @@ private fun LayersList(
                             if (dragged) {
                                 // Rows are listed top-most first: "above" in the list means above in z-order
                                 dropTarget?.let { t ->
+                                    // Every selected layer goes (in its order), as in Figma — not just the one held
+                                    val moving = if (n.id in state.selection) state.nodeMap.topLevelOf(state.selection).ifEmpty { listOf(n.id) } else listOf(n.id)
                                     when (t.second) {
-                                        DropZone.INSIDE -> state.moveIntoContainer(n.id, t.first)
-                                        DropZone.ABOVE -> state.moveLayer(n.id, t.first, above = true)
-                                        DropZone.BELOW -> state.moveLayer(n.id, t.first, above = false)
+                                        DropZone.INSIDE -> state.moveIntoContainer(moving, t.first)
+                                        DropZone.ABOVE -> state.moveLayers(moving, t.first, above = true)
+                                        DropZone.BELOW -> state.moveLayers(moving, t.first, above = false)
                                     }
                                     app.maket.ui.Haptics.play(app.maket.ui.Haptic.CONFIRM)
                                 }

@@ -2655,10 +2655,27 @@ class EditorState(initial: Document) {
     }
 
     /** Moves a layer into a container (as its top-most child). */
-    fun moveIntoContainer(id: String, containerId: String) {
-        if (id == containerId || containerId in nodes.descendantIds(id)) return
-        val node = nodeMap[id] ?: return
-        commit(nodes.filterNot { it.id == id } + node.copy(parentId = containerId))
+    fun moveIntoContainer(id: String, containerId: String) = moveIntoContainer(listOf(id), containerId)
+
+    /** Moves layers into a container, on top of what's in it, keeping their order (one undo step). */
+    fun moveIntoContainer(ids: List<String>, containerId: String) {
+        val ok = ids.filter { it != containerId && containerId !in nodes.descendantIds(it) && nodeMap[it] != null }
+        if (ok.isEmpty()) return
+        val order = nodes.filter { it.id in ok }
+        commit(nodes.filterNot { it.id in ok } + order.map { it.copy(parentId = containerId) })
+    }
+
+    /** Moves layers next to [targetId] (above = in front of it), keeping their order (one undo step). */
+    fun moveLayers(ids: List<String>, targetId: String, above: Boolean) {
+        val target = nodeMap[targetId] ?: return
+        val ok = ids.filter { it != targetId && targetId !in nodes.descendantIds(it) && nodeMap[it] != null }
+        if (ok.isEmpty()) return
+        val order = nodes.filter { it.id in ok }
+        val m = nodes.filterNot { it.id in ok }.toMutableList()
+        val tIdx = m.indexOfFirst { it.id == targetId }
+        if (tIdx < 0) return
+        m.addAll(if (above) tIdx + 1 else tIdx, order.map { it.copy(parentId = target.parentId) })
+        commit(m)
     }
 
     // ------------------------------------------------------------------ pages
