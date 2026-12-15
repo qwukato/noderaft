@@ -201,6 +201,11 @@ class EditorState(initial: Document) {
     var libraryTab by mutableStateOf(0)
     /** Component library kit: false = Material 3, true = iOS 26. */
     var libraryIos by mutableStateOf(false)
+    /** The library keeps its place between openings (per kit and tab), and its category. */
+    val libraryGrids = HashMap<String, androidx.compose.foundation.lazy.grid.LazyGridState>()
+    fun libraryGrid(key: String) = libraryGrids.getOrPut(key) { androidx.compose.foundation.lazy.grid.LazyGridState() }
+    var libraryCategory by mutableStateOf<app.maket.editor.LibCategory?>(null)
+    var libraryQuery by mutableStateOf("")
     var multiSelect: Boolean
         get() = selectMode == SelectMode.MULTI
         set(v) {

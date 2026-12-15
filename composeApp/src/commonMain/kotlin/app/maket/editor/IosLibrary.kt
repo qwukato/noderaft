@@ -1076,7 +1076,7 @@ private fun blurMaterial(blur: Float, @Suppress("UNUSED_PARAMETER") wash: Long) 
 /** iOS scroll edge effect: a progressive blur fading out from a bar's edge. */
 private fun edgeBlur(dir: Int) = listOf(Effect(EffectType.BACKGROUND_BLUR, blur = 24f, progressive = true, progDir = dir, progEnd = 30f, progStart = 100f))
 
-private val IosMaterials: List<LibItem> = listOf(
+internal val IosMaterials: List<LibItem> = listOf(
     material("ios-glass-regular", "Liquid Glass · Regular", "Liquid Glass · обычное", "Bars, buttons, menus", "Панели, кнопки, меню", 240f, 120f, 34f, GLASS_FILL, iosGlass()),
     material("ios-glass-clear", "Liquid Glass · Clear", "Liquid Glass · прозрачное", "Over photos and video", "Поверх фото и видео", 240f, 120f, 34f, 0x14FFFFFFL, iosGlass(clear = true)),
     material("ios-glass-capsule", "Glass capsule", "Стеклянная капсула", "44 pt high", "Высота 44 pt", 160f, 44f, 22f, GLASS_FILL, iosGlass()),

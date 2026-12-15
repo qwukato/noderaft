@@ -113,6 +113,9 @@ class MorphSheetState(private val scope: CoroutineScope, private val onClosed: (
     }
 
     val nested = object : NestedScrollConnection {
+        // The list moved in this gesture: a pull down that reaches its top keeps being a scroll, it doesn't turn
+        // into dragging the sheet halfway (that is what made the list stick under the finger)
+        private var listMoved = false
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
             // Finger up: grow the sheet first, then let the content scroll
             if (available.y < 0f && height.value < fullPx - 0.5f && source == NestedScrollSource.UserInput) {
@@ -126,7 +129,8 @@ class MorphSheetState(private val scope: CoroutineScope, private val onClosed: (
 
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
             // Content is at its top and the finger keeps going down: shrink the sheet
-            if (available.y > 0f && source == NestedScrollSource.UserInput) {
+            if (source == NestedScrollSource.UserInput && consumed.y != 0f) listMoved = true
+            if (available.y > 0f && source == NestedScrollSource.UserInput && !listMoved) {
                 dragBy(available.y)
                 return Offset(0f, available.y)
             }
@@ -134,6 +138,7 @@ class MorphSheetState(private val scope: CoroutineScope, private val onClosed: (
         }
 
         override suspend fun onPreFling(available: Velocity): Velocity {
+            listMoved = false
             val h = height.value
             val atAnchor = kotlin.math.abs(h - fullPx) < 1f || kotlin.math.abs(h - halfPx) < 1f
             if (atAnchor && !(available.y > 0f && h < fullPx - 1f)) return Velocity.Zero

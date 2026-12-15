@@ -1190,6 +1190,10 @@ private fun ComponentBody(state: EditorState, n: Node) {
         ParamBody(state, n, comp)
         return
     }
+    if (IosMaterials.any { it.key == n.libKey }) {
+        MaterialBody(state, n)
+        return
+    }
     val item = AllLibrary.firstOrNull { it.key == n.libKey } ?: return
     val variants = item.variants()
     val colors = MaterialTheme.colorScheme
@@ -2950,4 +2954,37 @@ private fun IconSwapRow(state: EditorState, icons: List<Node>, single: Boolean) 
             }
         }
     }
+}
+
+
+/** A glass / material swatch from the iOS kit: switch it to another material (its size and place stay). */
+@Composable
+private fun MaterialBody(state: EditorState, n: Node) {
+    val current = IosMaterials.firstOrNull { it.key == n.libKey }
+    Text(current?.note() ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = H))
+    listOf(
+        tr("Liquid Glass", "Liquid Glass") to IosMaterials.filter { it.key.startsWith("ios-glass") },
+        tr("Materials", "Материалы") to IosMaterials.filter { it.key.startsWith("ios-mat") },
+        tr("Progressive blur", "Прогрессивное размытие") to IosMaterials.filter { it.key.startsWith("ios-edge") || it.key == "ios-progressive" },
+    ).forEach { (title, items) ->
+        GroupLabel(title)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.forEach { item ->
+                val sel = item.key == n.libKey
+                app.maket.ui.components.TonalChip(
+                    selected = sel,
+                    onClick = {
+                        if (!sel) {
+                            val proto = item.build(Offset.Zero).first()
+                            state.updateNode(n.id) { it.copy(libKey = item.key, effects = proto.effects, shadow = null, fills = proto.fills) }
+                            Haptics.play(Haptic.TICK)
+                        }
+                    },
+                    label = { Text(item.title()) },
+                    leadingIcon = if (sel) ({ Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)) }) else null,
+                )
+            }
+        }
+    }
+    Hint(tr("Put it over a picture or content — glass and blur show what is behind. Fine-tune in Effects.", "Положите поверх картинки или контента — стекло и размытие показывают то, что под ними. Точная настройка — в «Эффектах»."))
 }
