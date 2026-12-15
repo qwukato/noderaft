@@ -1,6 +1,7 @@
 package app.maket.editor
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.foundation.background
 import app.maket.model.bounds
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -187,9 +188,40 @@ fun EditorCanvas(
         state.viewTarget = null
     }
 
+    // The view the document was last painted at (see the document layer below)
+    val docBase = remember { mutableStateOf(state.scale to state.offset) }
+    val covered by remember(state) {
+        androidx.compose.runtime.derivedStateOf {
+            val (bs, bo) = docBase.value
+            val s = state.scale
+            val o = state.offset
+            val cs = state.canvasSize
+            val k = s / bs
+            if (k < 0.5f || k > 2.5f) false else {
+                val mx = cs.width * 0.5f / bs
+                val my = cs.height * 0.5f / bs
+                val l = -o.x / s
+                val t = -o.y / s
+                val r = (cs.width - o.x) / s
+                val b = (cs.height - o.y) / s
+                l >= -bo.x / bs - mx - 0.5f && t >= -bo.y / bs - my - 0.5f &&
+                    r <= (cs.width - bo.x) / bs + mx + 0.5f && b <= (cs.height - bo.y) / bs + my + 0.5f
+            }
+        }
+    }
+    // Out of what was painted: paint again now
+    LaunchedEffect(covered) { if (!covered) docBase.value = state.scale to state.offset }
+    // At rest: paint again at the exact view (sharp blur and glass)
+    LaunchedEffect(state.scale, state.offset) {
+        if (docBase.value.first == state.scale && docBase.value.second == state.offset) return@LaunchedEffect
+        kotlinx.coroutines.delay(140)
+        docBase.value = state.scale to state.offset
+    }
+
     Box(
         modifier
             .clipToBounds()
+            .background(bg)
             .onSizeChanged {
                 val old = state.canvasSize
                 val first = old == Size.Zero
@@ -204,24 +236,38 @@ fun EditorCanvas(
                 }
             }
     ) {
-        // The document on its own layer: selection, hover and guides (drawn above) change without repainting it
-        Canvas(Modifier.fillMaxSize().graphicsLayer()) {
-            drawRect(bg)
-            if (state.scale >= 8f) drawPixelGrid(state, if (bg.luminanceApprox() < 0.5f) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f))
-            // The visible world rectangle: layers outside it are skipped (the biggest win with many objects)
-            val s = state.scale
-            val view = Rect(-state.offset.x / s, -state.offset.y / s, (size.width - state.offset.x) / s, (size.height - state.offset.y) / s)
+        // The document on its own layer: selection, hover and guides (drawn above) change without repainting it.
+        // Panning and zooming don't repaint it either: it is painted once at [base] (with half a screen to spare on
+        // every side) and the layer is only moved and scaled — the GPU replays the same drawing, still sharp. It is
+        // painted again when the view comes to rest or would leave what was painted.
+        val base = docBase
+        Canvas(Modifier.fillMaxSize().graphicsLayer {
+            val (bs, bo) = base.value
+            val k = state.scale / bs
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+            scaleX = k
+            scaleY = k
+            translationX = state.offset.x - bo.x * k
+            translationY = state.offset.y - bo.y * k
+        }) {
+            val (s, o) = base.value
+            val mx = size.width * 0.5f / s
+            val my = size.height * 0.5f / s
+            // The painted world rectangle: layers outside it are skipped (the biggest win with many objects)
+            val view = Rect(-o.x / s - mx, -o.y / s - my, (size.width - o.x) / s + mx, (size.height - o.y) / s + my)
             val env = RenderEnv(
-                measurer, state.document.images, state.imageCache, hiddenTextId = state.editingTextId, background = bg, pixelScale = state.scale,
+                measurer, state.document.images, state.imageCache, hiddenTextId = state.editingTextId, background = bg, pixelScale = s,
                 view = view, trackBackdrop = state.hasBackdropBlur,
             )
             val tree = state.tree
             withTransform({
-                translate(state.offset.x, state.offset.y)
-                scale(state.scale, state.scale, Offset.Zero)
+                translate(o.x, o.y)
+                scale(s, s, Offset.Zero)
             }) {
+                drawRect(bg, Offset(view.left, view.top), Size(view.width, view.height))
                 drawNodes(tree[null].orEmpty(), tree, env)
             }
+            if (s >= 8f) drawPixelGrid(s, o, view, if (bg.luminanceApprox() < 0.5f) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f))
         }
         Canvas(
             Modifier
@@ -989,22 +1035,25 @@ private fun handleTap(
 
 // ---------------------------------------------------------------- overlays
 
-private fun DrawScope.drawPixelGrid(state: EditorState, color: Color) {
-    val s = state.scale
-    val left = floor(-state.offset.x / s)
-    val top = floor(-state.offset.y / s)
-    val right = ceil((size.width - state.offset.x) / s)
-    val bottom = ceil((size.height - state.offset.y) / s)
+private fun DrawScope.drawPixelGrid(s: Float, o: Offset, view: Rect, color: Color) {
+    val left = floor(view.left)
+    val top = floor(view.top)
+    val right = ceil(view.right)
+    val bottom = ceil(view.bottom)
+    val y0 = view.top * s + o.y
+    val y1 = view.bottom * s + o.y
+    val x0 = view.left * s + o.x
+    val x1 = view.right * s + o.x
     var x = left
     while (x <= right) {
-        val sx = x * s + state.offset.x
-        drawLine(color, Offset(sx, 0f), Offset(sx, size.height), 1f)
+        val sx = x * s + o.x
+        drawLine(color, Offset(sx, y0), Offset(sx, y1), 1f)
         x += 1f
     }
     var y = top
     while (y <= bottom) {
-        val sy = y * s + state.offset.y
-        drawLine(color, Offset(0f, sy), Offset(size.width, sy), 1f)
+        val sy = y * s + o.y
+        drawLine(color, Offset(x0, sy), Offset(x1, sy), 1f)
         y += 1f
     }
 }
