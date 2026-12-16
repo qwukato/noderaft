@@ -37,6 +37,9 @@ import androidx.compose.foundation.layout.width
 import app.maket.ui.components.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PostAdd
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -203,63 +206,49 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
         state.libraryOpen = true
         state.dockOpen = false
     }
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow, halfFraction = 0.6f) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Text(tr("Add", "Добавить"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, top = 4.dp, bottom = 12.dp))
-            // Libraries: three tonal cards, the main way in
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LibraryCard(MaketIcons.Components, tr("Components", "Компоненты"), colors.primaryContainer, colors.onPrimaryContainer, Modifier.weight(1.25f)) { openLibrary(0) }
-                LibraryCard(MaketIcons.Star, tr("Shapes", "Фигуры"), colors.tertiaryContainer, colors.onTertiaryContainer, Modifier.weight(1f)) { openLibrary(1) }
-                LibraryCard(MaketIcons.Icons, tr("Icons", "Иконки"), colors.secondaryContainer, colors.onSecondaryContainer, Modifier.weight(1f)) { openLibrary(2) }
+            Text(tr("Add", "Добавить"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, top = 4.dp, bottom = 16.dp))
+            // Libraries: one grouped list (M3 Expressive), each row says what is inside
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                AddRow(MaketIcons.Components, tr("Components", "Компоненты"), tr("Material 3 and iOS 26", "Material 3 и iOS 26"), colors.primaryContainer, colors.onPrimaryContainer, AddPos.FIRST) { openLibrary(0) }
+                AddRow(MaketIcons.Icons, tr("Icons", "Иконки"), tr("Material Symbols and iOS-style", "Material Symbols и в стиле iOS"), colors.secondaryContainer, colors.onSecondaryContainer, AddPos.MIDDLE) { openLibrary(2) }
+                AddRow(MaketIcons.Star, tr("Shapes", "Фигуры"), tr("Ready-made shapes and arrows", "Готовые фигуры и стрелки"), colors.tertiaryContainer, colors.onTertiaryContainer, AddPos.MIDDLE) { openLibrary(1) }
+                AddRow(androidx.compose.material.icons.Icons.Outlined.Image, tr("Image", "Изображение"), tr("From your photos or files", "Из галереи или файлов"), colors.surfaceContainerHighest, colors.onSurface, AddPos.LAST) { done { onInsertImage() } }
             }
-            // Popular components: small live previews, one tap inserts
-            Section(tr("Popular", "Популярное"))
-            val popular = remember {
-                listOf("btn-filled", "fab-extended", "switch", "m3e-floating-toolbar", "slider", "card-elevated", "navbar", "tf-outlined", "p-chip-filter", "m3e-loading", "progress-circular", "topbar")
-                    .mapNotNull { k -> AllLibrary.firstOrNull { it.key == k } }
-            }
-            LazyRow(
-                modifier = Modifier.fadingEdges(horizontal = true, start = 12.dp, end = 28.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(popular, key = { it.key }) { item ->
-                    val nodes = remember(item.key, DesignColors.roles) { fitTextNodes(item.build(Offset.Zero).themed(), measurer).normalized() }
-                    MiniComponent(item.title(), nodes, measurer) { done { state.insertLibraryItem(item) } }
-                }
-            }
-            // Basic elements: 4 × 2 grid, nothing hidden behind a scroll
+            // Basic elements: a tidy 4-column grid
             Section(tr("Elements", "Элементы"))
-            val tools = listOf(Tool.RECT, Tool.ELLIPSE, Tool.LINE, Tool.ARROW, Tool.POLYGON, Tool.STAR)
-            val entries: List<Triple<ImageVector, String, () -> Unit>> =
-                listOf<Triple<ImageVector, String, () -> Unit>>(Triple(MaketIcons.Text, tr("Text", "Текст")) { done { state.createText(center()) } }) +
-                    tools.take(2).map { t -> Triple(t.icon(), t.shortLabel) { done { state.createAt(center(), t) } } } +
-                    listOf<Triple<ImageVector, String, () -> Unit>>(Triple(MaketIcons.Image, tr("Image", "Картинка")) { done { onInsertImage() } }) +
-                    tools.drop(2).map { t -> Triple(t.icon(), t.shortLabel) { done { state.createAt(center(), t) } } }
-            Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val entries: List<Triple<ImageVector, String, () -> Unit>> = listOf(
+                Triple(MaketIcons.Text, tr("Text", "Текст")) { done { state.createText(center()) } },
+                Triple(MaketIcons.Frame, tr("Frame", "Фрейм")) { done { state.createAt(center(), Tool.FRAME) } },
+                Triple(MaketIcons.Rectangle, Tool.RECT.shortLabel) { done { state.createAt(center(), Tool.RECT) } },
+                Triple(MaketIcons.Ellipse, Tool.ELLIPSE.shortLabel) { done { state.createAt(center(), Tool.ELLIPSE) } },
+                Triple(MaketIcons.Line, Tool.LINE.shortLabel) { done { state.createAt(center(), Tool.LINE) } },
+                Triple(MaketIcons.Arrow, Tool.ARROW.shortLabel) { done { state.createAt(center(), Tool.ARROW) } },
+                Triple(MaketIcons.Polygon, Tool.POLYGON.shortLabel) { done { state.createAt(center(), Tool.POLYGON) } },
+                Triple(MaketIcons.Star, Tool.STAR.shortLabel) { done { state.createAt(center(), Tool.STAR) } },
+            )
+            Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 entries.chunked(4).forEach { row ->
                     Row(Modifier.fillMaxWidth()) {
                         row.forEach { (icon, label, action) -> InsertTile(icon, label, Modifier.weight(1f), action) }
-                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
-            // Frames
+            // Frames: device group, then its sizes
             Section(tr("Frames", "Фреймы"))
             var group by remember { mutableStateOf(app.maket.model.PresetGroup.PHONE) }
             val groups = app.maket.model.PresetGroup.entries
-            // Interfaces and graphic formats (social, print) — too many for one connected row, so chips
             LazyRow(
                 modifier = Modifier.fadingEdges(horizontal = true, start = 12.dp, end = 28.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(groups, key = { it.name }) { g ->
-                    app.maket.ui.components.TonalChip(group == g, { group = g }, label = { Text(g.title()) })
+                    app.maket.ui.components.TonalChip(group == g, { group = g; Haptics.play(Haptic.TICK) }, label = { Text(g.title()) })
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             LazyRow(
                 modifier = Modifier.fadingEdges(horizontal = true, start = 12.dp, end = 28.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -269,71 +258,51 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
                     PresetCard(p) { done { state.insertPresetFrame(p.w, p.h, p.title()) } }
                 }
             }
-            // SVG: as a file, or code copied from Figma / an icon site — imported as editable layers
-            Section(tr("Import", "Импорт"))
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShortcutPill(androidx.compose.material.icons.Icons.Outlined.UploadFile, tr("SVG file", "SVG-файл"), colors.tertiaryContainer, colors.onTertiaryContainer, Modifier.weight(1f)) { done { onImportSvg() } }
-                ShortcutPill(androidx.compose.material.icons.Icons.Outlined.ContentPaste, tr("Paste SVG", "Вставить SVG"), colors.surfaceContainerHighest, colors.onSurface, Modifier.weight(1f)) { done { onPasteSvg() } }
-            }
-            Section(tr("Page", "Страница"))
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShortcutPill(MaketIcons.Layers, tr("New page", "Новая страница"), colors.surfaceContainerHighest, colors.onSurface, Modifier.weight(1f)) { done { state.addPage() } }
-                ShortcutPill(MaketIcons.Size, tr("Fit all", "Показать всё"), colors.surfaceContainerHighest, colors.onSurface, Modifier.weight(1f)) { done { state.zoomToFit() } }
+            // Import and page actions, as one more grouped list
+            Section(tr("More", "Ещё"))
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                AddRow(androidx.compose.material.icons.Icons.Outlined.UploadFile, tr("SVG file", "SVG-файл"), tr("Imported as editable layers", "Станет редактируемыми слоями"), colors.surfaceContainerHighest, colors.onSurface, AddPos.FIRST) { done { onImportSvg() } }
+                AddRow(androidx.compose.material.icons.Icons.Outlined.ContentPaste, tr("Paste SVG", "Вставить SVG"), tr("Code copied from Figma or an icon site", "Код из Figma или с сайта иконок"), colors.surfaceContainerHighest, colors.onSurface, AddPos.MIDDLE) { done { onPasteSvg() } }
+                AddRow(androidx.compose.material.icons.Icons.Outlined.PostAdd, tr("New page", "Новая страница"), null, colors.surfaceContainerHighest, colors.onSurface, AddPos.LAST) { done { state.addPage() } }
             }
             Spacer(Modifier.height(24.dp))
         }
     }
 }
 
-/** Library entry card: icon badge on top, label below, filled with the library's tonal colour. */
-@Composable
-private fun LibraryCard(icon: ImageVector, label: String, container: androidx.compose.ui.graphics.Color, content: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Column(
-        modifier.pressScale(interaction, 0.96f).height(96.dp).clip(RoundedCornerShape(24.dp)).background(container)
-            .combinedClickable(interactionSource = interaction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); onClick() })
-            .padding(14.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(content.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(20.dp), tint = content)
-        }
-        Text(label, style = MaterialTheme.typography.titleSmall, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
+private enum class AddPos { FIRST, MIDDLE, LAST }
 
-/** Compact component tile: preview on a light card and the name underneath. */
+/** A row of a grouped list (M3 Expressive): rounded ends on the group, a tonal icon badge, title, a line of detail. */
 @Composable
-private fun MiniComponent(title: String, nodes: List<app.maket.model.Node>, measurer: androidx.compose.ui.text.TextMeasurer, onClick: () -> Unit) {
+private fun AddRow(icon: ImageVector, title: String, supporting: String?, badge: androidx.compose.ui.graphics.Color, onBadge: androidx.compose.ui.graphics.Color, pos: AddPos, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val big = 24.dp
+    val small = 6.dp
+    val shape = RoundedCornerShape(
+        topStart = if (pos == AddPos.FIRST) big else small, topEnd = if (pos == AddPos.FIRST) big else small,
+        bottomStart = if (pos == AddPos.LAST) big else small, bottomEnd = if (pos == AddPos.LAST) big else small,
+    )
     val interaction = remember { MutableInteractionSource() }
-    Column(
-        Modifier.width(112.dp).pressScale(interaction, 0.95f)
-            .combinedClickable(interactionSource = interaction, indication = null, onClick = { Haptics.play(Haptic.CLICK); onClick() }),
-    ) {
-        ComponentPreview(
-            nodes, measurer,
-            Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(18.dp)).background(androidx.compose.ui.graphics.Color(0xFFF7F2FA)).indication(interaction, ripple()),
-        )
-        Text(
-            title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, top = 6.dp),
-        )
-    }
-}
-
-/** Tonal pill shortcut: icon and label, fills its share of a row. */
-@Composable
-private fun ShortcutPill(icon: ImageVector, label: String, container: androidx.compose.ui.graphics.Color, content: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        modifier.height(52.dp).clip(RoundedCornerShape(18.dp)).background(container)
-            .clickable { Haptics.play(Haptic.CLICK); onClick() }.padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(shape).background(colors.surfaceContainer)
+            .combinedClickable(interactionSource = interaction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); onClick() })
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = content)
-        Spacer(Modifier.width(10.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.size(40.dp).clip(CircleShape).background(badge), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(22.dp), tint = onBadge)
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (supporting != null) Text(supporting, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
     }
 }
+
+
+
 
 /** One library entry: tonal icon badge, title, a line of description and a chevron. */
 @Composable
