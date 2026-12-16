@@ -128,6 +128,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SegmentedButton
@@ -390,7 +391,7 @@ fun EditorScreen(
 
                     // ---------------- floating top chrome
                     Column(
-                        Modifier.fillMaxWidth().statusBarsPadding().padding(top = 12.dp),
+                        Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         FloatingTopBar(
@@ -404,7 +405,6 @@ fun EditorScreen(
                             onShortcuts = { showShortcuts = true },
                             onInsertImage = ::insertImage,
                         )
-                        FrameStrip(state)
                         Column(
                             Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp).widthIn(max = 520.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -634,110 +634,56 @@ private fun FloatingTopBar(
 ) {
     var more by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    // M3 Expressive: two floating groups — where you are (back + file/page) and what you can do (undo, redo, more)
+    // A plain M3 top app bar across the screen: back, the file and its page, then undo / redo and the menu
+    Surface(color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.weight(1f)) {
-            FloatingPill(Modifier.align(Alignment.CenterStart)) {
-                Spacer(Modifier.width(6.dp))
-                val backInteraction = remember { MutableInteractionSource() }
-                Box(
-                    Modifier.size(44.dp).pressScale(backInteraction, 0.9f).clip(CircleShape).background(colors.surfaceContainerHighest)
-                        .clickable(interactionSource = backInteraction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); onBack() })
-                        .semantics { contentDescription = tr("Back to files", "К файлам") },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, Modifier.size(22.dp)) }
-                Column(
-                    Modifier
-                        .padding(start = 4.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable(onClick = onPages)
-                        .padding(start = 10.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
-                ) {
-                    Text(state.document.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(state.page.name, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
-                    }
-                }
+        app.maket.ui.components.Tip(tr("Back to files", "К файлам")) {
+            IconButton(onClick = { Haptics.play(Haptic.CLICK); onBack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back to files", "К файлам")) }
+        }
+        Column(
+            Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClick = onPages).padding(horizontal = 8.dp, vertical = 4.dp),
+        ) {
+            Text(state.document.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(state.page.name, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
             }
         }
-        FloatingPill {
-            // Same 6 dp inset on every side, so the group's round ends sit concentric with the pill
-            Spacer(Modifier.width(6.dp))
-            // Undo / redo as one connected pair
-            app.maket.ui.components.ConnectedIcons(
-                listOfNotNull(
-                    app.maket.ui.components.ConnectedIcon(Icons.AutoMirrored.Outlined.Undo, tr("Undo", "Отменить"), enabled = state.canUndo, onClick = { state.undo() }),
-                    app.maket.ui.components.ConnectedIcon(Icons.AutoMirrored.Outlined.Redo, tr("Redo", "Повторить"), enabled = state.canRedo, onClick = { state.redo() }),
-                    if (expanded) app.maket.ui.components.ConnectedIcon(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), onClick = { state.play() }) else null,
-                ),
-                height = 44.dp, fill = false, itemWidth = 48.dp,
-            )
-            Spacer(Modifier.width(2.dp))
+        app.maket.ui.components.Tip(tr("Undo", "Отменить")) {
+            IconButton(onClick = { state.undo() }, enabled = state.canUndo) { Icon(Icons.AutoMirrored.Outlined.Undo, tr("Undo", "Отменить")) }
+        }
+        app.maket.ui.components.Tip(tr("Redo", "Повторить")) {
+            IconButton(onClick = { state.redo() }, enabled = state.canRedo) { Icon(Icons.AutoMirrored.Outlined.Redo, tr("Redo", "Повторить")) }
+        }
+        if (expanded) app.maket.ui.components.Tip(tr("Play", "Запустить")) {
+            IconButton(onClick = { state.play() }) { Icon(Icons.Outlined.PlayArrow, tr("Play", "Запустить")) }
+        }
             Box {
-                val moreInteraction = remember { MutableInteractionSource() }
                 val slide = app.maket.ui.components.rememberDragMenuState()
-                Box(
-                    Modifier.size(44.dp).slideToMenu(slide, open = { more = true }, close = { more = false }).pressScale(moreInteraction, 0.9f).clip(CircleShape)
-                        .background(if (more) colors.secondaryContainer else Color.Transparent)
-                        .clickable(interactionSource = moreInteraction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); more = true })
-                        .semantics { contentDescription = tr("More", "Ещё") },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Outlined.MoreVert, null, Modifier.size(22.dp)) }
+                IconButton(onClick = { Haptics.play(Haptic.CLICK); more = true }, modifier = Modifier.slideToMenu(slide, open = { more = true }, close = { more = false })) {
+                    Icon(Icons.Outlined.MoreVert, tr("More", "Ещё"))
+                }
                 DropdownMenu(
                     expanded = more, onDismissRequest = { more = false },
-                    shape = RoundedCornerShape(24.dp), containerColor = colors.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.large, containerColor = colors.surfaceContainerHigh,
                 ) {
                     fun act(a: () -> Unit): () -> Unit = { Haptics.play(Haptic.CLICK); more = false; a() }
                     app.maket.ui.components.DragMenuScope(slide) {
                     Column(Modifier.width(272.dp)) {
-                        // The main thing here: run the design (a filled button, apart from the rest)
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).height(56.dp)
-                                .clip(RoundedCornerShape(20.dp)).background(colors.primary)
-                                .clickable(onClick = act { state.play() })
-                                .padding(horizontal = 18.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.size(32.dp).clip(CircleShape).background(colors.onPrimary.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp), tint = colors.onPrimary)
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(tr("Play", "Запустить"), style = MaterialTheme.typography.titleSmall, color = colors.onPrimary)
-                                Text(tr("Try the design as an app", "Попробовать дизайн как приложение"), style = MaterialTheme.typography.bodySmall, color = colors.onPrimary.copy(alpha = 0.8f), maxLines = 1)
-                            }
-                            if (isDesktopPlatform) Text("Ctrl+Alt+↵", style = MaterialTheme.typography.labelSmall, color = colors.onPrimary.copy(alpha = 0.7f))
+                        MenuRow(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), onClick = act { state.play() }) {
+                            if (isDesktopPlatform) Text("Ctrl+Alt+↵", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                         }
-                        // Prototype mode: connect frames into an app (Figma's Prototype tab)
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp).height(56.dp)
-                                .clip(RoundedCornerShape(20.dp)).background(if (state.prototypeMode) colors.tertiaryContainer else colors.secondaryContainer)
-                                .clickable(onClick = act { state.setPrototypeMode(!state.prototypeMode) })
-                                .padding(horizontal = 18.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            val fg = if (state.prototypeMode) colors.onTertiaryContainer else colors.onSecondaryContainer
-                            Box(Modifier.size(32.dp).clip(CircleShape).background(fg.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.TouchApp, null, Modifier.size(20.dp), tint = fg)
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(if (state.prototypeMode) tr("Back to design", "Вернуться к дизайну") else tr("Prototype", "Прототип"), style = MaterialTheme.typography.titleSmall, color = fg)
-                                Text(tr("Connect screens into an app", "Связать экраны в приложение"), style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = 0.8f), maxLines = 1)
-                            }
-                            if (isDesktopPlatform) Text(if (state.prototypeMode) "Alt+8" else "Alt+9", style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.7f))
+                        MenuRow(Icons.Outlined.TouchApp, if (state.prototypeMode) tr("Back to design", "Вернуться к дизайну") else tr("Prototype", "Прототип"), onClick = act { state.setPrototypeMode(!state.prototypeMode) }) {
+                            if (isDesktopPlatform) Text(if (state.prototypeMode) "Alt+8" else "Alt+9", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                         }
-                        app.maket.ui.components.ConnectedIcons(listOf(
-                            app.maket.ui.components.ConnectedIcon(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { onRename() }),
-                            app.maket.ui.components.ConnectedIcon(MaketIcons.Image, tr("Place image", "Картинка"), onClick = act { onInsertImage() }),
-                            app.maket.ui.components.ConnectedIcon(MaketIcons.Size, tr("Zoom to fit", "Показать всё"), onClick = act { state.zoomToFit() }),
-                            app.maket.ui.components.ConnectedIcon(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() }),
-                        ), Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), height = 48.dp)
+                        HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = colors.outlineVariant)
+                        MenuRow(Icons.Outlined.Edit, tr("Rename file", "Переименовать файл"), onClick = act { onRename() })
+                        MenuRow(MaketIcons.Image, tr("Place image", "Вставить картинку"), onClick = act { onInsertImage() })
+                        MenuRow(MaketIcons.Size, tr("Zoom to fit", "Показать всё"), onClick = act { state.zoomToFit() })
+                        MenuRow(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() })
                         HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = colors.outlineVariant)
                         // Same "Select" mode as in the layers panel: taps add to the selection
                         CheckItem(tr("Select several", "Выбрать несколько"), state.multiSelect) { state.multiSelect = it; if (it) more = false }
@@ -760,17 +706,10 @@ private fun FloatingTopBar(
                     }
                 }
             }
-            Spacer(Modifier.width(6.dp))
-        }
+    }
     }
 }
 
-@Composable
-private fun FloatingPill(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 3.dp, modifier = modifier.height(56.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, content = content)
-    }
-}
 
 @Composable
 private fun MenuHeader(text: String) {
@@ -782,23 +721,6 @@ private fun MenuHeader(text: String) {
     )
 }
 
-/** Frame chips under the top bar; fades at the edges when it scrolls. */
-@Composable
-private fun FrameStrip(state: EditorState) {
-    val frames = state.topFrames()
-    if (frames.isEmpty()) return
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val fs by androidx.compose.animation.core.animateFloatAsState(if (listState.canScrollBackward) 1f else 0f, Motion.effects(), label = "fs")
-    val fe by androidx.compose.animation.core.animateFloatAsState(if (listState.canScrollForward) 1f else 0f, Motion.effects(), label = "fe")
-    app.maket.ui.components.LazyRow(
-        state = listState,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth().fadingEdges(fs, fe, 32.dp),
-    ) {
-        items(frames.size, key = { frames[it].id }) { i -> FrameChip(state, frames[i]) }
-    }
-}
 
 @Composable
 private fun CheckItem(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {

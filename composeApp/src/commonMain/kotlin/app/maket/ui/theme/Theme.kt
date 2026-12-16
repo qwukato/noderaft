@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.toArgb
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Typography
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
@@ -139,7 +140,17 @@ fun MaketTheme(
     androidx.compose.runtime.SideEffect {
         app.maket.platform.onWindowColors(scheme.surfaceContainer.toArgbLong(), scheme.onSurface.toArgbLong(), scheme.surface.luminance() < 0.5f)
     }
-    MaterialTheme(colorScheme = scheme, typography = typography, content = content)
+    // Calmer corners than the M3 Expressive defaults: rounded where it helps, never everything a pill
+    MaterialTheme(
+        colorScheme = scheme, typography = typography, content = content,
+        shapes = androidx.compose.material3.Shapes(
+            extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
+            small = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+            medium = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            large = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+        ),
+    )
 }
 
 private fun Color.toArgbLong(): Long = toArgb().toLong() and 0xFFFFFFFFL

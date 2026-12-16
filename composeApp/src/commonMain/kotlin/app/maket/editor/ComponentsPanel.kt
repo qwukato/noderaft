@@ -122,12 +122,12 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                     Text(tr("Components", "Компоненты"), style = MaterialTheme.typography.titleLarge)
                     Text(
                         // Names the kit that's open
-                        if (state.libraryIos) tr("iOS 26 · tap to add", "iOS 26 · нажмите, чтобы добавить")
-                        else tr("Material 3 and M3 Expressive · tap to add", "Material 3 и M3 Expressive · нажмите, чтобы добавить"),
+                        if (state.libraryIos) "iOS 26" else "Material 3",
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                app.maket.ui.components.Tip(tr("Close", "Закрыть")) { IconButton(onClick = close) { Icon(Icons.Outlined.Close, tr("Close", "Закрыть")) } }
+                // On the phone the sheet has its handle (swipe down closes); the cross is for the desktop panel only
+                if (!compact) app.maket.ui.components.Tip(tr("Close", "Закрыть")) { IconButton(onClick = close) { Icon(Icons.Outlined.Close, tr("Close", "Закрыть")) } }
             }
             Spacer(Modifier.height(12.dp))
             // Search

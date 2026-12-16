@@ -6,6 +6,7 @@ import app.maket.model.title
 import androidx.compose.material.icons.outlined.ContentPaste
 import app.maket.model.normalized
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.unit.sp
@@ -150,47 +151,6 @@ private fun LibraryEntry(icon: ImageVector, title: String, subtitle: String, con
     }
 }
 
-@Composable
-private fun PresetCard(p: FramePreset, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val colors = MaterialTheme.colorScheme
-    Column(
-        Modifier
-            .width(128.dp)
-            .pressScale(interaction, 0.95f)
-            .clip(RoundedCornerShape(24.dp))
-            .background(colors.surfaceContainerHigh)
-            .combinedClickable(interactionSource = interaction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); onClick() })
-            .padding(12.dp),
-    ) {
-        Box(Modifier.fillMaxWidth().height(84.dp), contentAlignment = Alignment.Center) {
-            val k = min(92f / p.w, 80f / p.h)
-            val w = (p.w * k).dp
-            val h = (p.h * k).dp
-            val corner = if (p.group == app.maket.model.PresetGroup.PHONE) 8.dp else 4.dp
-            Box(
-                Modifier
-                    .size(w, h)
-                    .clip(RoundedCornerShape(corner))
-                    .background(colors.outlineVariant)
-                    .padding(2.dp)
-                    .clip(RoundedCornerShape(corner - 2.dp))
-                    .background(colors.surface)
-            ) {
-                // A little content sketch so the size reads at a glance
-                Column(Modifier.padding(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Box(Modifier.fillMaxWidth(0.5f).height(3.dp).clip(CircleShape).background(colors.primary))
-                    Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(3.dp)).background(colors.secondaryContainer))
-                    Box(Modifier.fillMaxWidth(0.8f).height(3.dp).clip(CircleShape).background(colors.outlineVariant))
-                }
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        val t = p.title()
-        Text(t, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = if (t.length > 14) 13.sp else 14.sp)
-        Text("${fmt(p.w)} × ${fmt(p.h)}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-    }
-}
 
 /** Insert panel behind the toolbar FAB: library, frames by device, elements and pages. */
 @Composable
@@ -229,7 +189,7 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
                 Triple(MaketIcons.Star, Tool.STAR.shortLabel) { done { state.createAt(center(), Tool.STAR) } },
             )
             Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                entries.chunked(4).forEach { row ->
+                entries.chunked(3).forEach { row ->
                     Row(Modifier.fillMaxWidth()) {
                         row.forEach { (icon, label, action) -> InsertTile(icon, label, Modifier.weight(1f), action) }
                     }
@@ -248,15 +208,21 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
                     app.maket.ui.components.TonalChip(group == g, { group = g; Haptics.play(Haptic.TICK) }, label = { Text(g.title()) })
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            LazyRow(
-                modifier = Modifier.fadingEdges(horizontal = true, start = 12.dp, end = 28.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(FramePresets.filter { it.group == group }, key = { it.name }) { p ->
-                    PresetCard(p) { done { state.insertPresetFrame(p.w, p.h, p.title()) } }
+            Spacer(Modifier.height(8.dp))
+            // Sizes as a plain list (Figma's frame presets): full names, the size on the right
+            val presets = FramePresets.filter { it.group == group }
+            Column(Modifier.padding(horizontal = 16.dp).clip(MaterialTheme.shapes.large).background(colors.surfaceContainer)) {
+                presets.forEachIndexed { k, p ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { Haptics.play(Haptic.CLICK); done { state.insertPresetFrame(p.w, p.h, p.title()) } }.padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(p.title(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text("${fmt(p.w)} × ${fmt(p.h)}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    }
+                    if (k < presets.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant.copy(alpha = 0.6f))
                 }
+            }
             }
             // Import and page actions, as one more grouped list
             Section(tr("More", "Ещё"))
