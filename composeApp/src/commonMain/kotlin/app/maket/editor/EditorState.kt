@@ -891,9 +891,15 @@ class EditorState(initial: Document) {
         }
         val list = nodes.filter {
             it.id !in skip && it.visible && map.isEffectivelyVisible(it) && map.frameContext(it.parentId) == ctx
-        }.map { it.bounds() }.toMutableList()
-        ctx?.let { map[it] }?.let { list += it.bounds() }
+        }.map { it.bounds().clean() }.toMutableList()
+        ctx?.let { map[it] }?.let { list += it.bounds().clean() }
         return list
+    }
+
+    /** Edges of turned layers come out as 99.99998: rounded to a hundredth, so nothing snaps a hair off. */
+    private fun Rect.clean(): Rect {
+        fun c(v: Float) = (v * 100f).roundToInt() / 100f
+        return Rect(c(left), c(top), c(right), c(bottom))
     }
 
     private class Span(val a0: Float, val a1: Float, val b0: Float, val b1: Float)
@@ -1167,7 +1173,7 @@ class EditorState(initial: Document) {
         if (shift) d = if (abs(d.x) > abs(d.y)) Offset(d.x, 0f) else Offset(0f, d.y)
         val startMap = dragStartNodes.byId()
         val startSel = dragIds.mapNotNull { startMap[it] }
-        val b = unionBounds(startSel) ?: return
+        val b = (unionBounds(startSel) ?: return).clean()
         d = Offset(pixel(b.left + d.x) - b.left, pixel(b.top + d.y) - b.top)
         val exclude = mutableSetOf<String>()
         dragIds.forEach { exclude += it; exclude += dragStartNodes.descendantIds(it) }
@@ -1393,6 +1399,30 @@ class EditorState(initial: Document) {
             if (hx == 1) r = px(origin.x + r + snap.dx, sx) - origin.x
             if (hy == -1) t = px(origin.y + t + snap.dy, sy) - origin.y
             if (hy == 1) b = px(origin.y + b + snap.dy, sy) - origin.y
+        } else if (single != null && !keepAspect && abs(rot / 90f - (rot / 90f).roundToInt()) < 0.001f) {
+            // Turned a quarter, half (a vertical flip) or three quarters: the box is still square to the page, so its
+            // edges snap like any other — found in world space, then brought back into the layer's own axes
+            val cands = snapCandidates(dragIds.flatMap { dragStartNodes.descendantIds(it) + it }.toSet(), single.parentId)
+            val quarter = ((rot / 90f).roundToInt() % 4 + 4) % 4
+            val lc = Offset((l + r) / 2f - w0 / 2f, (t + b) / 2f - h0 / 2f)
+            val wc = single.center() + rotateVector(lc, rot)
+            val ew = if (quarter % 2 == 0) abs(r - l) / 2f else abs(b - t) / 2f
+            val eh = if (quarter % 2 == 0) abs(b - t) / 2f else abs(r - l) / 2f
+            val wr = Rect(wc.x - ew, wc.y - eh, wc.x + ew, wc.y + eh)
+            fun dirOf(v: Offset) = Offset(v.x.roundToInt().toFloat(), v.y.roundToInt().toFloat())
+            val xs = mutableListOf<Float>()
+            val ys = mutableListOf<Float>()
+            if (hx != 0) dirOf(rotateVector(Offset(hx.toFloat(), 0f), rot)).let { v -> if (v.x < 0f) xs += wr.left else if (v.x > 0f) xs += wr.right; if (v.y < 0f) ys += wr.top else if (v.y > 0f) ys += wr.bottom }
+            if (hy != 0) dirOf(rotateVector(Offset(0f, hy.toFloat()), rot)).let { v -> if (v.x < 0f) xs += wr.left else if (v.x > 0f) xs += wr.right; if (v.y < 0f) ys += wr.top else if (v.y > 0f) ys += wr.bottom }
+            val snap = computeSnap(wr, xs, ys, cands)
+            setGuidesWithFeedback(snap.guides)
+            edgeSnapX = snap.dx != 0f
+            edgeSnapY = snap.dy != 0f
+            val dloc = rotateVector(Offset(snap.dx, snap.dy), -rot)
+            if (hx == -1) l += dloc.x
+            if (hx == 1) r += dloc.x
+            if (hy == -1) t += dloc.y
+            if (hy == 1) b += dloc.y
         }
         // Square magnet: width and height pull together when nearly equal
         if (settings.smartGuides && !keepAspect) {
@@ -1714,8 +1744,15 @@ class EditorState(initial: Document) {
 
     fun updateEditingText(text: String) {
         val id = editingTextId ?: return
-        setNodes(fitTexts(nodes.map { if (it.id == id) it.copy(text = text) else it }).normalized())
+        // Like Figma, a text layer is named after what it says — until it is renamed by hand
+        val follows = nodeMap[id]?.let { n -> n.part == null && mainAround(id) == null && (n.name == textLayerName(n.text) || DefaultTextName.matches(n.name)) } == true
+        setNodes(fitTexts(nodes.map { if (it.id == id) it.copy(text = text, name = if (follows) textLayerName(text).ifEmpty { it.name } else it.name) else it }).normalized())
     }
+
+    private val DefaultTextName = Regex("^(Text|Текст)( \\d+)?$")
+
+    /** The first line of a text, as its layer name. */
+    private fun textLayerName(t: String) = t.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(48).orEmpty()
 
     fun finishTextEditing() {
         val id = editingTextId ?: return
@@ -2526,10 +2563,7 @@ class EditorState(initial: Document) {
         pickImage?.invoke()
     }
 
-    /**
-     * Figma's image fill: the photo covers the layer. A frame gets it as a background layer (behind its content);
-     * a shape becomes a mask group — the shape cuts the photo to its outline, corners and all.
-     */
+    /** Figma's image fill: the photo becomes the layer's paint (its top fill), covering it and cut to its shape. */
     fun fillWithImage(targetId: String, bytes: ByteArray): Boolean {
         val t = nodeMap[targetId] ?: return false
         if (decodeImage(bytes) == null) {
@@ -2537,32 +2571,15 @@ class EditorState(initial: Document) {
             return true
         }
         val imgId = newId()
-        val img = Node(
-            id = newId(), type = NodeType.IMAGE, name = tr("Photo", "Фото"),
-            parentId = if (t.type == NodeType.FRAME) t.id else null,
-            x = t.x, y = t.y, w = t.w, h = t.h, rotation = t.rotation, imageId = imgId, imageScale = app.maket.model.ImageScale.FILL,
-        )
         checkpoint()
         document = document.copy(images = document.images + (imgId to Base64.Default.encode(bytes)))
-        val list = nodes.toMutableList()
-        val i = list.indexOfFirst { it.id == t.id }
-        if (t.type == NodeType.FRAME) {
-            // Right after the frame: under everything inside it
-            list.add(i + 1, img)
-            commit(list, record = false)
-            selection = setOf(t.id)
-            toast(tr("Photo set as the frame’s fill", "Фото стало заливкой фрейма"))
-        } else {
-            val gid = newId()
-            list[i] = t.copy(isMask = true, parentId = gid)
-            list.add(i + 1, img.copy(parentId = gid))
-            list.add(i + 2, Node(id = gid, type = NodeType.GROUP, name = t.name, parentId = t.parentId))
-            commit(list.normalizeGroups(), record = false)
-            selection = setOf(gid)
-            toast(tr("Photo fills “${t.name}”", "Фото заполнило «${t.name}»"))
-        }
+        val fill = app.maket.model.Fill(type = FillType.IMAGE, imageId = imgId)
+        val fills = if (t.fills.isEmpty()) listOf(fill) else t.fills.dropLast(1) + fill
+        commit(nodes.map { if (it.id == t.id) it.copy(fills = fills) else it }, record = false)
+        selection = setOf(t.id)
         tool = Tool.SELECT
         Haptics.play(Haptic.CONFIRM)
+        toast(tr("Photo set as the fill", "Фото стало заливкой"))
         return true
     }
 

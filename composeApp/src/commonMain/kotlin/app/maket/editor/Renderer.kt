@@ -245,7 +245,17 @@ class RenderEnv(
                 val f = drawnFrost.getOrElse(i) { 0f }
                 // Glass on glass: the frosted layer underneath shows frosted (what was behind it, blurred, in its shape),
                 // so a drop of glass over a tab bar bends the bar, not the page under the bar
-                if (f > 0.5f && n.type != NodeType.TEXT) {
+                val prog = n.effects.firstOrNull { it.visible && it.type == app.maket.model.EffectType.BACKGROUND_BLUR && it.progressive }
+                if (f > 0.5f && n.type != NodeType.TEXT && prog != null) {
+                    // A progressive blur seen through glass stays progressive
+                    val sub = n.paintBounds().inflate(f * 3f + 2f)
+                    clipPath(n.outlineCached()) {
+                        drawProgressiveBlur(n, prog, this@RenderEnv, backdropKey(i, sub), "#under") {
+                            if (background.alpha > 0f) drawRect(background, Offset(sub.left, sub.top), Size(sub.width, sub.height))
+                            paintBehind(i, sub, tree)
+                        }
+                    }
+                } else if (f > 0.5f && n.type != NodeType.TEXT) {
                     val sub = n.paintBounds().inflate(f * 3f + 2f)
                     clipPath(n.outlineCached()) {
                         // Cached like any backdrop: re-made only when what is under that layer changes
@@ -424,9 +434,43 @@ fun app.maket.model.Fill.brush(node: Node): Brush? {
     }
 }
 
-fun DrawScope.drawFill(path: Path, f: app.maket.model.Fill, node: Node, alpha: Float) {
+fun DrawScope.drawFill(path: Path, f: app.maket.model.Fill, node: Node, alpha: Float, env: RenderEnv? = null) {
+    if (f.type == app.maket.model.FillType.IMAGE) {
+        val bmp = env?.imageCache?.get(f.imageId, env.images) ?: run { drawPath(path, Color(0xFFD9D9D9), alpha = alpha); return }
+        drawImageFill(path, bmp, node, f.imageMode, alpha)
+        return
+    }
     val b = f.brush(node)
     if (b != null) drawPath(path, b, alpha = alpha) else drawPath(path, f.color.toColor(), alpha = alpha)
+}
+
+/** Figma's image fill: the picture laid over the layer's box (cover / fit / stretch / tile), cut to its outline. */
+fun DrawScope.drawImageFill(path: Path, bmp: ImageBitmap, node: Node, mode: Int, alpha: Float) {
+    val iw = bmp.width.toFloat().coerceAtLeast(1f)
+    val ih = bmp.height.toFloat().coerceAtLeast(1f)
+    clipPath(path) {
+        if (mode == 3) {
+            // Tile at the picture's own size
+            var y = node.y
+            while (y < node.y + node.h) {
+                var x = node.x
+                while (x < node.x + node.w) {
+                    withTransform({ translate(x, y) }) { drawImage(bmp, alpha = alpha) }
+                    x += iw
+                }
+                y += ih
+            }
+        } else {
+            val k = if (mode == 1) min(node.w / iw, node.h / ih) else max(node.w / iw, node.h / ih)
+            val dw = if (mode == 2) node.w else iw * k
+            val dh = if (mode == 2) node.h else ih * k
+            val l = node.x + (node.w - dw) / 2f
+            val t = node.y + (node.h - dh) / 2f
+            withTransform({ translate(l, t); scale(dw / iw, dh / ih, Offset.Zero) }) {
+                drawImage(bmp, alpha = alpha)
+            }
+        }
+    }
 }
 
 /** Paints the blurred shadow of [path] moved by (dx, dy). */
@@ -570,7 +614,7 @@ private fun DrawScope.drawBackgroundBlur(node: Node, path: Path, fx: List<app.ma
                 with(env) { paintBehind(history, area, tree) }
             }
             if (!e.progressive) drawBlurredLayer(node.bounds(), e.blur, env.pixelScale, app.maket.platform.BackdropSlot(node.id, key), paint)
-            else drawProgressiveBlur(node, e, env, key, paint)
+            else drawProgressiveBlur(node, e, env, key, paint = paint)
         } finally {
             env.inBackdrop = false
         }
@@ -582,7 +626,7 @@ private fun DrawScope.drawBackgroundBlur(node: Node, path: Path, fx: List<app.ma
  * radius, each faded in along the direction over its own stretch and covering the one before — the blur grows
  * smoothly from none to full. Each level's backdrop is cached like a plain blur, so it costs three blurs once.
  */
-private fun DrawScope.drawProgressiveBlur(node: Node, e: app.maket.model.Effect, env: RenderEnv, key: Any, paint: DrawScope.() -> Unit) {
+internal fun DrawScope.drawProgressiveBlur(node: Node, e: app.maket.model.Effect, env: RenderEnv, key: Any, tag: String = "", paint: DrawScope.() -> Unit) {
     val b = node.bounds()
     val s0 = (e.progStart / 100f).coerceIn(0f, 1f)
     val s1 = (e.progEnd / 100f).coerceIn(0f, 1f)
@@ -602,7 +646,7 @@ private fun DrawScope.drawProgressiveBlur(node: Node, e: app.maket.model.Effect,
         val z = clear + (full - clear) * k / levels
         drawIntoCanvas { c ->
             c.saveLayer(b.inflate(1f), Paint())
-            drawBlurredLayer(b, e.blur * k / levels, env.pixelScale, app.maket.platform.BackdropSlot(node.id + "#p" + k, key), paint)
+            drawBlurredLayer(b, e.blur * k / levels, env.pixelScale, app.maket.platform.BackdropSlot(node.id + tag + "#p" + k, key), paint)
             val brush = Brush.linearGradient(
                 0f to Color.Transparent, 1f to Color.Black,
                 start = at(a), end = at(if (abs(z - a) < 0.001f) a + 0.001f else z),
@@ -802,10 +846,10 @@ private fun DrawScope.drawArrowHead(from: Offset, tip: Offset, s: app.maket.mode
     if (b != null) drawPath(head, b, alpha = alpha, style = style) else drawPath(head, s.color.toColor(), alpha = alpha, style = style)
 }
 
-private fun DrawScope.drawFillsAndStrokes(node: Node, path: Path, alpha: Float, fx: List<app.maket.model.Effect>) {
+private fun DrawScope.drawFillsAndStrokes(node: Node, path: Path, alpha: Float, fx: List<app.maket.model.Effect>, env: RenderEnv? = null) {
     val isOpenPath = (node.type == NodeType.LINE) || (node.type == NodeType.PATH && !node.closed)
     if (!isOpenPath) {
-        node.fills.forEach { f -> if (f.visible) drawFill(path, f, node, alpha) }
+        node.fills.forEach { f -> if (f.visible) drawFill(path, f, node, alpha, env) }
         drawNoise(path, fx, alpha)
         drawInnerShadows(node, path, fx, alpha)
     }
@@ -987,7 +1031,7 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
             drawGlass(node, path, fx, tree, env, alpha)
             rot(node.rotation, c) {
                 drawDropShadows(node, fx, alpha)
-                node.fills.forEach { f -> if (f.visible) drawFill(path, f, node, alpha) }
+                node.fills.forEach { f -> if (f.visible) drawFill(path, f, node, alpha, env) }
                 drawNoise(path, fx, alpha)
                 drawInnerShadows(node, path, fx, alpha)
             }
@@ -1085,7 +1129,7 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
             drawGlass(node, path, fx, tree, env, alpha)
             rot(node.rotation, c) {
                 drawDropShadows(node, fx, alpha)
-                drawFillsAndStrokes(node, path, alpha, fx)
+                drawFillsAndStrokes(node, path, alpha, fx, env)
             }
         }
     }

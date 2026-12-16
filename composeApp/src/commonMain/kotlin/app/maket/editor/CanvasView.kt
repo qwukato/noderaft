@@ -110,7 +110,7 @@ private sealed interface Phase1 {
     data object LongPress : Phase1
 }
 
-private enum class Intent { PAN, MOVE, RESIZE, ROTATE, MARQUEE, CREATE, PENCIL, NONE }
+private enum class Intent { PAN, MOVE, RESIZE, ROTATE, MARQUEE, CREATE, PENCIL, DISTORT, NONE }
 
 @Composable
 fun canvasBackground(state: EditorState): Color {
@@ -645,6 +645,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
         // Decide what a drag would do
         var intent = Intent.NONE
         var handle: Handle? = null
+        var distortPoint = -1
         var target: Node? = null
         var selectedOnDown = false
         var pendingSelect: String? = null
@@ -655,8 +656,11 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
             intent = Intent.PAN
         } else when (tool) {
             Tool.SELECT -> {
-                handle = if (state.prototypeMode) null else state.handleAt(startPos, touch)
-                if (handle != null) {
+                distortPoint = if (state.prototypeMode) -1 else state.distortHandleAt(startPos, touch)
+                handle = if (state.prototypeMode || distortPoint >= 0) null else state.handleAt(startPos, touch)
+                if (distortPoint >= 0) {
+                    intent = Intent.DISTORT
+                } else if (handle != null) {
                     intent = if (handle.rotate) Intent.ROTATE else Intent.RESIZE
                 } else if (state.selectMode == SelectMode.AREA && !(state.selection.isNotEmpty() && state.selectionBounds?.contains(startWorld) == true)) {
                     // Area mode: drags draw a selection box (dragging inside the current selection still moves it)
@@ -664,8 +668,22 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                     intent = Intent.MARQUEE
                 } else {
                     target = state.hitTest(startWorld, touch)?.let { state.selectable(it, ctrl) }
-                    val inSelBox = state.selection.isNotEmpty() && state.selectionBounds?.contains(startWorld) == true
-                    if (target != null) {
+                    // Inside the selection's box (a finger's width around it on touch) a drag always moves the selection,
+                    // whatever lies under the finger — what is held is never swapped for something else (Figma)
+                    val pad = if (touch) 12f * state.density / state.scale else 0f
+                    val inSelBox = state.selection.isNotEmpty() && state.selectionBounds?.inflate(pad)?.contains(startWorld) == true
+                    // A finger on something huge that isn't selected (a background, a whole screen) pans instead of
+                    // dragging it away by accident
+                    val huge = touch && target != null && target.id !in state.selection && !state.multiSelect && run {
+                        val b = target.bounds()
+                        b.width * state.scale > state.canvasSize.width * 0.8f && b.height * state.scale > state.canvasSize.height * 0.6f
+                    }
+                    if (target != null && target.id !in state.selection && inSelBox && !shift) {
+                        // A tap still picks what is under the finger; a drag moves the selection
+                        intent = Intent.MOVE
+                    } else if (huge) {
+                        intent = Intent.PAN
+                    } else if (target != null) {
                         if (target.id !in state.selection) {
                             // Touch: wait until we know it's a tap or a drag, so a pinch never selects things
                             if (!touch) {
@@ -797,6 +815,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
             Intent.MARQUEE -> state.beginMarquee(startWorld, shift)
             Intent.CREATE -> state.beginCreate(startWorld, tool)
             Intent.PENCIL -> state.beginPencil(startWorld)
+            Intent.DISTORT -> state.beginDistortDrag()
             else -> {}
         }
         if (intent == Intent.PAN) state.panBy(lastPos - startPos)
@@ -830,6 +849,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                     }
                     Intent.CREATE -> state.endCreate()
                     Intent.PENCIL -> state.endPencil()
+                    Intent.DISTORT -> state.endDistortDrag()
                     else -> {}
                 }
                 ch.consume()
@@ -843,6 +863,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                 Intent.MARQUEE -> state.updateMarquee(w)
                 Intent.CREATE -> state.updateCreate(w, sh, al)
                 Intent.PENCIL -> state.updatePencil(w)
+                Intent.DISTORT -> state.dragDistortPoint(distortPoint, startWorld, w)
                 else -> {}
             }
             prev = ch.position
@@ -958,9 +979,8 @@ private fun handleTap(
             }
             // Tapping what is already selected digs one level deeper or picks the layer behind
             // (Texts and vectors keep the first tap free, so a double tap still edits them.)
-            if (!selectedOnDown && !shift && !ctrl && state.selection.size == 1 && target.id in state.selection &&
-                (target.isContainer || (target.type != NodeType.TEXT && !target.isPointEditable()))
-            ) {
+            // (A double tap still edits a text or a vector: it edits what is under the finger, not the cycled pick.)
+            if (!selectedOnDown && !shift && !ctrl && state.selection.size == 1 && target.id in state.selection) {
                 state.tapAgain(world, touch)
                 return
             }
@@ -1132,7 +1152,19 @@ private fun DrawScope.drawOverlays(
         // Prototype mode: just the outline (the ⊕ handle to connect sits on the right edge)
         if (state.editingTextId == null && state.editingPathId == null && state.shapeBuilder == null && !state.prototypeMode) {
             val locked = sel.any { map.isEffectivelyLocked(it) }
-            if (!locked) {
+            val quad = state.distortPoints()
+            if (quad != null && !locked) {
+                // Free distort: the four corners and the four sides' middles, on the distorted outline
+                val q = quad.map { state.toScreen(it) }
+                polygon(q, primary, 1.5f * d)
+                val pts = q + (0 until 4).map { (q[it] + q[(it + 1) % 4]) / 2f }
+                pts.forEachIndexed { i, p ->
+                    val r = if (i < 4) 6.5f * d else 5f * d
+                    drawCircle(Color.Black.copy(alpha = 0.18f), r + 1.5f * d, p + Offset(0f, 0.8f * d))
+                    drawCircle(Color.White, r, p)
+                    drawCircle(primary, r - 1.8f * d, p)
+                }
+            } else if (!locked) {
                 val hs = state.handlePositions()
                 hs.forEach { (h, p) ->
                     if (h.rotate) {

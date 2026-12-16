@@ -908,6 +908,10 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
                 }) else null,
             )
         }
+        if (f.type == FillType.IMAGE) {
+            ImageFillEditor(state, n, f, { updFill(null, it) }, { state.updateSelected { nn -> nn.copy(fills = nn.fills.filterIndexed { j, _ -> j != i }) } })
+            return@forEachIndexed
+        }
         // Solid ↔ gradient swap fades and resizes instead of jumping (the whole panel used to re-layout in one frame)
         PaintSwap(f.type == FillType.SOLID) { solid ->
             if (solid) {
@@ -1699,6 +1703,21 @@ private fun ConstraintMenu(axis: String, labels: List<String>, value: Int, onPic
 private fun DistortBody(state: EditorState) {
     val ses = state.distortSession()
     fun change(f: (DistortSession) -> Unit) { f(ses); state.applyDistort(ses) }
+    var points by remember(ses) { mutableStateOf(ses.quad != null) }
+    app.maket.ui.components.ConnectedToggle(
+        listOf(tr("Sliders", "Ползунки"), tr("By points", "По точкам")), if (points) 1 else 0,
+        { k -> points = k == 1; state.setDistortPoints(points); Haptics.play(Haptic.TICK) },
+        Modifier.padding(horizontal = H), height = 40.dp,
+    )
+    if (points) {
+        Hint(tr("Drag the corners on the canvas anywhere — or a side's middle to move the whole side. They snap to other layers.", "Тяните углы на холсте куда угодно — или середину стороны, чтобы сдвинуть всю сторону. Точки липнут к другим слоям."))
+        Row(Modifier.padding(horizontal = 8.dp)) {
+            TextButton(onClick = { state.resetDistort() }) {
+                Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Reset", "Сбросить"))
+            }
+        }
+        return
+    }
     run {
         SliderRow(tr("Horizontal", "По горизонтали"), ses.skewX, -60f..60f, "°") { v -> change { it.skewX = v } }
         SliderRow(tr("Vertical", "По вертикали"), ses.skewY, -60f..60f, "°") { v -> change { it.skewY = v } }
@@ -2987,4 +3006,35 @@ private fun MaterialBody(state: EditorState, n: Node) {
         }
     }
     Hint(tr("Put it over a picture or content — glass and blur show what is behind. Fine-tune in Effects.", "Положите поверх картинки или контента — стекло и размытие показывают то, что под ними. Точная настройка — в «Эффектах»."))
+}
+
+
+/** An image fill: the picture, how it covers the layer (Figma: Fill · Fit · Stretch · Tile), replace, hide, remove. */
+@Composable
+private fun ImageFillEditor(state: EditorState, n: Node, f: Fill, upd: ((Fill) -> Fill) -> Unit, remove: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val bmp = remember(f.imageId, state.document.images.size) { state.imageCache.get(f.imageId, state.document.images) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = H, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(56.dp).clip(MaterialTheme.shapes.medium).background(colors.surfaceContainerHighest).clickable { state.requestImageFill(n.id) }) {
+            if (bmp != null) androidx.compose.foundation.Image(bmp, tr("Photo", "Фото"), Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(tr("Image", "Изображение"), style = MaterialTheme.typography.titleSmall)
+            Text(bmp?.let { "${it.width} × ${it.height}" } ?: "", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        IconButton(onClick = { upd { it.copy(visible = !it.visible) } }) {
+            Icon(if (f.visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, tr("Show / hide", "Показать / скрыть"))
+        }
+        IconButton(onClick = remove) { Icon(Icons.Outlined.Remove, tr("Remove", "Удалить")) }
+    }
+    app.maket.ui.components.ConnectedToggle(
+        listOf(tr("Fill", "Заполнить"), tr("Fit", "Вместить"), tr("Stretch", "Растянуть"), tr("Tile", "Плитка")), f.imageMode,
+        { k -> upd { it.copy(imageMode = k) } }, Modifier.padding(horizontal = H), height = 40.dp,
+    )
+    Row(Modifier.padding(horizontal = 8.dp)) {
+        TextButton(onClick = { state.requestImageFill(n.id) }) {
+            Icon(Icons.Outlined.SwapHoriz, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Replace image", "Заменить изображение"))
+        }
+    }
 }

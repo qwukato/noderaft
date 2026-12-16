@@ -71,7 +71,11 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     val n = state.selectedNodes.singleOrNull()
-    var tab by remember { mutableStateOf(0) }
+    // Opens where the layer's font is (Figma): its tab, scrolled to it, previews in its weight and style
+    var tab by remember { mutableStateOf(if (n?.fontFamily != null && IosFonts.faces.any { it.name == n.fontFamily }) 1 else 0) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val weight = androidx.compose.ui.text.font.FontWeight((n?.fontWeight ?: 400).coerceIn(1, 1000))
+    val italic = if (n?.italic == true) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal
     var query by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { FontRegistry.ensure() }
@@ -86,6 +90,7 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
         state.refitTexts()
     }
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalFontWeight provides weight, LocalFontStyle provides italic) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             Text(tr("Fonts", "Шрифты"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 8.dp, bottom = 16.dp))
             ConnectedToggle(listOf(tr("On device", "На устройстве"), "iOS", "Google Fonts"), tab, { tab = it })
@@ -104,7 +109,21 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
             val q = query.trim().lowercase()
-            LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            LaunchedEffect(Unit) {
+                if (n == null) return@LaunchedEffect
+                val index = when (tab) {
+                    0 -> {
+                        val custom = FontRegistry.names
+                        val i = if (n.fontFamily != null) custom.indexOf(n.fontFamily) else custom.size + FontKind.entries.indexOf(n.font)
+                        if (i >= 0) i + 1 else -1
+                    }
+                    1 -> IosFonts.faces.indexOfFirst { it.name == n.fontFamily }.let { if (it >= 0) it + 1 else -1 }
+                    else -> -1
+                }
+                // A couple of rows above it stay in view, so it reads as "here, among the others"
+                if (index > 0) listState.scrollToItem((index - 2).coerceAtLeast(0))
+            }
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (tab == 0) {
                     item {
                         FilledTonalButton(
@@ -217,8 +236,13 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
                 item { Spacer(Modifier.height(24.dp)) }
             }
         }
+        }
     }
 }
+
+/** The selected text's weight and style, for the font previews. */
+private val LocalFontWeight = androidx.compose.runtime.compositionLocalOf { androidx.compose.ui.text.font.FontWeight.Normal }
+private val LocalFontStyle = androidx.compose.runtime.compositionLocalOf { androidx.compose.ui.text.font.FontStyle.Normal }
 
 @Composable
 private fun FontRow(
@@ -252,7 +276,7 @@ private fun FontRow(
             val tint by androidx.compose.animation.animateColorAsState(
                 when { selected -> colors.onSecondaryContainer; loading -> colors.onSurfaceVariant.copy(alpha = 0.5f); else -> colors.onSurface }, label = "font",
             )
-            Text(name, style = MaterialTheme.typography.titleLarge.copy(fontFamily = family), maxLines = 1, overflow = TextOverflow.Ellipsis, color = tint)
+            Text(name, style = MaterialTheme.typography.titleLarge.copy(fontFamily = family, fontWeight = LocalFontWeight.current, fontStyle = LocalFontStyle.current), maxLines = 1, overflow = TextOverflow.Ellipsis, color = tint)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         if (trailing != null) trailing() else if (selected) Icon(Icons.Outlined.Check, null, tint = colors.onSecondaryContainer)

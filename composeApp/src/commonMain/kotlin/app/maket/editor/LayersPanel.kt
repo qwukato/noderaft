@@ -377,6 +377,19 @@ private fun LayersList(
     // (with the old list, a drag after any edit dropped layers in the wrong place or not at all)
     val rowsNow by androidx.compose.runtime.rememberUpdatedState(rows)
     val onRenameNow by androidx.compose.runtime.rememberUpdatedState(onRename)
+    // Like Figma: the selected layer is shown in the list (its frames open, scrolled to it) — when the panel opens
+    // and whenever something is picked on the canvas; picking in the list itself never moves it
+    LaunchedEffect(state.selection) {
+        val id = state.selection.firstOrNull() ?: return@LaunchedEffect
+        if (dragId != null) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        val idx = rowsNow.indexOfFirst { it.node.id == id }
+        if (idx < 0) return@LaunchedEffect
+        val info = listState.layoutInfo
+        val vis = info.visibleItemsInfo.firstOrNull { it.index == idx }
+        val fully = vis != null && vis.offset >= info.viewportStartOffset && vis.offset + vis.size <= info.viewportEndOffset - info.afterContentPadding
+        if (!fully) listState.animateScrollToItem((idx - 2).coerceAtLeast(0))
+    }
     fun updateTarget() {
         val rows = rowsNow
         val id = dragId ?: return

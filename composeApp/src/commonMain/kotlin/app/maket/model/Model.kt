@@ -20,7 +20,7 @@ enum class TextAlignment { LEFT, CENTER, RIGHT }
 enum class FontKind { SANS, SERIF, MONO, CURSIVE, ROBOTO }
 
 @Serializable
-enum class FillType { SOLID, LINEAR, RADIAL, ANGULAR }
+enum class FillType { SOLID, LINEAR, RADIAL, ANGULAR, IMAGE }
 
 @Serializable
 data class GradientStop(val pos: Float, val color: Long)
@@ -38,6 +38,9 @@ data class Fill(
     val to: Pt? = null,
     /** Bound to a colour variable (Figma): [color] follows its value in the layer's mode. */
     val varId: String? = null,
+    /** Image fill (Figma): the picture, and how it covers the layer — 0 fill (cover), 1 fit, 2 stretch, 3 tile. */
+    val imageId: String? = null,
+    val imageMode: Int = 0,
 )
 
 @Serializable

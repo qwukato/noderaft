@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -87,6 +88,13 @@ fun iconNode(path24: Path, name: String, size: Float, color: Long): Node {
 
 internal fun String.isIconLayer() = startsWith("Icon / ")
 
+/** Box of a path's points (control points included; close enough for icons). */
+private fun List<app.maket.model.Seg>.ctrlBounds(): Rect? {
+    var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
+    for (sg in this) sg.p.forEachIndexed { i, v -> if (i % 2 == 0) { l = minOf(l, v); r = maxOf(r, v) } else { t = minOf(t, v); b = maxOf(b, v) } }
+    return if (l <= r && t <= b) Rect(l, t, r, b) else null
+}
+
 /** Inserts the icon, or swaps the selected icon layer for it (keeping size, colour and place). */
 fun EditorState.placeIcon(path24: Path, name: String) {
     // An icon layer, or any vector picked with "Swap" (the inspector), takes the new icon
@@ -98,8 +106,18 @@ fun EditorState.placeIcon(path24: Path, name: String) {
         // A line drawing (strokes, no fill) becomes a filled icon in its stroke's colour
         val filled = sel.fills.any { it.visible }
         val color = sel.fills.firstOrNull()?.color ?: sel.strokes.firstOrNull()?.color ?: M3.onSurface
+        // Same size as the icon it replaces (Figma swaps inside the same icon frame): an icon in a 24-grid box takes
+        // the box; a glyph cut tight to its shape (drawn or imported) gives the new glyph the same largest side
+        val oldB = sel.segs.ctrlBounds()
+        val tight = oldB != null && sel.w > 0f && sel.h > 0f && maxOf(oldB.width / sel.w, oldB.height / sel.h) > 0.95f
+        val (segsN, wN, hN) = if (tight && oldB != null) {
+            val nb = fresh.segs.ctrlBounds() ?: Rect(0f, 0f, fresh.w, fresh.h)
+            val k = maxOf(oldB.width, oldB.height) / maxOf(nb.width, nb.height).coerceAtLeast(0.001f)
+            val moved = fresh.segs.map { sg -> sg.copy(p = sg.p.mapIndexed { i, v -> if (i % 2 == 0) (v - nb.left) * k else (v - nb.top) * k }) }
+            Triple(moved, nb.width * k, nb.height * k)
+        } else Triple(fresh.segs, fresh.w, fresh.h)
         val nn = sel.copy(
-            name = fresh.name, segs = fresh.segs, points = emptyList(), w = fresh.w, h = fresh.h, x = c.x - fresh.w / 2f, y = c.y - fresh.h / 2f,
+            name = fresh.name, segs = segsN, points = emptyList(), w = wN, h = hN, x = c.x - wN / 2f, y = c.y - hN / 2f,
             fills = if (filled) sel.fills else listOf(app.maket.model.Fill(color)), strokes = if (filled) sel.strokes else emptyList(),
         )
         iconSwapTarget = null

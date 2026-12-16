@@ -1,6 +1,11 @@
 package app.maket.editor
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import app.maket.model.unionBounds
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
@@ -216,14 +221,98 @@ fun EditorState.outlineStroke() {
 
 /** Settings of the distort panel; the geometry is always rebuilt from [base], so sliders can go back and forth. */
 class DistortSession(val ids: Set<String>, val base: List<Node>) {
-    var skewX = 0f
-    var skewY = 0f
-    var perspH = 0f
-    var perspV = 0f
+    // Observed, so the panel's numbers always show what the shapes have
+    var skewX by androidx.compose.runtime.mutableFloatStateOf(0f)
+    var skewY by androidx.compose.runtime.mutableFloatStateOf(0f)
+    var perspH by androidx.compose.runtime.mutableFloatStateOf(0f)
+    var perspV by androidx.compose.runtime.mutableFloatStateOf(0f)
     /** A preset's linear part (isometric faces), applied before the sliders: a, b, c, d of [[a c][b d]]. */
-    var preset = floatArrayOf(1f, 0f, 0f, 1f)
+    var preset by androidx.compose.runtime.mutableStateOf(floatArrayOf(1f, 0f, 0f, 1f))
     /** The layers as this session last left them; any other edit since starts a fresh session. */
     var last: List<Node>? = null
+    /** Free distort by points: the box's corners dragged anywhere (TL, TR, BR, BL, world); null = sliders. */
+    var quad by androidx.compose.runtime.mutableStateOf<Array<Offset>?>(null)
+    /** The starting box (world). */
+    var box: Rect = Rect.Zero
+}
+
+/** The projective map taking the unit square's corners (0,0) (1,0) (1,1) (0,1) to [q]: a perspective, exactly. */
+private fun squareToQuad(q: Array<Offset>): (Float, Float) -> Offset {
+    val (x0, y0) = q[0].x to q[0].y
+    val (x1, y1) = q[1].x to q[1].y
+    val (x2, y2) = q[2].x to q[2].y
+    val (x3, y3) = q[3].x to q[3].y
+    val dx1 = x1 - x2; val dx2 = x3 - x2; val dx3 = x0 - x1 + x2 - x3
+    val dy1 = y1 - y2; val dy2 = y3 - y2; val dy3 = y0 - y1 + y2 - y3
+    val den = dx1 * dy2 - dx2 * dy1
+    val g = if (kotlin.math.abs(den) < 1e-6f) 0f else (dx3 * dy2 - dx2 * dy3) / den
+    val h = if (kotlin.math.abs(den) < 1e-6f) 0f else (dx1 * dy3 - dx3 * dy1) / den
+    val a = x1 - x0 + g * x1; val b = x3 - x0 + h * x3; val c = x0
+    val d = y1 - y0 + g * y1; val e = y3 - y0 + h * y3; val f = y0
+    return { u, v ->
+        val w = (g * u + h * v + 1f).let { if (kotlin.math.abs(it) < 1e-4f) 1e-4f else it }
+        Offset((a * u + b * v + c) / w, (d * u + e * v + f) / w)
+    }
+}
+
+/** Free distort is on for the current selection (points mode of the Skew panel). */
+fun EditorState.distortPoints(): Array<Offset>? = distort?.takeIf { it.ids == selection && it.quad != null }?.quad
+
+/** Which distort point is under [screen]: 0..3 corners, 4..7 sides (top, right, bottom, left); -1 none. */
+fun EditorState.distortHandleAt(screen: Offset, touch: Boolean): Int {
+    val q = distortPoints() ?: return -1
+    val r = (if (touch) 22f else 9f) * density
+    val pts = q.toList() + (0 until 4).map { (q[it] + q[(it + 1) % 4]) / 2f }
+    var best = -1
+    var bd = r
+    pts.forEachIndexed { i, p -> val d = (toScreen(p) - screen).getDistance(); if (d < bd) { bd = d; best = i } }
+    return best
+}
+
+private var distortGrab: Array<Offset>? = null
+
+fun EditorState.beginDistortDrag() { distortGrab = distortPoints()?.copyOf() }
+
+/** Drags point [i] (a corner, or a whole side by its middle) to [world], with magnets; rebuilds the shapes. */
+fun EditorState.dragDistortPoint(i: Int, start: Offset, world: Offset) {
+    val s = distort ?: return
+    val q0 = distortGrab ?: return
+    val q = q0.copyOf()
+    if (i < 4) {
+        // A corner lands on what it is near (other layers' edges, centres), like any point
+        q[i] = snapPoint(q0[i] + (world - start), null, s.ids + s.ids.flatMap { s.base.descendantIds(it) })
+    } else {
+        val k = i - 4
+        val mid = (q0[k] + q0[(k + 1) % 4]) / 2f
+        val to = snapPoint(mid + (world - start), null, s.ids + s.ids.flatMap { s.base.descendantIds(it) })
+        val d = to - mid
+        q[k] = q0[k] + d
+        q[(k + 1) % 4] = q0[(k + 1) % 4] + d
+    }
+    s.quad = q
+    applyDistort(s)
+}
+
+fun EditorState.endDistortDrag() {
+    distortGrab = null
+    guides = emptyList()
+}
+
+/** Turns points mode on (the box's corners as they are now) or off. */
+fun EditorState.setDistortPoints(on: Boolean) {
+    val s = distortSession()
+    if (on) {
+        s.skewX = 0f; s.skewY = 0f; s.perspH = 0f; s.perspV = 0f; s.preset = floatArrayOf(1f, 0f, 0f, 1f)
+        val map = s.base.associateBy { it.id }
+        val roots = map.topLevelOf(s.ids).mapNotNull { map[it] }
+        val b = unionBounds(roots) ?: return
+        s.box = b
+        s.quad = arrayOf(b.topLeft, b.topRight, b.bottomRight, b.bottomLeft)
+        applyDistort(s)
+    } else {
+        s.quad = null
+        applyDistort(s)
+    }
 }
 
 private fun Path.mapped(f: (Offset) -> Offset): Path {
@@ -264,7 +353,11 @@ fun EditorState.applyDistort(s: DistortSession) {
     val tx = kotlin.math.tan(s.skewX * kotlin.math.PI.toFloat() / 180f)
     val ty = kotlin.math.tan(s.skewY * kotlin.math.PI.toFloat() / 180f)
     val m = s.preset
+    val quad = s.quad
+    val proj = quad?.let { squareToQuad(it) }
+    val bx = s.box
     fun f(p: Offset): Offset {
+        if (proj != null && bx.width > 0f && bx.height > 0f) return proj((p.x - bx.left) / bx.width, (p.y - bx.top) / bx.height)
         var x = p.x - c.x
         var y = p.y - c.y
         // Perspective: one side shrinks towards the middle line, like a plane turning away
@@ -282,7 +375,7 @@ fun EditorState.applyDistort(s: DistortSession) {
         when (n.type) {
             NodeType.GROUP -> out += n
             NodeType.IMAGE -> {
-                // Pictures can't bend: they move with their centre
+                // Pictures can't bend: they move with their centre (a photo inside a shape bends with it as an image fill)
                 val nc = f(n.center())
                 out += n.copy(x = nc.x - n.w / 2f, y = nc.y - n.h / 2f)
             }
@@ -308,8 +401,10 @@ fun EditorState.applyDistort(s: DistortSession) {
 fun EditorState.resetDistort() {
     val s = distort ?: return
     s.skewX = 0f; s.skewY = 0f; s.perspH = 0f; s.perspV = 0f; s.preset = floatArrayOf(1f, 0f, 0f, 1f)
+    val hadPoints = s.quad != null
     commit(s.base)
     distort = DistortSession(s.ids, nodes)
+    if (hadPoints) setDistortPoints(true)
 }
 
 private fun Node.rotationMatrixOrNull(): Matrix? {
