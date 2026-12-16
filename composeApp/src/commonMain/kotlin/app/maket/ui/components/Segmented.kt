@@ -195,11 +195,14 @@ fun ConnectedToggle(
                     Icon(ic, label.ifEmpty { null }, Modifier.size(if (label.isEmpty()) 20.dp else 18.dp), tint = fg)
                     if (label.isNotEmpty()) Spacer(Modifier.width(8.dp))
                 }
-                if (label.isNotEmpty()) Text(
-                    label,
-                    style = if (options.size >= 4 && label.length > 8) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
-                    color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                // Never cut off ("Angul…"): a long word steps its size down to fit the segment
+                if (label.isNotEmpty()) {
+                    val st = MaterialTheme.typography.labelLarge
+                    androidx.compose.foundation.text.BasicText(
+                        label, style = st.copy(color = fg), maxLines = 1,
+                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = st.fontSize, stepSize = 0.5.sp),
+                    )
+                }
             }
         }
         if (extra != null) { Spacer(Modifier.width(6.dp)); extra() }

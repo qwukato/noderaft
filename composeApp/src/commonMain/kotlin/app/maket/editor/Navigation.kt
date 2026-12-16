@@ -124,10 +124,11 @@ private fun InsertTile(icon: ImageVector, label: String, modifier: Modifier = Mo
             Icon(icon, null, Modifier.size(26.dp), tint = colors.onSurface)
         }
         Spacer(Modifier.height(8.dp))
-        Text(
+        androidx.compose.foundation.text.BasicText(
             label,
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelMedium.copy(color = colors.onSurfaceVariant, textAlign = TextAlign.Center),
+            maxLines = 1,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.labelMedium.fontSize, stepSize = 0.5.sp),
         )
     }
 }
