@@ -541,6 +541,16 @@ class EditorState(initial: Document) {
     fun commit(list: List<Node>, record: Boolean = true) {
         if (record) checkpoint()
         setNodes(fitTexts(list).normalized())
+        rememberTextStyle()
+    }
+
+    /** The type of the last text the user set up by hand (not a component's own labels). */
+    private var lastTextStyle: Node? = null
+
+    private fun rememberTextStyle() {
+        val n = selection.singleOrNull()?.let { nodeMap[it] } ?: return
+        if (n.type != NodeType.TEXT || n.part != null || n.libKey != null) return
+        lastTextStyle = n
     }
 
     /** A change to the file itself (variables…), one undo step ([key]: rapid edits merge); bound colours follow on every page. */
@@ -561,6 +571,7 @@ class EditorState(initial: Document) {
         coalesceKey = key
         coalesceTime = now
         setNodes(fitTexts(list).normalized())
+        rememberTextStyle()
     }
 
     fun updateSelected(key: String? = null, f: (Node) -> Node) {
@@ -1348,7 +1359,9 @@ class EditorState(initial: Document) {
         // Components scale like a picture from the corners (Shift frees the proportions), like Figma's scale tool
         val component = single?.libKey != null
         // Components scale in any direction; Shift keeps the proportions
-        val keepAspect = shift
+        // Locked proportions (the chain in W / H) hold on the canvas too — but not for library components, which
+        // lay themselves out at any size
+        val keepAspect = shift || (lockAspect && dragStartNodes.none { it.id in dragIds && (it.libKey != null || it.mainId != null) })
         if (keepAspect && w0 > 0.01f && h0 > 0.01f) {
             val aspect = w0 / h0
             val nw = abs(r - l)
@@ -1727,7 +1740,15 @@ class EditorState(initial: Document) {
         val parent = frameAt(world, emptySet())
         val p = snapPoint(world, parent?.id)
         guides = emptyList()
-        val n = newNode(Tool.TEXT, p.x, p.y, 10f, 24f, parent?.id).copy(fontSize = 20f, text = "")
+        // Like Figma, a new text takes the type of the last text worked on (font, weight, size, spacing, colour)
+        val base = newNode(Tool.TEXT, p.x, p.y, 10f, 24f, parent?.id).copy(fontSize = 20f, text = "")
+        val n = lastTextStyle?.let { st ->
+            base.copy(
+                font = st.font, fontFamily = st.fontFamily, fontWeight = st.fontWeight, fontSize = st.fontSize, italic = st.italic,
+                letterSpacing = st.letterSpacing, lineHeight = st.lineHeight, textDecoration = st.textDecoration, textCase = st.textCase,
+                fills = st.fills.ifEmpty { base.fills },
+            )
+        } ?: base
         commit(nodes + n)
         selection = setOf(n.id)
         tool = Tool.SELECT
@@ -1957,7 +1978,7 @@ class EditorState(initial: Document) {
         roots.forEach { all += it; all += nodes.descendantIds(it) }
         Clipboard.nodes = nodes.filter { it.id in all }
         Clipboard.roots = roots
-        val imgIds = Clipboard.nodes.mapNotNull { it.imageId }.toSet()
+        val imgIds = Clipboard.nodes.flatMap { listOfNotNull(it.imageId) + it.fills.mapNotNull { f -> f.imageId } }.toSet()
         Clipboard.images = document.images.filterKeys { it in imgIds }
         toast(tr("Copied", "Скопировано"))
     }
@@ -2217,6 +2238,22 @@ class EditorState(initial: Document) {
                 else -> 0f
             }
             list = list.translateSubtrees(listOf(n.id), pixel(dx), pixel(dy))
+        }
+        // Aligned in its frame, it stays so (Figma-like): its constraint follows the alignment, so resizing it or
+        // its frame keeps it centred / at that edge
+        if (roots.size == 1 && roots[0].parentId != null) {
+            val id = roots[0].id
+            list = list.map {
+                if (it.id != id) it else when (op) {
+                    AlignOp.LEFT -> it.copy(constraintH = 0)
+                    AlignOp.HCENTER -> it.copy(constraintH = 3)
+                    AlignOp.RIGHT -> it.copy(constraintH = 1)
+                    AlignOp.TOP -> it.copy(constraintV = 0)
+                    AlignOp.VCENTER -> it.copy(constraintV = 3)
+                    AlignOp.BOTTOM -> it.copy(constraintV = 1)
+                    else -> it
+                }
+            }
         }
         commit(list)
     }
@@ -2659,6 +2696,15 @@ class EditorState(initial: Document) {
                 val before = nodes.first { it.id == single.id }
                 val after = list.first { it.id == single.id }
                 if (single.type == NodeType.FRAME && single.rotation == 0f && single.libKey == null) list = list.applyConstraints(before.copy(x = after.x, y = after.y), after)
+                // Inside a frame, the layer grows from where it is pinned (Figma): centre → from its centre, right /
+                // bottom → toward the left / top
+                if (single.parentId != null && single.rotation == 0f) {
+                    val dw = after.w - before.w
+                    val dh = after.h - before.h
+                    val ax = when (single.constraintH) { 3 -> -dw / 2f; 1 -> -dw; else -> 0f }
+                    val ay = when (single.constraintV) { 3 -> -dh / 2f; 1 -> -dh; else -> 0f }
+                    if (ax != 0f || ay != 0f) list = list.translateSubtrees(listOf(single.id), pixel(ax), pixel(ay))
+                }
             }
         } else {
             val b = unionBounds(sel) ?: return

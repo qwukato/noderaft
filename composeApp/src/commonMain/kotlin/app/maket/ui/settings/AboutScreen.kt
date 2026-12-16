@@ -28,6 +28,15 @@ import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -96,6 +105,37 @@ fun AboutScreen(onBack: () -> Unit) {
                         SegmentedItem(
                             "Claude Opus 5.5", supporting = tr("Code, by Anthropic’s AI model", "Код — модель ИИ от Anthropic"),
                             icon = Icons.Outlined.AutoAwesome,
+                        )
+                    }
+                    item {
+                        // Co-authors: folded, opened on tap
+                        var coOpen by remember { mutableStateOf(false) }
+                        val turn by androidx.compose.animation.core.animateFloatAsState(if (coOpen) 180f else 0f, label = "co")
+                        SegmentedItem(
+                            tr("Co-authors", "Соавторы"), supporting = tr("Who helped make Noderaft", "Кто помогал делать Noderaft"),
+                            icon = Icons.Outlined.Group, onClick = { coOpen = !coOpen },
+                            trailing = { Icon(Icons.Outlined.ExpandMore, null, Modifier.graphicsLayer { rotationZ = turn }, tint = colors.onSurfaceVariant) },
+                            below = {
+                                androidx.compose.animation.AnimatedVisibility(coOpen) {
+                                    Column(Modifier.padding(top = 8.dp)) {
+                                        listOf(
+                                            "KvisTheFox" to tr("Design, testing, ideas", "Дизайн, тестирование, идеи"),
+                                            "Dro11_dot" to tr("Figma features, testing, ideas", "Функции из Figma, тестирование, идеи"),
+                                        ).forEach { (nick, role) ->
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { open("https://t.me/$nick") }.padding(start = 40.dp, top = 10.dp, bottom = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text("@$nick", style = MaterialTheme.typography.titleSmall)
+                                                    Text(role, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                                }
+                                                link()
+                                            }
+                                        }
+                                    }
+                                }
+                            },
                         )
                     }
                 }

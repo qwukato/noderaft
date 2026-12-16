@@ -48,6 +48,8 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.Icon
@@ -1824,8 +1826,23 @@ private fun PlayControls(
                                     onClick = { more = false; onRecord() },
                                 )
                                 HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = colors.outlineVariant)
-                                Text(tr("Device", "Устройство"), style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp))
-                                DeviceItems(device) { more = false; onDevice(it) }
+                                // The devices fold into one entry (it opens in place)
+                                var devOpen by remember { mutableStateOf(false) }
+                                val turn by animateFloatAsState(if (devOpen) 180f else 0f, label = "dev")
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(tr("Device", "Устройство"))
+                                            Text(deviceLabel(device), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                                        }
+                                    },
+                                    leadingIcon = { Icon(Icons.Outlined.Smartphone, null) },
+                                    trailingIcon = { Icon(Icons.Outlined.ExpandMore, null, Modifier.graphicsLayer { rotationZ = turn }) },
+                                    onClick = { devOpen = !devOpen },
+                                )
+                                androidx.compose.animation.AnimatedVisibility(devOpen) {
+                                    Column { DeviceItems(device) { more = false; onDevice(it) } }
+                                }
                             }
                         }
                     } else {
@@ -1860,6 +1877,13 @@ private fun PlayControls(
             }
         }
     }
+}
+
+/** The chosen device as it reads in the menu. */
+@Composable
+internal fun deviceLabel(id: String): String = when {
+    id == app.maket.model.PlayDevice.AUTO -> tr("Automatic", "Автоматически")
+    else -> app.maket.model.PlayDevice.of(id)?.let { tr(it.en, it.ru) } ?: tr("No device", "Без устройства")
 }
 
 /** Devices to show the prototype in (picked right in Play mode): none, automatic, then by kind. */

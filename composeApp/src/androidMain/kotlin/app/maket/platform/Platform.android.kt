@@ -322,6 +322,7 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
     radius: Float,
     pixelScale: Float,
     slot: BackdropSlot?,
+    clampEdges: Boolean,
     content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
 ): Boolean {
     if (Build.VERSION.SDK_INT < 31) return false
@@ -330,7 +331,7 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
     drawIntoCanvas { c ->
         val nc = c.nativeCanvas
         if (!nc.isHardwareAccelerated) return@drawIntoCanvas
-        val pad = radius * 1.5f + 2f
+        val pad = if (clampEdges) 0f else radius * 1.5f + 2f
         val r = androidx.compose.ui.geometry.Rect(bounds.left - pad, bounds.top - pad, bounds.right + pad, bounds.bottom + pad)
         // Record at device resolution so the blurred result stays sharp when zoomed in
         var s = pixelScale.coerceAtLeast(0.01f)
@@ -356,7 +357,7 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
         // Android takes a blur radius and turns it into sigma ≈ 0.577 r + 0.5; we want sigma = blur / 2
         val sigma = radius / 2f * s
         val rad = ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.5f)
-        node.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(rad, rad, android.graphics.Shader.TileMode.DECAL))
+        node.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(rad, rad, if (clampEdges) android.graphics.Shader.TileMode.CLAMP else android.graphics.Shader.TileMode.DECAL))
         nc.save()
         nc.translate(r.left, r.top)
         nc.scale(1f / s, 1f / s)

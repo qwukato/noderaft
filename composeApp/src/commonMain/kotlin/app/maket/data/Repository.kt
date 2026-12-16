@@ -155,7 +155,9 @@ data class TrashedMeta(val id: String, val name: String, val updatedAt: Long, va
 /** Drops embedded images no longer used by any node. */
 fun Document.pruned(): Document {
     if (images.isEmpty()) return this
-    val used = (pages.flatMap { p -> p.nodes.mapNotNull { it.imageId } } + components.flatMap { c -> c.nodes.mapNotNull { it.imageId } }).toSet()
+    // A picture is used by an image layer or by an image fill (any fill, any stroke paint)
+    fun refs(n: app.maket.model.Node) = listOfNotNull(n.imageId) + n.fills.mapNotNull { it.imageId } + n.strokes.mapNotNull { it.paint?.imageId }
+    val used = (pages.flatMap { p -> p.nodes.flatMap { refs(it) } } + components.flatMap { c -> c.nodes.flatMap { refs(it) } }).toSet()
     return if (images.keys.all { it in used }) this else copy(images = images.filterKeys { it in used })
 }
 

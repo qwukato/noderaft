@@ -84,6 +84,8 @@ expect fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
     radius: Float,
     pixelScale: Float,
     slot: BackdropSlot? = null,
+    /** A background blur: only what is inside [bounds] is blurred, its edge pixels carried on (no dark rim from beyond). */
+    clampEdges: Boolean = false,
     content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
 ): Boolean
 

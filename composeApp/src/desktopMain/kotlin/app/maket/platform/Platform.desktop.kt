@@ -217,15 +217,16 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
     radius: Float,
     pixelScale: Float,
     slot: BackdropSlot?,
+    clampEdges: Boolean,
     content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
 ): Boolean {
     val sigma = (radius / 2f).coerceAtLeast(0.01f)
-    val pad = radius * 1.5f + 2f
+    val pad = if (clampEdges) 0f else radius * 1.5f + 2f
     val r = org.jetbrains.skia.Rect.makeLTRB(bounds.left - pad, bounds.top - pad, bounds.right + pad, bounds.bottom + pad)
     drawIntoCanvas { c ->
         val sk = c.nativeCanvas
         val paint = org.jetbrains.skia.Paint().apply {
-            imageFilter = org.jetbrains.skia.ImageFilter.makeBlur(sigma, sigma, org.jetbrains.skia.FilterTileMode.DECAL)
+            imageFilter = org.jetbrains.skia.ImageFilter.makeBlur(sigma, sigma, if (clampEdges) org.jetbrains.skia.FilterTileMode.CLAMP else org.jetbrains.skia.FilterTileMode.DECAL)
         }
         sk.saveLayer(r, paint)
         if (slot == null) content()

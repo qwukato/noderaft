@@ -209,6 +209,7 @@ fun sectionsFor(sel: List<Node>, inMain: Boolean = false): List<Section> {
     if (n.type != NodeType.GROUP && n.type != NodeType.IMAGE) out += Section.FILL
     if (n.type != NodeType.GROUP) out += Section.STROKE
     out += Section.LAYOUT
+    out += Section.ARRANGE
     val roundable = n.type == NodeType.RECT || n.type == NodeType.FRAME || n.type == NodeType.IMAGE ||
         n.type == NodeType.POLYGON || n.type == NodeType.STAR || n.type == NodeType.PATH
     if (roundable) out += Section.CORNERS
@@ -219,10 +220,9 @@ fun sectionsFor(sel: List<Node>, inMain: Boolean = false): List<Section> {
     // Figma's "Selection colors": every colour inside a group, frame, component or multi-selection
     if (sel.size > 1 || n.isContainer) out += Section.COLORS
     if ((n.type == NodeType.PATH || n.type == NodeType.LINE) && n.libKey == null) out += Section.VECTOR
-    out += Section.EXPORT
-    out += Section.ARRANGE
     // Skew & perspective (the Figma "Skew" plugin, built in)
     if (sel.none { it.libKey != null } && !(sel.size == 1 && n.type == NodeType.IMAGE)) out += Section.DISTORT
+    out += Section.EXPORT
     return out
 }
 
