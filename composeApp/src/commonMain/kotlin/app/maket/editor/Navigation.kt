@@ -223,7 +223,6 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
                     if (k < presets.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant.copy(alpha = 0.6f))
                 }
             }
-            }
             // Import and page actions, as one more grouped list
             Section(tr("More", "Ещё"))
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

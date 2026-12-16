@@ -755,7 +755,7 @@ private fun DrawScope.drawGlassOver(
             val ok = drawGlassLayer(region, spec, env.pixelScale, slot, behind)
             if (!ok) {
                 // No shader here (older Android, software canvas): frosted backdrop and a painted rim
-                if (!drawBlurredLayer(region, spec.frost, env.pixelScale, slot, behind)) behind()
+                if (!drawBlurredLayer(region, spec.frost, env.pixelScale, slot, content = behind)) behind()
                 if (path != null) rot(node.rotation, c) {
                     val lx = spec.lightX * hw
                     val ly = spec.lightY * hh
