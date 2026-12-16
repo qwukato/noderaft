@@ -1,5 +1,6 @@
 package app.maket.editor
 
+import kotlinx.coroutines.flow.first
 import app.maket.ui.components.onRightClick
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 
@@ -382,13 +383,13 @@ private fun LayersList(
     LaunchedEffect(state.selection) {
         val id = state.selection.firstOrNull() ?: return@LaunchedEffect
         if (dragId != null) return@LaunchedEffect
-        androidx.compose.runtime.withFrameNanos { }
-        val idx = rowsNow.indexOfFirst { it.node.id == id }
+        // The rows have to include it first (its frames just opened)
+        val idx = androidx.compose.runtime.snapshotFlow { rowsNow.indexOfFirst { it.node.id == id } }.first { it >= 0 || rowsNow.isNotEmpty() }
         if (idx < 0) return@LaunchedEffect
         val info = listState.layoutInfo
         val vis = info.visibleItemsInfo.firstOrNull { it.index == idx }
         val fully = vis != null && vis.offset >= info.viewportStartOffset && vis.offset + vis.size <= info.viewportEndOffset - info.afterContentPadding
-        if (!fully) listState.animateScrollToItem((idx - 2).coerceAtLeast(0))
+        if (!fully) listState.scrollToItem((idx - 2).coerceAtLeast(0))
     }
     fun updateTarget() {
         val rows = rowsNow
