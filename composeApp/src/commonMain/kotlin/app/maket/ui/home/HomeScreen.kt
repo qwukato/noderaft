@@ -112,6 +112,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -578,6 +580,7 @@ private fun highlight(name: String, q: String, color: Color): androidx.compose.u
 @Composable
 private fun TemplatePreview(kind: TemplateKind) {
     val c = MaterialTheme.colorScheme
+    val expressiveUi = app.maket.ui.theme.isExpressive
     val surface = c.surfaceContainerLowest
     val outline = c.outlineVariant
     val primary = c.primary
@@ -690,7 +693,12 @@ private fun TemplatePreview(kind: TemplateKind) {
                     }
                     x += step
                 }
-                drawCircle(pc, 18.dp.toPx(), center)
+                if (expressiveUi) {
+                    // Expressive: the add mark sits in a cookie from the M3 Expressive shape set
+                    val d = 40.dp.toPx()
+                    val o = app.maket.ui.components.PolarShape(app.maket.ui.components.UiShapes.Cookie9).createOutline(androidx.compose.ui.geometry.Size(d, d), layoutDirection, this)
+                    translate(center.x - d / 2, center.y - d / 2) { drawOutline(o, pc) }
+                } else drawCircle(pc, 18.dp.toPx(), center)
                 val l = 7.dp.toPx()
                 drawLine(c.onPrimaryContainer, Offset(center.x - l, center.y), Offset(center.x + l, center.y), 2.dp.toPx())
                 drawLine(c.onPrimaryContainer, Offset(center.x, center.y - l), Offset(center.x, center.y + l), 2.dp.toPx())
