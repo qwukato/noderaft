@@ -327,7 +327,7 @@ fun EditorScreen(
                 val desktopMenu = isDesktopPlatform && expanded
                 DropdownMenu(
                     expanded = state.contextMenuAt != null, onDismissRequest = { state.contextMenuAt = null },
-                    shape = if (desktopMenu) RoundedCornerShape(18.dp) else MaterialTheme.shapes.extraLarge,
+                    shape = if (desktopMenu) RoundedCornerShape(18.dp) else MaterialTheme.shapes.large,
                     containerColor = if (desktopMenu) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     if (desktopMenu) DesktopContextMenu(state, pos, maxMenuHeight, onDismiss = { state.contextMenuAt = null }, onInsertImage = ::insertImage)

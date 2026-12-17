@@ -151,21 +151,24 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
             Spacer(Modifier.height(12.dp))
             // Source: components · shapes · icons · this file
             val mine = state.document.components.size + state.mainComponents().size
-            // M3 primary tabs (one row, an indicator under the open one) instead of a row of pills
-            androidx.compose.material3.PrimaryTabRow(
-                selectedTabIndex = state.libraryTab, containerColor = Color.Transparent,
+            // M3 scrollable primary tabs: each tab is as wide as its label (nothing shrinks or gets cut),
+            // the indicator follows the label's width
+            androidx.compose.material3.PrimaryScrollableTabRow(
+                selectedTabIndex = state.libraryTab, containerColor = Color.Transparent, edgePadding = 4.dp,
                 divider = { HorizontalDivider(color = colors.outlineVariant) },
             ) {
-                listOf(tr("Components", "Компоненты"), tr("Shapes", "Фигуры"), tr("Icons", "Иконки"), tr("Mine", "Мои") + if (mine > 0) " $mine" else "").forEachIndexed { i, t ->
+                listOf(tr("Components", "Компоненты"), tr("Shapes", "Фигуры"), tr("Icons", "Иконки"), tr("Mine", "Мои")).forEachIndexed { i, t ->
                     androidx.compose.material3.Tab(
                         selected = state.libraryTab == i, onClick = { state.libraryTab = i; Haptics.play(Haptic.TICK) },
                         text = {
-                            // Never cut: a long word ("Компоненты") steps its size down instead
-                            androidx.compose.foundation.text.BasicText(
-                                t, maxLines = 1, softWrap = false,
-                                style = androidx.compose.material3.LocalTextStyle.current.copy(color = androidx.compose.material3.LocalContentColor.current),
-                                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 0.5.sp),
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(t, maxLines = 1, softWrap = false)
+                                // Your own components: a small count badge, as M3 tabs carry them
+                                if (i == 3 && mine > 0) {
+                                    Spacer(Modifier.width(6.dp))
+                                    androidx.compose.material3.Badge(containerColor = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) { Text("$mine") }
+                                }
+                            }
                         },
                         selectedContentColor = colors.primary, unselectedContentColor = colors.onSurfaceVariant,
                     )

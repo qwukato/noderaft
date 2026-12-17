@@ -59,6 +59,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import app.maket.ui.components.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -336,28 +337,18 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { state.dockHeight = 0f } }
     Surface(
         modifier = modifier
+            .widthIn(max = 640.dp)
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 8.dp)
             .onSizeChanged { state.dockHeight = it.height.toFloat() }
             .graphicsLayer { translationY = dragY },
-        // Bottom corners follow the phone's own screen corners (8 dp in), top ones stay softer
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = (app.maket.platform.deviceCornerRadius() - 8.dp).coerceAtLeast(20.dp), bottomEnd = (app.maket.platform.deviceCornerRadius() - 8.dp).coerceAtLeast(20.dp)),
+        // M3 standard bottom sheet: edge to edge, 28 dp top corners, level-1 elevation
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         color = colors.surfaceContainerLow,
-        shadowElevation = 8.dp,
+        shadowElevation = 2.dp,
     ) {
-        Column {
-            // Drag handle — tap or swipe to collapse / expand
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(28.dp)
-                    .then(dragMod)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { state.dockOpen = false },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(32.dp, 4.dp).clip(CircleShape).background(colors.onSurfaceVariant.copy(alpha = 0.4f)))
-            }
+        Column(Modifier.navigationBarsPadding()) {
+            // Drag handle — swipe down (or tap) to hide
+            app.maket.ui.components.SheetHandle(dragMod) { state.dockOpen = false }
             // Header
             Row(Modifier.fillMaxWidth().then(dragMod).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
@@ -438,10 +429,8 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                             .heightIn(max = 320.dp)
                             .fadingEdges(horizontal = false, start = if (atTop) 0.dp else 16.dp, end = if (atEnd) 0.dp else 24.dp)
                             .verticalScroll(scroll)
-                            .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .padding(top = 14.dp, bottom = 14.dp),
+                            // Controls sit on the sheet itself (no card inside the sheet), M3 16 dp margins
+                            .padding(top = 16.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         SectionBody(sec, state, compact = true) { colorTarget = it }

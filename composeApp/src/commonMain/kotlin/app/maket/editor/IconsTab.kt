@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.vector.VectorGroup
 import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.maket.model.Fill
 import app.maket.model.Node
 import app.maket.model.NodeType
@@ -225,7 +226,7 @@ private fun PathTile(p: Path, name: String, onClick: () -> Unit) {
             scale(k, k, Offset.Zero) { drawPath(p, tint) }
         }
         Spacer(Modifier.height(4.dp))
-        Text(name.replace('_', '.'), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+        TileLabel(name.replace('_', '.'))
     }
 }
 
@@ -381,7 +382,7 @@ private fun SymbolTile(name: String, style: Int, fill: Boolean, onPick: (Path) -
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp)
             }
         }
-        Text(name.replace('_', ' '), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+        TileLabel(name.replace('_', ' '))
     }
 }
 
@@ -415,4 +416,15 @@ fun IconPickerSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) {
             }
         }
     }
+}
+
+
+/** An icon's name under its tile: steps its size down to fit the tile before it would ever be cut. */
+@Composable
+private fun TileLabel(text: String) {
+    androidx.compose.foundation.text.BasicText(
+        text, Modifier.padding(horizontal = 4.dp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelSmall.fontSize, stepSize = 0.5.sp),
+    )
 }

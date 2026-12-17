@@ -180,12 +180,7 @@ fun MorphSheetSurface(
         if (state.height.value == 0f && !state.closing) state.open()
         else if (!state.closing) state.height.snapTo(state.height.value.coerceAtMost(state.fullPx))
     }
-    val m = state.morph
-    val side = 8.dp * (1f - m)
-    val bottomGap = (nav + 8.dp) * (1f - m)
     val h = with(density) { state.height.value.toDp() }
-    // Floating: the bottom corners follow the phone's screen corners; full: square to the edge
-    val bottomCorner = (app.maket.platform.deviceCornerRadius() - 8.dp).coerceAtLeast(20.dp) * (1f - m)
     val drag = Modifier.draggable(
         rememberDraggableState { d -> state.dragBy(d) },
         Orientation.Vertical,
@@ -195,12 +190,12 @@ fun MorphSheetSurface(
         modifier = modifier
             .widthIn(max = 640.dp)
             .fillMaxWidth()
-            .padding(start = side, end = side, bottom = bottomGap)
-            .height((h - bottomGap).coerceAtLeast(0.dp))
+            .height(h)
             .nestedScroll(state.nested),
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = bottomCorner, bottomEnd = bottomCorner),
+        // M3 bottom sheet: edge to edge, extra-large (28 dp) top corners, square at the bottom edge
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         color = container,
-        shadowElevation = 6.dp * (1f - m * 0.5f),
+        shadowElevation = 1.dp,
     ) {
         Column(
             Modifier
@@ -208,9 +203,7 @@ fun MorphSheetSurface(
                 .requiredHeight(fullDp)
                 .padding(bottom = nav),
         ) {
-            Box(Modifier.fillMaxWidth().height(28.dp).then(drag), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(36.dp, 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)))
-            }
+            SheetHandle(drag)
             val scope = this
             CompositionLocalProvider(LocalSheetClose provides { state.close() }) {
                 content(scope, drag)
@@ -306,5 +299,17 @@ fun FloatingSheet(
             app.maket.platform.DialogNoDim()
             body()
         }
+    }
+}
+
+/** The M3 drag handle: 32 × 4 dp, on-surface-variant at 40 %, 16 dp above and below; the whole strip drags. */
+@Composable
+fun SheetHandle(drag: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    Box(
+        Modifier.fillMaxWidth().height(36.dp).then(drag)
+            .then(if (onClick != null) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(32.dp, 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)))
     }
 }

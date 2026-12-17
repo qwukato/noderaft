@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -70,10 +71,16 @@ private class MenuPosition(
     val offset: DpOffset,
     val density: Density,
     val onOrigin: (TransformOrigin) -> Unit,
+    /** Room from the menu's top to the bottom of the window, once it is placed: a page that grows scrolls past it. */
+    val onRoom: (Int) -> Unit = {},
 ) : PopupPositionProvider {
     /** Side chosen when the menu opened: kept while it's open, so a menu that changes height grows in place. */
     var below: Boolean? = null
     var startAligned: Boolean? = null
+    /** Where the menu's top-left landed when it opened. A page inside it that changes height ("More") keeps
+     *  the menu where it is — it grows from that edge instead of the whole menu jumping to a new spot. */
+    var placed: IntOffset? = null
+    fun reset() { below = null; startAligned = null; placed = null }
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val margin = with(density) { 8.dp.roundToPx() }
         val dx = with(density) { offset.x.roundToPx() }
@@ -89,6 +96,15 @@ private class MenuPosition(
         val down = below ?: (belowY + h <= windowSize.height - margin || aboveY < margin).also { below = it }
         var y = if (down) belowY else aboveY
         y = y.coerceIn(margin, max(margin, windowSize.height - h - margin))
+        val p0 = placed
+        if (p0 != null) {
+            // Already open: stay put, only nudged as far as needed to keep a grown menu on screen
+            x = p0.x.coerceIn(margin, max(margin, windowSize.width - w - margin))
+            // Top edge pinned (rows above don't move, new ones appear below); shifted up only if it would leave the screen
+            y = p0.y.coerceIn(margin, max(margin, windowSize.height - h - margin))
+            return IntOffset(x, y)
+        }
+        if (w > 0 && h > 0) { placed = IntOffset(x, y); onRoom(windowSize.height - margin - y) }
         val px = (((anchorBounds.left + anchorBounds.right) / 2f - x) / w.coerceAtLeast(1)).coerceIn(0f, 1f)
         val py = if (y >= anchorBounds.top) 0f else 1f
         onOrigin(TransformOrigin(px, py))
@@ -110,43 +126,54 @@ fun DropdownMenu(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // One progress value drives the motion, read only in the draw layer: no recomposition per frame, no jump when
-    // the position (and so the growth origin) is worked out after the first layout — that is what made it jerky
+    // Grows from the anchor and fades in (scale + fade, as before), but driven by one value read only in the draw
+    // layer: nothing recomposes per frame and the growth point never jumps once the menu has been placed
     val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    val closing = remember { booleanArrayOf(false) }
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(expanded) {
         if (expanded) {
+            closing[0] = false
             shown = true
-            // M3 menu: expands from its anchor edge with an emphasized-decelerate feel, quick to settle
-            progress.animateTo(1f, spring(dampingRatio = 1f, stiffness = 520f))
+            // Soft spring, no overshoot: settles gently instead of snapping open
+            progress.animateTo(1f, spring(dampingRatio = 0.92f, stiffness = 380f))
         } else if (shown) {
-            progress.animateTo(0f, tween(140, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+            closing[0] = true
+            progress.animateTo(0f, tween(160, easing = androidx.compose.animation.core.FastOutLinearInEasing))
             shown = false
         }
     }
     if (!expanded && !shown) return
     val density = LocalDensity.current
     val origin = remember { arrayOf(TransformOrigin(0.5f, 0f)) }
-    val provider = remember(offset, density) { MenuPosition(offset, density) { origin[0] = it } }
-    // A new opening picks its side again (kept while open, so a menu that changes height grows in place)
+    var room by remember { mutableStateOf(Int.MAX_VALUE) }
+    val provider = remember(offset, density) { MenuPosition(offset, density, { origin[0] = it }) { if (it != room) room = it } }
+    // A new opening finds its place again; while open the place is kept
     val was = remember { booleanArrayOf(false) }
-    if (expanded && !was[0]) { provider.below = null; provider.startAligned = null }
+    if (expanded && !was[0]) { provider.reset(); room = Int.MAX_VALUE }
     was[0] = expanded
     Popup(popupPositionProvider = provider, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
         Surface(
             shape = shape, color = containerColor, shadowElevation = 3.dp, tonalElevation = 2.dp,
             modifier = Modifier.padding(4.dp).graphicsLayer {
                 val p = progress.value
-                val o = origin[0]
-                // Grows down (or up) from the anchor side: mostly height, a touch of width, fading in fast
-                transformOrigin = TransformOrigin(o.pivotFractionX, o.pivotFractionY)
-                scaleY = 0.72f + 0.28f * p
-                scaleX = 0.94f + 0.06f * p
-                alpha = (p * 2.2f).coerceIn(0f, 1f)
+                transformOrigin = origin[0]
+                if (closing[0]) {
+                    // Leaving: a small shrink while it fades, quicker than the arrival
+                    val s = 0.92f + 0.08f * p
+                    scaleX = s; scaleY = s
+                    alpha = p
+                } else {
+                    val s = 0.85f + 0.15f * p
+                    scaleX = s; scaleY = s
+                    alpha = (p * 1.8f).coerceIn(0f, 1f)
+                }
             },
         ) {
             Column(
-                modifier.width(IntrinsicSize.Max).widthIn(min = 112.dp).padding(vertical = 8.dp).verticalScroll(rememberScrollState()),
+                modifier.width(IntrinsicSize.Max).widthIn(min = 112.dp)
+                    .then(if (room == Int.MAX_VALUE) Modifier else Modifier.heightIn(max = with(density) { (room - 8.dp.roundToPx()).coerceAtLeast(0).toDp() }))
+                    .verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                 content = content,
             )
         }
