@@ -205,13 +205,13 @@ fun EffectPresetTile(pr: EffectPreset, selected: Boolean, modifier: Modifier = M
     Column(
         modifier
             .pressScale(interaction, 0.95f)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(20.dp) else MaterialTheme.shapes.medium)
             .background(if (selected) colors.secondaryContainer else colors.surfaceContainer)
             .combinedClickable(interactionSource = interaction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); onClick() })
             .padding(6.dp),
     ) {
         Box {
-            Canvas(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(bg)) {
+            Canvas(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(if (app.maket.ui.theme.isExpressive) 14.dp else 6.dp)).background(bg)) {
                 val k = size.width / 92f
                 val tree = buildTree(nodes)
                 val env = RenderEnv(measurer, emptyMap(), cache, background = bg, pixelScale = k)
