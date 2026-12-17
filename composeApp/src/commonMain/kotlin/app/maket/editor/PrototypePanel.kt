@@ -1404,7 +1404,7 @@ fun PrototypeDock(state: EditorState, modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 )
             }
-            app.maket.ui.components.TipIconButton(Icons.Outlined.Close, tr("Close", "Закрыть"), { sheet.close() })
+            // The sheet has its handle: swipe it down to close (no extra cross)
         }
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
             PrototypePanel(state, compact = true)
