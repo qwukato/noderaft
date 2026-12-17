@@ -89,6 +89,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.maket.editor.fmt
 
 /** Icon button with a plain M3 tooltip (shown on hover or long press). */
@@ -511,7 +512,12 @@ fun ConnectedActions(
                 ) {
                     Icon(icon, null, Modifier.size(24.dp).then(rotations[i]?.let { r -> Modifier.graphicsLayer { rotationZ = r } } ?: Modifier), tint = colors.onSurfaceVariant)
                     Spacer(Modifier.height(4.dp))
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // Never cut ("Backdr…"): a long word steps its size down to fit the button
+                    val st = MaterialTheme.typography.labelMedium
+                    androidx.compose.foundation.text.BasicText(
+                        label, Modifier.padding(horizontal = 4.dp), style = st.copy(color = colors.onSurface), maxLines = 1, softWrap = false,
+                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = st.fontSize, stepSize = 0.5.sp),
+                    )
                 }
             }
         }

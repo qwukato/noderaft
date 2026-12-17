@@ -99,6 +99,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import app.maket.ui.theme.card
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -309,9 +310,10 @@ private fun ProtoGroup(
             Text(title, style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.weight(1f))
             trailing?.invoke()
         }
+        // Expressive: a tonal group card; Material 3: an outlined card (12 dp)
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                .background(if (compact) colors.surfaceContainerHigh else colors.surfaceContainer)
+            Modifier.fillMaxWidth()
+                .card(RoundedCornerShape(20.dp), if (compact) colors.surfaceContainerHigh else colors.surfaceContainer)
                 .animateContentSize(Motion.intSizeSmooth)
                 .padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -341,9 +343,13 @@ private fun <T> SelectField(
     var open by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     Box(modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        // Expressive: a tonal box; Material 3: a filled (exposed dropdown) field with its indicator line
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp))
-                .background(if (open) colors.secondaryContainer else colors.surfaceContainerHighest)
+            Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                .then(
+                    if (app.maket.ui.theme.isExpressive) Modifier.clip(RoundedCornerShape(14.dp)).background(if (open) colors.secondaryContainer else colors.surfaceContainerHighest)
+                    else app.maket.ui.components.fieldContainer(open)
+                )
                 .clickable { Haptics.play(Haptic.TICK); open = true }
                 .padding(start = 12.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -380,7 +386,8 @@ private fun <T> SelectField(
                                 }
                             },
                             trailingIcon = { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(18.dp), tint = colors.primary) },
-                            modifier = Modifier.widthIn(min = 240.dp).padding(horizontal = 6.dp).clip(RoundedCornerShape(12.dp))
+                            modifier = Modifier.widthIn(min = 240.dp)
+                                .then(if (app.maket.ui.theme.isExpressive) Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(12.dp)) else Modifier)
                                 .background(if (on) colors.secondaryContainer else Color.Transparent),
                             onClick = { open = false; Haptics.play(Haptic.TICK); onPick(opt) },
                         )
@@ -406,6 +413,14 @@ private fun ProtoSwitch(label: String, checked: Boolean, onChange: (Boolean) -> 
 @Composable
 private fun <T> Connected(options: List<T>, value: T?, icon: (T) -> ImageVector, label: (T) -> String, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    if (!app.maket.ui.theme.isExpressive) {
+        // Material 3: icon-only outlined segmented buttons
+        app.maket.ui.components.ConnectedToggle(
+            List(options.size) { "" }, options.indexOf(value), { onPick(options[it]) },
+            modifier.padding(horizontal = 12.dp), icons = options.map(icon),
+        )
+        return
+    }
     Row(modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         options.forEachIndexed { i, o ->
             val on = o == value
@@ -542,19 +557,24 @@ private fun StripChip(icon: ImageVector, label: String, accent: Boolean = false,
     val colors = MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
+    val e = app.maket.ui.theme.isExpressive
     Box {
+        // Material 3: Play is a filled button (40 dp, full round); the others are assist chips (32 dp, 8 dp, outlined)
+        val chip = !e && !accent
+        val chipShape = if (chip) RoundedCornerShape(8.dp) else CircleShape
         Row(
-            Modifier.height(40.dp).pressScale(interaction, 0.94f).clip(CircleShape)
-                .background(if (accent) colors.primary else if (open) colors.secondaryContainer else colors.surfaceContainerHighest)
+            Modifier.height(if (chip) 32.dp else 40.dp).pressScale(interaction, 0.94f).clip(chipShape)
+                .background(if (accent) colors.primary else if (open) colors.secondaryContainer else if (e) colors.surfaceContainerHighest else Color.Transparent)
+                .then(if (chip && !open) Modifier.border(1.dp, colors.outlineVariant, chipShape) else Modifier)
                 .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple()) {
                     Haptics.play(Haptic.TICK)
                     if (menu != null) open = true else onClick?.invoke()
                 }
-                .padding(start = 12.dp, end = if (menu != null) 8.dp else 14.dp),
+                .padding(start = if (chip) 8.dp else if (!e && accent) 16.dp else 12.dp, end = if (menu != null) 8.dp else if (!e && accent) 24.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val fg = if (accent) colors.onPrimary else colors.onSurface
-            Icon(icon, null, Modifier.size(18.dp), tint = fg)
+            Icon(icon, null, Modifier.size(18.dp), tint = if (chip) colors.primary else fg)
             Spacer(Modifier.width(8.dp))
             Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
             if (menu != null) Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
