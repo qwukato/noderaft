@@ -1513,8 +1513,7 @@ private fun TextBody(state: EditorState, n: Node) {
             .padding(horizontal = H)
             .fillMaxWidth()
             .height(56.dp)
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .then(app.maket.ui.components.fieldContainer(false))
             .clickable { fontsOpen = true }
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1707,7 +1706,7 @@ private fun ConstraintMenu(axis: String, labels: List<String>, value: Int, onPic
     val colors = MaterialTheme.colorScheme
     Box {
         Row(
-            Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerHighest)
+            Modifier.fillMaxWidth().height(40.dp).then(app.maket.ui.components.fieldContainer(open))
                 .clickable { open = true }.padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2241,8 +2240,7 @@ private fun BlendPicker(state: EditorState, n: Node) {
             Modifier
                 .fillMaxWidth()
                 .height(52.dp)
-                .clip(MaterialTheme.shapes.medium)
-                .background(colors.surfaceContainerHighest)
+                .then(app.maket.ui.components.fieldContainer(open))
                 .clickable { open = true }
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
