@@ -13,24 +13,36 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 
-/** M3 Expressive motion scheme as Compose springs. */
+/**
+ * The motion scheme as Compose springs. [expressive] picks the M3 Expressive scheme (bouncier spatial springs) or
+ * the standard Material 3 one (critically damped, quicker); effects (colour, opacity) are the same in both.
+ *   standard:   spatial fast 0.9 / 1400, default 0.9 / 700, slow 0.9 / 300
+ *   expressive: spatial fast 0.6 / 800,  default 0.8 / 380, slow 0.8 / 200
+ *   effects:    damping 1, fast 3800, default 1600, slow 800
+ */
 object Motion {
-    /** Small components: buttons, chips, switches — a little bounce. */
-    fun <T> fastSpatial() = spring<T>(dampingRatio = 0.6f, stiffness = 800f)
+    /** Set by the theme from the interface design setting. */
+    var expressive: Boolean = false
+
+    /** Small components: buttons, chips, switches. */
+    fun <T> fastSpatial() = if (expressive) spring<T>(dampingRatio = 0.6f, stiffness = 800f) else spring(dampingRatio = 0.9f, stiffness = 1400f)
 
     /** Default spatial movement. */
-    fun <T> spatial() = spring<T>(dampingRatio = 0.8f, stiffness = 380f)
+    fun <T> spatial() = if (expressive) spring<T>(dampingRatio = 0.8f, stiffness = 380f) else spring(dampingRatio = 0.9f, stiffness = 700f)
 
-    /** Large surfaces: sheets, docks, panels — no overshoot. */
-    fun <T> smooth() = spring<T>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f)
+    /** Large surfaces: sheets, docks, panels — no overshoot in either scheme. */
+    fun <T> smooth() = spring<T>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = if (expressive) 500f else 700f)
 
     /** Color / opacity. */
     fun <T> effects() = spring<T>(dampingRatio = 1f, stiffness = 1600f)
 
-    val intOffsetSmooth = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f, visibilityThreshold = IntOffset(1, 1))
-    val intOffsetSpatial = spring(dampingRatio = 0.8f, stiffness = 380f, visibilityThreshold = IntOffset(1, 1))
-    val intSizeSmooth = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f, visibilityThreshold = IntSize(1, 1))
-    val intSizeSpatial = spring(dampingRatio = 0.85f, stiffness = 420f, visibilityThreshold = IntSize(1, 1))
+    /** Quick colour / opacity changes (state layers, small toggles). */
+    fun <T> fastEffects() = spring<T>(dampingRatio = 1f, stiffness = 3800f)
+
+    val intOffsetSmooth get() = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = if (expressive) 500f else 700f, visibilityThreshold = IntOffset(1, 1))
+    val intOffsetSpatial get() = if (expressive) spring(dampingRatio = 0.8f, stiffness = 380f, visibilityThreshold = IntOffset(1, 1)) else spring(dampingRatio = 0.9f, stiffness = 700f, visibilityThreshold = IntOffset(1, 1))
+    val intSizeSmooth get() = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = if (expressive) 500f else 700f, visibilityThreshold = IntSize(1, 1))
+    val intSizeSpatial get() = if (expressive) spring(dampingRatio = 0.85f, stiffness = 420f, visibilityThreshold = IntSize(1, 1)) else spring(dampingRatio = 0.9f, stiffness = 700f, visibilityThreshold = IntSize(1, 1))
 }
 
 /** Expressive press feedback: squish on press, spring back with a little overshoot on release. */

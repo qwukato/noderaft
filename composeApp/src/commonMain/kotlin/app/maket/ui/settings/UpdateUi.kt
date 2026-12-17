@@ -65,10 +65,11 @@ fun UpdateCard(onOpen: () -> Unit = {}) {
     // Tapping the card opens About; its own buttons (check, update) still work on their own
     Surface(
         onClick = { Haptics.play(Haptic.CLICK); onOpen() },
-        // Material 3: an outlined card (12 dp) when up to date, a filled primary-container card when there's an update
+        // Material 3: an elevated card (12 dp, surface container low, level 1) when up to date, a filled
+        // primary-container card when there's an update
         shape = if (app.maket.ui.theme.isExpressive) RoundedCornerShape(28.dp) else MaterialTheme.shapes.medium,
-        color = if (available) colors.primaryContainer else if (app.maket.ui.theme.isExpressive) colors.surfaceBright else colors.surface,
-        border = if (!available && !app.maket.ui.theme.isExpressive) androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant) else null,
+        color = if (available) colors.primaryContainer else if (app.maket.ui.theme.isExpressive) colors.surfaceBright else colors.surfaceContainerLow,
+        shadowElevation = if (!available && !app.maket.ui.theme.isExpressive) 1.dp else 0.dp,
         contentColor = if (available) colors.onPrimaryContainer else colors.onSurface,
         modifier = Modifier.fillMaxWidth().animateContentSize(),
     ) {
@@ -103,8 +104,10 @@ fun UpdateCard(onOpen: () -> Unit = {}) {
                 var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
                 // A small pill under the title row, lined up with the text
                 Surface(
-                    onClick = { open = !open }, shape = CircleShape, color = colors.surfaceContainerHigh,
-                    modifier = Modifier.padding(start = 54.dp, top = 8.dp),
+                    // Material 3: a text button (no container), its label lined up with the text above
+                    onClick = { open = !open }, shape = CircleShape,
+                    color = if (app.maket.ui.theme.isExpressive) colors.surfaceContainerHigh else androidx.compose.ui.graphics.Color.Transparent,
+                    modifier = Modifier.padding(start = if (app.maket.ui.theme.isExpressive) 54.dp else 42.dp, top = 8.dp),
                 ) {
                     Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(tr("What’s new in ${u.version}", "Что нового в ${u.version}"), style = MaterialTheme.typography.labelLarge, color = colors.primary)

@@ -10,6 +10,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -70,21 +74,21 @@ fun SegmentedGroup(
 ) {
     val scope = SegmentedScope().apply(content)
     if (!app.maket.ui.theme.isExpressive) {
-        // Material 3: a list in one outlined card (12 dp corners), rows split by full-bleed dividers
+        // Material 3: a plain list on the page — a primary subheader, then the rows edge to edge (the page's 16 dp
+        // margin is undone so rows keep the list's own 16 dp insets), no containers; groups are split by a divider
         val c = MaterialTheme.colorScheme
-        Column(modifier.fillMaxWidth()) {
+        Column(
+            modifier.fillMaxWidth().layout { m, k ->
+                val bleed = 32.dp.roundToPx()
+                val p = m.measure(k.copy(minWidth = (k.minWidth + bleed).coerceAtMost(k.maxWidth + bleed), maxWidth = k.maxWidth + bleed))
+                layout(p.width - bleed, p.height) { p.place(-bleed / 2, 0) }
+            },
+        ) {
+            androidx.compose.material3.HorizontalDivider(color = c.outlineVariant)
             if (title != null) {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = c.primary, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
+                Text(title, style = MaterialTheme.typography.titleSmall, color = c.primary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp))
             }
-            Column(
-                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(c.surface)
-                    .border(1.dp, c.outlineVariant, MaterialTheme.shapes.medium),
-            ) {
-                scope.items.forEachIndexed { i, item ->
-                    if (i > 0) androidx.compose.material3.HorizontalDivider(color = c.outlineVariant)
-                    item()
-                }
-            }
+            scope.items.forEach { it() }
         }
         return
     }
@@ -166,8 +170,38 @@ fun SegmentedItem(
 }
 
 /**
- * M3 Expressive connected button group for picking one option.
- * The chosen segment turns fully round and takes the primary colour; the rest keep tight inner corners.
+ * A row of segments that never squeezes its labels. Each segment gets its natural width (label, icon, check, padding);
+ * spare room is shared out evenly so the row spans its width, and when the natural widths don't fit, the row scrolls
+ * sideways instead of shrinking text. A segment that grows (a check appearing, a press) pushes its neighbours aside.
+ */
+@Composable
+internal fun FitRow(modifier: Modifier, height: Dp, gap: Dp, rowModifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val avail = constraints.maxWidth
+        val scroll = androidx.compose.foundation.rememberScrollState()
+        androidx.compose.ui.layout.Layout(content, Modifier.horizontalScroll(scroll).then(rowModifier)) { ms, _ ->
+            val h = height.roundToPx()
+            val g = gap.roundToPx()
+            val nat = ms.map { it.maxIntrinsicWidth(h) }
+            val total = nat.sum() + g * (ms.size - 1).coerceAtLeast(0)
+            val w = if (avail == androidx.compose.ui.unit.Constraints.Infinity) total else maxOf(total, avail)
+            val extra = w - total
+            val n = ms.size.coerceAtLeast(1)
+            val widths = nat.mapIndexed { i, x -> x + extra / n + (if (i < extra % n) 1 else 0) }
+            val ps = ms.mapIndexed { i, m -> m.measure(androidx.compose.ui.unit.Constraints.fixed(widths[i].coerceAtLeast(0), h)) }
+            layout(w, h) { var x = 0; ps.forEach { it.place(x, 0); x += it.width + g } }
+        }
+    }
+}
+
+/**
+ * Pick one of a few options.
+ *
+ * Material 3: segmented buttons — one outlined pill, segments split by 1 dp outlines; the chosen one fills with
+ * secondary container and a check slides in before its label, widening it (the label never shrinks).
+ *
+ * Material 3 Expressive: a connected button group — separate 2 dp-apart buttons, the chosen one primary and fully
+ * round (shape morph), a pressed one swelling while its neighbours give way.
  */
 @Composable
 fun ConnectedToggle(
@@ -181,105 +215,92 @@ fun ConnectedToggle(
     extra: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    if (!app.maket.ui.theme.isExpressive) {
-        // Material 3 segmented buttons: one outlined pill (40 dp), equal segments split by 1 dp outlines; the chosen
-        // one fills with secondary container and, when there is room (up to three segments), shows a check
-        val h = minOf(height, 40.dp).coerceAtLeast(32.dp)
-        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.weight(1f).height(h).clip(CircleShape).border(1.dp, colors.outline, CircleShape),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                options.forEachIndexed { i, label ->
-                    val on = i == selected
-                    if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(colors.outline))
-                    val bg by animateColorAsState(if (on) colors.secondaryContainer else Color.Transparent, label = "m3sb")
-                    val fg = if (on) colors.onSecondaryContainer else colors.onSurface
-                    val ic = icons?.getOrNull(i)
-                    val check = on && options.size <= 3 && label.isNotEmpty()
-                    Row(
-                        Modifier.weight(1f).fillMaxHeight().background(bg)
-                            .clickable { if (!on) { Haptics.play(Haptic.TICK); onSelect(i) } }
-                            .padding(horizontal = if (options.size >= 4) 4.dp else 12.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // The check takes the icon's place when chosen
-                        val lead = if (check) androidx.compose.material.icons.Icons.Outlined.Check else ic
-                        if (lead != null) {
-                            Icon(lead, null, Modifier.size(18.dp), tint = fg)
-                            if (label.isNotEmpty()) Spacer(Modifier.width(8.dp))
-                        }
-                        if (label.isNotEmpty()) {
-                            val st = MaterialTheme.typography.labelLarge
-                            androidx.compose.foundation.text.BasicText(
-                                label, style = st.copy(color = fg), maxLines = 1, softWrap = false,
-                                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = st.fontSize, stepSize = 0.5.sp),
-                            )
-                        }
-                    }
-                }
-            }
-            if (extra != null) { Spacer(Modifier.width(8.dp)); extra() }
-        }
-        return
-    }
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-        options.forEachIndexed { i, label ->
-            val on = i == selected
-            val interaction = remember { MutableInteractionSource() }
-            val pressed by interaction.collectIsPressedAsState()
-            val full = height / 2
-            val innerR by animateDpAsState(if (on || pressed) full else 8.dp, spring(dampingRatio = 0.8f, stiffness = 700f), label = "r")
-            val bg by animateColorAsState(if (on) colors.primary else colors.surfaceContainerHighest, label = "bg")
-            val fg by animateColorAsState(if (on) colors.onPrimary else colors.onSurfaceVariant, label = "fg")
-            val first = i == 0
-            val last = i == options.lastIndex
-            val shape = RoundedCornerShape(
-                topStart = if (first) full else innerR,
-                bottomStart = if (first) full else innerR,
-                topEnd = if (last) full else innerR,
-                bottomEnd = if (last) full else innerR,
-            )
-            // Width follows the label (longer words get more room) and the selected item swells a little — M3 Expressive
-            val w by androidx.compose.animation.core.animateFloatAsState(
-                (if (label.isEmpty()) 4f else label.length.coerceIn(3, 14).toFloat() + 3f) * (if (on && options.size > 2) 1.18f else 1f),
-                spring(dampingRatio = 0.8f, stiffness = 500f), label = "w",
-            )
-            Row(
-                Modifier
-                    .weight(w)
-                    .height(height)
-                    .clip(shape)
-                    .background(bg)
-                    .clickable(interactionSource = interaction, indication = ripple()) {
-                        if (!on) {
-                            Haptics.play(Haptic.TICK)
-                            onSelect(i)
-                        }
-                    }
-                    .padding(horizontal = if (options.size >= 4) 4.dp else 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val ic = icons?.getOrNull(i)
-                if (ic != null) {
-                    Icon(ic, label.ifEmpty { null }, Modifier.size(if (label.isEmpty()) 20.dp else 18.dp), tint = fg)
-                    if (label.isNotEmpty()) Spacer(Modifier.width(8.dp))
-                }
-                // Never cut off ("Angul…"): a long word steps its size down to fit the segment
-                if (label.isNotEmpty()) {
-                    val st = MaterialTheme.typography.labelLarge
-                    androidx.compose.foundation.text.BasicText(
-                        label, style = st.copy(color = fg), maxLines = 1,
-                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = st.fontSize, stepSize = 0.5.sp),
-                    )
-                }
+    val e = app.maket.ui.theme.isExpressive
+    val h = if (e) height else minOf(height, 40.dp).coerceAtLeast(32.dp)
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        FitRow(
+            Modifier.weight(1f), h, if (e) 2.dp else 0.dp,
+            rowModifier = if (e) Modifier else Modifier.clip(CircleShape).border(1.dp, colors.outline, CircleShape),
+        ) {
+            options.forEachIndexed { i, label ->
+                if (e) ExpressiveSegment(i, options.size, label, icons?.getOrNull(i), i == selected, h) { onSelect(i) }
+                else M3Segment(i, label, icons?.getOrNull(i), i == selected) { onSelect(i) }
             }
         }
-        if (extra != null) { Spacer(Modifier.width(6.dp)); extra() }
+        if (extra != null) { Spacer(Modifier.width(8.dp)); extra() }
     }
 }
+
+@Composable
+private fun M3Segment(i: Int, label: String, icon: ImageVector?, on: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val bg by animateColorAsState(if (on) colors.secondaryContainer else Color.Transparent, app.maket.ui.Motion.effects(), label = "m3sb")
+    val fg by animateColorAsState(if (on) colors.onSecondaryContainer else colors.onSurface, app.maket.ui.Motion.effects(), label = "m3sf")
+    // The check grows in from nothing (M3: it takes the icon's place, or appears before a bare label)
+    val check by androidx.compose.animation.core.animateFloatAsState(if (on && label.isNotEmpty()) 1f else 0f, app.maket.ui.Motion.fastSpatial(), label = "m3sc")
+    Row(
+        Modifier
+            .then(if (i > 0) Modifier.drawBehind { drawRect(colors.outline, size = androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height)) } else Modifier)
+            .background(bg)
+            .clickable { if (!on) { Haptics.play(Haptic.TICK); onClick() } }
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null && label.isNotEmpty()) {
+            // Icon ↔ check, cross-faded in the same 18 dp slot
+            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(18.dp).graphicsLayer { alpha = 1f - check; scaleX = 1f - 0.4f * check; scaleY = scaleX }, tint = fg)
+                Icon(androidx.compose.material.icons.Icons.Outlined.Check, null, Modifier.size(18.dp).graphicsLayer { alpha = check; scaleX = 0.6f + 0.4f * check; scaleY = scaleX }, tint = fg)
+            }
+            Spacer(Modifier.width(8.dp))
+        } else if (icon != null) {
+            Icon(icon, null, Modifier.size(20.dp), tint = fg)
+        } else if (label.isNotEmpty()) {
+            // A bare label: the check's slot opens up, widening the segment
+            Box(Modifier.width((26 * check).dp).height(18.dp).graphicsLayer { alpha = check }, contentAlignment = Alignment.CenterStart) {
+                if (check > 0.01f) Icon(androidx.compose.material.icons.Icons.Outlined.Check, null, Modifier.requiredSize(18.dp), tint = fg)
+            }
+        }
+        if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, softWrap = false)
+    }
+}
+
+@Composable
+private fun ExpressiveSegment(i: Int, count: Int, label: String, icon: ImageVector?, on: Boolean, height: Dp, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val full = height / 2
+    // Shape morph: inner corners round fully when chosen or pressed
+    val innerR by animateDpAsState(if (on || pressed) full else 8.dp, app.maket.ui.Motion.fastSpatial(), label = "r")
+    // Button-group press: the pressed button swells, its neighbours give way
+    val grow by animateDpAsState(if (pressed) 10.dp else 0.dp, app.maket.ui.Motion.fastSpatial(), label = "grow")
+    val bg by animateColorAsState(if (on) colors.primary else colors.surfaceContainerHighest, app.maket.ui.Motion.effects(), label = "bg")
+    val fg by animateColorAsState(if (on) colors.onPrimary else colors.onSurfaceVariant, app.maket.ui.Motion.effects(), label = "fg")
+    val first = i == 0
+    val last = i == count - 1
+    val shape = RoundedCornerShape(
+        topStart = if (first) full else innerR, bottomStart = if (first) full else innerR,
+        topEnd = if (last) full else innerR, bottomEnd = if (last) full else innerR,
+    )
+    Row(
+        Modifier
+            .clip(shape)
+            .background(bg)
+            .clickable(interactionSource = interaction, indication = ripple()) { if (!on) { Haptics.play(Haptic.TICK); onClick() } }
+            .padding(horizontal = 16.dp + grow / 2),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, label.ifEmpty { null }, Modifier.size(if (label.isEmpty()) 22.dp else 20.dp), tint = fg)
+            if (label.isNotEmpty()) Spacer(Modifier.width(8.dp))
+        }
+        if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, softWrap = false)
+    }
+}
+
 
 /**
  * Pixel-style collapsing top bar. Expanded: a round tonal back button and a large title below it.
@@ -391,7 +412,11 @@ private fun M3LargeTopBar(
     }
 }
 
-/** The M3 filter chip: 32 dp, small corners, outlined when off, secondary container (no outline) when on. */
+/**
+ * The M3 filter chip: 32 dp, 8 dp corners, outlined when off; when chosen it fills with secondary container and a
+ * check grows in before the label (the chip widens, the label never shrinks). Expressive: the chosen chip also
+ * rounds into a pill (shape morph) on a bouncier spring.
+ */
 @Composable
 fun TonalChip(
     selected: Boolean,
@@ -401,24 +426,40 @@ fun TonalChip(
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     val c = MaterialTheme.colorScheme
-    androidx.compose.material3.FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = label,
-        modifier = modifier.height(32.dp),
-        leadingIcon = leadingIcon,
-        shape = RoundedCornerShape(8.dp),
-        border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
-            enabled = true, selected = selected,
-            borderColor = c.outlineVariant, selectedBorderColor = Color.Transparent, borderWidth = 1.dp,
-        ),
-        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-            containerColor = Color.Transparent,
-            labelColor = c.onSurfaceVariant,
-            iconColor = c.onSurfaceVariant,
-            selectedContainerColor = c.secondaryContainer,
-            selectedLabelColor = c.onSecondaryContainer,
-            selectedLeadingIconColor = c.onSecondaryContainer,
-        ),
-    )
+    val e = app.maket.ui.theme.isExpressive
+    val p by androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, app.maket.ui.Motion.fastSpatial(), label = "chip")
+    val bg by animateColorAsState(if (selected) c.secondaryContainer else Color.Transparent, app.maket.ui.Motion.effects(), label = "chipbg")
+    val fg by animateColorAsState(if (selected) c.onSecondaryContainer else c.onSurfaceVariant, app.maket.ui.Motion.effects(), label = "chipfg")
+    val r = if (e) androidx.compose.ui.unit.lerp(8.dp, 16.dp, p.coerceIn(0f, 1f)) else 8.dp
+    val shape = RoundedCornerShape(r)
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg) {
+        Row(
+            modifier.height(32.dp).clip(shape).background(bg)
+                .border(1.dp, c.outlineVariant.copy(alpha = 1f - p.coerceIn(0f, 1f)), shape)
+                .clickable(onClick = onClick)
+                .padding(start = if (leadingIcon != null) 8.dp else androidx.compose.ui.unit.lerp(16.dp, 8.dp, p.coerceIn(0f, 1f)), end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (leadingIcon != null) {
+                // A chip with its own icon: the check takes the icon's place
+                Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.graphicsLayer { alpha = 1f - p; scaleX = 1f - 0.4f * p; scaleY = scaleX }) { leadingIcon() }
+                    Icon(androidx.compose.material.icons.Icons.Outlined.Check, null, Modifier.size(18.dp).graphicsLayer { alpha = p; scaleX = 0.6f + 0.4f * p; scaleY = scaleX })
+                }
+                Spacer(Modifier.width(8.dp))
+            } else {
+                Box(Modifier.width((26f * p.coerceAtLeast(0f)).dp).height(18.dp).graphicsLayer { alpha = p }, contentAlignment = Alignment.CenterStart) {
+                    if (p > 0.01f) Icon(androidx.compose.material.icons.Icons.Outlined.Check, null, Modifier.requiredSize(18.dp))
+                }
+            }
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.labelLarge) {
+                Box { ProvideLabel(fg, label) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProvideLabel(color: Color, label: @Composable () -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides color) { label() }
 }

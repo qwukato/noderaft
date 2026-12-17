@@ -403,7 +403,9 @@ fun RenameDialog(title: String, initial: String, onConfirm: (String) -> Unit, on
             title, icon = androidx.compose.material.icons.Icons.Outlined.Edit,
             buttons = {
                 TextButton(onClick = onDismiss) { Text(app.maket.ui.tr("Cancel", "Отмена")) }
-                androidx.compose.material3.Button(onClick = { onConfirm(value.text) }, enabled = value.text.isNotBlank()) { Text(app.maket.ui.tr("Save", "Сохранить")) }
+                // Material 3 dialogs end with text buttons; Expressive keeps a filled confirm
+                if (app.maket.ui.theme.isExpressive) androidx.compose.material3.Button(onClick = { onConfirm(value.text) }, enabled = value.text.isNotBlank()) { Text(app.maket.ui.tr("Save", "Сохранить")) }
+                else TextButton(onClick = { onConfirm(value.text) }, enabled = value.text.isNotBlank()) { Text(app.maket.ui.tr("Save", "Сохранить")) }
             },
         ) {
             // Filled, borderless field: the M3 look Pixel uses in its own rename dialogs
@@ -414,13 +416,14 @@ fun RenameDialog(title: String, initial: String, onConfirm: (String) -> Unit, on
                 label = { Text(app.maket.ui.tr("Name", "Название")) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (value.text.isNotBlank()) onConfirm(value.text) }),
-                shape = RoundedCornerShape(16.dp),
-                colors = androidx.compose.material3.TextFieldDefaults.colors(
+                // Expressive: a borderless rounded field; Material 3: the standard filled field (4 dp top, indicator)
+                shape = if (app.maket.ui.theme.isExpressive) RoundedCornerShape(16.dp) else androidx.compose.material3.TextFieldDefaults.shape,
+                colors = if (app.maket.ui.theme.isExpressive) androidx.compose.material3.TextFieldDefaults.colors(
                     focusedContainerColor = colors.surfaceContainerHighest,
                     unfocusedContainerColor = colors.surfaceContainerHighest,
                     focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                     unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                ),
+                ) else androidx.compose.material3.TextFieldDefaults.colors(),
                 trailingIcon = if (value.text.isNotEmpty()) ({
                     IconButton(onClick = { value = TextFieldValue("") }) { Icon(androidx.compose.material.icons.Icons.Outlined.Cancel, app.maket.ui.tr("Clear", "Очистить"), tint = colors.onSurfaceVariant) }
                 }) else null,
@@ -438,10 +441,12 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () ->
             title, icon = androidx.compose.material.icons.Icons.Outlined.Delete, iconTint = colors.error,
             buttons = {
                 TextButton(onClick = onDismiss) { Text(app.maket.ui.tr("Cancel", "Отмена")) }
-                androidx.compose.material3.Button(
+                if (app.maket.ui.theme.isExpressive) androidx.compose.material3.Button(
                     onClick = { onConfirm(); onDismiss() },
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
                 ) { Text(confirm) }
+                // Material 3: the destructive action is a text button in the error colour
+                else TextButton(onClick = { onConfirm(); onDismiss() }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text(confirm) }
             },
         ) {
             Text(text, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = colors.onSurfaceVariant, modifier = Modifier.fillMaxWidth())

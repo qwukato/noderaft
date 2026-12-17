@@ -89,7 +89,7 @@ fun SettingsScreen(
         ) {
             Column(
                 Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
+                verticalArrangement = Arrangement.spacedBy(if (app.maket.ui.theme.isExpressive) 24.dp else 8.dp),
             ) {
                 Spacer(Modifier.height(0.dp))
                 UpdateCard(onOpen = { about = true })

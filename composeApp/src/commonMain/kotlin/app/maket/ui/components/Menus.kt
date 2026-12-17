@@ -232,12 +232,13 @@ fun DialogCard(
     body: @Composable () -> Unit,
 ) {
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 6.dp, modifier = Modifier.widthIn(min = 280.dp, max = 560.dp)) {
-        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // M3 dialog: 24 dp padding; the headline is centred only under a hero icon, else it starts at the edge
+        Column(Modifier.padding(24.dp), horizontalAlignment = if (icon != null) Alignment.CenterHorizontally else Alignment.Start) {
             if (icon != null) {
                 androidx.compose.material3.Icon(icon, null, tint = iconTint)
                 Spacer(Modifier.height(16.dp))
             }
-            Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = if (icon != null) TextAlign.Center else TextAlign.Start)
             Spacer(Modifier.height(16.dp))
             Box(Modifier.fillMaxWidth()) { body() }
             Spacer(Modifier.height(24.dp))

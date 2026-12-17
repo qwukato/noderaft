@@ -2,6 +2,7 @@ package app.maket.ui.theme
 
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 
@@ -144,6 +145,7 @@ fun MaketTheme(
     androidx.compose.runtime.SideEffect {
         app.maket.platform.onWindowColors(scheme.surfaceContainer.toArgbLong(), scheme.onSurface.toArgbLong(), scheme.surface.luminance() < 0.5f)
     }
+    app.maket.ui.Motion.expressive = expressive
     // The M3 shape scale (both designs share it; Expressive adds fuller shapes on top in its own components)
     androidx.compose.runtime.CompositionLocalProvider(LocalExpressive provides expressive) {
         MaterialTheme(
@@ -254,8 +256,8 @@ fun floatingCardShape(): androidx.compose.ui.graphics.Shape =
     if (LocalExpressive.current) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.medium
 
 /**
- * A card. Expressive: a tonal container with the caller's roomy corners. Material 3: an outlined card — surface,
- * 12 dp corners, a 1 dp outline-variant border — so it reads on the plain surface page.
+ * A card. Expressive: a tonal container with the caller's roomy corners. Material 3: an elevated card — surface
+ * container low, 12 dp corners, a level-1 (1 dp) shadow — so it lifts off the plain surface page.
  */
 @Composable
 fun androidx.compose.ui.Modifier.card(
@@ -266,6 +268,7 @@ fun androidx.compose.ui.Modifier.card(
     val e = LocalExpressive.current
     val c = MaterialTheme.colorScheme
     val shape = if (e) expressiveShape else MaterialTheme.shapes.medium
-    return this.clip(shape).background(color ?: if (e) expressiveColor else c.surface)
-        .then(if (e) androidx.compose.ui.Modifier else androidx.compose.ui.Modifier.border(1.dp, c.outlineVariant, shape))
+    return this
+        .then(if (e) androidx.compose.ui.Modifier else androidx.compose.ui.Modifier.shadow(1.dp, shape))
+        .clip(shape).background(color ?: if (e) expressiveColor else c.surfaceContainerLow)
 }

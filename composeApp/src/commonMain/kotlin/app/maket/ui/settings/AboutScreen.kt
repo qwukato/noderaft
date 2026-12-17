@@ -72,7 +72,7 @@ fun AboutScreen(onBack: () -> Unit) {
         ) {
             Column(
                 Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
+                verticalArrangement = Arrangement.spacedBy(if (app.maket.ui.theme.isExpressive) 24.dp else 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // A solid 3D mark: drag to turn it, tap it to make it spin
