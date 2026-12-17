@@ -1840,7 +1840,12 @@ private fun PlayControls(
                                     trailingIcon = { Icon(Icons.Outlined.ExpandMore, null, Modifier.graphicsLayer { rotationZ = turn }) },
                                     onClick = { devOpen = !devOpen },
                                 )
-                                androidx.compose.animation.AnimatedVisibility(devOpen) {
+                                androidx.compose.animation.AnimatedVisibility(
+    devOpen,
+    // Opens downward in place (the default grows out of a corner, so it looked like it flew in from the side)
+    enter = androidx.compose.animation.expandVertically(expandFrom = androidx.compose.ui.Alignment.Top) + androidx.compose.animation.fadeIn(),
+    exit = androidx.compose.animation.shrinkVertically(shrinkTowards = androidx.compose.ui.Alignment.Top) + androidx.compose.animation.fadeOut(),
+) {
                                     Column { DeviceItems(device) { more = false; onDevice(it) } }
                                 }
                             }

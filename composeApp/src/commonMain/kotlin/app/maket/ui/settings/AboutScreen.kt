@@ -116,7 +116,12 @@ fun AboutScreen(onBack: () -> Unit) {
                             icon = Icons.Outlined.Group, onClick = { coOpen = !coOpen },
                             trailing = { Icon(Icons.Outlined.ExpandMore, null, Modifier.graphicsLayer { rotationZ = turn }, tint = colors.onSurfaceVariant) },
                             below = {
-                                androidx.compose.animation.AnimatedVisibility(coOpen) {
+                                androidx.compose.animation.AnimatedVisibility(
+    coOpen,
+    // Opens downward in place (the default grows out of a corner, so it looked like it flew in from the side)
+    enter = androidx.compose.animation.expandVertically(expandFrom = androidx.compose.ui.Alignment.Top) + androidx.compose.animation.fadeIn(),
+    exit = androidx.compose.animation.shrinkVertically(shrinkTowards = androidx.compose.ui.Alignment.Top) + androidx.compose.animation.fadeOut(),
+) {
                                     Column(Modifier.padding(top = 8.dp)) {
                                         listOf(
                                             "KvisTheFox" to tr("Design, testing, ideas", "Дизайн, тестирование, идеи"),

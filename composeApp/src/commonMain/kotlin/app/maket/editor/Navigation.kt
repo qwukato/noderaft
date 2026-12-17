@@ -106,29 +106,27 @@ fun FrameChip(state: EditorState, f: app.maket.model.Node) {
 
 @Composable
 private fun InsertTile(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    // An M3 card: the same size for every element, icon over its name, a ripple over the whole card
     val interaction = remember { MutableInteractionSource() }
     val colors = MaterialTheme.colorScheme
     Column(
         modifier
-            .clip(RoundedCornerShape(20.dp))
-            .combinedClickable(interactionSource = interaction, indication = null, onClick = { Haptics.play(Haptic.CLICK); onClick() })
-            .padding(vertical = 4.dp),
+            .pressScale(interaction, 0.96f)
+            .height(84.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(colors.surfaceContainer)
+            .combinedClickable(interactionSource = interaction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); onClick() })
+            .padding(horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Box(
-            Modifier.pressScale(interaction, 0.9f).size(64.dp, 56.dp).clip(RoundedCornerShape(20.dp))
-                .background(colors.surfaceContainerHighest)
-                .indication(interaction, ripple()),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, null, Modifier.size(26.dp), tint = colors.onSurface)
-        }
-        Spacer(Modifier.height(8.dp))
+        Icon(icon, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+        Spacer(Modifier.height(10.dp))
         androidx.compose.foundation.text.BasicText(
             label,
-            style = MaterialTheme.typography.labelMedium.copy(color = colors.onSurfaceVariant, textAlign = TextAlign.Center),
+            style = MaterialTheme.typography.labelLarge.copy(color = colors.onSurface, textAlign = TextAlign.Center),
             maxLines = 1,
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.labelMedium.fontSize, stepSize = 0.5.sp),
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize, stepSize = 0.5.sp),
         )
     }
 }
@@ -177,7 +175,7 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
                 AddRow(MaketIcons.Star, tr("Shapes", "Фигуры"), tr("Ready-made shapes and arrows", "Готовые фигуры и стрелки"), colors.tertiaryContainer, colors.onTertiaryContainer, AddPos.MIDDLE) { openLibrary(1) }
                 AddRow(androidx.compose.material.icons.Icons.Outlined.Image, tr("Image", "Изображение"), tr("From your photos or files", "Из галереи или файлов"), colors.surfaceContainerHighest, colors.onSurface, AddPos.LAST) { done { onInsertImage() } }
             }
-            // Basic elements: a tidy 4-column grid
+            // Basic elements: eight equal cards, four to a row
             Section(tr("Elements", "Элементы"))
             val entries: List<Triple<ImageVector, String, () -> Unit>> = listOf(
                 Triple(MaketIcons.Text, tr("Text", "Текст")) { done { state.createText(center()) } },
@@ -189,9 +187,9 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
                 Triple(MaketIcons.Polygon, Tool.POLYGON.shortLabel) { done { state.createAt(center(), Tool.POLYGON) } },
                 Triple(MaketIcons.Star, Tool.STAR.shortLabel) { done { state.createAt(center(), Tool.STAR) } },
             )
-            Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                entries.chunked(3).forEach { row ->
-                    Row(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                entries.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { (icon, label, action) -> InsertTile(icon, label, Modifier.weight(1f), action) }
                     }
                 }
