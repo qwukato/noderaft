@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -186,7 +187,7 @@ fun ConnectedToggle(
                 options.forEachIndexed { i, label ->
                     val on = i == selected
                     val ic = icons?.getOrNull(i)
-                    androidx.compose.material3.SegmentedButton(
+                    SegmentedButton(
                         selected = on,
                         onClick = { if (!on) { Haptics.play(Haptic.TICK); onSelect(i) } },
                         shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, options.size),
