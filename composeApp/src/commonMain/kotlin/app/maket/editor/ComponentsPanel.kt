@@ -80,6 +80,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.maket.model.Node
 import app.maket.model.normalized
 import app.maket.model.unionBounds
@@ -158,7 +159,14 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                 listOf(tr("Components", "Компоненты"), tr("Shapes", "Фигуры"), tr("Icons", "Иконки"), tr("Mine", "Мои") + if (mine > 0) " $mine" else "").forEachIndexed { i, t ->
                     androidx.compose.material3.Tab(
                         selected = state.libraryTab == i, onClick = { state.libraryTab = i; Haptics.play(Haptic.TICK) },
-                        text = { Text(t, maxLines = 1, softWrap = false) },
+                        text = {
+                            // Never cut: a long word ("Компоненты") steps its size down instead
+                            androidx.compose.foundation.text.BasicText(
+                                t, maxLines = 1, softWrap = false,
+                                style = androidx.compose.material3.LocalTextStyle.current.copy(color = androidx.compose.material3.LocalContentColor.current),
+                                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 0.5.sp),
+                            )
+                        },
                         selectedContentColor = colors.primary, unselectedContentColor = colors.onSurfaceVariant,
                     )
                 }
