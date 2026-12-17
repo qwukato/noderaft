@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -109,30 +110,45 @@ fun DropdownMenu(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val vis = remember { MutableTransitionState(false) }
-    vis.targetState = expanded
-    if (!vis.currentState && !vis.targetState && vis.isIdle) return
+    // One progress value drives the motion, read only in the draw layer: no recomposition per frame, no jump when
+    // the position (and so the growth origin) is worked out after the first layout — that is what made it jerky
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            shown = true
+            // M3 menu: expands from its anchor edge with an emphasized-decelerate feel, quick to settle
+            progress.animateTo(1f, spring(dampingRatio = 1f, stiffness = 520f))
+        } else if (shown) {
+            progress.animateTo(0f, tween(140, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+            shown = false
+        }
+    }
+    if (!expanded && !shown) return
     val density = LocalDensity.current
-    var origin by remember { mutableStateOf(TransformOrigin(0.5f, 0f)) }
-    val provider = remember(offset, density) { MenuPosition(offset, density) { origin = it } }
-    if (expanded && !vis.currentState) { provider.below = null; provider.startAligned = null }
+    val origin = remember { arrayOf(TransformOrigin(0.5f, 0f)) }
+    val provider = remember(offset, density) { MenuPosition(offset, density) { origin[0] = it } }
+    // A new opening picks its side again (kept while open, so a menu that changes height grows in place)
+    val was = remember { booleanArrayOf(false) }
+    if (expanded && !was[0]) { provider.below = null; provider.startAligned = null }
+    was[0] = expanded
     Popup(popupPositionProvider = provider, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
-        AnimatedVisibility(
-            vis,
-            // Grows from the middle of its top (or bottom) edge: straight down from the anchor, not
-            // diagonally out of a corner
-            enter = fadeIn(tween(110)) + scaleIn(spring(dampingRatio = 0.82f, stiffness = 700f), initialScale = 0.86f, transformOrigin = TransformOrigin(0.5f, origin.pivotFractionY)),
-            exit = fadeOut(tween(170, delayMillis = 20)) + scaleOut(tween(190), targetScale = 0.92f, transformOrigin = TransformOrigin(0.5f, origin.pivotFractionY)),
+        Surface(
+            shape = shape, color = containerColor, shadowElevation = 3.dp, tonalElevation = 2.dp,
+            modifier = Modifier.padding(4.dp).graphicsLayer {
+                val p = progress.value
+                val o = origin[0]
+                // Grows down (or up) from the anchor side: mostly height, a touch of width, fading in fast
+                transformOrigin = TransformOrigin(o.pivotFractionX, o.pivotFractionY)
+                scaleY = 0.72f + 0.28f * p
+                scaleX = 0.94f + 0.06f * p
+                alpha = (p * 2.2f).coerceIn(0f, 1f)
+            },
         ) {
-            Surface(
-                shape = shape, color = containerColor, shadowElevation = 3.dp, tonalElevation = 2.dp,
-                modifier = Modifier.padding(4.dp),
-            ) {
-                Column(
-                    modifier.width(IntrinsicSize.Max).widthIn(min = 112.dp).padding(vertical = 8.dp).verticalScroll(rememberScrollState()),
-                    content = content,
-                )
-            }
+            Column(
+                modifier.width(IntrinsicSize.Max).widthIn(min = 112.dp).padding(vertical = 8.dp).verticalScroll(rememberScrollState()),
+                content = content,
+            )
         }
     }
 }

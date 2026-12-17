@@ -132,10 +132,10 @@ fun EditorState.placeIcon(path24: Path, name: String) {
 }
 
 @Composable
-fun IconsTab(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit) {
+fun IconsTab(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit, kitToggle: Boolean = true) {
     // The kit chosen for components decides the icons too: Material Symbols or iOS symbols
     Column {
-        ConnectedToggle(
+        if (kitToggle) ConnectedToggle(
             listOf("Material", "iOS"), if (state.libraryIos) 1 else 0,
             { k -> if ((k == 1) != state.libraryIos) { state.libraryIos = k == 1; Haptics.play(Haptic.TICK) } },
             Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), height = 36.dp,

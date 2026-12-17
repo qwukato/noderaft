@@ -69,6 +69,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -118,13 +121,25 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                     Icon(MaketIcons.Components, null, Modifier.size(22.dp), tint = colors.onPrimaryContainer)
                 }
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(tr("Components", "Компоненты"), style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        // Names the kit that's open
-                        if (state.libraryIos) "iOS 26" else "Material 3",
-                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(tr("Library", "Библиотека"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                // The kit (Material 3 or iOS 26) for components and icons: one menu button in the header, not another row
+                Box {
+                    var kitMenu by remember { mutableStateOf(false) }
+                    androidx.compose.material3.AssistChip(
+                        onClick = { kitMenu = true },
+                        label = { Text(if (state.libraryIos) "iOS 26" else "Material 3") },
+                        trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(18.dp)) },
+                        shape = RoundedCornerShape(8.dp),
                     )
+                    app.maket.ui.components.DropdownMenu(kitMenu, { kitMenu = false }) {
+                        listOf(false to "Material 3", true to "iOS 26").forEach { (ios, name) ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(name) },
+                                leadingIcon = { if (state.libraryIos == ios) Icon(Icons.Outlined.Check, null) else Spacer(Modifier.size(24.dp)) },
+                                onClick = { kitMenu = false; if (state.libraryIos != ios) { state.libraryIos = ios; category = null; Haptics.play(Haptic.TICK) } },
+                            )
+                        }
+                    }
                 }
                 // On the phone the sheet has its handle (swipe down closes); the cross is for the desktop panel only
                 if (!compact) app.maket.ui.components.Tip(tr("Close", "Закрыть")) { IconButton(onClick = close) { Icon(Icons.Outlined.Close, tr("Close", "Закрыть")) } }
@@ -135,11 +150,19 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
             Spacer(Modifier.height(12.dp))
             // Source: components · shapes · icons · this file
             val mine = state.document.components.size + state.mainComponents().size
-            app.maket.ui.components.ConnectedToggle(
-                listOf(tr("Components", "Компоненты"), tr("Shapes", "Фигуры"), tr("Icons", "Иконки"), tr("Mine", "Мои") + if (mine > 0) " $mine" else ""),
-                state.libraryTab, { state.libraryTab = it },
-                Modifier.padding(horizontal = 16.dp), height = 40.dp,
-            )
+            // M3 primary tabs (one row, an indicator under the open one) instead of a row of pills
+            androidx.compose.material3.PrimaryTabRow(
+                selectedTabIndex = state.libraryTab, containerColor = Color.Transparent,
+                divider = { HorizontalDivider(color = colors.outlineVariant) },
+            ) {
+                listOf(tr("Components", "Компоненты"), tr("Shapes", "Фигуры"), tr("Icons", "Иконки"), tr("Mine", "Мои") + if (mine > 0) " $mine" else "").forEachIndexed { i, t ->
+                    androidx.compose.material3.Tab(
+                        selected = state.libraryTab == i, onClick = { state.libraryTab = i; Haptics.play(Haptic.TICK) },
+                        text = { Text(t, maxLines = 1, softWrap = false) },
+                        selectedContentColor = colors.primary, unselectedContentColor = colors.onSurfaceVariant,
+                    )
+                }
+            }
             AnimatedContent(
                 targetState = state.libraryTab,
                 transitionSpec = { fadeIn(Motion.effects()).togetherWith(fadeOut(Motion.effects())) },
@@ -149,7 +172,7 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                 when (t) {
                     0 -> LibraryGrid(state, query, category, { category = it }, compact, onClose, measurer)
                     1 -> ShapesGrid(state, query, compact, onClose, measurer)
-                    2 -> IconsTab(state, query, compact, onClose)
+                    2 -> IconsTab(state, query, compact, onClose, kitToggle = false)
                     else -> SavedGrid(state, query, compact, onClose, measurer)
                 }
             }
@@ -209,12 +232,7 @@ private fun LibraryGrid(
     // iOS parts are set in SF Pro: make sure something close to it is here before they are placed
     androidx.compose.runtime.LaunchedEffect(ios) { if (ios) runCatching { IosFonts.ensure() } }
     Column {
-        // Kit: Material 3 or iOS 26
-        app.maket.ui.components.ConnectedToggle(
-            listOf("Material 3", "iOS 26"), if (ios) 1 else 0,
-            { k -> if ((k == 1) != ios) { state.libraryIos = k == 1; onCategory(null); Haptics.play(Haptic.TICK) } },
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), height = 36.dp,
-        )
+        Spacer(Modifier.height(4.dp))
         // Category filter
         val listState = rememberLazyListState()
         val fs by androidx.compose.animation.core.animateFloatAsState(if (listState.canScrollBackward) 1f else 0f, Motion.effects(), label = "fs")

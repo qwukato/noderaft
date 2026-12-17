@@ -264,7 +264,7 @@ fun PixelTopBar(
     }
 }
 
-/** Borderless tonal filter chip (Pixel style): quiet when off, secondary container when on. */
+/** The M3 filter chip: 32 dp, small corners, outlined when off, secondary container (no outline) when on. */
 @Composable
 fun TonalChip(
     selected: Boolean,
@@ -278,13 +278,17 @@ fun TonalChip(
         selected = selected,
         onClick = onClick,
         label = label,
-        modifier = modifier.height(36.dp),
+        modifier = modifier.height(32.dp),
         leadingIcon = leadingIcon,
-        shape = RoundedCornerShape(12.dp),
-        border = null,
+        shape = RoundedCornerShape(8.dp),
+        border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+            enabled = true, selected = selected,
+            borderColor = c.outlineVariant, selectedBorderColor = Color.Transparent, borderWidth = 1.dp,
+        ),
         colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-            containerColor = c.surfaceContainerHighest,
+            containerColor = Color.Transparent,
             labelColor = c.onSurfaceVariant,
+            iconColor = c.onSurfaceVariant,
             selectedContainerColor = c.secondaryContainer,
             selectedLabelColor = c.onSecondaryContainer,
             selectedLeadingIconColor = c.onSecondaryContainer,
