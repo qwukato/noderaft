@@ -432,7 +432,7 @@ internal fun ComponentTile(
         Modifier
             .fillMaxWidth()
             .pressScale(interaction, 0.96f)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(20.dp) else MaterialTheme.shapes.medium)
             .background(colors.surfaceContainer)
             .then(if (onLongClick != null) Modifier.then(Modifier.onRightClick { onLongClick() } ) else Modifier)
             .combinedClickable(
@@ -506,7 +506,7 @@ private fun ShapeTile(title: String, nodes: List<Node>, measurer: androidx.compo
     Column(
         Modifier
             .pressScale(interaction, 0.94f)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(20.dp) else MaterialTheme.shapes.medium)
             .background(colors.surfaceContainer)
             .combinedClickable(interactionSource = interaction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); onClick() })
             .padding(8.dp),

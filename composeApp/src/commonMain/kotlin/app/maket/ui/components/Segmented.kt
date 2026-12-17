@@ -23,10 +23,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -181,32 +182,42 @@ fun ConnectedToggle(
 ) {
     val colors = MaterialTheme.colorScheme
     if (!app.maket.ui.theme.isExpressive) {
-        // Material 3 segmented buttons: one outlined pill, 40 dp, equal segments; the chosen one is tonal with a check
+        // Material 3 segmented buttons: one outlined pill (40 dp), equal segments split by 1 dp outlines; the chosen
+        // one fills with secondary container and, when there is room (up to three segments), shows a check
+        val h = minOf(height, 40.dp).coerceAtLeast(32.dp)
         Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+            Row(
+                Modifier.weight(1f).height(h).clip(CircleShape).border(1.dp, colors.outline, CircleShape),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 options.forEachIndexed { i, label ->
                     val on = i == selected
+                    if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(colors.outline))
+                    val bg by animateColorAsState(if (on) colors.secondaryContainer else Color.Transparent, label = "m3sb")
+                    val fg = if (on) colors.onSecondaryContainer else colors.onSurface
                     val ic = icons?.getOrNull(i)
-                    SegmentedButton(
-                        selected = on,
-                        onClick = { if (!on) { Haptics.play(Haptic.TICK); onSelect(i) } },
-                        shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, options.size),
-                        modifier = Modifier.height(minOf(height, 40.dp).coerceAtLeast(32.dp)),
-                        icon = {
-                            // With several segments the check would crowd the label: the tonal fill says it alone
-                            if (ic != null) androidx.compose.material3.SegmentedButtonDefaults.Icon(on) { Icon(ic, null, Modifier.size(18.dp)) }
-                            else if (options.size <= 3 && label.isNotEmpty()) androidx.compose.material3.SegmentedButtonDefaults.Icon(on)
-                        },
-                        label = {
-                            if (label.isNotEmpty()) {
-                                val st = MaterialTheme.typography.labelLarge
-                                androidx.compose.foundation.text.BasicText(
-                                    label, style = st.copy(color = androidx.compose.material3.LocalContentColor.current), maxLines = 1,
-                                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = st.fontSize, stepSize = 0.5.sp),
-                                )
-                            }
-                        },
-                    )
+                    val check = on && options.size <= 3 && label.isNotEmpty()
+                    Row(
+                        Modifier.weight(1f).fillMaxHeight().background(bg)
+                            .clickable { if (!on) { Haptics.play(Haptic.TICK); onSelect(i) } }
+                            .padding(horizontal = if (options.size >= 4) 4.dp else 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // The check takes the icon's place when chosen
+                        val lead = if (check) androidx.compose.material.icons.Icons.Outlined.Check else ic
+                        if (lead != null) {
+                            Icon(lead, null, Modifier.size(18.dp), tint = fg)
+                            if (label.isNotEmpty()) Spacer(Modifier.width(8.dp))
+                        }
+                        if (label.isNotEmpty()) {
+                            val st = MaterialTheme.typography.labelLarge
+                            androidx.compose.foundation.text.BasicText(
+                                label, style = st.copy(color = fg), maxLines = 1, softWrap = false,
+                                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = st.fontSize, stepSize = 0.5.sp),
+                            )
+                        }
+                    }
                 }
             }
             if (extra != null) { Spacer(Modifier.width(8.dp)); extra() }

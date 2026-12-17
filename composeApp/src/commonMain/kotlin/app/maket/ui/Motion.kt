@@ -35,6 +35,8 @@ object Motion {
 
 /** Expressive press feedback: squish on press, spring back with a little overshoot on release. */
 fun Modifier.pressScale(interaction: MutableInteractionSource, pressedScale: Float = 0.9f): Modifier = composed {
+    // The squish on press is Expressive motion; Material 3 answers a press with its ripple / state layer only
+    if (!app.maket.ui.theme.isExpressive) return@composed Modifier
     val pressed by interaction.collectIsPressedAsState()
     val s by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
