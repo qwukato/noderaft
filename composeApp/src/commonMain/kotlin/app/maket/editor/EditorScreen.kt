@@ -1167,7 +1167,7 @@ private fun SwipeableSnackbarHost(host: SnackbarHostState, modifier: Modifier = 
 
 @Composable
 private fun HintCard(expanded: Boolean, onDismiss: () -> Unit) {
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.secondaryContainer) {
+    Surface(shape = app.maket.ui.theme.floatingCardShape(), color = MaterialTheme.colorScheme.secondaryContainer) {
         Row(Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp, end = 12.dp), verticalAlignment = Alignment.Top) {
             Icon(Icons.Outlined.Lightbulb, null, Modifier.padding(top = 2.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
             Spacer(Modifier.width(12.dp))

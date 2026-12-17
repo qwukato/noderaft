@@ -1,6 +1,9 @@
 package app.maket.ui.theme
 
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 
 import androidx.compose.ui.graphics.toArgb
 
@@ -249,3 +252,20 @@ fun floatingBarShape(): androidx.compose.ui.graphics.Shape =
 @Composable @androidx.compose.runtime.ReadOnlyComposable
 fun floatingCardShape(): androidx.compose.ui.graphics.Shape =
     if (LocalExpressive.current) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.medium
+
+/**
+ * A card. Expressive: a tonal container with the caller's roomy corners. Material 3: an outlined card — surface,
+ * 12 dp corners, a 1 dp outline-variant border — so it reads on the plain surface page.
+ */
+@Composable
+fun androidx.compose.ui.Modifier.card(
+    expressiveShape: androidx.compose.ui.graphics.Shape,
+    expressiveColor: Color,
+    color: Color? = null,
+): androidx.compose.ui.Modifier {
+    val e = LocalExpressive.current
+    val c = MaterialTheme.colorScheme
+    val shape = if (e) expressiveShape else MaterialTheme.shapes.medium
+    return this.clip(shape).background(color ?: if (e) expressiveColor else c.surface)
+        .then(if (e) androidx.compose.ui.Modifier else androidx.compose.ui.Modifier.border(1.dp, c.outlineVariant, shape))
+}

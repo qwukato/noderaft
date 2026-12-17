@@ -65,8 +65,10 @@ fun UpdateCard(onOpen: () -> Unit = {}) {
     // Tapping the card opens About; its own buttons (check, update) still work on their own
     Surface(
         onClick = { Haptics.play(Haptic.CLICK); onOpen() },
-        shape = RoundedCornerShape(28.dp),
-        color = if (available) colors.primaryContainer else colors.surfaceBright,
+        // Material 3: an outlined card (12 dp) when up to date, a filled primary-container card when there's an update
+        shape = if (app.maket.ui.theme.isExpressive) RoundedCornerShape(28.dp) else MaterialTheme.shapes.medium,
+        color = if (available) colors.primaryContainer else if (app.maket.ui.theme.isExpressive) colors.surfaceBright else colors.surface,
+        border = if (!available && !app.maket.ui.theme.isExpressive) androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant) else null,
         contentColor = if (available) colors.onPrimaryContainer else colors.onSurface,
         modifier = Modifier.fillMaxWidth().animateContentSize(),
     ) {

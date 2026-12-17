@@ -128,6 +128,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -793,8 +794,10 @@ private fun SwatchStrip(state: EditorState, current: Long?, onPick: (Long) -> Un
 private fun HexField(color: Long, onColor: (Long) -> Unit, onSwatch: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     var text by remember(color) { mutableStateOf(color.toColor().toHex()) }
-    Surface(color = colors.surfaceContainerHighest, shape = MaterialTheme.shapes.medium, modifier = modifier.height(44.dp)) {
-        Row(Modifier.padding(start = 8.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    var focused by remember { mutableStateOf(false) }
+    // Same container as the number fields: a tonal box (Expressive) or an M3 filled field with its indicator line
+    Box(modifier.height(44.dp).then(app.maket.ui.components.fieldContainer(focused)), contentAlignment = Alignment.CenterStart) {
+        Row(Modifier.padding(start = 8.dp, end = 10.dp).onFocusChanged { focused = it.hasFocus }, verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(28.dp).clip(MaterialTheme.shapes.small).clickable(onClick = onSwatch)) {
                 ColorSwatch(color.toColor(), size = 28.dp)
             }
@@ -842,9 +845,19 @@ private fun PaintEditor(
                 Haptics.play(Haptic.CLICK)
                 state.eyedropper = if (picking) null else { c -> onColor((c and 0x00FFFFFF) or (color and 0xFF000000).let { if (it == 0L) 0xFF000000 else it }, "$keyPrefix-eyedropper") }
             },
-            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (picking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
+            // Expressive: a tonal squircle; Material 3: a standard toggle icon button (tonal circle only while picking)
+            modifier = Modifier.size(40.dp)
+                .clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(12.dp) else CircleShape)
+                .background(
+                    if (picking) (if (app.maket.ui.theme.isExpressive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer)
+                    else if (app.maket.ui.theme.isExpressive) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent
+                ),
         ) {
-            Icon(Icons.Outlined.Colorize, tr("Eyedropper", "Пипетка"), Modifier.size(20.dp), tint = if (picking) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+            Icon(
+                Icons.Outlined.Colorize, tr("Eyedropper", "Пипетка"), Modifier.size(if (app.maket.ui.theme.isExpressive) 20.dp else 24.dp),
+                tint = if (picking) (if (app.maket.ui.theme.isExpressive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer)
+                    else if (app.maket.ui.theme.isExpressive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         NumberField("", alphaPercent(color), { a -> onColor(withAlpha(color, a), "$keyPrefix-alpha") }, Modifier.width(72.dp), min = 0f, max = 100f, suffix = "%")
         if (controls) {

@@ -101,6 +101,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import app.maket.ui.theme.card
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -419,8 +420,9 @@ private fun TemplateCarousel(onPick: (DocTemplate) -> Unit) {
         Box(
             Modifier
                 .fillMaxSize()
+                // M3 carousel items: extra-large (28 dp) masks in both designs; on the plain M3 page a container tone
                 .maskClip(MaterialTheme.shapes.extraLarge)
-                .background(colors.surfaceBright)
+                .background(if (app.maket.ui.theme.isExpressive) colors.surfaceBright else colors.surfaceContainer)
                 .clickable(onClick = { onPick(t) }),
         ) {
             Box(Modifier.fillMaxSize().padding(bottom = 56.dp), contentAlignment = Alignment.Center) {
@@ -516,7 +518,7 @@ private fun SearchView(docs: List<DocumentMeta>, thumbs: Map<String, Document?>,
                         bottomStart = if (i == results.lastIndex) big else small, bottomEnd = if (i == results.lastIndex) big else small,
                     )
                     Row(
-                        Modifier.animateItem().fillMaxWidth().clip(shape).background(colors.surfaceBright)
+                        Modifier.animateItem().fillMaxWidth().then(if (app.maket.ui.theme.isExpressive) Modifier.clip(shape).background(colors.surfaceBright) else Modifier)
                             .clickable { Haptics.play(Haptic.CLICK); onOpen(m.id) }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -692,8 +694,7 @@ private fun DocCard(
         Modifier
             .fillMaxWidth()
             .pressScale(interaction, 0.97f)
-            .clip(RoundedCornerShape(24.dp))
-            .background(cardBg)
+            .card(RoundedCornerShape(24.dp), colors.surfaceBright, color = if (picked) cardBg else null)
             .onRightClick { if (!selecting) menu = true }
             .combinedClickable(
                 interactionSource = interaction,
@@ -820,7 +821,7 @@ private fun ago(t: Long): String {
 @Composable
 private fun EmptyRecents(onExample: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceBright).padding(24.dp),
+        Modifier.fillMaxWidth().card(RoundedCornerShape(24.dp), MaterialTheme.colorScheme.surfaceBright).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         MaketMark(56.dp)
@@ -862,8 +863,7 @@ private fun TemplateCardWide(t: DocTemplate, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .pressScale(interaction, 0.96f)
-            .clip(RoundedCornerShape(24.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .card(RoundedCornerShape(24.dp), MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(interactionSource = interaction, indication = ripple(), onClick = onClick)
             .padding(8.dp),
     ) {

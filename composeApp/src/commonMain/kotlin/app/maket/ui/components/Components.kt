@@ -260,31 +260,7 @@ fun NumberField(
                     scrubbing = false
                 }
             }
-            .then(
-                if (expressiveUi) Modifier
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(colors.surfaceContainerHighest)
-                    .border(
-                        width = if (focused || scrubbing) 2.dp else 0.dp,
-                        color = if (focused || scrubbing) colors.primary else Color.Transparent,
-                        shape = MaterialTheme.shapes.medium,
-                    )
-                // Material 3 filled text field: 4 dp top corners, an active indicator along the bottom
-                // (1 dp on-surface-variant, 2 dp primary while focused)
-                else Modifier
-                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                    .background(colors.surfaceContainerHighest)
-                    .drawWithContent {
-                        drawContent()
-                        val active = focused || scrubbing
-                        val t = (if (active) 2.dp else 1.dp).toPx()
-                        drawRect(
-                            if (!enabled) colors.onSurface.copy(alpha = 0.38f) else if (active) colors.primary else colors.onSurfaceVariant,
-                            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - t),
-                            size = androidx.compose.ui.geometry.Size(size.width, t),
-                        )
-                    }
-            ),
+            .then(fieldContainer(focused || scrubbing, enabled)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -335,6 +311,36 @@ fun NumberField(
             Text(suffix, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(end = 10.dp))
         }
     }
+}
+
+/**
+ * The container of a compact input. Expressive: a tonal box with medium corners and a 2 dp primary outline while
+ * active. Material 3: the filled text field — 4 dp top corners and an active indicator along the bottom
+ * (1 dp on-surface-variant, 2 dp primary while focused).
+ */
+@Composable
+fun fieldContainer(active: Boolean, enabled: Boolean = true): Modifier {
+    val colors = MaterialTheme.colorScheme
+    return if (app.maket.ui.theme.isExpressive) Modifier
+        .clip(MaterialTheme.shapes.medium)
+        .background(colors.surfaceContainerHighest)
+        .border(
+            width = if (active) 2.dp else 0.dp,
+            color = if (active) colors.primary else Color.Transparent,
+            shape = MaterialTheme.shapes.medium,
+        )
+    else Modifier
+        .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+        .background(colors.surfaceContainerHighest)
+        .drawWithContent {
+            drawContent()
+            val t = (if (active) 2.dp else 1.dp).toPx()
+            drawRect(
+                if (!enabled) colors.onSurface.copy(alpha = 0.38f) else if (active) colors.primary else colors.onSurfaceVariant,
+                topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - t),
+                size = androidx.compose.ui.geometry.Size(size.width, t),
+            )
+        }
 }
 
 /** Parses numbers and simple arithmetic like "100+20", "50*2", "1,5". */
