@@ -230,7 +230,7 @@ fun HomeScreen(
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.nestedScroll(fabScroll).nestedScroll(scroll.nestedScrollConnection),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = app.maket.ui.theme.pageColor(),
             // Same Pixel header as Settings: the big title slides up into the bar as you scroll
             topBar = {
                 app.maket.ui.components.PixelTopBar("Noderaft", null, scroll) {
@@ -458,7 +458,7 @@ private fun SearchView(docs: List<DocumentMeta>, thumbs: Map<String, Document?>,
     val q = query.trim()
     val results = docs.filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
         .let { if (byName) it.sortedBy { d -> d.name.lowercase() } else it.sortedByDescending { d -> d.updatedAt } }
-    Surface(color = colors.surfaceContainer, modifier = Modifier.fillMaxSize()) {
+    Surface(color = app.maket.ui.theme.pageColor(), modifier = Modifier.fillMaxSize()) {
         Column(Modifier.statusBarsPadding().imePadding()) {
             // M3 search bar: a full pill with back and clear
             Row(
@@ -936,7 +936,7 @@ private fun HomeNavBar(selected: Int, onSelect: (Int) -> Unit) {
 @Composable
 private fun HomeRail(selected: Int, onSelect: (Int) -> Unit, onCreate: () -> Unit) {
     androidx.compose.material3.NavigationRail(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = app.maket.ui.theme.pageColor(),
         header = {
             androidx.compose.material3.FloatingActionButton(
                 onClick = onCreate,

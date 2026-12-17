@@ -110,6 +110,7 @@ fun isDark(mode: ThemeMode): Boolean = when (mode) {
 fun MaketTheme(
     mode: ThemeMode = ThemeMode.SYSTEM,
     dynamic: Boolean = false,
+    expressive: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val dark = isDark(mode)
@@ -140,18 +141,41 @@ fun MaketTheme(
     androidx.compose.runtime.SideEffect {
         app.maket.platform.onWindowColors(scheme.surfaceContainer.toArgbLong(), scheme.onSurface.toArgbLong(), scheme.surface.luminance() < 0.5f)
     }
-    // Calmer corners than the M3 Expressive defaults: rounded where it helps, never everything a pill
-    MaterialTheme(
-        colorScheme = scheme, typography = typography, content = content,
-        shapes = androidx.compose.material3.Shapes(
-            extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
-            small = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-            medium = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-            large = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-            extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-        ),
-    )
+    // The M3 shape scale (both designs share it; Expressive adds fuller shapes on top in its own components)
+    androidx.compose.runtime.CompositionLocalProvider(LocalExpressive provides expressive) {
+        MaterialTheme(
+            colorScheme = scheme, typography = typography, content = content,
+            shapes = androidx.compose.material3.Shapes(
+                extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
+                small = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                medium = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                large = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+            ),
+        )
+    }
 }
+
+/** Which design the interface follows: Material 3 (false) or Material 3 Expressive (true). Chosen in Settings. */
+val LocalExpressive = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** True in the Material 3 Expressive design, false in the strict Material 3 one. */
+val isExpressive: Boolean
+    @Composable @androidx.compose.runtime.ReadOnlyComposable get() = LocalExpressive.current
+
+/**
+ * Bars and sheets over the canvas. The canvas is a neutral grey, so the chrome takes the tone that stands
+ * clearly apart from it: the lowest container (white) in light, a high container in dark.
+ */
+@Composable @androidx.compose.runtime.ReadOnlyComposable
+fun chromeColor(): Color {
+    val c = MaterialTheme.colorScheme
+    return if (c.surface.luminance() < 0.5f) c.surfaceContainerHigh else c.surfaceContainerLowest
+}
+
+/** The background of a full page: surface in Material 3, the container tone Expressive lists sit on. */
+@Composable @androidx.compose.runtime.ReadOnlyComposable
+fun pageColor(): Color = if (LocalExpressive.current) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface
 
 private fun Color.toArgbLong(): Long = toArgb().toLong() and 0xFFFFFFFFL
 
@@ -215,3 +239,13 @@ fun accentScheme(accent: Long, dark: Boolean): ColorScheme {
 @Composable
 fun designScheme(dynamic: Boolean): ColorScheme =
     (if (dynamic) app.maket.platform.dynamicColorScheme(false) else null) ?: LavenderLight
+
+/** A floating group of buttons over the canvas: a full pill in Expressive, a large (16 dp) rounded box in Material 3. */
+@Composable @androidx.compose.runtime.ReadOnlyComposable
+fun floatingBarShape(): androidx.compose.ui.graphics.Shape =
+    if (LocalExpressive.current) androidx.compose.foundation.shape.CircleShape else androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+
+/** A floating card over the canvas: extra-large corners in Expressive, the M3 card's medium (12 dp) in Material 3. */
+@Composable @androidx.compose.runtime.ReadOnlyComposable
+fun floatingCardShape(): androidx.compose.ui.graphics.Shape =
+    if (LocalExpressive.current) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.medium

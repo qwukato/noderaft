@@ -263,7 +263,9 @@ class EditorState(initial: Document) {
     /** Corner highlighted in the Corners section (per-corner radius). */
     var cornerFocus by mutableStateOf<Int?>(null)
     /** W/H fields keep proportions (the chain between them). */
-    var lockAspect by mutableStateOf(false)
+    /** The chain is per layer (like Figma): on when every selected layer keeps its proportions. */
+    val lockAspect: Boolean get() = selectedNodes.let { l -> l.isNotEmpty() && l.all { it.lockAspect } }
+    fun toggleLockAspect() { val on = !lockAspect; updateSelected { it.copy(lockAspect = on) } }
     /** Shape builder session (regions made by overlapping shapes and lines). */
     var shapeBuilder by mutableStateOf<ShapeBuilderSession?>(null)
     /** Space covered by floating chrome, in px — used when fitting content to the screen. */
@@ -1361,7 +1363,8 @@ class EditorState(initial: Document) {
         // Components scale in any direction; Shift keeps the proportions
         // Locked proportions (the chain in W / H) hold on the canvas too — but not for library components, which
         // lay themselves out at any size
-        val keepAspect = shift || (lockAspect && dragStartNodes.none { it.id in dragIds && (it.libKey != null || it.mainId != null) })
+        // The chain belongs to the layer itself (only the ones it was turned on for keep their proportions)
+        val keepAspect = shift || dragStartNodes.filter { it.id in dragIds }.let { l -> l.isNotEmpty() && l.all { it.lockAspect } }
         if (keepAspect && w0 > 0.01f && h0 > 0.01f) {
             val aspect = w0 / h0
             val nw = abs(r - l)
@@ -1401,7 +1404,19 @@ class EditorState(initial: Document) {
             if (hy == -1) ys += origin.y + t
             if (hy == 1) ys += origin.y + b
             val cur = Rect(origin.x + min(l, r), origin.y + min(t, b), origin.x + max(l, r), origin.y + max(t, b))
-            val snap = if (keepAspect) SnapResult(0f, 0f, emptyList()) else computeSnap(cur, xs, ys, cands)
+            // With locked proportions the magnets still work: the edge that comes closest to a target snaps, and the
+            // other side follows from the aspect
+            val snap = if (!keepAspect) computeSnap(cur, xs, ys, cands) else {
+                val sX = if (xs.isNotEmpty()) computeSnap(cur, xs, emptyList(), cands) else null
+                val sY = if (ys.isNotEmpty()) computeSnap(cur, emptyList(), ys, cands) else null
+                val okX = sX != null && sX.dx != 0f
+                val okY = sY != null && sY.dy != 0f
+                when {
+                    okX && (!okY || abs(sX!!.dx) <= abs(sY!!.dy)) -> sX!!
+                    okY -> sY!!
+                    else -> SnapResult(0f, 0f, emptyList())
+                }
+            }
             setGuidesWithFeedback(snap.guides)
             // A snapped edge lands exactly on its target (rounding it afterwards left half-pixel gaps)
             val sx = snap.dx != 0f
@@ -1412,6 +1427,18 @@ class EditorState(initial: Document) {
             if (hx == 1) r = px(origin.x + r + snap.dx, sx) - origin.x
             if (hy == -1) t = px(origin.y + t + snap.dy, sy) - origin.y
             if (hy == 1) b = px(origin.y + b + snap.dy, sy) - origin.y
+            if (keepAspect && w0 > 0.01f && h0 > 0.01f) {
+                // Rounding / snapping moved one side: bring the other back to the exact proportions
+                val aspect = w0 / h0
+                val byWidth = if (sx) true else if (sy) false else hx != 0
+                if (byWidth) {
+                    val th = abs(r - l) / aspect * (if (b - t >= 0f) 1f else -1f)
+                    when (hy) { -1 -> t = b - th; 1 -> b = t + th; else -> { t = h0 / 2f - th / 2f; b = h0 / 2f + th / 2f } }
+                } else {
+                    val tw = abs(b - t) * aspect * (if (r - l >= 0f) 1f else -1f)
+                    when (hx) { -1 -> l = r - tw; 1 -> r = l + tw; else -> { l = w0 / 2f - tw / 2f; r = w0 / 2f + tw / 2f } }
+                }
+            }
         } else if (single != null && !keepAspect && abs(rot / 90f - (rot / 90f).roundToInt()) < 0.001f) {
             // Turned a quarter, half (a vertical flip) or three quarters: the box is still square to the page, so its
             // edges snap like any other — found in world space, then brought back into the layer's own axes

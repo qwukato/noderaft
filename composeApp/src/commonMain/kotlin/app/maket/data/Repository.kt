@@ -36,6 +36,8 @@ data class AppSettings(
     val propertiesWidth: Float = 320f,
     /** The prototype mode's first-steps card was closed. */
     val protoCoachDone: Boolean = false,
+    /** Interface design: false = Material 3 (strict, calm), true = Material 3 Expressive. */
+    val expressiveUi: Boolean = false,
 )
 
 object Repository {

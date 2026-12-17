@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -186,6 +187,7 @@ fun NumberField(
     onFocus: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val expressiveUi = app.maket.ui.theme.isExpressive
     val focusManager = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf(TextFieldValue(fmt(value))) }
@@ -258,12 +260,30 @@ fun NumberField(
                     scrubbing = false
                 }
             }
-            .clip(MaterialTheme.shapes.medium)
-            .background(colors.surfaceContainerHighest)
-            .border(
-                width = if (focused || scrubbing) 2.dp else 0.dp,
-                color = if (focused || scrubbing) colors.primary else Color.Transparent,
-                shape = MaterialTheme.shapes.medium,
+            .then(
+                if (expressiveUi) Modifier
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(colors.surfaceContainerHighest)
+                    .border(
+                        width = if (focused || scrubbing) 2.dp else 0.dp,
+                        color = if (focused || scrubbing) colors.primary else Color.Transparent,
+                        shape = MaterialTheme.shapes.medium,
+                    )
+                // Material 3 filled text field: 4 dp top corners, an active indicator along the bottom
+                // (1 dp on-surface-variant, 2 dp primary while focused)
+                else Modifier
+                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                    .background(colors.surfaceContainerHighest)
+                    .drawWithContent {
+                        drawContent()
+                        val active = focused || scrubbing
+                        val t = (if (active) 2.dp else 1.dp).toPx()
+                        drawRect(
+                            if (!enabled) colors.onSurface.copy(alpha = 0.38f) else if (active) colors.primary else colors.onSurfaceVariant,
+                            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - t),
+                            size = androidx.compose.ui.geometry.Size(size.width, t),
+                        )
+                    }
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -472,6 +492,25 @@ fun ConnectedActions(
     rotations: Map<Int, Float> = emptyMap(),
 ) {
     val colors = MaterialTheme.colorScheme
+    if (!app.maket.ui.theme.isExpressive) {
+        // Material 3: equal outlined buttons (12 dp corners), icon over label, 8 dp apart
+        Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.forEachIndexed { i, (icon, label, action) ->
+                Column(
+                    Modifier.weight(1f).height(72.dp).clip(MaterialTheme.shapes.medium)
+                        .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.medium)
+                        .clickable { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); action() },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(icon, null, Modifier.size(24.dp).then(rotations[i]?.let { r -> Modifier.graphicsLayer { rotationZ = r } } ?: Modifier), tint = colors.onSurfaceVariant)
+                    Spacer(Modifier.height(4.dp))
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        return
+    }
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         items.forEachIndexed { i, (icon, label, action) ->
             val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -550,6 +589,34 @@ fun ConnectedIcons(
     container: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
 ) {
     val colors = MaterialTheme.colorScheme
+    if (!app.maket.ui.theme.isExpressive) {
+        // Material 3: standard icon buttons (40 dp round state layer, no container); a selected one is a
+        // tonal toggle, a destructive one is tinted error
+        Row(modifier, horizontalArrangement = if (fill) Arrangement.SpaceEvenly else Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
+            items.forEach { it ->
+                Box((if (fill) Modifier.weight(1f) else Modifier.width(itemWidth)).height(height), contentAlignment = Alignment.Center) {
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                        tooltip = { PlainTooltip { Text(it.label) } },
+                        state = rememberTooltipState(),
+                    ) {
+                        val bg by androidx.compose.animation.animateColorAsState(if (it.selected) colors.secondaryContainer else Color.Transparent, label = "m3ib")
+                        val fg = when { it.selected -> colors.onSecondaryContainer; it.danger -> colors.error; else -> colors.onSurfaceVariant }
+                        Box(
+                            Modifier.size(40.dp).clip(CircleShape).background(bg)
+                                .then(if (it.enabled) Modifier.slideTarget("ci:" + it.label, it.onClick) else Modifier)
+                                .clickable(enabled = it.enabled) { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); it.onClick() }
+                                .semantics { contentDescription = it.label },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(it.icon, null, Modifier.size(24.dp), tint = fg.copy(alpha = if (it.enabled) 1f else 0.38f))
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         items.forEachIndexed { i, it ->
             val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }

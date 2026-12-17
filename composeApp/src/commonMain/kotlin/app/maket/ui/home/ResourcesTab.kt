@@ -93,7 +93,7 @@ fun ResourcesTab(bottom: Dp, onCreate: (app.maket.model.DocTemplate) -> Unit = {
     var renamingStyle by remember { mutableStateOf<app.maket.model.SavedStyle?>(null) }
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        containerColor = colors.surfaceContainer,
+        containerColor = app.maket.ui.theme.pageColor(),
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         topBar = { PixelTopBar(tr("Resources", "Ресурсы"), null, scroll) },
     ) { padding ->

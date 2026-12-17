@@ -67,8 +67,8 @@ class ScreenshotTest {
     }
 
     @Composable
-    private fun Themed(dark: Boolean = false, content: @Composable () -> Unit) {
-        MaketTheme(mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
+    private fun Themed(dark: Boolean = false, expressive: Boolean = false, content: @Composable () -> Unit) {
+        MaketTheme(mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT, expressive = expressive) {
             Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) { content() }
         }
     }
@@ -369,6 +369,37 @@ class ScreenshotTest {
     @Test
     fun settingsPhone() = shot("settings_phone", 412 * 2, 1300 * 2, 2f) {
         Themed { SettingsScreen(AppSettings(), {}, {}) }
+    }
+
+    // ---- The same key screens in the Material 3 Expressive design
+    @Test
+    fun settingsPhoneExpressive() = shot("settings_phone_e", 412 * 2, 1300 * 2, 2f) {
+        Themed(expressive = true) { SettingsScreen(AppSettings(expressiveUi = true), {}, {}) }
+    }
+
+    @Test
+    fun editorPhoneExpressive() = shot("editor_phone_e", 412 * 2, 900 * 2, 2f) {
+        Themed(expressive = true) { EditorScreen(fitted(), AppSettings(showHints = true, expressiveUi = true), {}, {}, {}) }
+    }
+
+    @Test
+    fun editorPhoneDockExpressive() = shot("editor_phone_dock_e", 412 * 2, 900 * 2, 2f) {
+        Themed(expressive = true) { EditorScreen(fitted(), AppSettings(showHints = false, expressiveUi = true), {}, {}, {}, initialSelection = setOf(idOf("Hero card")), initialDockOpen = true) }
+    }
+
+    @Test
+    fun editorPhoneDarkExpressive() = shot("editor_phone_dark_e", 412 * 2, 900 * 2, 2f) {
+        Themed(dark = true, expressive = true) { EditorScreen(fitted(), AppSettings(showHints = false, expressiveUi = true), {}, {}, {}, initialSelection = setOf(idOf("Title"))) }
+    }
+
+    @Test
+    fun homePhoneExpressive() = shot("home_phone_e", 412 * 2, 1100 * 2, 2f) {
+        Themed(expressive = true) {
+            HomeScreen(
+                docs = listOf(DocumentMeta("missing", "Landing page", System.currentTimeMillis() - 7_200_000)),
+                loaded = true, onOpen = {}, onCreate = {}, onOpenExample = {}, onRename = { _, _ -> }, onDuplicate = {}, onDelete = {}, settings = AppSettings(expressiveUi = true), onSettingsChange = {},
+            )
+        }
     }
 
     /** Every library component drawn large, 12 per sheet, to review details. */

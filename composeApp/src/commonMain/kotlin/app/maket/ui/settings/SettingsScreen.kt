@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Code
@@ -78,7 +79,7 @@ fun SettingsScreen(
     if (onBack != null) PlatformBackHandler(true, onBack)
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = app.maket.ui.theme.pageColor(),
         contentWindowInsets = if (onBack == null) androidx.compose.foundation.layout.WindowInsets(0) else androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
         topBar = { app.maket.ui.components.PixelTopBar(tr("Settings", "Настройки"), onBack, scroll) },
     ) { padding ->
@@ -144,6 +145,22 @@ fun SettingsScreen(
                                 settings.dynamicColor,
                             ) { onChange(settings.copy(dynamicColor = it)) }
                         }
+                    }
+                    // Last in Appearance: which design the whole interface follows
+                    item {
+                        SegmentedItem(
+                            tr("Interface design", "Дизайн интерфейса"),
+                            supporting = if (settings.expressiveUi) tr("Bolder shapes, connected button groups, floating toolbars and springy motion", "Выразительные формы, соединённые группы кнопок, плавающие панели и пружинная анимация")
+                                else tr("Strict and calm: standard app bars, segmented buttons, lists and cards", "Строгий и спокойный: обычные панели, сегментированные кнопки, списки и карточки"),
+                            icon = Icons.Outlined.AutoAwesome,
+                            below = {
+                                ConnectedToggle(
+                                    listOf("Material 3", "M3 Expressive"),
+                                    if (settings.expressiveUi) 1 else 0,
+                                    { onChange(settings.copy(expressiveUi = it == 1)) },
+                                )
+                            },
+                        )
                     }
                 }
                 SegmentedGroup(color = MaterialTheme.colorScheme.surfaceBright, title = tr("Editor", "Редактор")) {

@@ -335,6 +335,7 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
         }
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { state.dockHeight = 0f } }
+    val expressiveUi = app.maket.ui.theme.isExpressive
     Surface(
         modifier = modifier
             .widthIn(max = 640.dp)
@@ -343,8 +344,9 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
             .graphicsLayer { translationY = dragY },
         // M3 standard bottom sheet: edge to edge, 28 dp top corners, level-1 elevation
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        color = colors.surfaceContainerLow,
-        shadowElevation = 2.dp,
+        // The chrome tone: stands apart from the grey canvas (surface-container-low melted into it)
+        color = app.maket.ui.theme.chromeColor(),
+        shadowElevation = 3.dp,
     ) {
         Column(Modifier.navigationBarsPadding()) {
             // Drag handle — swipe down (or tap) to hide
@@ -380,17 +382,40 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                         maxLines = 1,
                     )
                 }
-                // Actions as one connected group of tonal squircles, the close button set apart
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    DockAction(Icons.Outlined.ContentCopy, tr("Duplicate", "Дублировать"), RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 6.dp, bottomEnd = 6.dp)) { state.duplicate() }
-                    DockAction(Icons.Outlined.Delete, tr("Delete", "Удалить"), RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp)) { state.deleteSelection() }
+                if (expressiveUi) {
+                    // Actions as one connected group of tonal squircles, the close button set apart
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        DockAction(Icons.Outlined.ContentCopy, tr("Duplicate", "Дублировать"), RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 6.dp, bottomEnd = 6.dp)) { state.duplicate() }
+                        DockAction(Icons.Outlined.Delete, tr("Delete", "Удалить"), RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp)) { state.deleteSelection() }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    DockAction(Icons.Outlined.KeyboardArrowDown, tr("Hide properties", "Скрыть свойства"), CircleShape) { state.dockOpen = false }
+                } else {
+                    // Material 3: standard icon buttons
+                    app.maket.ui.components.TipIconButton(Icons.Outlined.ContentCopy, tr("Duplicate", "Дублировать"), { state.duplicate() })
+                    app.maket.ui.components.TipIconButton(Icons.Outlined.Delete, tr("Delete", "Удалить"), { state.deleteSelection() })
+                    app.maket.ui.components.TipIconButton(Icons.Outlined.KeyboardArrowDown, tr("Hide properties", "Скрыть свойства"), { state.dockOpen = false })
                 }
-                Spacer(Modifier.width(8.dp))
-                DockAction(Icons.Outlined.KeyboardArrowDown, tr("Hide properties", "Скрыть свойства"), CircleShape) { state.dockOpen = false }
             }
             Spacer(Modifier.height(8.dp))
-            // Property tabs
-            LazyRow(
+            // Property tabs. Material 3: secondary scrollable tabs (a label each, an underline under the open one)
+            if (!expressiveUi) {
+                androidx.compose.material3.SecondaryScrollableTabRow(
+                    selectedTabIndex = sections.indexOf(active).coerceAtLeast(0),
+                    containerColor = Color.Transparent,
+                    edgePadding = 4.dp,
+                    divider = { androidx.compose.material3.HorizontalDivider(color = colors.outlineVariant) },
+                ) {
+                    sections.forEach { sec ->
+                        androidx.compose.material3.Tab(
+                            selected = sec == active,
+                            onClick = { Haptics.play(Haptic.TICK); state.dockSection = sec },
+                            text = { Text(sec.title(n), maxLines = 1, softWrap = false) },
+                            selectedContentColor = colors.onSurface, unselectedContentColor = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else LazyRow(
                 modifier = Modifier.fadingEdges(horizontal = true, start = 16.dp, end = 24.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1574,7 +1599,7 @@ private fun LayoutBody(state: EditorState, n: Node, count: Int) {
         val lockBg by animateColorAsState(if (state.lockAspect) lockColors.secondaryContainer else Color.Transparent, label = "lock")
         Box(
             Modifier.size(36.dp).clip(CircleShape).background(lockBg)
-                .clickable(enabled = !textBox) { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); state.lockAspect = !state.lockAspect }
+                .clickable(enabled = !textBox) { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); state.toggleLockAspect() }
                 .semantics { contentDescription = tr("Keep proportions", "Сохранять пропорции") },
             contentAlignment = Alignment.Center,
         ) {

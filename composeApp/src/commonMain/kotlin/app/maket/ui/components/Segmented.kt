@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -65,6 +67,25 @@ fun SegmentedGroup(
     content: SegmentedScope.() -> Unit,
 ) {
     val scope = SegmentedScope().apply(content)
+    if (!app.maket.ui.theme.isExpressive) {
+        // Material 3: a list in one outlined card (12 dp corners), rows split by full-bleed dividers
+        val c = MaterialTheme.colorScheme
+        Column(modifier.fillMaxWidth()) {
+            if (title != null) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = c.primary, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
+            }
+            Column(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(c.surface)
+                    .border(1.dp, c.outlineVariant, MaterialTheme.shapes.medium),
+            ) {
+                scope.items.forEachIndexed { i, item ->
+                    if (i > 0) androidx.compose.material3.HorizontalDivider(color = c.outlineVariant)
+                    item()
+                }
+            }
+        }
+        return
+    }
     Column(modifier.fillMaxWidth()) {
         if (title != null) {
             Text(
@@ -102,15 +123,21 @@ fun SegmentedItem(
     below: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val e = app.maket.ui.theme.isExpressive
     Column(
         modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable { Haptics.play(Haptic.TICK); onClick() } else Modifier)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            // M3 list item: 16 dp sides, 8 dp (one line) / 12 dp (two+ lines) top and bottom
+            .padding(horizontal = 16.dp, vertical = if (e) 14.dp else if (supporting != null) 12.dp else 8.dp),
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
             if (leading != null) {
                 leading()
+                Spacer(Modifier.width(16.dp))
+            } else if (icon != null && !e) {
+                // Material 3: a plain 24 dp leading icon
+                Icon(icon, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
                 Spacer(Modifier.width(16.dp))
             } else if (icon != null) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
@@ -119,7 +146,7 @@ fun SegmentedItem(
                 Spacer(Modifier.width(16.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                Text(title, style = if (e) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge, color = colors.onSurface)
                 if (supporting != null) {
                     Text(supporting, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
@@ -152,6 +179,39 @@ fun ConnectedToggle(
     extra: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    if (!app.maket.ui.theme.isExpressive) {
+        // Material 3 segmented buttons: one outlined pill, 40 dp, equal segments; the chosen one is tonal with a check
+        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+                options.forEachIndexed { i, label ->
+                    val on = i == selected
+                    val ic = icons?.getOrNull(i)
+                    androidx.compose.material3.SegmentedButton(
+                        selected = on,
+                        onClick = { if (!on) { Haptics.play(Haptic.TICK); onSelect(i) } },
+                        shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, options.size),
+                        modifier = Modifier.height(minOf(height, 40.dp).coerceAtLeast(32.dp)),
+                        icon = {
+                            // With several segments the check would crowd the label: the tonal fill says it alone
+                            if (ic != null) androidx.compose.material3.SegmentedButtonDefaults.Icon(on) { Icon(ic, null, Modifier.size(18.dp)) }
+                            else if (options.size <= 3 && label.isNotEmpty()) androidx.compose.material3.SegmentedButtonDefaults.Icon(on)
+                        },
+                        label = {
+                            if (label.isNotEmpty()) {
+                                val st = MaterialTheme.typography.labelLarge
+                                androidx.compose.foundation.text.BasicText(
+                                    label, style = st.copy(color = androidx.compose.material3.LocalContentColor.current), maxLines = 1,
+                                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = st.fontSize, stepSize = 0.5.sp),
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+            if (extra != null) { Spacer(Modifier.width(8.dp)); extra() }
+        }
+        return
+    }
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
         options.forEachIndexed { i, label ->
             val on = i == selected
@@ -218,9 +278,11 @@ fun PixelTopBar(
     title: String,
     onBack: (() -> Unit)?,
     scroll: androidx.compose.material3.TopAppBarScrollBehavior,
-    container: Color = MaterialTheme.colorScheme.surfaceContainer,
+    container: Color? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    if (!app.maket.ui.theme.isExpressive) { M3LargeTopBar(title, onBack, scroll, container, actions); return }
+    val container = container ?: MaterialTheme.colorScheme.surfaceContainer
     val colors = MaterialTheme.colorScheme
     val density = androidx.compose.ui.platform.LocalDensity.current
     val expanded = 136.dp
@@ -259,6 +321,59 @@ fun PixelTopBar(
                 scaleX = sc; scaleY = sc
                 translationX = androidx.compose.ui.unit.lerp(24.dp, if (onBack != null) 68.dp else 20.dp, e).toPx()
                 translationY = androidx.compose.ui.unit.lerp(expanded - 16.dp - 44.dp, (collapsed - 44.dp * (22f / 36f)) / 2, e).toPx()
+            },
+        )
+    }
+}
+
+/**
+ * Material 3 large top app bar: 152 dp expanded (headline-medium title at the bottom, 16 dp in),
+ * 64 dp collapsed (title large next to a plain navigation icon). Surface while expanded, surface container
+ * once content scrolls under it.
+ */
+@Composable
+private fun M3LargeTopBar(
+    title: String,
+    onBack: (() -> Unit)?,
+    scroll: androidx.compose.material3.TopAppBarScrollBehavior,
+    container: Color?,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val expanded = 152.dp
+    val collapsed = 64.dp
+    val limit = with(density) { (collapsed - expanded).toPx() }
+    androidx.compose.runtime.SideEffect {
+        if (scroll.state.heightOffsetLimit != limit) scroll.state.heightOffsetLimit = limit
+    }
+    val f = scroll.state.collapsedFraction.coerceIn(0f, 1f)
+    val h = androidx.compose.ui.unit.lerp(expanded, collapsed, f)
+    val bg = container ?: androidx.compose.ui.graphics.lerp(colors.surface, colors.surfaceContainer, (f * 3f).coerceAtMost(1f))
+    val big = MaterialTheme.typography.headlineMedium
+    val small = MaterialTheme.typography.titleLarge
+    Box(Modifier.fillMaxWidth().background(bg).statusBarsPadding().height(h)) {
+        if (onBack != null) {
+            Box(Modifier.padding(start = 4.dp, top = 8.dp)) {
+                androidx.compose.material3.IconButton(onClick = { Haptics.play(Haptic.CLICK); onBack() }) {
+                    Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, app.maket.ui.tr("Back", "Назад"), tint = colors.onSurface)
+                }
+            }
+        }
+        Row(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
+        val ratio = small.fontSize.value / big.fontSize.value
+        val lineH = with(density) { big.lineHeight.toDp() }
+        Text(
+            title, style = big, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(end = 64.dp).graphicsLayer {
+                val k = scroll.state.collapsedFraction.coerceIn(0f, 1f)
+                val e = k * k * (3f - 2f * k)
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                val sc = 1f + (ratio - 1f) * e
+                scaleX = sc; scaleY = sc
+                // Expanded: 16 dp from the start, 28 dp above the bottom; collapsed: after the icon (56 dp) or at 16 dp
+                translationX = androidx.compose.ui.unit.lerp(16.dp, if (onBack != null) 56.dp else 16.dp, e).toPx()
+                translationY = androidx.compose.ui.unit.lerp(expanded - 28.dp - lineH, (collapsed - lineH * ratio) / 2, e).toPx()
             },
         )
     }

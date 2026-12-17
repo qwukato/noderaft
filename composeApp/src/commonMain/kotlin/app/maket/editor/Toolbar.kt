@@ -66,6 +66,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -134,6 +136,7 @@ fun Tool.hint(): String = when (this) {
 @Composable
 fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit, size: Dp = 48.dp) {
     val colors = MaterialTheme.colorScheme
+    if (!app.maket.ui.theme.isExpressive) { M3ToolButton(icon, label, selected, onClick, size); return }
     val interaction = remember { MutableInteractionSource() }
     val indicator by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 700f), label = "ind")
     val fg by animateColorAsState(if (selected) colors.onPrimary else colors.onSurfaceVariant, Motion.effects(), label = "fg")
@@ -170,6 +173,30 @@ fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () 
     }
 }
 
+/**
+ * Material 3 toggle icon button: a 48 dp target with a 40 dp round state layer; the chosen tool is filled with
+ * secondary container (no bounce, no shape change).
+ */
+@Composable
+private fun M3ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit, size: Dp) {
+    val colors = MaterialTheme.colorScheme
+    val bg by animateColorAsState(if (selected) colors.secondaryContainer else Color.Transparent, Motion.effects(), label = "m3tb")
+    val fg by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, Motion.effects(), label = "m3tf")
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+    ) {
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(bg)
+                    .clickable { Haptics.play(Haptic.TICK); onClick() },
+                contentAlignment = Alignment.Center,
+            ) { Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(24.dp)) }
+        }
+    }
+}
+
 private sealed interface ToolItem {
     data class T(val tool: Tool) : ToolItem
     data object Cursor : ToolItem
@@ -196,7 +223,10 @@ private fun GroupToolButton(icon: ImageVector, label: String, selected: Boolean,
     val colors = MaterialTheme.colorScheme
     Box {
         ToolButton(icon, label, selected, onClick)
-        val tint by animateColorAsState(if (selected) colors.onPrimary else colors.onSurfaceVariant, Motion.effects(), label = "mark")
+        val tint by animateColorAsState(
+            if (!selected) colors.onSurfaceVariant else if (app.maket.ui.theme.isExpressive) colors.onPrimary else colors.onSecondaryContainer,
+            Motion.effects(), label = "mark",
+        )
         Canvas(Modifier.align(Alignment.BottomEnd).padding(end = 9.dp, bottom = 9.dp).size(6.dp)) {
             val p = androidx.compose.ui.graphics.Path().apply {
                 moveTo(size.width, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close()
@@ -210,7 +240,7 @@ private fun GroupToolButton(icon: ImageVector, label: String, selected: Boolean,
 @Composable
 fun ToolVariantsBar(state: EditorState) {
     if (state.tool == Tool.SELECT) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 3.dp) {
+        Surface(shape = app.maket.ui.theme.floatingBarShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp) {
             Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 SelectMode.entries.forEach { m ->
                     ToolButton(m.icon(), m.label, state.selectMode == m, {
@@ -234,7 +264,7 @@ fun ToolVariantsBar(state: EditorState) {
 
 @Composable
 private fun SubToolbar(tools: List<Tool>, state: EditorState, onPick: (Tool) -> Unit) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 3.dp) {
+    Surface(shape = app.maket.ui.theme.floatingBarShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp) {
         Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
             tools.forEach { t -> ToolButton(t.icon(), t.tooltip(), state.tool == t, { onPick(t) }, size = 44.dp) }
         }
@@ -292,63 +322,82 @@ fun BottomBar(
     val toolsList = rememberLazyListState()
     val selectionList = rememberLazyListState()
     val atStart by rememberUpdatedState(!(if (showSelection) selectionList else toolsList).canScrollBackward)
+    val swipeMod = if (edgeSwipe == null) Modifier
+        else Modifier
+            .pointerInput(edgeSwipe) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    edgeSwipe.armToolbarGesture(atStart)
+                }
+            }
+            .nestedScroll(edgeSwipe.toolbarConnection)
+    val done = showSelection || state.editingPathId != null
+    // Tools ↔ selection actions ↔ point tools: one bar that morphs between its shapes
+    val barContent: @Composable () -> Unit = {
+        val pointMode = state.editingPathId != null
+        AnimatedContent(
+            targetState = if (pointMode) 2 else if (showSelection) 1 else 0,
+            transitionSpec = { fadeIn(Motion.effects()).togetherWith(fadeOut(Motion.effects())).using(SizeTransform(clip = false) { _, _ -> Motion.intSizeSmooth }) },
+            label = "bar",
+        ) { mode ->
+            when (mode) {
+                2 -> PointToolsRow(state)
+                1 -> SelectionActions(state, moreMenu, selectionList)
+                else -> ToolsRow(state, expanded, onInsertImage, toolsList)
+            }
+        }
+    }
+    val fab: @Composable (docked: Boolean) -> Unit = { docked ->
+        val fabInteraction = remember { MutableInteractionSource() }
+        FloatingActionButton(
+            onClick = {
+                Haptics.play(Haptic.CLICK)
+                when {
+                    state.editingPathId != null -> state.finishPen()
+                    showSelection -> state.clearSelection()
+                    else -> onInsert()
+                }
+            },
+            containerColor = if (done) colors.primary else colors.primaryContainer,
+            contentColor = if (done) colors.onPrimary else colors.onPrimaryContainer,
+            interactionSource = fabInteraction,
+            // Docked in the M3 bottom app bar the FAB sits flat in it; floating (Expressive) it keeps its lift
+            elevation = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.bottomAppBarFabElevation() else androidx.compose.material3.FloatingActionButtonDefaults.elevation(),
+            modifier = if (docked) Modifier else Modifier.pressScale(fabInteraction, 0.9f),
+        ) {
+            AnimatedContent(
+                targetState = done,
+                transitionSpec = {
+                    (fadeIn(Motion.effects()) + scaleIn(Motion.fastSpatial(), initialScale = 0.6f))
+                        .togetherWith(fadeOut(Motion.effects()) + scaleOut(targetScale = 0.6f))
+                },
+                label = "fab",
+            ) { sel ->
+                if (sel) Icon(Icons.Outlined.Check, tr("Done", "Готово"))
+                else Icon(Icons.Outlined.Add, tr("Insert", "Добавить"))
+            }
+        }
+    }
+    if (!app.maket.ui.theme.isExpressive) {
+        // Material 3 bottom app bar: docked edge to edge, 80 dp over the navigation bar, icon buttons from 4 dp in
+        // and the FAB 16 dp from the end
+        Surface(color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp, modifier = modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().height(80.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).then(swipeMod)) { barContent() }
+                Spacer(Modifier.width(8.dp))
+                fab(true)
+            }
+        }
+        return
+    }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints {
             val maxBar = maxWidth - 56.dp - 12.dp
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(shape = CircleShape, color = colors.surfaceContainerHigh, shadowElevation = 4.dp, modifier = Modifier.widthIn(max = maxBar).height(64.dp)
-                    .then(
-                        if (edgeSwipe == null) Modifier
-                        else Modifier
-                            .pointerInput(edgeSwipe) {
-                                awaitEachGesture {
-                                    awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                                    edgeSwipe.armToolbarGesture(atStart)
-                                }
-                            }
-                            .nestedScroll(edgeSwipe.toolbarConnection)
-                    )) {
-                    // Tools ↔ selection actions ↔ point tools: one bar that morphs between its shapes
-                    val pointMode = state.editingPathId != null
-                    AnimatedContent(
-                        targetState = if (pointMode) 2 else if (showSelection) 1 else 0,
-                        transitionSpec = { fadeIn(Motion.effects()).togetherWith(fadeOut(Motion.effects())).using(SizeTransform(clip = false) { _, _ -> Motion.intSizeSmooth }) },
-                        label = "bar",
-                    ) { mode ->
-                        when (mode) {
-                            2 -> PointToolsRow(state)
-                            1 -> SelectionActions(state, moreMenu, selectionList)
-                            else -> ToolsRow(state, expanded, onInsertImage, toolsList)
-                        }
-                    }
+                Surface(shape = app.maket.ui.theme.floatingBarShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 4.dp, modifier = Modifier.widthIn(max = maxBar).height(64.dp).then(swipeMod)) {
+                    barContent()
                 }
-                val fabInteraction = remember { MutableInteractionSource() }
-                FloatingActionButton(
-                    onClick = {
-                        Haptics.play(Haptic.CLICK)
-                        when {
-                            state.editingPathId != null -> state.finishPen()
-                            showSelection -> state.clearSelection()
-                            else -> onInsert()
-                        }
-                    },
-                    containerColor = if (showSelection || state.editingPathId != null) colors.primary else colors.primaryContainer,
-                    contentColor = if (showSelection || state.editingPathId != null) colors.onPrimary else colors.onPrimaryContainer,
-                    interactionSource = fabInteraction,
-                    modifier = Modifier.pressScale(fabInteraction, 0.9f),
-                ) {
-                    AnimatedContent(
-                        targetState = showSelection || state.editingPathId != null,
-                        transitionSpec = {
-                            (fadeIn(Motion.effects()) + scaleIn(Motion.fastSpatial(), initialScale = 0.6f))
-                                .togetherWith(fadeOut(Motion.effects()) + scaleOut(targetScale = 0.6f))
-                        },
-                        label = "fab",
-                    ) { sel ->
-                        if (sel) Icon(Icons.Outlined.Check, tr("Done", "Готово"))
-                        else Icon(Icons.Outlined.Add, tr("Insert", "Добавить"))
-                    }
-                }
+                fab(false)
             }
         }
     }

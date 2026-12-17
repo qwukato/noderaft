@@ -390,8 +390,10 @@ fun EditorScreen(
                     }
 
                     // ---------------- floating top chrome
+                    val expressiveUi = app.maket.ui.theme.isExpressive
                     Column(
-                        Modifier.fillMaxWidth().statusBarsPadding().padding(top = 12.dp),
+                        // Expressive: floating groups under the status bar; Material 3: an app bar from the very top
+                        Modifier.fillMaxWidth().then(if (expressiveUi) Modifier.statusBarsPadding().padding(top = 12.dp) else Modifier),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         FloatingTopBar(
@@ -452,33 +454,36 @@ fun EditorScreen(
                     }
 
                     // ---------------- floating bottom chrome
+                    // Expressive: everything floats 16 dp in; Material 3: the app bar is docked edge to edge at the
+                    // bottom and only the things above it float
                     Column(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp, start = 16.dp, end = 16.dp),
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                            .then(if (expressiveUi) Modifier.navigationBarsPadding().padding(bottom = 16.dp, start = 16.dp, end = 16.dp) else Modifier),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        SwipeableSnackbarHost(snackbar, Modifier.align(Alignment.CenterHorizontally))
+                        SwipeableSnackbarHost(snackbar, Modifier.align(Alignment.CenterHorizontally).then(if (expressiveUi) Modifier else Modifier.padding(horizontal = 16.dp)))
 
                         // A tap on ⊕: the frames to connect to, in a strip
                         AnimatedVisibility(
                             state.prototypeMode && state.protoPick != null,
                             enter = fadeIn(Motion.effects()) + slideInVertically(Motion.intOffsetSmooth) { it / 2 },
                             exit = fadeOut(Motion.effects()) + slideOutVertically(Motion.intOffsetSmooth) { it / 2 },
-                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                            modifier = Modifier.align(Alignment.CenterHorizontally).then(if (expressiveUi) Modifier else Modifier.padding(horizontal = 16.dp)),
                         ) { ConnectPicker(state, app.maket.ui.components.lingering(state.protoPick)) }
                         AnimatedVisibility(
                             state.shapeBuilder != null,
                             enter = fadeIn(Motion.effects()),
                             exit = fadeOut(Motion.effects()),
-                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                            modifier = Modifier.align(Alignment.CenterHorizontally).then(if (expressiveUi) Modifier else Modifier.padding(horizontal = 16.dp)),
                         ) { ShapeBuilderBar(state) }
                         AnimatedVisibility(
                             state.editingPathId != null,
                             enter = fadeIn(Motion.effects()),
                             exit = fadeOut(Motion.effects()),
-                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                            modifier = Modifier.align(Alignment.CenterHorizontally).then(if (expressiveUi) Modifier else Modifier.padding(horizontal = 16.dp)),
                         ) { PointEditBar(state) }
                         // Fixed-height slot: layers + zoom, or shape variants — swapping never moves the bar below
-                        Box(Modifier.fillMaxWidth().height(52.dp)) {
+                        Box(Modifier.fillMaxWidth().then(if (expressiveUi) Modifier else Modifier.padding(horizontal = 16.dp)).height(52.dp)) {
                             val variants = !(hasSelection && !expanded) && (state.tool in ShapeTools || state.tool in DrawTools || (state.tool == Tool.SELECT && state.cursorVariants))
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = !variants,
@@ -634,6 +639,10 @@ private fun FloatingTopBar(
 ) {
     var more by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
+    if (!app.maket.ui.theme.isExpressive) {
+        M3EditorTopBar(state, expanded, settings, onSettingsChange, onBack, onRename, onPages, onShortcuts, onInsertImage)
+        return
+    }
     // M3 Expressive: two floating groups — where you are (back + file/page) and what you can do (undo, redo, more)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp),
@@ -767,8 +776,98 @@ private fun FloatingTopBar(
 
 @Composable
 private fun FloatingPill(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 3.dp, tonalElevation = 1.dp, modifier = modifier.height(56.dp)) {
+    // Same tone and lift as the floating toolbar at the bottom, so top and bottom read as one set over the canvas
+    Surface(shape = CircleShape, color = app.maket.ui.theme.chromeColor(), shadowElevation = 4.dp, modifier = modifier.height(56.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, content = content)
+    }
+}
+
+/**
+ * Material 3 small top app bar for the editor: 64 dp under the status bar, edge to edge, in the chrome tone with a
+ * low shadow. Navigation icon, the file (and page, which opens the pages), then undo · redo · overflow as standard
+ * icon buttons. The overflow is a plain M3 menu.
+ */
+@Composable
+private fun M3EditorTopBar(
+    state: EditorState,
+    expanded: Boolean,
+    settings: AppSettings,
+    onSettingsChange: (AppSettings) -> Unit,
+    onBack: () -> Unit,
+    onRename: () -> Unit,
+    onPages: () -> Unit,
+    onShortcuts: () -> Unit,
+    onInsertImage: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    var more by remember { mutableStateOf(false) }
+    Surface(color = app.maket.ui.theme.chromeColor(), shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            app.maket.ui.components.Tip(tr("Back to files", "К файлам")) {
+                androidx.compose.material3.IconButton(onClick = { Haptics.play(Haptic.CLICK); onBack() }) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back to files", "К файлам"))
+                }
+            }
+            Column(
+                Modifier.weight(1f).padding(start = 4.dp).clip(MaterialTheme.shapes.small).clickable(onClick = onPages)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Text(state.document.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(state.page.name, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                }
+            }
+            app.maket.ui.components.Tip(tr("Undo", "Отменить")) {
+                androidx.compose.material3.IconButton(onClick = { state.undo() }, enabled = state.canUndo) { Icon(Icons.AutoMirrored.Outlined.Undo, tr("Undo", "Отменить")) }
+            }
+            app.maket.ui.components.Tip(tr("Redo", "Повторить")) {
+                androidx.compose.material3.IconButton(onClick = { state.redo() }, enabled = state.canRedo) { Icon(Icons.AutoMirrored.Outlined.Redo, tr("Redo", "Повторить")) }
+            }
+            if (expanded) app.maket.ui.components.Tip(tr("Play", "Запустить")) {
+                androidx.compose.material3.IconButton(onClick = { state.play() }) { Icon(Icons.Outlined.PlayArrow, tr("Play", "Запустить")) }
+            }
+            Box {
+                val slide = app.maket.ui.components.rememberDragMenuState()
+                androidx.compose.material3.IconButton(
+                    onClick = { Haptics.play(Haptic.CLICK); more = true },
+                    modifier = Modifier.slideToMenu(slide, open = { more = true }, close = { more = false }),
+                ) { Icon(Icons.Outlined.MoreVert, tr("More", "Ещё")) }
+                DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    fun act(a: () -> Unit): () -> Unit = { Haptics.play(Haptic.CLICK); more = false; a() }
+                    app.maket.ui.components.DragMenuScope(slide) {
+                        Column(Modifier.width(280.dp).padding(vertical = 8.dp)) {
+                            MenuRow(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), onClick = act { state.play() }) { Shortcut("Ctrl+Alt+↵") }
+                            MenuRow(
+                                Icons.Outlined.TouchApp,
+                                if (state.prototypeMode) tr("Back to design", "Вернуться к дизайну") else tr("Prototype", "Прототип"),
+                                onClick = act { state.setPrototypeMode(!state.prototypeMode) },
+                            ) { Shortcut(if (state.prototypeMode) "Alt+8" else "Alt+9") }
+                            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant)
+                            MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { onRename() })
+                            MenuRow(MaketIcons.Image, tr("Place image", "Картинка"), onClick = act { onInsertImage() })
+                            MenuRow(MaketIcons.Size, tr("Zoom to fit", "Показать всё"), onClick = act { state.zoomToFit() })
+                            MenuRow(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() })
+                            MenuRow(Icons.Outlined.History, tr("Version history", "История версий"), onClick = act { state.versionsOpen = true })
+                            if (isDesktopPlatform) MenuRow(Icons.Outlined.Keyboard, tr("Keyboard shortcuts", "Горячие клавиши"), onClick = act { onShortcuts() })
+                            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant)
+                            CheckItem(tr("Select several", "Выбрать несколько"), state.multiSelect) { state.multiSelect = it; if (it) more = false }
+                            CheckItem(tr("Snap to pixels", "Привязка к пикселям"), settings.snapToPixels) { onSettingsChange(settings.copy(snapToPixels = it)) }
+                            CheckItem(tr("Magnet (snapping)", "Магнит"), settings.smartGuides) { onSettingsChange(settings.copy(smartGuides = it)) }
+                            CheckItem(tr("Frame names", "Названия фреймов"), settings.showFrameNames) { onSettingsChange(settings.copy(showFrameNames = it)) }
+                            CheckItem(tr("Dev mode", "Режим разработчика"), state.devMode) { v ->
+                                state.devMode = v
+                                if (v) { state.dockSection = Section.CODE; if (state.selection.isNotEmpty()) state.dockOpen = true }
+                            }
+                            CheckItem(tr("Tips", "Подсказки"), settings.showHints) { onSettingsChange(settings.copy(showHints = it)) }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -786,7 +885,9 @@ private fun MenuHeader(text: String) {
 @Composable
 private fun CheckItem(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(48.dp).slideTarget(label) { onChange(!checked) }.clickable { Haptics.play(Haptic.TICK); onChange(!checked) }.padding(start = 20.dp, end = 12.dp),
+        Modifier.fillMaxWidth().height(48.dp).slideTarget(label) { onChange(!checked) }.clickable { Haptics.play(Haptic.TICK); onChange(!checked) }
+            // Material 3: the label lines up with the labels of the items that have icons (12 + 24 + 12 dp)
+            .padding(start = if (app.maket.ui.theme.isExpressive) 20.dp else 48.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -949,14 +1050,16 @@ internal fun MenuRow(
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val e = app.maket.ui.theme.isExpressive
+    // Material 3 menu item: 48 dp, 12 dp in, a 24 dp leading icon, 12 dp to the label
     Row(
-        Modifier.fillMaxWidth().height(44.dp)
+        Modifier.fillMaxWidth().height(if (e) 44.dp else 48.dp)
             .then(if (onClick != null) Modifier.slideTarget(label, onClick).clickable(onClick = onClick) else Modifier)
-            .padding(start = 16.dp, end = 8.dp),
+            .padding(start = if (e) 16.dp else 12.dp, end = if (e) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
-        Spacer(Modifier.width(14.dp))
+        Icon(icon, null, Modifier.size(if (e) 20.dp else 24.dp), tint = colors.onSurfaceVariant)
+        Spacer(Modifier.width(if (e) 14.dp else 12.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         trailing?.invoke(this)
     }
@@ -975,7 +1078,7 @@ internal fun InlineIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 private fun ShapeBuilderBar(state: EditorState) {
     val sb = app.maket.ui.components.lingering(state.shapeBuilder)
     val colors = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainerHigh, shadowElevation = 4.dp) {
+    Surface(shape = app.maket.ui.theme.floatingCardShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 4.dp) {
         Column(Modifier.padding(vertical = 12.dp).widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 when {
@@ -1006,7 +1109,7 @@ private fun PointEditBar(state: EditorState) {
     val n = app.maket.ui.components.lingering(state.editingPathId)?.let { state.nodeMap[it] } ?: return
     val i = state.editingPoint?.takeIf { it in n.points.indices }
     val pen = state.tool == Tool.PEN
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainerHigh, shadowElevation = 4.dp) {
+    Surface(shape = app.maket.ui.theme.floatingCardShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 4.dp) {
         Column(
             Modifier.widthIn(max = 520.dp).animateContentSize(Motion.intSizeSmooth).padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1123,7 +1226,7 @@ private fun EmptyCanvas(state: EditorState) {
 internal fun ZoomChip(state: EditorState, modifier: Modifier) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        Surface(onClick = { open = true }, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 3.dp, modifier = Modifier.height(48.dp)) {
+        Surface(onClick = { open = true }, shape = app.maket.ui.theme.floatingBarShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp, modifier = Modifier.height(48.dp)) {
             Box(Modifier.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
                 Text("${(state.scale * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
             }
@@ -1441,7 +1544,7 @@ private fun CompactSnackbar(data: androidx.compose.material3.SnackbarData) {
 private fun CanvasControls(state: EditorState, onLayers: () -> Unit, layersOn: Boolean) {
     val colors = MaterialTheme.colorScheme
     var zoomMenu by remember { mutableStateOf(false) }
-    Surface(shape = CircleShape, color = colors.surfaceContainerHigh, shadowElevation = 3.dp, modifier = Modifier.height(56.dp)) {
+    Surface(shape = app.maket.ui.theme.floatingBarShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp, modifier = Modifier.height(56.dp)) {
         // 6 dp inset on every side: the connected group's round ends are concentric with the pill
         Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             app.maket.ui.components.ConnectedIcons(listOf(

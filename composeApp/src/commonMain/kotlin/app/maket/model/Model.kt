@@ -283,6 +283,8 @@ data class Node(
     /** Masks the layers above it in the same parent (Figma "Use as mask"). */
     val isMask: Boolean = false,
     val clip: Boolean = true,
+    /** Constrain proportions (Figma's chain between W and H): this layer keeps its aspect when resized. */
+    val lockAspect: Boolean = false,
     // Text
     val text: String = "",
     val fontSize: Float = 16f,

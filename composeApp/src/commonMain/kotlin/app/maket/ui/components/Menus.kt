@@ -153,8 +153,13 @@ fun DropdownMenu(
     if (expanded && !was[0]) { provider.reset(); room = Int.MAX_VALUE }
     was[0] = expanded
     Popup(popupPositionProvider = provider, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
+        // Material 3: the menu container is extra-small (4 dp corners) on surface container, level-2 shadow;
+        // Expressive keeps the fuller, rounder menu the caller asked for
+        val e = app.maket.ui.theme.isExpressive
         Surface(
-            shape = shape, color = containerColor, shadowElevation = 3.dp, tonalElevation = 2.dp,
+            shape = if (e) shape else MaterialTheme.shapes.extraSmall,
+            color = if (e) containerColor else MaterialTheme.colorScheme.surfaceContainer,
+            shadowElevation = 3.dp, tonalElevation = if (e) 2.dp else 0.dp,
             modifier = Modifier.padding(4.dp).graphicsLayer {
                 val p = progress.value
                 transformOrigin = origin[0]

@@ -168,7 +168,9 @@ fun MorphSheetSurface(
     modifier: Modifier = Modifier,
     halfFraction: Float = 0.55f,
     topGap: Dp = 8.dp,
-    container: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    // Over the canvas the sheet takes the chrome tone (it would vanish into the grey otherwise); modal sheets pass
+    // the M3 surface-container-low over their scrim
+    container: Color = app.maket.ui.theme.chromeColor(),
     content: @Composable ColumnScope.(dragHandle: Modifier) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -195,7 +197,7 @@ fun MorphSheetSurface(
         // M3 bottom sheet: edge to edge, extra-large (28 dp) top corners, square at the bottom edge
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         color = container,
-        shadowElevation = 1.dp,
+        shadowElevation = 3.dp,
     ) {
         Column(
             Modifier

@@ -64,7 +64,7 @@ fun App() {
     // New layers and library pieces follow the wallpaper / Windows accent when dynamic colour is on
     val designScheme = app.maket.ui.theme.designScheme(settings.dynamicColor)
     LaunchedEffect(designScheme) { app.maket.editor.DesignColors.update(designScheme) }
-    MaketTheme(mode = settings.theme, dynamic = settings.dynamicColor) {
+    MaketTheme(mode = settings.theme, dynamic = settings.dynamicColor, expressive = settings.expressiveUi) {
         Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
         app.maket.ui.components.SheetHost {
             var screen by remember { mutableStateOf<Screen>(Screen.Home) }

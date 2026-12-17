@@ -1336,8 +1336,45 @@ fun AnimationPreview(r: Reaction, modifier: Modifier = Modifier) {
 fun PrototypeBar(state: EditorState, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val n = state.selectedNodes.singleOrNull()
+    if (!app.maket.ui.theme.isExpressive) {
+        // Material 3: the same docked bottom app bar as the tools — leave, what is selected, interactions, Play FAB
+        val count = n?.allInteractions?.size ?: 0
+        Surface(color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp, modifier = modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().navigationBarsPadding().height(80.dp).padding(start = 4.dp, end = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                app.maket.ui.components.TipIconButton(Icons.Outlined.Close, tr("Back to design", "Вернуться к дизайну"), { Haptics.play(Haptic.CLICK); state.setPrototypeMode(false) })
+                Column(Modifier.weight(1f).padding(start = 4.dp, end = 8.dp)) {
+                    Text(n?.name ?: tr("Prototype", "Прототип"), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        when {
+                            n == null -> tr("Select a layer to connect", "Выберите слой, чтобы связать")
+                            count == 0 -> tr("Drag ⊕ onto a frame", "Тяните ⊕ на фрейм")
+                            else -> tr("$count interaction" + (if (count == 1) "" else "s"), "Взаимодействий: $count")
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val on = state.dockOpen
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(if (on) colors.secondaryContainer else Color.Transparent)
+                        .clickable { Haptics.play(Haptic.CLICK); state.dockOpen = !on }
+                        .semantics { contentDescription = tr("Interactions", "Взаимодействия") },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.Tune, null, tint = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant) }
+                Spacer(Modifier.width(12.dp))
+                androidx.compose.material3.FloatingActionButton(
+                    onClick = { Haptics.play(Haptic.CLICK); state.play() },
+                    containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
+                    elevation = androidx.compose.material3.FloatingActionButtonDefaults.bottomAppBarFabElevation(),
+                ) { Icon(Icons.Outlined.PlayArrow, tr("Play", "Запустить")) }
+            }
+        }
+        return
+    }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(shape = CircleShape, color = colors.surfaceContainerHigh, shadowElevation = 4.dp, modifier = Modifier.weight(1f, fill = false).height(64.dp)) {
+        Surface(shape = app.maket.ui.theme.floatingBarShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 4.dp, modifier = Modifier.weight(1f, fill = false).height(64.dp)) {
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 app.maket.ui.components.TipIconButton(Icons.Outlined.Close, tr("Back to design", "Вернуться к дизайну"), { Haptics.play(Haptic.CLICK); state.setPrototypeMode(false) })
                 Column(
@@ -1432,7 +1469,7 @@ fun ConnectPicker(state: EditorState, fromId: String?, modifier: Modifier = Modi
         Haptics.play(Haptic.CONFIRM)
         state.toast(text)
     }
-    Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerHigh, shadowElevation = 6.dp, modifier = modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(28.dp), color = app.maket.ui.theme.chromeColor(), shadowElevation = 6.dp, modifier = modifier.widthIn(max = 640.dp).fillMaxWidth()) {
         Column(Modifier.padding(vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(36.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
@@ -1541,7 +1578,7 @@ fun ProtoCoach(state: EditorState, onDone: () -> Unit, modifier: Modifier = Modi
         tr("Press Play and try it", "Нажмите «Запустить» и попробуйте") to false,
     )
     val active = steps.indexOfFirst { !it.second }.let { if (it < 0) 2 else it }
-    Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHigh, shadowElevation = 3.dp, modifier = modifier.widthIn(max = 520.dp)) {
+    Surface(shape = app.maket.ui.theme.floatingCardShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp, modifier = modifier.widthIn(max = 520.dp)) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.TouchApp, null, Modifier.size(20.dp), tint = colors.primary)
