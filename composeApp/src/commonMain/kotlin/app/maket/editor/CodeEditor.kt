@@ -562,7 +562,7 @@ fun CodeEditorScreen(state: EditorState, nodeId: String, html: Boolean, onClose:
 @Composable
 private fun EditorPane(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, html: Boolean, wrap: Boolean, history: CodeHistory, focus: FocusRequester) {
     Box(
-        Modifier.fillMaxSize().padding(horizontal = 8.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+        Modifier.fillMaxSize().padding(horizontal = 8.dp).clip(app.maket.ui.theme.rounded(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .clickable(interactionSource = null, indication = null) { runCatching { focus.requestFocus() } },
     ) {
         CodeArea(value, onChange, html, wrap, history, focus, Modifier.fillMaxSize())
@@ -577,7 +577,7 @@ private fun PreviewPane(html: String, device: Int, onDevice: (Int) -> Unit) {
             Modifier.padding(horizontal = 8.dp), height = 36.dp,
         )
         Spacer(Modifier.height(8.dp))
-        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+        Box(Modifier.fillMaxWidth().weight(1f).clip(app.maket.ui.theme.rounded(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
             app.maket.platform.HtmlPreview(html, Modifier.fillMaxSize())
         }
     }

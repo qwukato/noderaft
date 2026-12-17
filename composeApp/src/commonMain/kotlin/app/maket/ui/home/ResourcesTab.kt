@@ -318,7 +318,7 @@ private fun GoogleFontsSheet(onDismiss: () -> Unit) {
                 ) {
                     Text(name, fontFamily = fam ?: FontFamily.Default, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     when (st) {
-                        1 -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        1 -> app.maket.ui.components.Busy(Modifier, 20.dp)
                         2 -> Icon(Icons.Outlined.CheckCircle, tr("Installed", "Установлен"), tint = colors.primary)
                         3 -> Text(tr("Not found", "Не найден"), style = MaterialTheme.typography.labelMedium, color = colors.error)
                         else -> Icon(Icons.Outlined.CloudDownload, tr("Download", "Скачать"), tint = colors.onSurfaceVariant)
@@ -371,7 +371,7 @@ private fun FontPairings() {
                     },
                     trailing = {
                         when {
-                            busy[key] == true -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            busy[key] == true -> app.maket.ui.components.Busy(Modifier, 20.dp)
                             installed -> Icon(Icons.Outlined.CheckCircle, tr("Installed", "Установлены"), tint = colors.primary)
                             else -> IconButton(onClick = {
                                 Haptics.play(Haptic.CLICK)

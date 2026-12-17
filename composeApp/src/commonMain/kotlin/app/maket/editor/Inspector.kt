@@ -639,7 +639,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = { Haptics.play(Haptic.TICK); onChange(it) })
+        app.maket.ui.components.AppSwitch(checked = checked, onCheckedChange = { Haptics.play(Haptic.TICK); onChange(it) })
     }
 }
 

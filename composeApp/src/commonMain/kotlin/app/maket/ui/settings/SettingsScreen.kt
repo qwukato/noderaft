@@ -220,7 +220,7 @@ private fun SwitchRowItem(icon: ImageVector, title: String, subtitle: String, ch
     SegmentedItem(
         title, supporting = subtitle, icon = icon,
         onClick = { onChange(!checked) },
-        trailing = { Switch(checked = checked, onCheckedChange = { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); onChange(it) }) },
+        trailing = { app.maket.ui.components.AppSwitch(checked = checked, onCheckedChange = { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); onChange(it) }) },
     )
 }
 

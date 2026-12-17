@@ -483,7 +483,7 @@ fun HtmlPreviewSheet(state: EditorState, frameId: String, onDismiss: () -> Unit)
         )
         Spacer(Modifier.height(12.dp))
         val html = remember(frameId, w, state.devAdaptive, state.nodes, state.document.devCode) { state.pageHtml(frameId, widths[w]) }
-        Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+        Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth().weight(1f).clip(app.maket.ui.theme.rounded(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
             app.maket.platform.HtmlPreview(html, Modifier.fillMaxSize())
         }
     }

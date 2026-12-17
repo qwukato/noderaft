@@ -307,7 +307,7 @@ private fun SavedGrid(state: EditorState, query: String, compact: Boolean, onClo
     val nothingYet = state.document.components.isEmpty() && state.mainComponents().isEmpty()
     if (nothingYet) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(72.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(72.dp).clip(app.maket.ui.theme.rounded(24.dp, 16.dp)).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
                 Icon(MaketIcons.Components, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
             }
             Text(tr("Make your own components", "Создавайте свои компоненты"), style = MaterialTheme.typography.titleMedium)

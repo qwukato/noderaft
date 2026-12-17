@@ -312,7 +312,7 @@ private fun MaterialIconsTab(state: EditorState, query: String, compact: Boolean
                             }
                         }
                         1 -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            app.maket.ui.components.Busy(Modifier, 20.dp)
                             Spacer(Modifier.width(12.dp))
                             Text(tr("Loading the list…", "Загружаю список…"), color = colors.onSurfaceVariant)
                         }
@@ -379,7 +379,7 @@ private fun SymbolTile(name: String, style: Int, fill: Boolean, onPick: (Path) -
                     scale(k, k, Offset.Zero) { drawPath(p, tint) }
                 }
             } else if (!failed) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 1.5.dp)
+                app.maket.ui.components.Busy(Modifier, 16.dp)
             }
         }
         TileLabel(name.replace('_', ' '))

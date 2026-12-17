@@ -260,7 +260,7 @@ internal fun StyleTile(title: String, look: Node, enabled: Boolean, onLongClick:
     Column(
         Modifier
             .pressScale(interaction, 0.95f)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(app.maket.ui.theme.rounded(20.dp))
             .background(colors.surfaceContainer)
             .then(if (onLongClick != null) Modifier.onRightClick { onLongClick() } else Modifier)
                 .combinedClickable(

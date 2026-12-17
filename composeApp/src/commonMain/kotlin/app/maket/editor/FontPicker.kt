@@ -208,7 +208,7 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
                             },
                             trailing = {
                                 when {
-                                    busy == name -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    busy == name -> app.maket.ui.components.Busy(Modifier, 20.dp)
                                     have -> Icon(Icons.Outlined.Check, null, tint = colors.primary)
                                     else -> Icon(Icons.Outlined.CloudDownload, null, tint = colors.onSurfaceVariant)
                                 }
@@ -291,7 +291,7 @@ private fun IosFontsHeader(state: EditorState, scope: kotlinx.coroutines.Corouti
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     LaunchedEffect(Unit) { IosFonts.ensure() }
     Column(
-        Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+        Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(app.maket.ui.theme.rounded(24.dp))
             .background(colors.surfaceContainerHigh).padding(16.dp),
     ) {
         Text(tr("San Francisco and New York", "San Francisco и New York"), style = MaterialTheme.typography.titleMedium)

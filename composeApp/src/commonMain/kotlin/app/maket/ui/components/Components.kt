@@ -655,7 +655,9 @@ fun ConnectedIcons(
             val fg = when { it.selected -> colors.onPrimary; it.danger -> colors.onErrorContainer; else -> colors.onSurface }
             // Long-press (or hover) shows what the button does
             // The sizing box is the Row's own child (a weight inside the tooltip wrapper would be lost)
-            Box((if (fill) Modifier.weight(1f) else Modifier.width(itemWidth)).height(height)) {
+            // Button group: the pressed button swells and its neighbours give way (M3 Expressive)
+            val swell by androidx.compose.animation.core.animateFloatAsState(if (pressed) 1f else 0f, app.maket.ui.Motion.fastSpatial(), label = "swell")
+            Box((if (fill) Modifier.weight(1f + 0.18f * swell) else Modifier.width(itemWidth + 8.dp * swell)).height(height)) {
             TooltipBox(
                 positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
                 tooltip = { PlainTooltip { Text(it.label) } },

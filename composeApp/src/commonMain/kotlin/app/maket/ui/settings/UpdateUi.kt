@@ -93,7 +93,7 @@ fun UpdateCard(onOpen: () -> Unit = {}) {
                     )
                 }
                 if (!available) {
-                    if (Updates.checking) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                    if (Updates.checking) app.maket.ui.components.Busy(Modifier, 24.dp)
                     else IconButton(onClick = { Haptics.play(Haptic.TICK); scope.launch { Updates.check() } }) {
                         Icon(Icons.Outlined.Refresh, tr("Check for updates", "Проверить обновления"))
                     }
@@ -171,7 +171,7 @@ fun UpdateBanner(visible: Boolean, onOpen: () -> Unit, onClose: () -> Unit) {
     AnimatedVisibility(visible, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
         Surface(
             onClick = { Haptics.play(Haptic.CLICK); onOpen() },
-            shape = RoundedCornerShape(24.dp), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
+            shape = app.maket.ui.theme.rounded(24.dp), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
         ) {
             Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {

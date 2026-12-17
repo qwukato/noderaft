@@ -129,7 +129,7 @@ internal fun VariablesSheet(state: EditorState) {
             )
             vars.forEach { v ->
                 var name by remember(v.id) { mutableStateOf(v.name) }
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(20.dp)).background(colors.surfaceContainerHigh).padding(12.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(app.maket.ui.theme.rounded(20.dp)).background(colors.surfaceContainerHigh).padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BasicTextField(
                             name, { name = it; state.renameVar(v.id, it) }, singleLine = true,

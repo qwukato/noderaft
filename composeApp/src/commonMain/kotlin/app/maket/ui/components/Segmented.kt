@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -110,11 +111,17 @@ fun SegmentedGroup(
                     bottomStart = if (i == n - 1) outer else inner,
                     bottomEnd = if (i == n - 1) outer else inner,
                 )
-                Box(Modifier.fillMaxWidth().clip(shape).background(color)) { item() }
+                // Each row knows its place, so its icon takes its own expressive shape and tone
+                androidx.compose.runtime.CompositionLocalProvider(LocalSegmentIndex provides (title?.length ?: 0) + i) {
+                    Box(Modifier.fillMaxWidth().clip(shape).background(color)) { item() }
+                }
             }
         }
     }
 }
+
+/** The position of a row inside its segmented group (drives the Expressive icon shape and tone). */
+val LocalSegmentIndex = androidx.compose.runtime.compositionLocalOf { 0 }
 
 /** One row of a segmented list: tonal icon, title, supporting text and a trailing control. */
 @Composable
@@ -130,10 +137,12 @@ fun SegmentedItem(
 ) {
     val colors = MaterialTheme.colorScheme
     val e = app.maket.ui.theme.isExpressive
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     Column(
         modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable { Haptics.play(Haptic.TICK); onClick() } else Modifier)
+            .then(if (onClick != null) Modifier.clickable(interactionSource = interaction, indication = ripple()) { Haptics.play(Haptic.TICK); onClick() } else Modifier)
             // M3 list item: 16 dp sides, 8 dp (one line) / 12 dp (two+ lines) top and bottom
             .padding(horizontal = 16.dp, vertical = if (e) 14.dp else if (supporting != null) 12.dp else 8.dp),
     ) {
@@ -146,8 +155,13 @@ fun SegmentedItem(
                 Icon(icon, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
                 Spacer(Modifier.width(16.dp))
             } else if (icon != null) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
-                    Icon(icon, null, Modifier.size(22.dp), tint = colors.onSecondaryContainer)
+                // Expressive: the icon sits in a shape of the M3 Expressive set (cookie, clover, soft pentagon…) in one
+                // of the container tones; pressing the row morphs it toward a circle with a little turn
+                val idx = LocalSegmentIndex.current
+                val tones = listOf(colors.primaryContainer to colors.onPrimaryContainer, colors.secondaryContainer to colors.onSecondaryContainer, colors.tertiaryContainer to colors.onTertiaryContainer)
+                val (bgc, fgc) = tones[idx % tones.size]
+                ShapeAvatar(UiShapes.Avatars[idx % UiShapes.Avatars.size], bgc, pressed) {
+                    Icon(icon, null, Modifier.size(22.dp), tint = fgc)
                 }
                 Spacer(Modifier.width(16.dp))
             }
@@ -326,7 +340,8 @@ fun PixelTopBar(
     }
     val f = scroll.state.collapsedFraction.coerceIn(0f, 1f)
     val h = androidx.compose.ui.unit.lerp(expanded, collapsed, f)
-    val big = MaterialTheme.typography.headlineLarge.copy(fontSize = 36.sp, lineHeight = 44.sp)
+    // Expressive: the emphasized display style (heavier) for the big title
+    val big = MaterialTheme.typography.headlineLarge.copy(fontSize = 36.sp, lineHeight = 44.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
     Box(Modifier.fillMaxWidth().background(container).statusBarsPadding().height(h)) {
         if (onBack != null) {
             Box(
@@ -462,4 +477,25 @@ fun TonalChip(
 @Composable
 private fun ProvideLabel(color: Color, label: @Composable () -> Unit) {
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides color) { label() }
+}
+
+
+/**
+ * A switch. Expressive: the thumb carries a check when on (an ✕ when off), as the M3 Expressive switch shows it;
+ * Material 3: the plain switch.
+ */
+@Composable
+fun AppSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier) {
+    val e = app.maket.ui.theme.isExpressive
+    androidx.compose.material3.Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        thumbContent = if (!e) null else ({
+            Icon(
+                if (checked) androidx.compose.material.icons.Icons.Outlined.Check else androidx.compose.material.icons.Icons.Outlined.Close,
+                null, Modifier.size(androidx.compose.material3.SwitchDefaults.IconSize),
+            )
+        }),
+    )
 }

@@ -166,7 +166,7 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
             // This device
             val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(0.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "p")
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.primaryContainer).padding(16.dp),
+                Modifier.fillMaxWidth().clip(app.maket.ui.theme.rounded(24.dp)).background(colors.primaryContainer).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(if (app.maket.platform.isDesktopPlatform) Icons.Outlined.Computer else Icons.Outlined.PhoneAndroid, null, tint = colors.onPrimaryContainer)
@@ -183,8 +183,8 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
             }
             Text(tr("Nearby", "Рядом"), style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
             if (peers.isEmpty()) {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.surfaceBright).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Row(Modifier.fillMaxWidth().clip(app.maket.ui.theme.rounded(20.dp)).background(colors.surfaceBright).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    app.maket.ui.components.Busy(Modifier, 20.dp)
                     Text(
                         if (searched) tr("Looking… Open this screen on the other device too, on the same Wi-Fi.", "Ищем… Откройте этот экран и на другом устройстве, в той же сети Wi-Fi.")
                         else tr("Looking for your devices…", "Ищем ваши устройства…"),
@@ -194,7 +194,7 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
             }
             peers.forEach { p ->
                 val open = openPeer == p.id
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.surfaceBright).animateContentSize()) {
+                Column(Modifier.fillMaxWidth().clip(app.maket.ui.theme.rounded(20.dp)).background(colors.surfaceBright).animateContentSize()) {
                     Row(
                         Modifier.fillMaxWidth().clickable {
                             Haptics.play(Haptic.TICK)
@@ -212,7 +212,7 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
                             Text(if (open) tr("Tap to close", "Нажмите, чтобы свернуть") else tr("Tap to send or get files", "Нажмите, чтобы отправить или забрать файлы"), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                         val syncKey = "sync:${p.id}"
-                        if (busy[syncKey] == true) CircularProgressIndicator(Modifier.padding(horizontal = 12.dp).size(20.dp), strokeWidth = 2.dp)
+                        if (busy[syncKey] == true) app.maket.ui.components.Busy(Modifier.padding(horizontal = 12.dp), 20.dp)
                         else androidx.compose.material3.FilledTonalButton(onClick = {
                             busy[syncKey] = true
                             scope.launch {
@@ -245,7 +245,7 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
                             Spacer(Modifier.height(6.dp))
                             Text(tr("Get from ${p.name}", "Забрать с ${p.name}"), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(8.dp))
                             val theirs = theirFiles[p.id]
-                            if (theirs == null) CircularProgressIndicator(Modifier.padding(8.dp).size(18.dp), strokeWidth = 2.dp)
+                            if (theirs == null) app.maket.ui.components.Busy(Modifier.padding(8.dp), 18.dp)
                             else if (theirs.isEmpty()) Text(tr("No files there", "Там нет файлов"), style = MaterialTheme.typography.bodySmall, color = colors.outline, modifier = Modifier.padding(horizontal = 8.dp))
                             theirs.orEmpty().forEach { m ->
                                 val key = "get:${p.id}:${m.id}"
@@ -304,7 +304,7 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
             // Without Wi-Fi: a .noderaft file through any messenger or cable
             Text(tr("Or with a file", "Или файлом"), style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(start = 8.dp, top = 6.dp))
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.surfaceBright).clickable {
+                Modifier.fillMaxWidth().clip(app.maket.ui.theme.rounded(20.dp)).background(colors.surfaceBright).clickable {
                     picker.launch {
                         val f = app.maket.platform.pickAnyFile(listOf("application/octet-stream", "application/json", "*/*")) ?: return@launch
                         val doc = runCatching { Repository.json.decodeFromString(Document.serializer(), f.second.decodeToString()) }.getOrNull()
@@ -362,7 +362,7 @@ private fun FileRow(name: String, done: Boolean, busy: Boolean, icon: androidx.c
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         when {
-            busy -> CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
+            busy -> app.maket.ui.components.Busy(Modifier.padding(12.dp), 20.dp)
             done -> Icon(Icons.Outlined.CheckCircle, null, Modifier.padding(12.dp), tint = colors.primary)
             else -> app.maket.ui.components.Tip(label) { IconButton(onClick = onClick) { Icon(icon, label, tint = colors.primary) } }
         }

@@ -405,7 +405,7 @@ private fun ProtoSwitch(label: String, checked: Boolean, onChange: (Boolean) -> 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Switch(checked, { Haptics.play(Haptic.TICK); onChange(it) }, Modifier.graphicsLayer { scaleX = 0.85f; scaleY = 0.85f })
+        app.maket.ui.components.AppSwitch(checked, { Haptics.play(Haptic.TICK); onChange(it) }, Modifier.graphicsLayer { scaleX = 0.85f; scaleY = 0.85f })
     }
 }
 

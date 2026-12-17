@@ -272,3 +272,8 @@ fun androidx.compose.ui.Modifier.card(
         .then(if (e) androidx.compose.ui.Modifier else androidx.compose.ui.Modifier.shadow(1.dp, shape))
         .clip(shape).background(color ?: if (e) expressiveColor else c.surfaceContainerLow)
 }
+
+/** Rounded corners that follow the design: [expressive] in M3 Expressive, the M3 token [m3] (a card's 12 dp) otherwise. */
+@Composable @androidx.compose.runtime.ReadOnlyComposable
+fun rounded(expressive: androidx.compose.ui.unit.Dp, m3: androidx.compose.ui.unit.Dp = 12.dp): androidx.compose.ui.graphics.Shape =
+    androidx.compose.foundation.shape.RoundedCornerShape(if (LocalExpressive.current) expressive else m3)

@@ -374,7 +374,7 @@ fun EditorScreen(
                             }
                         )
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
+                            shape = app.maket.ui.theme.rounded(24.dp, 4.dp),
                             color = MaterialTheme.colorScheme.inverseSurface,
                             contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                             shadowElevation = 3.dp,
@@ -891,7 +891,7 @@ private fun CheckItem(label: String, checked: Boolean, onChange: (Boolean) -> Un
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        androidx.compose.material3.Switch(
+        app.maket.ui.components.AppSwitch(
             checked = checked, onCheckedChange = { Haptics.play(Haptic.TICK); onChange(it) },
             modifier = Modifier.graphicsLayer { scaleX = 0.8f; scaleY = 0.8f },
         )
@@ -1508,7 +1508,7 @@ private fun CompactSnackbar(data: androidx.compose.material3.SnackbarData) {
     val colors = MaterialTheme.colorScheme
     val action = data.visuals.actionLabel
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = app.maket.ui.theme.rounded(24.dp, 4.dp),
         color = colors.inverseSurface,
         contentColor = colors.inverseOnSurface,
         shadowElevation = 3.dp,
@@ -1617,7 +1617,7 @@ internal fun NoticeCard(state: EditorState) {
                 val n = last ?: return@AnimatedVisibility
                 val colors = MaterialTheme.colorScheme
                 androidx.compose.material3.Surface(
-                    shape = RoundedCornerShape(24.dp), color = colors.inverseSurface, contentColor = colors.inverseOnSurface, shadowElevation = 6.dp,
+                    shape = app.maket.ui.theme.rounded(24.dp, 4.dp), color = colors.inverseSurface, contentColor = colors.inverseOnSurface, shadowElevation = 6.dp,
                     modifier = Modifier.widthIn(max = 480.dp),
                     onClick = { state.notice = null },
                 ) {

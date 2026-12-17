@@ -74,6 +74,12 @@ import androidx.compose.material3.DropdownMenuItem
 import app.maket.ui.components.slideTarget
 import app.maket.ui.components.slideToMenu
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.CropSquare
+import androidx.compose.material.icons.outlined.CropPortrait
+import androidx.compose.material.icons.outlined.Slideshow
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -169,6 +175,9 @@ fun HomeScreen(
     app.maket.platform.PlatformBackHandler(tab != 0) { tab = 0 }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var creating by remember { mutableStateOf(false) }
+    // M3 Expressive: the FAB opens a FAB menu of templates instead of the chooser sheet
+    var fabMenu by remember { mutableStateOf(false) }
+    app.maket.platform.PlatformBackHandler(fabMenu) { fabMenu = false }
     var searching by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(SortMode.RECENT) }
     var renaming by remember { mutableStateOf<DocumentMeta?>(null) }
@@ -211,7 +220,14 @@ fun HomeScreen(
         modifier = Modifier.weight(1f),
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         bottomBar = { if (!wide) HomeNavBar(tab) { tab = it } },
-        floatingActionButton = { HomeFab(tab == 0 && !wide && !selecting, fabExpanded) { Haptics.play(Haptic.CLICK); creating = true } },
+        floatingActionButton = {
+            val expressiveUi = app.maket.ui.theme.isExpressive
+            HomeFab(
+                tab == 0 && !wide && !selecting, fabExpanded, menuOpen = fabMenu && expressiveUi,
+                onPick = { fabMenu = false; onCreate(it) },
+                onMore = { fabMenu = false; creating = true },
+            ) { Haptics.play(Haptic.CLICK); if (expressiveUi) fabMenu = !fabMenu else creating = true }
+        },
     ) { outer ->
     androidx.compose.animation.AnimatedContent(
         targetState = tab,
@@ -365,6 +381,13 @@ fun HomeScreen(
             }
         }
 
+        // M3 Expressive FAB menu open: a light scrim; a tap anywhere closes it
+        androidx.compose.animation.AnimatedVisibility(fabMenu, Modifier.fillMaxSize(), enter = fadeIn(Motion.effects()), exit = fadeOut(Motion.effects())) {
+            Box(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { fabMenu = false },
+            )
+        }
         // M3 full screen search view
         SearchOverlay(searching, docs, thumbs, outer.calculateBottomPadding(), onClose = { searching = false }, onOpen = { searching = false; onOpen(it) })
     }
@@ -980,30 +1003,98 @@ private fun TemplatesTab(bottom: androidx.compose.ui.unit.Dp, onPick: (DocTempla
 }
 
 @Composable
-private fun HomeFab(visible: Boolean, expanded: Boolean, onClick: () -> Unit) {
+private fun HomeFab(
+    visible: Boolean,
+    expanded: Boolean,
+    menuOpen: Boolean = false,
+    onPick: (DocTemplate) -> Unit = {},
+    onMore: () -> Unit = {},
+    onClick: () -> Unit,
+) {
     AnimatedVisibility(
         visible = visible,
         enter = androidx.compose.animation.scaleIn(Motion.smooth()) + fadeIn(Motion.effects()),
         exit = androidx.compose.animation.scaleOut(Motion.smooth()) + fadeOut(Motion.effects()),
     ) {
-        // Own extended FAB: the label folds with one critically damped spring (no overshoot, no jump in height)
         val colors = MaterialTheme.colorScheme
-        val fold = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntSize>(dampingRatio = 1f, stiffness = 500f)
-        androidx.compose.material3.Surface(
-            onClick = onClick, shape = RoundedCornerShape(16.dp), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
-            shadowElevation = 6.dp,
-        ) {
-            Row(Modifier.height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Add, tr("New design", "Новый дизайн"))
-                AnimatedVisibility(
-                    expanded,
-                    enter = androidx.compose.animation.expandHorizontally(fold, expandFrom = Alignment.Start) + fadeIn(androidx.compose.animation.core.tween(160, delayMillis = 60)),
-                    exit = androidx.compose.animation.shrinkHorizontally(fold, shrinkTowards = Alignment.Start) + fadeOut(androidx.compose.animation.core.tween(90)),
+        val e = app.maket.ui.theme.isExpressive
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (e) FabMenuItems(menuOpen, onPick, onMore)
+            // Own extended FAB: the label folds with one critically damped spring (no overshoot, no jump in height).
+            // Expressive FAB menu: opening, it morphs into a round primary close button (shape, colour, icon turn)
+            val open by androidx.compose.animation.core.animateFloatAsState(if (menuOpen) 1f else 0f, Motion.fastSpatial(), label = "fabm")
+            val fold = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntSize>(dampingRatio = 1f, stiffness = 500f)
+            val bg by androidx.compose.animation.animateColorAsState(if (menuOpen) colors.primary else colors.primaryContainer, Motion.effects(), label = "fabbg")
+            val fg by androidx.compose.animation.animateColorAsState(if (menuOpen) colors.onPrimary else colors.onPrimaryContainer, Motion.effects(), label = "fabfg")
+            val interaction = remember { MutableInteractionSource() }
+            androidx.compose.material3.Surface(
+                onClick = onClick,
+                shape = RoundedCornerShape(androidx.compose.ui.unit.lerp(16.dp, 28.dp, open.coerceIn(0f, 1f))),
+                color = bg, contentColor = fg,
+                shadowElevation = 6.dp,
+                interactionSource = interaction,
+                modifier = if (e) Modifier.pressScale(interaction, 0.92f) else Modifier,
+            ) {
+                Row(Modifier.height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Add, tr("New design", "Новый дизайн"), Modifier.graphicsLayer { rotationZ = 135f * open })
+                    AnimatedVisibility(
+                        expanded && !menuOpen,
+                        enter = androidx.compose.animation.expandHorizontally(fold, expandFrom = Alignment.Start) + fadeIn(androidx.compose.animation.core.tween(160, delayMillis = 60)),
+                        exit = androidx.compose.animation.shrinkHorizontally(fold, shrinkTowards = Alignment.Start) + fadeOut(androidx.compose.animation.core.tween(90)),
+                    ) {
+                        Text(
+                            tr("New design", "Новый дизайн"), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
+                            modifier = Modifier.padding(start = 12.dp, end = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * M3 Expressive FAB menu: up to six large pill items stacked over the FAB, in primary container. They pop up one after
+ * another from the FAB (scale + fade on the expressive spring), last item first.
+ */
+@Composable
+private fun FabMenuItems(open: Boolean, onPick: (DocTemplate) -> Unit, onMore: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val items: List<Triple<androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit>> = listOf(
+        Triple(Icons.Outlined.GridView, tr("All templates", "Все шаблоны"), onMore),
+        Triple(Icons.Outlined.Slideshow, tr("Presentation", "Презентация")) { DocTemplates.firstOrNull { it.kind == app.maket.model.TemplateKind.SLIDES }?.let(onPick) },
+        Triple(Icons.Outlined.CropPortrait, tr("Story", "Сторис")) { DocTemplates.firstOrNull { it.kind == app.maket.model.TemplateKind.STORY }?.let(onPick) },
+        Triple(Icons.Outlined.CropSquare, tr("Social post", "Пост")) { DocTemplates.firstOrNull { it.kind == app.maket.model.TemplateKind.POST }?.let(onPick) },
+        Triple(Icons.Outlined.PhoneAndroid, tr("Phone", "Телефон")) { DocTemplates.firstOrNull { it.kind == app.maket.model.TemplateKind.PHONE }?.let(onPick) },
+        Triple(Icons.Outlined.Gesture, tr("Blank canvas", "Пустой холст")) { DocTemplates.firstOrNull { it.kind == app.maket.model.TemplateKind.BLANK }?.let(onPick) },
+    )
+    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+        items.forEachIndexed { i, (icon, label, action) ->
+            // Nearest the FAB appears first
+            val order = items.lastIndex - i
+            AnimatedVisibility(
+                open,
+                enter = fadeIn(androidx.compose.animation.core.tween(120, delayMillis = order * 30)) +
+                    androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 800f), initialScale = 0.4f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)) +
+                    androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 600f), expandFrom = Alignment.Bottom),
+                exit = fadeOut(androidx.compose.animation.core.tween(90)) +
+                    androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(120), targetScale = 0.6f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)) +
+                    androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(160), shrinkTowards = Alignment.Bottom),
+            ) {
+                val interaction = remember { MutableInteractionSource() }
+                androidx.compose.material3.Surface(
+                    onClick = { Haptics.play(Haptic.CLICK); action() },
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
+                    shadowElevation = 3.dp,
+                    interactionSource = interaction,
+                    modifier = Modifier.pressScale(interaction, 0.94f),
                 ) {
-                    Text(
-                        tr("New design", "Новый дизайн"), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
-                        modifier = Modifier.padding(start = 12.dp, end = 4.dp),
-                    )
+                    Row(Modifier.height(56.dp).padding(start = 20.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, null, Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    }
                 }
             }
         }

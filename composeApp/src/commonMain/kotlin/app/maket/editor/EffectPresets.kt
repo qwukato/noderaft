@@ -281,7 +281,7 @@ fun EffectLibrarySheet(state: EditorState, onDismiss: () -> Unit) {
 @Composable
 fun AppliedLooksBar(state: EditorState, applied: List<String>, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    androidx.compose.material3.Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHigh, modifier = modifier.fillMaxWidth()) {
+    androidx.compose.material3.Surface(shape = app.maket.ui.theme.rounded(24.dp), color = colors.surfaceContainerHigh, modifier = modifier.fillMaxWidth()) {
         androidx.compose.foundation.layout.Row(Modifier.padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(applied.size, key = { applied[it] }) { i ->
