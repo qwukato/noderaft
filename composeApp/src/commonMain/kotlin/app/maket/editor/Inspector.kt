@@ -570,8 +570,11 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
                     label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 24.dp, top = 14.dp, bottom = 8.dp),
                 )
-                Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val e = app.maket.ui.theme.isExpressive
+                // Expressive: each group is a segmented card. Material 3: flat sections on the panel, split by dividers
+                Column(Modifier.padding(horizontal = if (e) 8.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(if (e) 2.dp else 0.dp)) {
                     list.forEachIndexed { i, sec ->
+                        if (!e && i > 0) androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                         val outer = 20.dp
                         val inner = 6.dp
                         val shape = RoundedCornerShape(
@@ -579,16 +582,16 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
                             bottomStart = if (i == list.lastIndex) outer else inner, bottomEnd = if (i == list.lastIndex) outer else inner,
                         )
                         val open = sec !in state.foldedSections
-                        Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).animateContentSize(Motion.intSizeSmooth)) {
+                        Column(Modifier.fillMaxWidth().then(if (e) Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainer) else Modifier).animateContentSize(Motion.intSizeSmooth)) {
                             Row(
                                 Modifier.fillMaxWidth()
                                     .clickable { state.foldedSections = if (open) state.foldedSections + sec else state.foldedSections - sec }
                                     .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Box(Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                                if (e) Box(Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
                                     Icon(sec.icon(), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                                }
+                                } else Icon(sec.icon(), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(Modifier.width(10.dp))
                                 Text(sec.title(n), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                                 val rot by androidx.compose.animation.core.animateFloatAsState(if (open) 0f else -90f, label = "fold")

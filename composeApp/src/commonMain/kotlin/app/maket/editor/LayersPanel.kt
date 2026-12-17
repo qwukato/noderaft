@@ -89,6 +89,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -194,20 +196,24 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
                         )
                     }
                 }
-                val bg by androidx.compose.animation.animateColorAsState(if (on) colors.primary else colors.surfaceContainerHighest, label = "msel")
+                val e = app.maket.ui.theme.isExpressive
+                val bg by androidx.compose.animation.animateColorAsState(if (on) (if (e) colors.primary else colors.secondaryContainer) else if (e) colors.surfaceContainerHighest else Color.Transparent, label = "msel")
                 val startR by androidx.compose.animation.core.animateDpAsState(if (on) 6.dp else 18.dp, label = "mselr")
                 Row(
-                    Modifier.height(36.dp)
-                        .clip(RoundedCornerShape(topStart = startR, bottomStart = startR, topEnd = 18.dp, bottomEnd = 18.dp)).background(bg)
+                    Modifier.height(if (e) 36.dp else 32.dp)
+                        // Material 3: a filter chip with a leading icon
+                        .clip(if (e) RoundedCornerShape(topStart = startR, bottomStart = startR, topEnd = 18.dp, bottomEnd = 18.dp) else RoundedCornerShape(8.dp)).background(bg)
+                        .then(if (!e && !on) Modifier.border(1.dp, colors.outlineVariant, RoundedCornerShape(8.dp)) else Modifier)
                         .clickable { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); state.multiSelect = !on }
                         .padding(start = 10.dp, end = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(if (on) Icons.Outlined.Check else MaketIcons.MultiSelect, null, Modifier.size(18.dp), tint = if (on) colors.onPrimary else colors.onSurfaceVariant)
-                    Spacer(Modifier.width(6.dp))
+                    val onFg = if (e) colors.onPrimary else colors.onSecondaryContainer
+                    Icon(if (on) Icons.Outlined.Check else MaketIcons.MultiSelect, null, Modifier.size(18.dp), tint = if (on) onFg else colors.onSurfaceVariant)
+                    Spacer(Modifier.width(if (e) 6.dp else 8.dp))
                     Text(
                         if (on) tr("Done", "Готово") else tr("Select", "Выбрать"),
-                        style = MaterialTheme.typography.labelLarge, color = if (on) colors.onPrimary else colors.onSurface,
+                        style = MaterialTheme.typography.labelLarge, color = if (on) onFg else colors.onSurface,
                     )
                 }
             }
@@ -222,17 +228,20 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
             items(state.document.pages.size, key = { state.document.pages[it].id }) { i ->
                 val p = state.document.pages[i]
                 val selected = p.id == state.pageId
-                val bg by androidx.compose.animation.animateColorAsState(if (selected) colors.secondaryContainer else colors.surfaceContainerHighest, label = "pg")
+                val e = app.maket.ui.theme.isExpressive
+                val bg by androidx.compose.animation.animateColorAsState(if (selected) colors.secondaryContainer else if (e) colors.surfaceContainerHighest else Color.Transparent, label = "pg")
                 Box {
+                    // Material 3: a filter chip (32 dp, 8 dp corners, outlined until chosen)
                     Row(
-                        Modifier.height(36.dp).clip(RoundedCornerShape(12.dp)).background(bg)
+                        Modifier.height(if (e) 36.dp else 32.dp).clip(RoundedCornerShape(if (e) 12.dp else 8.dp)).background(bg)
+                            .then(if (!e && !selected) Modifier.border(1.dp, colors.outlineVariant, RoundedCornerShape(8.dp)) else Modifier)
                             .then(Modifier.onRightClick { pageMenu = p.id } )
                             .combinedClickable(
                                 onClick = { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); state.selectPage(p.id) },
                                 onDoubleClick = { renamingPage = p.id },
                                 onLongClick = { app.maket.ui.Haptics.play(app.maket.ui.Haptic.LONG_PRESS); pageMenu = p.id },
                             )
-                            .padding(horizontal = 14.dp),
+                            .padding(horizontal = if (e) 14.dp else 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -248,8 +257,9 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
                 }
             }
             item {
+                val e = app.maket.ui.theme.isExpressive
                 Box(
-                    Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerHighest)
+                    Modifier.size(if (e) 36.dp else 40.dp).clip(if (e) RoundedCornerShape(12.dp) else CircleShape).background(if (e) colors.surfaceContainerHighest else Color.Transparent)
                         .clickable { app.maket.ui.Haptics.play(app.maket.ui.Haptic.CLICK); state.addPage() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Outlined.Add, tr("New page", "Новая страница"), Modifier.size(20.dp)) }

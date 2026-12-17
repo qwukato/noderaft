@@ -436,6 +436,27 @@ private fun <T> Connected(options: List<T>, value: T?, icon: (T) -> ImageVector,
 @Composable
 fun ModeTabs(state: EditorState, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    if (!app.maket.ui.theme.isExpressive) {
+        // Material 3: primary tabs with icon and label inline, the indicator under the open one
+        androidx.compose.material3.PrimaryTabRow(
+            selectedTabIndex = if (state.prototypeMode) 1 else 0,
+            modifier = modifier.fillMaxWidth(),
+            containerColor = Color.Transparent,
+            divider = { androidx.compose.material3.HorizontalDivider(color = colors.outlineVariant) },
+        ) {
+            listOf(false to (tr("Design", "Дизайн") to Icons.Outlined.Tune), true to (tr("Prototype", "Прототип") to Icons.Outlined.TouchApp)).forEach { (proto, p) ->
+                val on = state.prototypeMode == proto
+                androidx.compose.material3.LeadingIconTab(
+                    selected = on,
+                    onClick = { if (!on) { Haptics.play(Haptic.TICK); state.setPrototypeMode(proto) } },
+                    text = { Text(p.first, maxLines = 1) },
+                    icon = { Icon(p.second, null, Modifier.size(20.dp)) },
+                    selectedContentColor = colors.primary, unselectedContentColor = colors.onSurfaceVariant,
+                )
+            }
+        }
+        return
+    }
     BoxWithConstraints(
         modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp)
             .height(48.dp).clip(CircleShape).background(colors.surfaceContainerHighest).padding(4.dp),
