@@ -165,6 +165,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.maket.data.AppLifecycle
 import app.maket.data.AppSettings
 import app.maket.model.Document
@@ -671,7 +672,11 @@ private fun FloatingTopBar(
                         .clickable(onClick = onPages)
                         .padding(start = 10.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
                 ) {
-                    Text(state.document.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // Shrinks a little before it would be cut (a very long name still ends in …)
+                    androidx.compose.foundation.text.BasicText(
+                        state.document.name, style = MaterialTheme.typography.titleSmall.copy(color = MaterialTheme.colorScheme.onSurface), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = MaterialTheme.typography.titleSmall.fontSize, stepSize = 0.5.sp),
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(state.page.name, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
@@ -820,7 +825,11 @@ private fun M3EditorTopBar(
                 Modifier.weight(1f).padding(start = 4.dp).clip(MaterialTheme.shapes.small).clickable(onClick = onPages)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
-                Text(state.document.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Shrinks a little before it would be cut (a very long name still ends in …)
+                    androidx.compose.foundation.text.BasicText(
+                        state.document.name, style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = MaterialTheme.typography.titleMedium.fontSize, stepSize = 0.5.sp),
+                    )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(state.page.name, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
@@ -1745,8 +1754,10 @@ private fun ZoomBadge(state: EditorState) {
     val pct = (state.scale * 100).roundToInt()
     var shown by remember { mutableStateOf(false) }
     var first by remember { mutableStateOf(true) }
+    val born = remember { kotlin.time.TimeSource.Monotonic.markNow() }
     LaunchedEffect(pct) {
-        if (first) { first = false; return@LaunchedEffect }
+        // Not for the fit that happens as the file opens — only for zooming the user does
+        if (first || born.elapsedNow().inWholeMilliseconds < 1500) { first = false; return@LaunchedEffect }
         shown = true
         kotlinx.coroutines.delay(1200)
         shown = false
