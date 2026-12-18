@@ -348,6 +348,8 @@ data class Node(
     val scrollFixed: Boolean = false,
     /** Prototype: how this frame shows when it is opened as an overlay. */
     val overlay: OverlaySettings? = null,
+    /** On a variation page: the layer of the main page this one mirrors (same place, its own look). */
+    val twin: String? = null,
 ) {
     val isContainer: Boolean get() = type == NodeType.FRAME || type == NodeType.GROUP
 
@@ -447,6 +449,10 @@ data class Page(
     val protoBg: Long = 0L,
     /** Prototype: the device Play mode shows the screens in ("" = none, see [PlayDevice]). */
     val protoDevice: String = "",
+    /** A variation of another page: the same layout as that page, with its own colours, corners and effects. */
+    val variantOf: String? = null,
+    /** Its name within the set of variations ("Light", "Dark"…); empty = the page's name. */
+    val theme: String = "",
 )
 
 /**

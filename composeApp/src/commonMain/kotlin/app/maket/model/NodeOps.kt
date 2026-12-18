@@ -169,6 +169,8 @@ fun List<Node>.copySubtrees(rootIds: Collection<String>, dx: Float = 0f, dy: Flo
         n.copy(
             id = mapping.getValue(n.id),
             parentId = n.parentId?.let { mapping[it] ?: it },
+            // A copy is a new layer of its own, not the mirror of the original's twin
+            twin = null,
             x = n.x + dx,
             y = n.y + dy,
             // Interactions that point inside what's copied point at the copies (like Figma)

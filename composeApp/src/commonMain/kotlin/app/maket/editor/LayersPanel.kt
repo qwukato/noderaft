@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.FlipToFront
 import androidx.compose.material.icons.outlined.LayersClear
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ChangeHistory
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
@@ -246,6 +247,11 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
                             .padding(horizontal = if (e) 14.dp else 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // A variation: a small mark before its name
+                        if (p.variantOf != null) {
+                            Icon(Icons.Outlined.Contrast, null, Modifier.size(14.dp), tint = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
+                            Spacer(Modifier.width(6.dp))
+                        }
                         Text(
                             p.name, style = MaterialTheme.typography.labelLarge,
                             color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, maxLines = 1,
@@ -254,6 +260,7 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
                     DropdownMenu(expanded = pageMenu == p.id, onDismissRequest = { pageMenu = null }, shape = RoundedCornerShape(20.dp), containerColor = colors.surfaceContainerHigh) {
                         MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = { pageMenu = null; renamingPage = p.id })
                         MenuRow(Icons.Outlined.ContentCopy, tr("Duplicate", "Дублировать"), onClick = { pageMenu = null; state.duplicatePage(p.id) })
+                        MenuRow(Icons.Outlined.Contrast, tr("Variations…", "Вариации…"), onClick = { pageMenu = null; if (p.id != state.pageId) state.selectPage(p.id); state.variationsOpen = true })
                         if (state.document.pages.size > 1) MenuRow(Icons.Outlined.Delete, tr("Delete", "Удалить"), onClick = { pageMenu = null; deletingPage = p.id })
                     }
                 }

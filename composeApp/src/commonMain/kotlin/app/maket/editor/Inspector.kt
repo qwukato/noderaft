@@ -405,6 +405,7 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                 }
             }
             Spacer(Modifier.height(8.dp))
+            VariationLookRow(state, Modifier.padding(bottom = 4.dp))
             // Property tabs. Material 3: secondary scrollable tabs, each an icon beside its label, an underline under
             // the open one
             if (!expressiveUi) {
@@ -561,6 +562,7 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
                 val locked = sel.all { it.locked }
                 TipIconButton(if (locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen, if (locked) tr("Unlock", "Разблокировать") else tr("Lock", "Заблокировать"), { state.toggleLocked() })
             }
+            VariationLookRow(state)
             // Sections in labelled groups (Content · Layout · Appearance · Export & more), each group a segmented
             // card; a header click folds a section away. Rare sections start folded.
             val secs = (if (state.devMode) listOf(Section.CODE) else emptyList()) + sectionsFor(sel, sel.size == 1 && state.mainAround(sel[0].id) != null)

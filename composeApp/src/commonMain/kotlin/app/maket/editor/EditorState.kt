@@ -40,6 +40,8 @@ import app.maket.model.scaleKeepingFixed
 import app.maket.model.resizeComponent
 import app.maket.model.normalized
 import app.maket.model.withVariables
+import app.maket.model.withVariationsSynced
+import app.maket.model.withoutPage
 import app.maket.model.displayName
 import app.maket.model.flipped
 import app.maket.model.hitSelf
@@ -491,6 +493,9 @@ class EditorState(initial: Document) {
     /** Desktop property panel: sections folded away (rare ones start folded). */
     var foldedSections by mutableStateOf(setOf(Section.DISTORT, Section.ARRANGE, Section.COLORS))
 
+    /** Variations of the page (same layout, own look): the sheet is open. */
+    var variationsOpen by mutableStateOf(false)
+
     /** Version history: open sheet. */
     var versionsOpen by mutableStateOf(false)
 
@@ -520,14 +525,17 @@ class EditorState(initial: Document) {
         val synced = syncComponents(page.nodes, list, ::fitTexts, lookup)
         val next = (synced?.first ?: list).withVariables(document.varModes, document.colorVars)
         val changed = synced?.second
+        val before = document.pages
+        val pages = before.map {
+            when {
+                it.id == pid -> it.copy(nodes = next)
+                changed != null && it.nodes.any { n -> n.mainId != null && n.mainId in changed } -> it.copy(nodes = it.nodes.syncedWith(changed, ::fitTexts, lookup).normalized())
+                else -> it
+            }
+        }
+        // Variations of this page (or the page it is a variation of) take the same layout
         document = document.copy(
-            pages = document.pages.map {
-                when {
-                    it.id == pid -> it.copy(nodes = next)
-                    changed != null && it.nodes.any { n -> n.mainId != null && n.mainId in changed } -> it.copy(nodes = it.nodes.syncedWith(changed, ::fitTexts, lookup).normalized())
-                    else -> it
-                }
-            },
+            pages = pages.withVariationsSynced(pid, before, document.varModes, document.colorVars),
             updatedAt = nowMillis(),
         )
     }
@@ -2834,7 +2842,8 @@ class EditorState(initial: Document) {
             return
         }
         checkpoint()
-        val pages = document.pages.filterNot { it.id == id }
+        // A main page's variations stay together: the first of them becomes the main page of the rest
+        val pages = document.pages.withoutPage(id)
         document = document.copy(pages = pages, updatedAt = nowMillis())
         if (pageId == id) {
             pageId = pages.first().id

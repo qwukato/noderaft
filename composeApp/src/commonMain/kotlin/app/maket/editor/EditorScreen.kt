@@ -57,6 +57,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.History
@@ -417,6 +418,8 @@ fun EditorScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            // Variations of this page: a quiet switcher, only when there are some
+                            VariationSwitcher(state)
                             AnimatedVisibility(
                                 settings.showHints && !state.prototypeMode,
                                 enter = fadeIn(Motion.effects()) + expandVertically(Motion.intSizeSmooth),
@@ -608,6 +611,7 @@ fun EditorScreen(
     }
     if (state.iconSheetFor != null) IconSwapSheet(state)
     if (state.varsSheet) VariablesSheet(state)
+    if (state.variationsOpen) VariationsSheet(state)
     if (showShortcuts || state.shortcutsOpen) ShortcutsDialog { showShortcuts = false; state.shortcutsOpen = false }
     if (state.quickActionsOpen) QuickActionsDialog(state, ::insertImage, { showShortcuts = true }) { state.quickActionsOpen = false }
     if (state.renamingMany) {
@@ -767,6 +771,7 @@ private fun FloatingTopBar(
                             if (v) { state.dockSection = Section.CODE; if (state.selection.isNotEmpty()) state.dockOpen = true }
                         }
                         CheckItem(tr("Tips", "Подсказки"), settings.showHints) { onSettingsChange(settings.copy(showHints = it)) }
+                        MenuRow(Icons.Outlined.Contrast, tr("Variations", "Вариации"), onClick = act { state.variationsOpen = true })
                         MenuRow(Icons.Outlined.History, tr("Version history", "История версий"), onClick = act { state.versionsOpen = true })
                         if (isDesktopPlatform) {
                             HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = colors.outlineVariant)
@@ -882,6 +887,7 @@ private fun M3EditorTopBar(
                                     MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { onRename() })
                                     MenuRow(MaketIcons.Image, tr("Place image", "Картинка"), onClick = act { onInsertImage() })
                                     MenuRow(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() })
+                                    MenuRow(Icons.Outlined.Contrast, tr("Variations", "Вариации"), onClick = act { state.variationsOpen = true })
                                     MenuRow(Icons.Outlined.History, tr("Version history", "История версий"), onClick = act { state.versionsOpen = true })
                                     if (isDesktopPlatform) MenuRow(Icons.Outlined.Keyboard, tr("Keyboard shortcuts", "Горячие клавиши"), onClick = act { onShortcuts() })
                                 }
