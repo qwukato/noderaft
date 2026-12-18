@@ -246,9 +246,9 @@ fun ConnectedToggle(
     val colors = MaterialTheme.colorScheme
     val e = app.maket.ui.theme.isExpressive
     val h = if (e) height else minOf(height, 40.dp).coerceAtLeast(32.dp)
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    val segments: @Composable (Modifier) -> Unit = { m ->
         FitRow(
-            Modifier.weight(1f), h, if (e) 2.dp else 0.dp,
+            m, h, if (e) 2.dp else 0.dp,
             rowModifier = if (e) Modifier else Modifier.clip(CircleShape).border(1.dp, colors.outline, CircleShape),
         ) {
             options.forEachIndexed { i, label ->
@@ -256,7 +256,18 @@ fun ConnectedToggle(
                 else M3Segment(i, label, icons?.getOrNull(i), i == selected) { onSelect(i) }
             }
         }
-        if (extra != null) { Spacer(Modifier.width(8.dp)); extra() }
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        // In a narrow panel the extra action steps down a line, so the segments keep the whole width
+        if (extra != null && options.size >= 4 && maxWidth < 320.dp) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                segments(Modifier.fillMaxWidth())
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { extra() }
+            }
+        } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            segments(Modifier.weight(1f))
+            if (extra != null) { Spacer(Modifier.width(8.dp)); extra() }
+        }
     }
 }
 
@@ -318,7 +329,7 @@ private fun ExpressiveSegment(i: Int, count: Int, label: String, icon: ImageVect
             .clip(shape)
             .background(bg)
             .clickable(interactionSource = interaction, indication = ripple()) { if (!on) { Haptics.play(Haptic.TICK); onClick() } }
-            .padding(horizontal = 16.dp + grow / 2),
+            .padding(horizontal = (if (count >= 4) 12.dp else 16.dp) + grow / 2),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
