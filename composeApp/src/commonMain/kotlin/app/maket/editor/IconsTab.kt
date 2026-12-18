@@ -411,14 +411,29 @@ fun IconPickerSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) {
 }
 
 
-/** An icon's name under its tile: steps its size down to fit the tile before it would ever be cut. */
+/**
+ * An icon's name under its tile: up to two lines, broken only between words ("content copy", "person.crop.circle").
+ * The size steps down until the longest word fits on a line, so a word is never split or cut.
+ */
 @Composable
 private fun TileLabel(text: String) {
-    // Up to two lines, broken between words ("content copy", "person.crop.circle"), the size stepping down
-    // before anything would be cut
-    androidx.compose.foundation.text.BasicText(
-        text.replace(".", ".\u200B"), Modifier.padding(horizontal = 2.dp), maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
-        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelSmall.fontSize, stepSize = 0.5.sp),
-    )
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val base = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    val shown = text.replace(".", ".\u200B")
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 2.dp), contentAlignment = Alignment.TopCenter) {
+        val avail = constraints.maxWidth
+        val words = text.split(' ', '.')
+        val size = remember(text, avail) {
+            var fs = base.fontSize.value
+            while (fs > 7f) {
+                val st = base.copy(fontSize = fs.sp)
+                val widest = words.maxOf { w -> measurer.measure(w, st).size.width }
+                val lines = measurer.measure(shown, st, constraints = androidx.compose.ui.unit.Constraints(maxWidth = avail)).lineCount
+                if (widest <= avail && lines <= 2) break
+                fs -= 0.5f
+            }
+            fs
+        }
+        Text(shown, style = base.copy(fontSize = size.sp, lineHeight = (size * 1.25f).sp), maxLines = 2, minLines = 2, overflow = TextOverflow.Clip)
+    }
 }

@@ -136,6 +136,11 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                         label = { Text(if (state.libraryIos) "iOS 26" else "Material 3") },
                         trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(18.dp)) },
                         shape = if (app.maket.ui.theme.isExpressive) CircleShape else RoundedCornerShape(8.dp),
+                        // Expressive: a filled tonal pill instead of an outlined chip
+                        colors = if (app.maket.ui.theme.isExpressive) androidx.compose.material3.AssistChipDefaults.assistChipColors(
+                            containerColor = colors.secondaryContainer, labelColor = colors.onSecondaryContainer, trailingIconContentColor = colors.onSecondaryContainer,
+                        ) else androidx.compose.material3.AssistChipDefaults.assistChipColors(),
+                        border = if (app.maket.ui.theme.isExpressive) null else androidx.compose.material3.AssistChipDefaults.assistChipBorder(enabled = true),
                     )
                     app.maket.ui.components.DropdownMenu(kitMenu, { kitMenu = false }) {
                         listOf(false to "Material 3", true to "iOS 26").forEach { (ios, name) ->
