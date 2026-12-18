@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import app.maket.ui.theme.listSegment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,7 +92,7 @@ fun TrashScreen(onBack: () -> Unit, onChanged: () -> Unit) {
                     bottomStart = if (i == l.lastIndex) big else small, bottomEnd = if (i == l.lastIndex) big else small,
                 )
                 Row(
-                    Modifier.animateItem().fillMaxWidth().clip(shape).background(colors.surfaceBright).padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                    Modifier.animateItem().fillMaxWidth().listSegment(i == 0, i == l.lastIndex, colors.surfaceBright).padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {

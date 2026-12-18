@@ -274,7 +274,7 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.OutlinedTextField(
                     value = addrInput, onValueChange = { addrInput = it.filter { c -> c.isDigit() || c == '.' } },
-                    singleLine = true, shape = RoundedCornerShape(16.dp),
+                    singleLine = true, shape = app.maket.ui.theme.rounded(16.dp, 4.dp),
                     placeholder = { Text("192.168.1.20") },
                     supportingText = { Text(tr("The address under “This device” on the other one", "Адрес под «Это устройство» на другом устройстве")) },
                     modifier = Modifier.weight(1f),

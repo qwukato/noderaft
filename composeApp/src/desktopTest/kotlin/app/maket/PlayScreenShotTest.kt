@@ -24,11 +24,11 @@ import kotlin.test.Test
 class PlayScreenShotTest {
     private val out = File("build/screenshots").apply { mkdirs() }
 
-    private fun shot(name: String, w: Int, h: Int, density: Float, ru: Boolean) {
+    private fun shot(name: String, w: Int, h: Int, density: Float, ru: Boolean, expressive: Boolean = false) {
         I18n.language = if (ru) AppLanguage.RU else AppLanguage.EN
         val doc = Example.document(1L)
         val scene = ImageComposeScene(w, h, Density(density)) {
-            MaketTheme(mode = ThemeMode.LIGHT) {
+            MaketTheme(mode = ThemeMode.LIGHT, expressive = expressive) {
                 Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
                     val m = rememberTextMeasurer()
                     val state = remember { EditorState(doc.withFittedTexts(m)) }
@@ -78,6 +78,7 @@ class PlayScreenShotTest {
     }
 
     @Test fun playPhone() = shot("playscreen_phone", 412 * 2, 900 * 2, 2f, ru = true)
+    @Test fun playPhoneExpressive() = shot("playscreen_phone_e", 412 * 2, 900 * 2, 2f, ru = true, expressive = true)
     @Test fun playNarrow() = shot("playscreen_narrow", 360 * 2, 740 * 2, 2f, ru = true)
     @Test fun playDesktop() = shot("playscreen_desktop", 1440, 900, 1f, ru = false)
 }

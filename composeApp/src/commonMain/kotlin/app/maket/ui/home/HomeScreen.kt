@@ -19,6 +19,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.indication
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.filled.Settings
@@ -946,6 +947,7 @@ private val HomeDests = listOf(
 /** M3 navigation bar: a flat container with a pill indicator behind the selected icon. */
 @Composable
 private fun HomeNavBar(selected: Int, onSelect: (Int) -> Unit) {
+    if (app.maket.ui.theme.isExpressive) { ExpressiveNavBar(selected, onSelect); return }
     androidx.compose.material3.NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         HomeDests.forEachIndexed { i, d ->
             NavigationBarItem(
@@ -957,8 +959,53 @@ private fun HomeNavBar(selected: Int, onSelect: (Int) -> Unit) {
                         Icon(if (i == selected) d.selectedIcon else d.icon, null)
                     }
                 },
-                label = { Text(d.label(), fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Medium) },
+                label = { Text(d.label()) },
             )
+        }
+    }
+}
+
+/**
+ * M3 Expressive (flexible) navigation bar: 64 dp, the active indicator springs open from the icon's width to a
+ * 56 dp pill with a bounce, the icon gives a little hop, the label turns primary and emphasized.
+ */
+@Composable
+private fun ExpressiveNavBar(selected: Int, onSelect: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    androidx.compose.material3.Surface(color = colors.surfaceContainer) {
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+            HomeDests.forEachIndexed { i, d ->
+                val on = i == selected
+                val p by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 700f), label = "nav")
+                val interaction = remember { MutableInteractionSource() }
+                Column(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .clickable(interactionSource = interaction, indication = null) { if (!on) { Haptics.play(Haptic.TICK); onSelect(i) } },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(
+                        Modifier.height(32.dp).width((24f + 32f * p).coerceAtLeast(24f).dp).clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(colors.secondaryContainer.copy(alpha = p.coerceIn(0f, 1f)))
+                            .indication(interaction, androidx.compose.material3.ripple(bounded = true)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.BadgedBox(badge = { if (i == 2 && app.maket.data.Updates.available) androidx.compose.material3.Badge() }) {
+                            Icon(
+                                if (on) d.selectedIcon else d.icon, null,
+                                Modifier.graphicsLayer { translationY = -2.dp.toPx() * kotlin.math.sin(p.coerceIn(0f, 1f) * kotlin.math.PI.toFloat()) },
+                                tint = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        d.label(), style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                        color = if (on) colors.secondary else colors.onSurfaceVariant, maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }

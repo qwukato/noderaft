@@ -55,6 +55,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import app.maket.ui.theme.listSegment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -306,8 +307,7 @@ private fun GoogleFontsSheet(onDismiss: () -> Unit) {
                 val last = i == list.lastIndex
                 Row(
                     Modifier.fillMaxWidth().height(60.dp)
-                        .clip(RoundedCornerShape(topStart = if (first) 20.dp else 6.dp, topEnd = if (first) 20.dp else 6.dp, bottomStart = if (last) 20.dp else 6.dp, bottomEnd = if (last) 20.dp else 6.dp))
-                        .background(colors.surfaceContainer)
+                        .listSegment(first, last, colors.surfaceContainer)
                         .clickable(enabled = st == 0 || st == 3) {
                             Haptics.play(Haptic.CLICK)
                             status[name] = 1

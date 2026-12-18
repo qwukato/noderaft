@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import app.maket.ui.theme.listSegment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontFamily
@@ -266,8 +267,7 @@ private fun FontRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(if (selected) colors.secondaryContainer else colors.surfaceContainer)
+            .listSegment(first, last, colors.surfaceContainer, if (selected) colors.secondaryContainer else null)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

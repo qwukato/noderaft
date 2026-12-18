@@ -115,7 +115,7 @@ internal fun VariablesSheet(state: EditorState) {
             modes.forEach { m ->
                 var name by remember(m.id) { mutableStateOf(m.name) }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(name, { name = it; state.renameVarMode(m.id, it) }, singleLine = true, shape = MaterialTheme.shapes.large, modifier = Modifier.weight(1f))
+                    OutlinedTextField(name, { name = it; state.renameVarMode(m.id, it) }, singleLine = true, shape = if (app.maket.ui.theme.isExpressive) MaterialTheme.shapes.large else MaterialTheme.shapes.extraSmall, modifier = Modifier.weight(1f))
                     if (modes.size > 1) IconButton(onClick = { state.deleteVarMode(m.id) }) { Icon(Icons.Outlined.Delete, tr("Remove mode", "Удалить режим")) }
                 }
             }

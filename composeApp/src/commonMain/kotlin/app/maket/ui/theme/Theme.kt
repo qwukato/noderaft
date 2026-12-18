@@ -277,3 +277,19 @@ fun androidx.compose.ui.Modifier.card(
 @Composable @androidx.compose.runtime.ReadOnlyComposable
 fun rounded(expressive: androidx.compose.ui.unit.Dp, m3: androidx.compose.ui.unit.Dp = 12.dp): androidx.compose.ui.graphics.Shape =
     androidx.compose.foundation.shape.RoundedCornerShape(if (LocalExpressive.current) expressive else m3)
+
+/**
+ * A row of a list. Expressive: a segment of a grouped list (big corners at the group's ends, small between) on its
+ * container tone. Material 3: a plain list row on the page — no container; only a chosen row takes [selected].
+ */
+@Composable
+fun androidx.compose.ui.Modifier.listSegment(first: Boolean, last: Boolean, color: Color, selected: Color? = null): androidx.compose.ui.Modifier {
+    if (!LocalExpressive.current) return this.background(selected ?: Color.Transparent)
+    val big = 24.dp
+    val small = 6.dp
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(
+        topStart = if (first) big else small, topEnd = if (first) big else small,
+        bottomStart = if (last) big else small, bottomEnd = if (last) big else small,
+    )
+    return this.clip(shape).background(selected ?: color)
+}
