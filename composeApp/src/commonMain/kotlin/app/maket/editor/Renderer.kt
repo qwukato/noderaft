@@ -179,6 +179,11 @@ class RenderEnv(
     val trackBackdrop: Boolean = true,
     /** Layers drawn scaled about their centre (Play mode's press "squish"). */
     val scales: Map<String, Float> = emptyMap(),
+    /**
+     * Backdrop recordings (glass, background blur) may be kept between frames. Off for one-off pictures (export):
+     * those must never share or evict the recordings the canvas on screen is still drawing.
+     */
+    val cacheBackdrops: Boolean = true,
 ) {
     /** Everything painted so far, in order — background blur re-paints it blurred. */
     val drawn = mutableListOf<Node>()
@@ -259,7 +264,7 @@ class RenderEnv(
                     val sub = n.paintBounds().inflate(f * 3f + 2f)
                     clipPath(n.outlineCached()) {
                         // Cached like any backdrop: re-made only when what is under that layer changes
-                        drawBlurredLayer(n.bounds(), f, pixelScale, app.maket.platform.BackdropSlot(n.id + "#under", backdropKey(i, sub)), clampEdges = true) {
+                        drawBlurredLayer(n.bounds(), f, pixelScale, (if (cacheBackdrops) app.maket.platform.BackdropSlot(n.id + "#under", backdropKey(i, sub)) else null), clampEdges = true) {
                             if (background.alpha > 0f) drawRect(background, Offset(sub.left, sub.top), Size(sub.width, sub.height))
                             paintBehind(i, sub, tree)
                         }
@@ -613,7 +618,7 @@ private fun DrawScope.drawBackgroundBlur(node: Node, path: Path, fx: List<app.ma
                 if (env.background.alpha > 0f) drawRect(env.background, Offset(node.x - e.blur * 3f, node.y - e.blur * 3f), Size(node.w + e.blur * 6f, node.h + e.blur * 6f))
                 with(env) { paintBehind(history, area, tree) }
             }
-            if (!e.progressive) drawBlurredLayer(node.bounds(), e.blur, env.pixelScale, app.maket.platform.BackdropSlot(node.id, key), clampEdges = true, content = paint)
+            if (!e.progressive) drawBlurredLayer(node.bounds(), e.blur, env.pixelScale, (if (env.cacheBackdrops) app.maket.platform.BackdropSlot(node.id, key) else null), clampEdges = true, content = paint)
             else drawProgressiveBlur(node, e, env, key, paint = paint)
         } finally {
             env.inBackdrop = false
@@ -646,7 +651,7 @@ internal fun DrawScope.drawProgressiveBlur(node: Node, e: app.maket.model.Effect
         val z = clear + (full - clear) * k / levels
         drawIntoCanvas { c ->
             c.saveLayer(b.inflate(1f), Paint())
-            drawBlurredLayer(b, e.blur * k / levels, env.pixelScale, app.maket.platform.BackdropSlot(node.id + tag + "#p" + k, key), clampEdges = true, content = paint)
+            drawBlurredLayer(b, e.blur * k / levels, env.pixelScale, (if (env.cacheBackdrops) app.maket.platform.BackdropSlot(node.id + tag + "#p" + k, key) else null), clampEdges = true, content = paint)
             val brush = Brush.linearGradient(
                 0f to Color.Transparent, 1f to Color.Black,
                 start = at(a), end = at(if (abs(z - a) < 0.001f) a + 0.001f else z),
@@ -751,7 +756,7 @@ private fun DrawScope.drawGlassOver(
     val paint: DrawScope.() -> Unit = {
         env.inBackdrop = true
         try {
-            val slot = app.maket.platform.BackdropSlot(node.id, env.backdropKey(history, area))
+            val slot = if (env.cacheBackdrops) app.maket.platform.BackdropSlot(node.id, env.backdropKey(history, area)) else null
             val ok = drawGlassLayer(region, spec, env.pixelScale, slot, behind)
             if (!ok) {
                 // No shader here (older Android, software canvas): frosted backdrop and a painted rim

@@ -52,6 +52,13 @@ fun exportBounds(targets: List<Node>, all: List<Node>): Rect? {
 /** Renders [targets] (with their subtrees) to a PNG. */
 fun renderPng(targets: List<Node>, doc: Document, pageNodes: List<Node>, measurer: TextMeasurer, cache: ImageCache, scale: Float): ByteArray? {
     val b = exportBounds(targets, pageNodes) ?: return null
+    // Keep the picture within what a phone can hold (a 4× export of a big canvas would run out of memory):
+    // at most 8192 px a side and ~24 Mpx, scaled down evenly rather than cut
+    var scale = scale
+    val maxPx = 24_000_000f
+    if (b.width * scale > 8192f) scale = 8192f / b.width
+    if (b.height * scale > 8192f) scale = 8192f / b.height
+    if (b.width * scale * b.height * scale > maxPx) scale = kotlin.math.sqrt(maxPx / (b.width * b.height))
     val w = ceil(b.width * scale).toInt().coerceIn(1, 8192)
     val h = ceil(b.height * scale).toInt().coerceIn(1, 8192)
     val tree = buildTree(pageNodes)
@@ -59,7 +66,7 @@ fun renderPng(targets: List<Node>, doc: Document, pageNodes: List<Node>, measure
     // Glass and background blur show what lies behind them, even when that isn't part of the export
     val looksBehind = pageNodes.any { n -> n.allEffects().any { e -> e.visible && (e.type == app.maket.model.EffectType.GLASS || e.type == app.maket.model.EffectType.BACKGROUND_BLUR) } }
     val paint: (Canvas) -> Unit = { canvas ->
-        val env = RenderEnv(measurer, doc.images, cache, pixelScale = scale)
+        val env = RenderEnv(measurer, doc.images, cache, pixelScale = scale, cacheBackdrops = false)
         CanvasDrawScope().draw(UnitDensity, LayoutDirection.Ltr, canvas, Size(w.toFloat(), h.toFloat())) {
             withTransform({
                 scale(scale, scale, Offset.Zero)
@@ -72,8 +79,13 @@ fun renderPng(targets: List<Node>, doc: Document, pageNodes: List<Node>, measure
             }
         }
     }
-    val bitmap = renderAccelerated(w, h, paint) ?: ImageBitmap(w, h).also { paint(Canvas(it)) }
-    return encodePng(bitmap)
+    return try {
+        val bitmap = renderAccelerated(w, h, paint) ?: ImageBitmap(w, h).also { paint(Canvas(it)) }
+        encodePng(bitmap)
+    } catch (e: Throwable) {
+        // Out of memory or a drawing the device refused: no picture, but the app stays
+        null
+    }
 }
 
 /**

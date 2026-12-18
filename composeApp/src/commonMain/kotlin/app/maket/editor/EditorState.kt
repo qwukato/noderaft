@@ -736,7 +736,7 @@ class EditorState(initial: Document) {
             val k = scale.coerceAtLeast(1f)
             translate(-world.x * k + 0.5f, -world.y * k + 0.5f) {
                 scale(k, k, Offset.Zero) {
-                    val env = RenderEnv(m, document.images, imageCache, background = bg, pixelScale = k)
+                    val env = RenderEnv(m, document.images, imageCache, background = bg, pixelScale = k, cacheBackdrops = false)
                     drawNodes(tree[null].orEmpty(), tree, env)
                 }
             }
