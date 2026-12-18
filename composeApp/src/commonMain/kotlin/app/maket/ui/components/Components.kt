@@ -820,3 +820,30 @@ fun LazyRow(
     modifier = modifier.wheelHorizontal(state), state = state, contentPadding = contentPadding, reverseLayout = reverseLayout,
     horizontalArrangement = horizontalArrangement, verticalAlignment = verticalAlignment, userScrollEnabled = userScrollEnabled, content = content,
 )
+
+/**
+ * One line of text that steps its size down (to [minSize]) before it would be cut, and only ends in … if even
+ * that is too long. Unlike auto-size with an ellipsis, it really measures against the room it has.
+ */
+@androidx.compose.runtime.Composable
+fun FitText(
+    text: String,
+    style: androidx.compose.ui.text.TextStyle,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+    minSize: androidx.compose.ui.unit.TextUnit = 11.sp,
+) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val room = constraints.maxWidth
+        val fitted = androidx.compose.runtime.remember(text, style, room) {
+            var size = style.fontSize.value
+            val min = minSize.value
+            while (size > min && room != androidx.compose.ui.unit.Constraints.Infinity &&
+                measurer.measure(text, style.copy(fontSize = size.sp), maxLines = 1, softWrap = false).size.width > room
+            ) size -= 0.5f
+            style.copy(fontSize = maxOf(size, min).sp)
+        }
+        androidx.compose.material3.Text(text, style = fitted, color = color, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}

@@ -673,10 +673,7 @@ private fun FloatingTopBar(
                         .padding(start = 10.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
                 ) {
                     // Shrinks a little before it would be cut (a very long name still ends in …)
-                    androidx.compose.foundation.text.BasicText(
-                        state.document.name, style = MaterialTheme.typography.titleSmall.copy(color = MaterialTheme.colorScheme.onSurface), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = MaterialTheme.typography.titleSmall.fontSize, stepSize = 0.5.sp),
-                    )
+                    app.maket.ui.components.FitText(state.document.name, MaterialTheme.typography.titleSmall, MaterialTheme.colorScheme.onSurface)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(state.page.name, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
@@ -826,10 +823,7 @@ private fun M3EditorTopBar(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 // Shrinks a little before it would be cut (a very long name still ends in …)
-                    androidx.compose.foundation.text.BasicText(
-                        state.document.name, style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = MaterialTheme.typography.titleMedium.fontSize, stepSize = 0.5.sp),
-                    )
+                    app.maket.ui.components.FitText(state.document.name, MaterialTheme.typography.titleMedium, MaterialTheme.colorScheme.onSurface)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(state.page.name, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
