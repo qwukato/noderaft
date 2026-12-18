@@ -362,7 +362,7 @@ fun HomeScreen(
             exit = fadeOut(Motion.effects()) + androidx.compose.animation.slideOutVertically(Motion.smooth()) { it },
         ) {
             androidx.compose.material3.Surface(
-                shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 6.dp,
+                shape = app.maket.ui.theme.rounded(28.dp, 16.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = if (app.maket.ui.theme.isExpressive) 6.dp else 3.dp,
             ) {
                 Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.FilledTonalButton(
@@ -738,7 +738,7 @@ private fun DocCard(
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.1f)) {
             Box(
-                Modifier.fillMaxSize().padding(inset).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHighest),
+                Modifier.fillMaxSize().padding(inset).clip(app.maket.ui.theme.rounded(16.dp, 8.dp)).background(colors.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 if (doc != null) Thumbnail(doc) else MaketMark(28.dp, colors.outlineVariant)
@@ -899,7 +899,7 @@ private fun TemplateCardWide(t: DocTemplate, onClick: () -> Unit) {
             .clickable(interactionSource = interaction, indication = ripple(), onClick = onClick)
             .padding(8.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+        Box(Modifier.fillMaxWidth().height(96.dp).clip(app.maket.ui.theme.rounded(16.dp, 8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
             TemplatePreview(t.kind)
         }
         Spacer(Modifier.height(8.dp))

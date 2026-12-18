@@ -128,6 +128,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import app.maket.ui.theme.openerRow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -1141,7 +1142,8 @@ private fun StylesShortcut(state: EditorState) {
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = { app.maket.ui.Haptics.play(app.maket.ui.Haptic.CLICK); state.stylesOpen = true },
-        shape = RoundedCornerShape(16.dp), color = colors.surfaceContainerHighest,
+        shape = app.maket.ui.theme.rounded(16.dp), color = if (app.maket.ui.theme.isExpressive) colors.surfaceContainerHighest else Color.Transparent,
+        border = if (app.maket.ui.theme.isExpressive) null else androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant),
         modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp),
     ) {
         Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1808,7 +1810,7 @@ private fun SelectionColorsBody(state: EditorState, onPick: (ColorTarget) -> Uni
     Column(Modifier.padding(horizontal = H), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         list.take(16).forEach { (c, count) ->
             Row(
-                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(colors.surfaceContainerHighest)
+                Modifier.fillMaxWidth().height(48.dp).openerRow(14.dp)
                     .clickable { onPick(ColorTarget.Replace(c)) }.padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

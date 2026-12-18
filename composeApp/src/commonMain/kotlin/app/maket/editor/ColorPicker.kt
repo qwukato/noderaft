@@ -52,6 +52,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import app.maket.ui.theme.openerRow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -646,7 +647,7 @@ fun ColorLibraries(current: Long, onPick: (Long) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Collapsed by default: a single row with a preview strip; tap to unfold the libraries
         Row(
-            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHighest)
+            Modifier.fillMaxWidth().height(48.dp).openerRow(16.dp)
                 .clickable { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); open = !open }.padding(start = 16.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -1037,10 +1037,13 @@ internal fun QuickAction(
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier.size(44.dp).clip(RoundedCornerShape(16.dp)).background(container).clickable(onClick = onClick)
+        // Expressive: a tonal squircle; Material 3: a standard icon button (round state layer, no container)
+        Modifier.size(if (app.maket.ui.theme.isExpressive) 44.dp else 40.dp)
+            .clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(16.dp) else CircleShape)
+            .background(if (app.maket.ui.theme.isExpressive) container else androidx.compose.ui.graphics.Color.Transparent).clickable(onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(20.dp), tint = content) }
+    ) { Icon(icon, null, Modifier.size(if (app.maket.ui.theme.isExpressive) 20.dp else 24.dp), tint = if (app.maket.ui.theme.isExpressive) content else MaterialTheme.colorScheme.onSurfaceVariant) }
 }
 
 /** A 44 dp menu row; [trailing] holds inline icon buttons instead of making the row clickable. */
@@ -1522,7 +1525,8 @@ private fun CompactSnackbar(data: androidx.compose.material3.SnackbarData) {
             if (action != null) {
                 Spacer(Modifier.width(12.dp))
                 Row(
-                    Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(colors.inversePrimary.copy(alpha = 0.18f))
+                    // Material 3 snackbar action: a text button in inverse primary; Expressive gives it a soft pill
+                    Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(colors.inversePrimary.copy(alpha = if (app.maket.ui.theme.isExpressive) 0.18f else 0f))
                         .clickable { data.performAction() }.padding(start = 10.dp, end = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

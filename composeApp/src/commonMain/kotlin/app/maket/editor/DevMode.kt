@@ -393,7 +393,7 @@ fun DevCodeBody(state: EditorState, n: Node) {
     if (edited) {
         // Hand-edited page: say so, and offer the way back to the design's code
         Row(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.secondaryContainer).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(app.maket.ui.theme.rounded(16.dp)).background(colors.secondaryContainer).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

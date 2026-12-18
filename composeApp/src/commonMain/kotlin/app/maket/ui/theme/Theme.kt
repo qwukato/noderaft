@@ -293,3 +293,14 @@ fun androidx.compose.ui.Modifier.listSegment(first: Boolean, last: Boolean, colo
     )
     return this.clip(shape).background(selected ?: color)
 }
+
+/**
+ * A full-width tappable row that opens something (a picker, a sheet). Expressive: a tonal box with [expressive]
+ * corners. Material 3: an outlined row (12 dp, outline-variant border, no fill).
+ */
+@Composable
+fun androidx.compose.ui.Modifier.openerRow(expressive: androidx.compose.ui.unit.Dp = 16.dp): androidx.compose.ui.Modifier {
+    val c = MaterialTheme.colorScheme
+    return if (LocalExpressive.current) this.clip(androidx.compose.foundation.shape.RoundedCornerShape(expressive)).background(c.surfaceContainerHighest)
+    else this.clip(MaterialTheme.shapes.medium).border(1.dp, c.outlineVariant, MaterialTheme.shapes.medium)
+}
