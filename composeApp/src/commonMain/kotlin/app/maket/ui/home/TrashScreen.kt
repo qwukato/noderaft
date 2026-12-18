@@ -101,7 +101,7 @@ fun TrashScreen(onBack: () -> Unit, onChanged: () -> Unit) {
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                         Text(m.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val days = (30 - ((app.maket.platform.nowMillis() - m.deletedAt) / 86_400_000L)).coerceAtLeast(0)
-                        Text(tr("Deleted for good in $days days", "Удалится навсегда через $days " + when { days % 10 == 1 && days % 100 != 11 -> "день"; days % 10 in 2..4 && days % 100 !in 12..14 -> "дня"; else -> "дней" }), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        Text(tr("Deleted for good in $days days", "Удалится навсегда через $days " + when { days % 10 == 1L && days % 100 != 11L -> "день"; days % 10 in 2L..4L && days % 100 !in 12L..14L -> "дня"; else -> "дней" }), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                     app.maket.ui.components.Tip(tr("Restore", "Восстановить")) {
                         IconButton(onClick = {
