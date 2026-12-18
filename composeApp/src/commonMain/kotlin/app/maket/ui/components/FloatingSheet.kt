@@ -85,7 +85,9 @@ class MorphSheetState(private val scope: CoroutineScope, private val onClosed: (
 
     fun dragBy(delta: Float) {
         if (closing) return
-        scope.launch { height.snapTo((height.value - delta).coerceIn(0f, fullPx)) }
+        // Applied right away (not on the next dispatch): several moves within a frame would otherwise read the same
+        // stale height and drop part of the drag
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { height.snapTo((height.value - delta).coerceIn(0f, fullPx)) }
     }
 
     /** Picks the anchor from position and speed: full, half, or closed. */

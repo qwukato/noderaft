@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -53,6 +54,18 @@ object UiShapes {
      * (depth < 1 / (1 + n² / 2)), so it reads as a rounded pentagon / hexagon rather than a cookie.
      */
     fun polygon(n: Int): Radius = cookie(n, 0.9f / (1f + n * n / 2f))
+
+    /**
+     * A cookie with round lobes and tighter valleys, like the M3 Expressive cookies (rounded stars) rather than a
+     * plain sine wave: the dip is shaped by a power so the lobes stay full and the valleys read crisply.
+     */
+    fun softCookie(n: Int, depth: Float, sharpness: Float = 1.6f): Radius = { t ->
+        val w = ((1f - cos(n * t)) / 2f).coerceIn(0f, 1f)
+        1f - depth * w.pow(sharpness)
+    }
+
+    /** The Expressive FAB: an 8-lobed cookie. */
+    val FabCookie = softCookie(8, 0.12f)
 
     val Cookie4 = cookie(4, 0.3f)      // clover
     val Cookie6 = cookie(6, 0.18f)
@@ -77,13 +90,15 @@ class PolarShape(private val radius: Radius, private val rotation: Float = 0f, p
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val cx = size.width / 2f
         val cy = size.height / 2f
+        // Always round: in a box that isn't square the shape keeps its proportions (centred) instead of squashing
+        val rr = minOf(cx, cy)
         val rot = (rotation * PI / 180.0).toFloat()
         val p = Path()
         for (i in 0 until samples) {
             val t = (2 * PI * i / samples).toFloat()
             val r = radius(t)
-            val x = cx + cx * r * cos(t + rot)
-            val y = cy + cy * r * sin(t + rot)
+            val x = cx + rr * r * cos(t + rot)
+            val y = cy + rr * r * sin(t + rot)
             if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
         }
         p.close()

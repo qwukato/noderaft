@@ -271,7 +271,7 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
         Row(
             // M3 search bar: a full pill on surface container high (48 dp here, in a drawer), leading search icon
             Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().height(if (app.maket.ui.theme.isExpressive) 44.dp else 48.dp).clip(CircleShape)
-                .background(colors.surfaceContainerHigh).padding(start = 16.dp, end = 6.dp),
+                .background(if (app.maket.ui.theme.isExpressive) colors.surfaceContainerHigh else app.maket.ui.theme.fillColor()).padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)

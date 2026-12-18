@@ -65,6 +65,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -370,21 +371,22 @@ fun BottomBar(
             containerColor = if (done) colors.primary else colors.primaryContainer,
             contentColor = if (done) colors.onPrimary else colors.onPrimaryContainer,
             interactionSource = fabInteraction,
-            // Expressive: a cookie-shaped FAB (M3 Expressive shape set). Pressed it turns a little; as "Done" it
-            // morphs into a circle — all on the expressive spatial spring
+            // Expressive: a cookie-shaped FAB (M3 Expressive shape set). Pressed, it turns by one lobe on the fast
+            // spatial spring (the size never changes); as "Done" it morphs into a circle
             shape = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.shape else {
                 val pressed by fabInteraction.collectIsPressedAsState()
                 val round by androidx.compose.animation.core.animateFloatAsState(if (done) 1f else 0f, Motion.spatial(), label = "fabRound")
                 val turn by androidx.compose.animation.core.animateFloatAsState(if (pressed) 1f else 0f, Motion.fastSpatial(), label = "fabTurn")
                 app.maket.ui.components.PolarShape(
-                    app.maket.ui.components.UiShapes.morph(app.maket.ui.components.UiShapes.Cookie9, app.maket.ui.components.UiShapes.Circle, round.coerceIn(0f, 1f)),
-                    rotation = 40f * turn + 20f,
+                    app.maket.ui.components.UiShapes.morph(app.maket.ui.components.UiShapes.FabCookie, app.maket.ui.components.UiShapes.Circle, round.coerceIn(0f, 1f)),
+                    rotation = 45f * turn,
                 )
             },
             // Docked in the M3 bottom app bar the FAB sits flat in it; floating (Expressive) it keeps its lift
             elevation = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.bottomAppBarFabElevation() else androidx.compose.material3.FloatingActionButtonDefaults.elevation(),
             // Expressive: the cookie FAB matches the 64 dp floating toolbar beside it
-            modifier = if (docked) Modifier else Modifier.size(64.dp).pressScale(fabInteraction, 0.9f),
+            // requiredSize: the bar beside it can never squeeze it out of round
+            modifier = if (docked) Modifier else Modifier.requiredSize(64.dp),
         ) {
             AnimatedContent(
                 targetState = done,
@@ -404,8 +406,8 @@ fun BottomBar(
         // and the FAB 16 dp from the end
         Surface(color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp, modifier = modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().navigationBarsPadding().height(80.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f).then(swipeMod)) { barContent() }
-                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f).fillMaxHeight().then(swipeMod), contentAlignment = Alignment.CenterStart) { barContent() }
+                Spacer(Modifier.width(4.dp))
                 fab(true)
             }
         }
@@ -413,7 +415,8 @@ fun BottomBar(
     }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints {
-            val maxBar = maxWidth - 56.dp - 12.dp
+            // Room for the 64 dp FAB and the gap, so the bar never takes the FAB's width
+            val maxBar = maxWidth - 64.dp - 12.dp
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Surface(shape = app.maket.ui.theme.floatingBarShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 4.dp, modifier = Modifier.widthIn(max = maxBar).height(64.dp).then(swipeMod)) {
                     barContent()
@@ -462,10 +465,24 @@ private fun PointToolsRow(state: EditorState) {
 
 @Composable
 private fun ToolsRow(state: EditorState, expanded: Boolean, onInsertImage: () -> Unit, listState: androidx.compose.foundation.lazy.LazyListState) {
-    val items = toolItems(expanded)
+    val m3Phone = !app.maket.ui.theme.isExpressive && !expanded
+    // Material 3 bottom app bar on a phone: just the tools, spread evenly across the bar (no divider, no scrolling);
+    // placing an image lives with the other inserts behind the FAB
+    val items = toolItems(expanded).let { all -> if (m3Phone) all.filter { it != ToolItem.Divider && it != ToolItem.Image } else all }
+    if (m3Phone) {
+        Row(Modifier.fillMaxWidth().fillMaxHeight(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            items.forEach { item -> ToolItemButton(state, item, onInsertImage) }
+        }
+        return
+    }
     FadingRow(listState) {
-        items(items.size) { i ->
-            when (val item = items[i]) {
+        items(items.size) { i -> ToolItemButton(state, items[i], onInsertImage) }
+    }
+}
+
+@Composable
+private fun ToolItemButton(state: EditorState, item: ToolItem, onInsertImage: () -> Unit) {
+            when (item) {
                 is ToolItem.T -> ToolButton(item.tool.icon(), item.tool.tooltip(), state.tool == item.tool, {
                     state.finishPen()
                     state.tool = item.tool
@@ -493,8 +510,6 @@ private fun ToolsRow(state: EditorState, expanded: Boolean, onInsertImage: () ->
                 ToolItem.Divider -> VerticalDivider(Modifier.height(24.dp).padding(horizontal = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 ToolItem.Image -> ToolButton(MaketIcons.Image, tr("Place image", "Вставить изображение"), false, onInsertImage)
             }
-        }
-    }
 }
 
 /** Quick actions for the current selection; full properties open only when asked. */

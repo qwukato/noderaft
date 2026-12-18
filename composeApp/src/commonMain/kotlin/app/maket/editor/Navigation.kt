@@ -128,15 +128,17 @@ private fun InsertTile(icon: ImageVector, label: String, index: Int, modifier: M
             .height(if (e) 92.dp else 80.dp)
             .clip(shape)
             // Expressive: tonal; Material 3: a filled card
-            .background(if (e) colors.surfaceContainer else colors.surfaceContainerHigh)
+            .background(if (e) colors.surfaceContainer else app.maket.ui.theme.fillColor())
             .combinedClickable(interactionSource = interaction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); onClick() })
             .padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         if (e) {
-            app.maket.ui.components.MorphAvatar(colors.secondaryContainer, pressed, size = 44.dp) {
-                Icon(icon, null, Modifier.size(22.dp), tint = colors.onSecondaryContainer)
+            val tones = listOf(colors.primaryContainer to colors.onPrimaryContainer, colors.secondaryContainer to colors.onSecondaryContainer, colors.tertiaryContainer to colors.onTertiaryContainer)
+            val (bg, fg) = tones[index % tones.size]
+            app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.Avatars[index % app.maket.ui.components.UiShapes.Avatars.size], bg, pressed, size = 44.dp) {
+                Icon(icon, null, Modifier.size(22.dp), tint = fg)
             }
             Spacer(Modifier.height(8.dp))
         } else {

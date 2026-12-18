@@ -120,7 +120,8 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
     fun ColumnScope.body(dragMod: Modifier) {
             // Header, search and tabs: buttons, but also a place to pull the sheet up or down from
             Column(Modifier.then(app.maket.ui.components.LocalSheetDragArea.current)) {
-            Row(Modifier.fillMaxWidth().then(dragMod).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // No second drag handler here: the area above already drives the sheet (two of them fought and made it jump)
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(8.dp))
                 // The sheet's title; Expressive sets it in the emphasized (heavier, larger) style
                 Text(
@@ -205,13 +206,16 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
 @Composable
 private fun SearchPill(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val e = app.maket.ui.theme.isExpressive
     Row(
-        // M3 search bar: full pill on surface container high; Expressive: the highest tone
-        modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(if (app.maket.ui.theme.isExpressive) colors.surfaceContainerHighest else colors.surfaceContainerHigh).padding(start = 16.dp, end = 4.dp),
+        // M3 search bar: a 56 dp full pill filled a tone above the sheet, 24 dp leading icon 16 dp in, 16 dp to the
+        // text. Expressive: 48 dp on the highest tone
+        modifier.fillMaxWidth().height(if (e) 48.dp else 56.dp).clip(CircleShape)
+            .background(if (e) colors.surfaceContainerHighest else app.maket.ui.theme.fillColor()).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
-        Spacer(Modifier.width(12.dp))
+        Icon(Icons.Outlined.Search, null, Modifier.size(if (e) 20.dp else 24.dp), tint = colors.onSurfaceVariant)
+        Spacer(Modifier.width(if (e) 12.dp else 16.dp))
         Box(Modifier.weight(1f)) {
             if (value.isEmpty()) Text(tr("Search", "Поиск"), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
             BasicTextField(
@@ -539,7 +543,7 @@ private fun libraryTile(interaction: MutableInteractionSource): Modifier {
     val colors = MaterialTheme.colorScheme
     if (!app.maket.ui.theme.isExpressive) {
         // Material 3: a filled card
-        return Modifier.clip(MaterialTheme.shapes.medium).background(colors.surfaceContainerHigh)
+        return Modifier.clip(MaterialTheme.shapes.medium).background(app.maket.ui.theme.fillColor())
     }
     val pressed by interaction.collectIsPressedAsState()
     val r by androidx.compose.animation.core.animateDpAsState(if (pressed) 32.dp else 20.dp, Motion.fastSpatial(), label = "tile")

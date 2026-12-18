@@ -170,9 +170,13 @@ fun SegmentedItem(
                 Icon(icon, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
                 Spacer(Modifier.width(16.dp))
             } else if (icon != null) {
-                // Expressive: the icon in a secondary-container circle that squares off while the row is pressed
-                MorphAvatar(colors.secondaryContainer, pressed) {
-                    Icon(icon, null, Modifier.size(22.dp), tint = colors.onSecondaryContainer)
+                // Expressive: the icon sits in a shape of the M3 Expressive set (cookie, clover, soft pentagon…) in one
+                // of the container tones; pressing the row morphs it toward a circle with a little turn
+                val idx = LocalSegmentIndex.current
+                val tones = listOf(colors.primaryContainer to colors.onPrimaryContainer, colors.secondaryContainer to colors.onSecondaryContainer, colors.tertiaryContainer to colors.onTertiaryContainer)
+                val (bgc, fgc) = tones[idx % tones.size]
+                ShapeAvatar(UiShapes.Avatars[idx % UiShapes.Avatars.size], bgc, pressed) {
+                    Icon(icon, null, Modifier.size(22.dp), tint = fgc)
                 }
                 Spacer(Modifier.width(16.dp))
             }

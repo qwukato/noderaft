@@ -178,6 +178,16 @@ fun chromeColor(): Color {
     return if (c.surface.luminance() < 0.5f) c.surfaceContainerHigh else c.surfaceContainerLowest
 }
 
+/**
+ * The fill of things that sit on the chrome or a page — filled cards, search bars, tiles: one tone above
+ * [chromeColor], so in dark (where the chrome is already surface container high) they don't vanish into it.
+ */
+@Composable @androidx.compose.runtime.ReadOnlyComposable
+fun fillColor(): Color {
+    val c = MaterialTheme.colorScheme
+    return if (c.surface.luminance() < 0.5f) c.surfaceContainerHighest else c.surfaceContainerHigh
+}
+
 /** The background of a full page: surface in Material 3, the container tone Expressive lists sit on. */
 @Composable @androidx.compose.runtime.ReadOnlyComposable
 fun pageColor(): Color = if (LocalExpressive.current) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface
@@ -268,7 +278,7 @@ fun androidx.compose.ui.Modifier.card(
     val e = LocalExpressive.current
     val c = MaterialTheme.colorScheme
     val shape = if (e) expressiveShape else MaterialTheme.shapes.medium
-    return this.clip(shape).background(color ?: if (e) expressiveColor else c.surfaceContainerHigh)
+    return this.clip(shape).background(color ?: if (e) expressiveColor else fillColor())
 }
 
 /** Rounded corners that follow the design: [expressive] in M3 Expressive, the M3 token [m3] (a card's 12 dp) otherwise. */
@@ -300,5 +310,5 @@ fun androidx.compose.ui.Modifier.listSegment(first: Boolean, last: Boolean, colo
 fun androidx.compose.ui.Modifier.openerRow(expressive: androidx.compose.ui.unit.Dp = 16.dp): androidx.compose.ui.Modifier {
     val c = MaterialTheme.colorScheme
     return if (LocalExpressive.current) this.clip(androidx.compose.foundation.shape.RoundedCornerShape(expressive)).background(c.surfaceContainerHighest)
-    else this.clip(MaterialTheme.shapes.medium).background(c.surfaceContainerHigh)
+    else this.clip(MaterialTheme.shapes.medium).background(fillColor())
 }

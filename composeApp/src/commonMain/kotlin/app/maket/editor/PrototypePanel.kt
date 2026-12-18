@@ -829,7 +829,8 @@ private fun InteractionItem(state: EditorState, n: Node, i: Int, r: Reaction, op
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (e) {
-                app.maket.ui.components.MorphAvatar(if (open) colors.primary else colors.primaryContainer, pressed, size = 40.dp) {
+                val shapes = app.maket.ui.components.UiShapes.Avatars
+                app.maket.ui.components.ShapeAvatar(shapes[i % shapes.size], if (open) colors.primary else colors.primaryContainer, pressed || open, size = 40.dp) {
                     Icon(r.trigger.icon(), null, Modifier.size(20.dp), tint = if (open) colors.onPrimary else colors.onPrimaryContainer)
                 }
             } else Icon(r.trigger.icon(), null, Modifier.size(24.dp), tint = if (open) colors.primary else colors.onSurfaceVariant)
