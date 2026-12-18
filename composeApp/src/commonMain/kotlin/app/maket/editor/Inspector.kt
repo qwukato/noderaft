@@ -405,13 +405,25 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            // Property tabs. Material 3: primary tabs with icons (icon over label, 64 dp), scrolling when they don't fit
+            // Property tabs. Material 3: secondary scrollable tabs, each an icon beside its label, an underline under
+            // the open one
             if (!expressiveUi) {
-                app.maket.ui.components.SheetTabs(
-                    sections.map { it.title(n) }, sections.indexOf(active).coerceAtLeast(0),
-                    { k -> state.dockSection = sections[k] },
-                    icons = sections.map { it.icon() },
-                )
+                androidx.compose.material3.SecondaryScrollableTabRow(
+                    selectedTabIndex = sections.indexOf(active).coerceAtLeast(0),
+                    containerColor = Color.Transparent,
+                    edgePadding = 4.dp,
+                    divider = { androidx.compose.material3.HorizontalDivider(color = colors.outlineVariant) },
+                ) {
+                    sections.forEach { sec ->
+                        androidx.compose.material3.LeadingIconTab(
+                            selected = sec == active,
+                            onClick = { Haptics.play(Haptic.TICK); state.dockSection = sec },
+                            icon = { Icon(sec.icon(), null, Modifier.size(20.dp)) },
+                            text = { Text(sec.title(n), maxLines = 1, softWrap = false) },
+                            selectedContentColor = colors.onSurface, unselectedContentColor = colors.onSurfaceVariant,
+                        )
+                    }
+                }
             } else LazyRow(
                 modifier = Modifier.fadingEdges(horizontal = true, start = 16.dp, end = 24.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -451,13 +463,11 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                             .heightIn(max = 320.dp)
                             .fadingEdges(horizontal = false, start = if (atTop) 0.dp else 16.dp, end = if (atEnd) 0.dp else 24.dp)
                             .verticalScroll(scroll)
-                            // Material 3: the fields in filled cards, 16 dp apart; Expressive: on the sheet itself
+                            // Controls sit on the sheet itself (no card inside the sheet), M3 16 dp margins
                             .padding(top = 16.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (expressiveUi) 12.dp else 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        androidx.compose.runtime.CompositionLocalProvider(LocalPropCards provides !expressiveUi) {
-                            SectionBody(sec, state, compact = true) { colorTarget = it }
-                        }
+                        SectionBody(sec, state, compact = true) { colorTarget = it }
                     }
                 }
             }
@@ -973,7 +983,7 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
             if (key != null) state.updateSelected(key, upd) else state.updateSelected(f = upd)
         }
         // Each paint is its own card (M3 property sheet); several are numbered
-        PropGroup(if (n.fills.size > 1) tr("Fill ${i + 1}", "Заливка ${i + 1}") else null) {
+        PropGroup {
         run {
             // Text takes gradients too (painted through the glyphs)
             val opts = paintTypes()
@@ -1654,7 +1664,7 @@ private fun LayoutBody(state: EditorState, n: Node, count: Int) {
         ), Modifier.weight(1f), height = 40.dp)
     }
     }
-    PropGroup(tr("Position and size", "Положение и размер")) {
+    PropGroup {
     FieldRow {
         NumberField("X", if (single) n.x else b?.left ?: 0f, { state.setGeometry(x = it) }, Modifier.weight(1f))
         NumberField("Y", if (single) n.y else b?.top ?: 0f, { state.setGeometry(y = it) }, Modifier.weight(1f))
