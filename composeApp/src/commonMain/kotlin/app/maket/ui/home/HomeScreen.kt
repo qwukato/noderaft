@@ -237,7 +237,11 @@ fun HomeScreen(
         transitionSpec = {
             // M3 "fade through" between destinations
             // Pure fade: scaling made the big titles shimmer as text re-snapped to pixels
-            fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 80))
+            // Expressive adds a small rise on the spatial spring as the new destination fades in
+            if (Motion.expressive)
+                (fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)) + androidx.compose.animation.slideInVertically(Motion.intOffsetSpatial) { it / 24 })
+                    .togetherWith(fadeOut(androidx.compose.animation.core.tween(90)))
+            else fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 80))
                 .togetherWith(fadeOut(androidx.compose.animation.core.tween(90)))
         },
         label = "home-tabs",

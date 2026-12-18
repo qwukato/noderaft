@@ -338,7 +338,15 @@ fun BottomBar(
         val pointMode = state.editingPathId != null
         AnimatedContent(
             targetState = if (pointMode) 2 else if (showSelection) 1 else 0,
-            transitionSpec = { fadeIn(Motion.effects()).togetherWith(fadeOut(Motion.effects())).using(SizeTransform(clip = false) { _, _ -> Motion.intSizeSmooth }) },
+            // Material 3: a plain cross-fade. Expressive: the new set pops in (scale on the fast spatial spring) while
+            // the floating bar stretches to its new width with a little bounce
+            transitionSpec = {
+                if (Motion.expressive)
+                    (fadeIn(Motion.effects()) + scaleIn(Motion.fastSpatial(), initialScale = 0.85f))
+                        .togetherWith(fadeOut(Motion.fastEffects()) + scaleOut(Motion.fastSpatial(), targetScale = 0.85f))
+                        .using(SizeTransform(clip = false) { _, _ -> Motion.intSizeSpatial })
+                else fadeIn(Motion.effects()).togetherWith(fadeOut(Motion.fastEffects())).using(SizeTransform(clip = false) { _, _ -> Motion.intSizeSmooth })
+            },
             label = "bar",
         ) { mode ->
             when (mode) {

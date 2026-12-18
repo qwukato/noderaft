@@ -107,8 +107,28 @@ fun TipIconButton(
         tooltip = { PlainTooltip { Text(label) } },
         state = rememberTooltipState(),
     ) {
-        IconButton(onClick = onClick, enabled = enabled, modifier = modifier) {
-            Icon(icon, contentDescription = label, tint = tint ?: androidx.compose.material3.LocalContentColor.current)
+        if (!app.maket.ui.theme.isExpressive) {
+            IconButton(onClick = onClick, enabled = enabled, modifier = modifier) {
+                Icon(icon, contentDescription = label, tint = tint ?: androidx.compose.material3.LocalContentColor.current)
+            }
+        } else {
+            // Expressive icon button: the round state layer squares off while pressed (shape morph on the fast
+            // spatial spring) and the icon gives a little squeeze
+            val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            val k by androidx.compose.animation.core.animateFloatAsState(if (pressed) 1f else 0f, app.maket.ui.Motion.fastSpatial(), label = "ibm")
+            val c = tint ?: androidx.compose.material3.LocalContentColor.current
+            Box(modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(40.dp)
+                        .clip(RoundedCornerShape(androidx.compose.ui.unit.lerp(20.dp, 10.dp, k.coerceIn(0f, 1.2f))))
+                        .clickable(enabled = enabled, interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick)
+                        .semantics { contentDescription = label },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, null, Modifier.graphicsLayer { val sc = 1f - 0.1f * k; scaleX = sc; scaleY = sc }, tint = if (enabled) c else c.copy(alpha = 0.38f))
+                }
+            }
         }
     }
 }
