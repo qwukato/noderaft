@@ -256,8 +256,8 @@ fun floatingCardShape(): androidx.compose.ui.graphics.Shape =
     if (LocalExpressive.current) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.medium
 
 /**
- * A card. Expressive: a tonal container with the caller's roomy corners. Material 3: an elevated card — surface
- * container low, 12 dp corners, a level-1 (1 dp) shadow — so it lifts off the plain surface page.
+ * A card. Expressive: a tonal container with the caller's roomy corners. Material 3: a filled card — surface
+ * container high, the medium (12 dp) corners, no shadow.
  */
 @Composable
 fun androidx.compose.ui.Modifier.card(
@@ -268,9 +268,7 @@ fun androidx.compose.ui.Modifier.card(
     val e = LocalExpressive.current
     val c = MaterialTheme.colorScheme
     val shape = if (e) expressiveShape else MaterialTheme.shapes.medium
-    return this
-        .then(if (e) androidx.compose.ui.Modifier else androidx.compose.ui.Modifier.shadow(1.dp, shape))
-        .clip(shape).background(color ?: if (e) expressiveColor else c.surfaceContainerLow)
+    return this.clip(shape).background(color ?: if (e) expressiveColor else c.surfaceContainerHigh)
 }
 
 /** Rounded corners that follow the design: [expressive] in M3 Expressive, the M3 token [m3] (a card's 12 dp) otherwise. */
@@ -296,11 +294,11 @@ fun androidx.compose.ui.Modifier.listSegment(first: Boolean, last: Boolean, colo
 
 /**
  * A full-width tappable row that opens something (a picker, a sheet). Expressive: a tonal box with [expressive]
- * corners. Material 3: an outlined row (12 dp, outline-variant border, no fill).
+ * corners. Material 3: a filled row (surface container high, 12 dp).
  */
 @Composable
 fun androidx.compose.ui.Modifier.openerRow(expressive: androidx.compose.ui.unit.Dp = 16.dp): androidx.compose.ui.Modifier {
     val c = MaterialTheme.colorScheme
     return if (LocalExpressive.current) this.clip(androidx.compose.foundation.shape.RoundedCornerShape(expressive)).background(c.surfaceContainerHighest)
-    else this.clip(MaterialTheme.shapes.medium).border(1.dp, c.outlineVariant, MaterialTheme.shapes.medium)
+    else this.clip(MaterialTheme.shapes.medium).background(c.surfaceContainerHigh)
 }

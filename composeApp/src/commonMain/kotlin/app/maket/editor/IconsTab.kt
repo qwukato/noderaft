@@ -167,11 +167,7 @@ private fun IosIconsTab(state: EditorState, query: String, compact: Boolean, onC
             ) {
                 items(IosSymbolCategory.entries.size) { i ->
                     val c = IosSymbolCategory.entries[i]
-                    androidx.compose.material3.FilterChip(
-                        selected = c == cat,
-                        onClick = { Haptics.play(Haptic.TICK); cat = c },
-                        label = { Text(c.title) },
-                    )
+                    app.maket.ui.components.TonalChip(c == cat, { Haptics.play(Haptic.TICK); cat = c }, label = { Text(c.title, maxLines = 1, softWrap = false) })
                 }
             }
         }
@@ -260,15 +256,11 @@ private fun MaterialIconsTab(state: EditorState, query: String, compact: Boolean
                 )
             }
             Spacer(Modifier.width(8.dp))
-            // Fill on/off — a round toggle, like the Fill switch on fonts.google.com/icons
-            val fillBg by androidx.compose.animation.animateColorAsState(if (fill) colors.primary else colors.surfaceContainerHighest, label = "fill")
-            Box(
-                Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(fillBg)
-                    .clickable { Haptics.play(Haptic.TICK); fill = !fill },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(if (fill) Icons.Filled.Circle else Icons.Outlined.Circle, tr("Fill", "Заливка"), Modifier.size(20.dp), tint = if (fill) colors.onPrimary else colors.onSurfaceVariant)
-            }
+            // Fill on/off — a filter chip (a check grows in when on), like the Fill switch on fonts.google.com/icons
+            app.maket.ui.components.TonalChip(
+                fill, { Haptics.play(Haptic.TICK); fill = !fill },
+                label = { Text(tr("Fill", "Заливка"), maxLines = 1, softWrap = false) },
+            )
         }
         if (swapping) {
             Text(
@@ -422,8 +414,10 @@ fun IconPickerSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) {
 /** An icon's name under its tile: steps its size down to fit the tile before it would ever be cut. */
 @Composable
 private fun TileLabel(text: String) {
+    // Up to two lines, broken between words ("content copy", "person.crop.circle"), the size stepping down
+    // before anything would be cut
     androidx.compose.foundation.text.BasicText(
-        text, Modifier.padding(horizontal = 4.dp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        text.replace(".", ".\u200B"), Modifier.padding(horizontal = 2.dp), maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
         autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelSmall.fontSize, stepSize = 0.5.sp),
     )

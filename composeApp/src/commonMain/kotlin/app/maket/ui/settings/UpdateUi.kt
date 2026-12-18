@@ -65,11 +65,10 @@ fun UpdateCard(onOpen: () -> Unit = {}) {
     // Tapping the card opens About; its own buttons (check, update) still work on their own
     Surface(
         onClick = { Haptics.play(Haptic.CLICK); onOpen() },
-        // Material 3: an elevated card (12 dp, surface container low, level 1) when up to date, a filled
-        // primary-container card when there's an update
-        shape = if (app.maket.ui.theme.isExpressive) RoundedCornerShape(28.dp) else MaterialTheme.shapes.medium,
-        color = if (available) colors.primaryContainer else if (app.maket.ui.theme.isExpressive) colors.surfaceBright else colors.surfaceContainerLow,
-        shadowElevation = if (!available && !app.maket.ui.theme.isExpressive) 1.dp else 0.dp,
+        // Material 3: a filled card (large 16 dp corners, like the setting groups below it); primary container
+        // when there's an update
+        shape = if (app.maket.ui.theme.isExpressive) RoundedCornerShape(28.dp) else MaterialTheme.shapes.large,
+        color = if (available) colors.primaryContainer else if (app.maket.ui.theme.isExpressive) colors.surfaceBright else colors.surfaceContainer,
         contentColor = if (available) colors.onPrimaryContainer else colors.onSurface,
         modifier = Modifier.fillMaxWidth().animateContentSize(),
     ) {

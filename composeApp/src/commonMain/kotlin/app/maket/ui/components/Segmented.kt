@@ -11,6 +11,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.horizontalScroll
@@ -77,21 +79,19 @@ fun SegmentedGroup(
 ) {
     val scope = SegmentedScope().apply(content)
     if (!app.maket.ui.theme.isExpressive) {
-        // Material 3: a plain list on the page — a primary subheader, then the rows edge to edge (the page's 16 dp
-        // margin is undone so rows keep the list's own 16 dp insets), no containers; groups are split by a divider
+        // Material 3: a primary subheader, then the rows together in one filled card (surface container,
+        // large 16 dp corners), split by inset dividers — calm, current, and still plain M3 parts
         val c = MaterialTheme.colorScheme
-        Column(
-            modifier.fillMaxWidth().layout { m, k ->
-                val bleed = 32.dp.roundToPx()
-                val p = m.measure(k.copy(minWidth = (k.minWidth + bleed).coerceAtMost(k.maxWidth + bleed), maxWidth = k.maxWidth + bleed))
-                layout(p.width - bleed, p.height) { p.place(-bleed / 2, 0) }
-            },
-        ) {
-            if (topDivider) androidx.compose.material3.HorizontalDivider(color = c.outlineVariant)
+        Column(modifier.fillMaxWidth()) {
             if (title != null) {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = c.primary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp))
+                Text(title, style = MaterialTheme.typography.titleSmall, color = c.primary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
             }
-            scope.items.forEach { it() }
+            Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(c.surfaceContainer)) {
+                scope.items.forEachIndexed { i, item ->
+                    if (i > 0) androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = c.outlineVariant.copy(alpha = 0.6f))
+                    item()
+                }
+            }
         }
         return
     }
@@ -122,8 +122,22 @@ fun SegmentedGroup(
                     topStart = r(if (i == 0) outer else inner), topEnd = r(if (i == 0) outer else inner),
                     bottomStart = r(if (i == n - 1) outer else inner), bottomEnd = r(if (i == n - 1) outer else inner),
                 )
+                // Choreography: rows arrive one after another, rising a little on the expressive spring
+                val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    kotlinx.coroutines.delay(25L * i)
+                    enter.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f))
+                }
                 androidx.compose.runtime.CompositionLocalProvider(LocalSegmentIndex provides (title?.length ?: 0) + i, LocalSegmentPress provides press) {
-                    Box(Modifier.fillMaxWidth().clip(live).background(color)) { item() }
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .graphicsLayer {
+                                val t = enter.value
+                                alpha = t.coerceIn(0f, 1f)
+                                translationY = (1f - t) * 16.dp.toPx()
+                            }
+                            .clip(live).background(color),
+                    ) { item() }
                 }
             }
         }
@@ -524,4 +538,89 @@ fun AppSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier:
             )
         }),
     )
+}
+
+/**
+ * Tabs for switching views inside a sheet.
+ *
+ * Material 3: scrollable primary tabs — label-wide underline indicator, divider below.
+ * Material 3 Expressive: label pills on a tonal track; the chosen pill (secondary container) slides and stretches to
+ * the next label on the expressive spatial spring, the label turning bold.
+ */
+@Composable
+fun SheetTabs(
+    labels: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    badge: (Int) -> Int = { 0 },
+) {
+    val colors = MaterialTheme.colorScheme
+    if (!app.maket.ui.theme.isExpressive) {
+        androidx.compose.material3.PrimaryScrollableTabRow(
+            selectedTabIndex = selected, containerColor = Color.Transparent, edgePadding = 4.dp, modifier = modifier,
+            divider = { androidx.compose.material3.HorizontalDivider(color = colors.outlineVariant) },
+        ) {
+            labels.forEachIndexed { i, t ->
+                androidx.compose.material3.Tab(
+                    selected = selected == i, onClick = { if (selected != i) { Haptics.play(Haptic.TICK); onSelect(i) } },
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(t, maxLines = 1, softWrap = false)
+                            val b = badge(i)
+                            if (b > 0) {
+                                Spacer(Modifier.width(6.dp))
+                                androidx.compose.material3.Badge(containerColor = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) { Text("$b") }
+                            }
+                        }
+                    },
+                    selectedContentColor = colors.primary, unselectedContentColor = colors.onSurfaceVariant,
+                )
+            }
+        }
+        return
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val xs = remember(labels.size) { androidx.compose.runtime.mutableStateListOf<Float>().apply { repeat(labels.size) { add(0f) } } }
+    val ws = remember(labels.size) { androidx.compose.runtime.mutableStateListOf<Float>().apply { repeat(labels.size) { add(0f) } } }
+    val spring = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.72f, stiffness = 420f)
+    val x by androidx.compose.animation.core.animateFloatAsState(xs.getOrElse(selected) { 0f }, spring, label = "tabx")
+    val w by androidx.compose.animation.core.animateFloatAsState(ws.getOrElse(selected) { 0f }, spring, label = "tabw")
+    Box(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp).height(48.dp).clip(CircleShape).background(colors.surfaceContainerHighest)
+            .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+    ) {
+        // The travelling pill
+        // (in a box with the row's own padding, so both measure from the same edge)
+        if (w > 0f) Box(Modifier.fillMaxHeight().padding(horizontal = 4.dp)) {
+            Box(
+                Modifier.padding(vertical = 4.dp).graphicsLayer { translationX = x }
+                    .width(with(density) { w.toDp() }).fillMaxHeight().clip(CircleShape).background(colors.secondaryContainer),
+            )
+        }
+        Row(Modifier.fillMaxHeight().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            labels.forEachIndexed { i, t ->
+                val on = i == selected
+                val fg by animateColorAsState(if (on) colors.onSecondaryContainer else colors.onSurfaceVariant, app.maket.ui.Motion.effects(), label = "tabfg")
+                Row(
+                    Modifier.fillMaxHeight().padding(vertical = 4.dp)
+                        .onGloballyPositioned { c -> xs[i] = c.positionInParent().x; ws[i] = c.size.width.toFloat() }
+                        .clip(CircleShape)
+                        .clickable { if (!on) { Haptics.play(Haptic.TICK); onSelect(i) } }
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        t, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, softWrap = false,
+                        fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium,
+                    )
+                    val b = badge(i)
+                    if (b > 0) {
+                        Spacer(Modifier.width(6.dp))
+                        androidx.compose.material3.Badge(containerColor = colors.primary, contentColor = colors.onPrimary) { Text("$b") }
+                    }
+                }
+            }
+        }
+    }
 }

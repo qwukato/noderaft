@@ -1082,7 +1082,7 @@ private fun OverlaySettingsBlock(state: EditorState, target: Node) {
     Column(
         // Expressive: a tonal inset block; Material 3: an outlined card (12 dp)
         Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(app.maket.ui.theme.rounded(16.dp))
-            .then(if (app.maket.ui.theme.isExpressive) Modifier.background(colors.surfaceContainerHighest) else Modifier.border(1.dp, colors.outlineVariant, app.maket.ui.theme.rounded(16.dp)))
+            .background(colors.surfaceContainerHighest)
             .padding(vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

@@ -127,7 +127,8 @@ private fun InsertTile(icon: ImageVector, label: String, index: Int, modifier: M
             .pressScale(interaction, 0.94f)
             .height(if (e) 92.dp else 80.dp)
             .clip(shape)
-            .then(if (e) Modifier.background(colors.surfaceContainer) else Modifier.border(1.dp, colors.outlineVariant, shape))
+            // Expressive: tonal; Material 3: a filled card
+            .background(if (e) colors.surfaceContainer else colors.surfaceContainerHigh)
             .combinedClickable(interactionSource = interaction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); onClick() })
             .padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

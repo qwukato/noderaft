@@ -156,32 +156,24 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
             Spacer(Modifier.height(12.dp))
             // Source: components · shapes · icons · this file
             val mine = state.document.components.size + state.mainComponents().size
-            // M3 scrollable primary tabs: each tab is as wide as its label (nothing shrinks or gets cut),
-            // the indicator follows the label's width
-            androidx.compose.material3.PrimaryScrollableTabRow(
-                selectedTabIndex = state.libraryTab, containerColor = Color.Transparent, edgePadding = 4.dp,
-                divider = { HorizontalDivider(color = colors.outlineVariant) },
-            ) {
-                listOf(tr("Components", "Компоненты"), tr("Shapes", "Фигуры"), tr("Icons", "Иконки"), tr("Mine", "Мои")).forEachIndexed { i, t ->
-                    androidx.compose.material3.Tab(
-                        selected = state.libraryTab == i, onClick = { state.libraryTab = i; Haptics.play(Haptic.TICK) },
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(t, maxLines = 1, softWrap = false)
-                                // Your own components: a small count badge, as M3 tabs carry them
-                                if (i == 3 && mine > 0) {
-                                    Spacer(Modifier.width(6.dp))
-                                    androidx.compose.material3.Badge(containerColor = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) { Text("$mine") }
-                                }
-                            }
-                        },
-                        selectedContentColor = colors.primary, unselectedContentColor = colors.onSurfaceVariant,
-                    )
-                }
-            }
+            // Material 3: scrollable primary tabs; Expressive: a sliding pill on a tonal track
+            app.maket.ui.components.SheetTabs(
+                listOf(tr("Components", "Компоненты"), tr("Shapes", "Фигуры"), tr("Icons", "Иконки"), tr("Mine", "Мои")),
+                state.libraryTab, { state.libraryTab = it }, badge = { if (it == 3) mine else 0 },
+            )
+            if (app.maket.ui.theme.isExpressive) Spacer(Modifier.height(4.dp))
             AnimatedContent(
                 targetState = state.libraryTab,
-                transitionSpec = { fadeIn(Motion.effects()).togetherWith(fadeOut(Motion.effects())) },
+                // Material 3: fade through (out quickly, in with a slight grow). Expressive: the page slides toward
+                // the chosen tab on the spatial spring as it fades
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    if (app.maket.ui.Motion.expressive)
+                        (fadeIn(Motion.effects()) + androidx.compose.animation.slideInHorizontally(Motion.intOffsetSpatial) { it / 5 * dir })
+                            .togetherWith(fadeOut(Motion.fastEffects()) + androidx.compose.animation.slideOutHorizontally(Motion.intOffsetSpatial) { -it / 5 * dir })
+                    else (fadeIn(androidx.compose.animation.core.tween(210, delayMillis = 90)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(210, delayMillis = 90), initialScale = 0.92f))
+                        .togetherWith(fadeOut(androidx.compose.animation.core.tween(90)))
+                },
                 label = "lib-tab",
                 modifier = Modifier.weight(1f),
             ) { t ->
@@ -540,8 +532,8 @@ private fun ShapeTile(title: String, nodes: List<Node>, measurer: androidx.compo
 private fun libraryTile(interaction: MutableInteractionSource): Modifier {
     val colors = MaterialTheme.colorScheme
     if (!app.maket.ui.theme.isExpressive) {
-        val shape = MaterialTheme.shapes.medium
-        return Modifier.clip(shape).border(1.dp, colors.outlineVariant, shape)
+        // Material 3: a filled card
+        return Modifier.clip(MaterialTheme.shapes.medium).background(colors.surfaceContainerHigh)
     }
     val pressed by interaction.collectIsPressedAsState()
     val r by androidx.compose.animation.core.animateDpAsState(if (pressed) 32.dp else 20.dp, Motion.fastSpatial(), label = "tile")

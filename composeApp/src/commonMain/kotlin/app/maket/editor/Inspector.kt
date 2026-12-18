@@ -1142,8 +1142,7 @@ private fun StylesShortcut(state: EditorState) {
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = { app.maket.ui.Haptics.play(app.maket.ui.Haptic.CLICK); state.stylesOpen = true },
-        shape = app.maket.ui.theme.rounded(16.dp), color = if (app.maket.ui.theme.isExpressive) colors.surfaceContainerHighest else Color.Transparent,
-        border = if (app.maket.ui.theme.isExpressive) null else androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant),
+        shape = app.maket.ui.theme.rounded(16.dp), color = if (app.maket.ui.theme.isExpressive) colors.surfaceContainerHighest else colors.surfaceContainerHigh,
         modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp),
     ) {
         Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
