@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -361,6 +362,12 @@ fun BottomBar(
             containerColor = if (done) colors.primary else colors.primaryContainer,
             contentColor = if (done) colors.onPrimary else colors.onPrimaryContainer,
             interactionSource = fabInteraction,
+            // Expressive: the FAB morphs — rounder while pressed, fully round once it turns into "Done"
+            shape = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.shape else {
+                val pressed by fabInteraction.collectIsPressedAsState()
+                val r by androidx.compose.animation.core.animateDpAsState(if (done) 28.dp else if (pressed) 24.dp else 16.dp, Motion.fastSpatial(), label = "fabR")
+                RoundedCornerShape(r)
+            },
             // Docked in the M3 bottom app bar the FAB sits flat in it; floating (Expressive) it keeps its lift
             elevation = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.bottomAppBarFabElevation() else androidx.compose.material3.FloatingActionButtonDefaults.elevation(),
             modifier = if (docked) Modifier else Modifier.pressScale(fabInteraction, 0.9f),

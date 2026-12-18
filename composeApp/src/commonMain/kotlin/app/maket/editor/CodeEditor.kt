@@ -365,12 +365,20 @@ fun FullScreenPage(visible: Boolean, onBack: () -> Unit, content: @Composable ()
     val host = app.maket.ui.components.LocalSheetHost.current
     val body: @Composable () -> Unit = {
         app.maket.platform.PlatformBackHandler(visible) { onBack() }
+        val e = app.maket.ui.theme.isExpressive
+        // Material 3: the shared-axis X transition (a short slide from the end with a fade-through, emphasized
+        // easing). Expressive: the page springs in from the end and grows into place, then shrinks back on leaving.
+        val emph = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
         androidx.compose.animation.AnimatedVisibility(
             ts,
-            enter = fadeIn(tween(180)) + slideInVertically(spring(dampingRatio = 0.9f, stiffness = 500f)) { it / 8 },
-            exit = fadeOut(tween(150)) + slideOutVertically(tween(200)) { it / 10 },
+            enter = if (e) androidx.compose.animation.slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = 380f, visibilityThreshold = androidx.compose.ui.unit.IntOffset(1, 1))) { it / 4 } +
+                androidx.compose.animation.scaleIn(spring(dampingRatio = 0.82f, stiffness = 380f), initialScale = 0.92f) + fadeIn(spring(stiffness = 1600f))
+            else androidx.compose.animation.slideInHorizontally(tween(300, easing = emph)) { it / 10 } + fadeIn(tween(210, delayMillis = 90)),
+            exit = if (e) androidx.compose.animation.slideOutHorizontally(spring(dampingRatio = 1f, stiffness = 500f, visibilityThreshold = androidx.compose.ui.unit.IntOffset(1, 1))) { it / 4 } +
+                androidx.compose.animation.scaleOut(spring(stiffness = 500f), targetScale = 0.92f) + fadeOut(tween(150))
+            else androidx.compose.animation.slideOutHorizontally(tween(250)) { it / 10 } + fadeOut(tween(90)),
         ) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) { content() }
+            Surface(Modifier.fillMaxSize(), color = app.maket.ui.theme.pageColor()) { content() }
         }
     }
     if (host != null) {
