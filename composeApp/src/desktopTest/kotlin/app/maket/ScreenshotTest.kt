@@ -92,6 +92,20 @@ class ScreenshotTest {
     }
 
     @Test
+    fun editorDesktopLightExpressive() = shot("editor_desktop_light_e", 1440, 900, 1f) {
+        Themed(expressive = true) { EditorScreen(fitted(), AppSettings(showHints = false, expressiveUi = true), {}, {}, {}, initialSelection = setOf(idOf("Hero card"))) }
+    }
+
+    @Test
+    fun componentsPanelPhoneExpressive() = shot("components_phone_e", 412 * 2, 900 * 2, 2f) {
+        Themed(expressive = true) {
+            val doc = fitted()
+            val st = remember { EditorState(doc) }
+            app.maket.editor.ComponentsPanel(st, compact = true, onClose = {}, modifier = Modifier.fillMaxSize())
+        }
+    }
+
+    @Test
     fun editorDesktopDark() = shot("editor_desktop_dark", 1440, 900, 1f) {
         Themed(dark = true) { EditorScreen(fitted(), AppSettings(showHints = true), {}, {}, {}) }
     }

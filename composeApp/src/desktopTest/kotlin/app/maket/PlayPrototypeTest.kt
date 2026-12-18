@@ -229,10 +229,10 @@ class PlayPrototypeTest {
 
     // ------------------------------------------------------------------ screenshots
 
-    private fun shot(name: String, w: Int, h: Int, density: Float, dark: Boolean = false, ru: Boolean = false, actions: (ImageComposeScene, () -> Unit) -> Unit = { _, _ -> }, content: @Composable () -> Unit) {
+    private fun shot(name: String, w: Int, h: Int, density: Float, dark: Boolean = false, ru: Boolean = false, expressive: Boolean = false, actions: (ImageComposeScene, () -> Unit) -> Unit = { _, _ -> }, content: @Composable () -> Unit) {
         I18n.language = if (ru) AppLanguage.RU else AppLanguage.EN
         val scene = ImageComposeScene(w, h, Density(density)) {
-            MaketTheme(mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
+            MaketTheme(mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT, expressive = expressive) {
                 Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) { content() }
             }
         }
@@ -286,6 +286,13 @@ class PlayPrototypeTest {
         val d = fitted()
         val fab = idOf(d, "FAB")
         EditorScreen(d, AppSettings(showHints = false), {}, {}, {}, initialSelection = setOf(fab), initialDockOpen = true, initialPrototype = true, initialProtoOpen = fab to 1)
+    }
+
+    @Test
+    fun protoPhoneDockExpressive() = shot("proto_phone_dock_e", 412 * 2, 900 * 2, 2f, expressive = true) {
+        val d = fitted()
+        val fab = idOf(d, "FAB")
+        EditorScreen(d, AppSettings(showHints = false, expressiveUi = true), {}, {}, {}, initialSelection = setOf(fab), initialDockOpen = true, initialPrototype = true, initialProtoOpen = fab to 1)
     }
 
     @Test
