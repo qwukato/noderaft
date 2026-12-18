@@ -161,12 +161,11 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
             Spacer(Modifier.height(12.dp))
             // Source: components · shapes · icons · this file
             val mine = state.document.components.size + state.mainComponents().size
-            // Material 3: scrollable primary tabs; Expressive: a sliding pill on a tonal track
+            // Scrollable primary tabs (the same in both designs)
             app.maket.ui.components.SheetTabs(
                 listOf(tr("Components", "Компоненты"), tr("Shapes", "Фигуры"), tr("Icons", "Иконки"), tr("Mine", "Мои")),
                 state.libraryTab, { state.libraryTab = it }, badge = { if (it == 3) mine else 0 },
             )
-            if (app.maket.ui.theme.isExpressive) Spacer(Modifier.height(4.dp))
             }
             AnimatedContent(
                 targetState = state.libraryTab,

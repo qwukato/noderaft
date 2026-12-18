@@ -498,7 +498,8 @@ fun TonalChip(
     val p by androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, app.maket.ui.Motion.fastSpatial(), label = "chip")
     val bg by animateColorAsState(if (selected) c.secondaryContainer else Color.Transparent, app.maket.ui.Motion.effects(), label = "chipbg")
     val fg by animateColorAsState(if (selected) c.onSecondaryContainer else c.onSurfaceVariant, app.maket.ui.Motion.effects(), label = "chipfg")
-    val r = if (e) androidx.compose.ui.unit.lerp(8.dp, 16.dp, p.coerceIn(0f, 1f)) else 8.dp
+    // Chips keep the M3 8 dp corners in both designs (Expressive adds only its springier motion)
+    val r = 8.dp
     val shape = RoundedCornerShape(r)
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg) {
         Row(
@@ -556,9 +557,8 @@ fun AppSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier:
 /**
  * Tabs for switching views inside a sheet.
  *
- * Material 3: scrollable primary tabs — label-wide underline indicator, divider below.
- * Material 3 Expressive: label pills on a tonal track; the chosen pill (secondary container) slides and stretches to
- * the next label on the expressive spatial spring, the label turning bold.
+ * Scrollable primary tabs — label-wide underline indicator, divider below. M3 Expressive keeps the M3 tabs, so
+ * both designs use them; what differs is the motion of the content they switch.
  */
 @Composable
 fun SheetTabs(
@@ -569,7 +569,8 @@ fun SheetTabs(
     badge: (Int) -> Int = { 0 },
 ) {
     val colors = MaterialTheme.colorScheme
-    if (!app.maket.ui.theme.isExpressive) {
+    run {
+        // Tabs are the same component in both designs (M3 Expressive keeps M3 tabs); only motion differs
         androidx.compose.material3.PrimaryScrollableTabRow(
             selectedTabIndex = selected, containerColor = Color.Transparent, edgePadding = 4.dp, modifier = modifier,
             divider = { androidx.compose.material3.HorizontalDivider(color = colors.outlineVariant) },
@@ -589,50 +590,6 @@ fun SheetTabs(
                     },
                     selectedContentColor = colors.primary, unselectedContentColor = colors.onSurfaceVariant,
                 )
-            }
-        }
-        return
-    }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val xs = remember(labels.size) { androidx.compose.runtime.mutableStateListOf<Float>().apply { repeat(labels.size) { add(0f) } } }
-    val ws = remember(labels.size) { androidx.compose.runtime.mutableStateListOf<Float>().apply { repeat(labels.size) { add(0f) } } }
-    val spring = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.72f, stiffness = 420f)
-    val x by androidx.compose.animation.core.animateFloatAsState(xs.getOrElse(selected) { 0f }, spring, label = "tabx")
-    val w by androidx.compose.animation.core.animateFloatAsState(ws.getOrElse(selected) { 0f }, spring, label = "tabw")
-    Box(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp).height(48.dp).clip(CircleShape).background(colors.surfaceContainerHighest)
-            .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-    ) {
-        // The travelling pill
-        // (in a box with the row's own padding, so both measure from the same edge)
-        if (w > 0f) Box(Modifier.fillMaxHeight().padding(horizontal = 4.dp)) {
-            Box(
-                Modifier.padding(vertical = 4.dp).graphicsLayer { translationX = x }
-                    .width(with(density) { w.toDp() }).fillMaxHeight().clip(CircleShape).background(colors.secondaryContainer),
-            )
-        }
-        Row(Modifier.fillMaxHeight().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            labels.forEachIndexed { i, t ->
-                val on = i == selected
-                val fg by animateColorAsState(if (on) colors.onSecondaryContainer else colors.onSurfaceVariant, app.maket.ui.Motion.effects(), label = "tabfg")
-                Row(
-                    Modifier.fillMaxHeight().padding(vertical = 4.dp)
-                        .onGloballyPositioned { c -> xs[i] = c.positionInParent().x; ws[i] = c.size.width.toFloat() }
-                        .clip(CircleShape)
-                        .clickable { if (!on) { Haptics.play(Haptic.TICK); onSelect(i) } }
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        t, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, softWrap = false,
-                        fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium,
-                    )
-                    val b = badge(i)
-                    if (b > 0) {
-                        Spacer(Modifier.width(6.dp))
-                        androidx.compose.material3.Badge(containerColor = colors.primary, contentColor = colors.onPrimary) { Text("$b") }
-                    }
-                }
             }
         }
     }
