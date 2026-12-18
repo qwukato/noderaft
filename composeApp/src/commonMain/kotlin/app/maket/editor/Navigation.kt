@@ -16,6 +16,9 @@ import app.maket.ui.components.fadingEdges
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.verticalScroll
@@ -104,24 +107,43 @@ fun FrameChip(state: EditorState, f: app.maket.model.Node) {
 
 // ------------------------------------------------------------------ insert panel
 
+/**
+ * One basic element in the Add sheet.
+ *
+ * Material 3: an outlined card (12 dp, 1 dp outline-variant), icon over label, ripple only.
+ * Material 3 Expressive: a tonal card whose icon sits in a shape from the expressive set; pressing squeezes the card,
+ * rounds its corners and morphs the shape (fast spatial spring with bounce).
+ */
 @Composable
-private fun InsertTile(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    // An M3 card: the same size for every element, icon over its name, a ripple over the whole card
+private fun InsertTile(icon: ImageVector, label: String, index: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val colors = MaterialTheme.colorScheme
+    val e = app.maket.ui.theme.isExpressive
+    val pressed by interaction.collectIsPressedAsState()
+    val r by androidx.compose.animation.core.animateDpAsState(if (e && pressed) 32.dp else if (e) 20.dp else 12.dp, Motion.fastSpatial(), label = "tileR")
+    val shape = RoundedCornerShape(r)
     Column(
         modifier
-            .pressScale(interaction, 0.96f)
-            .height(84.dp)
-            .clip(MaterialTheme.shapes.large)
-            .background(colors.surfaceContainer)
+            .pressScale(interaction, 0.94f)
+            .height(if (e) 92.dp else 80.dp)
+            .clip(shape)
+            .then(if (e) Modifier.background(colors.surfaceContainer) else Modifier.border(1.dp, colors.outlineVariant, shape))
             .combinedClickable(interactionSource = interaction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); onClick() })
-            .padding(horizontal = 6.dp),
+            .padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
-        Spacer(Modifier.height(10.dp))
+        if (e) {
+            val tones = listOf(colors.primaryContainer to colors.onPrimaryContainer, colors.secondaryContainer to colors.onSecondaryContainer, colors.tertiaryContainer to colors.onTertiaryContainer)
+            val (bg, fg) = tones[index % tones.size]
+            app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.Avatars[index % app.maket.ui.components.UiShapes.Avatars.size], bg, pressed, size = 44.dp) {
+                Icon(icon, null, Modifier.size(22.dp), tint = fg)
+            }
+            Spacer(Modifier.height(8.dp))
+        } else {
+            Icon(icon, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+        }
         androidx.compose.foundation.text.BasicText(
             label,
             style = MaterialTheme.typography.labelLarge.copy(color = colors.onSurface, textAlign = TextAlign.Center),
@@ -131,30 +153,11 @@ private fun InsertTile(icon: ImageVector, label: String, modifier: Modifier = Mo
     }
 }
 
-/** Big entry into the component library (M3 / M3 Expressive components, shapes, icons). */
-@Composable
-private fun LibraryEntry(icon: ImageVector, title: String, subtitle: String, container: androidx.compose.ui.graphics.Color, content: androidx.compose.ui.graphics.Color, shape: RoundedCornerShape, modifier: Modifier, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Column(
-        modifier
-            .pressScale(interaction, 0.96f)
-            .clip(shape)
-            .background(container)
-            .combinedClickable(interactionSource = interaction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); onClick() })
-            .padding(16.dp),
-    ) {
-        Icon(icon, null, Modifier.size(28.dp), tint = content)
-        Spacer(Modifier.height(20.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = content.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-
-/** Insert panel behind the toolbar FAB: library, frames by device, elements and pages. */
+/** Insert panel behind the toolbar FAB: library, elements, frames by device, import and pages. */
 @Composable
 fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -> Unit = {}, onPasteSvg: () -> Unit = {}, onDismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val e = app.maket.ui.theme.isExpressive
     fun center() = state.toWorld(state.canvasCenter())
     fun done(action: () -> Unit) {
         onDismiss()
@@ -165,18 +168,26 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
         state.libraryOpen = true
         state.dockOpen = false
     }
+    val chevron: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
+    }
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow, halfFraction = 0.6f) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Text(tr("Add", "Добавить"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, top = 4.dp, bottom = 16.dp))
-            // Libraries: one grouped list (M3 Expressive), each row says what is inside
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                AddRow(MaketIcons.Components, tr("Components", "Компоненты"), tr("Material 3 and iOS 26", "Material 3 и iOS 26"), colors.primaryContainer, colors.onPrimaryContainer, AddPos.FIRST) { openLibrary(0) }
-                AddRow(MaketIcons.Icons, tr("Icons", "Иконки"), tr("Material Symbols and iOS-style", "Material Symbols и в стиле iOS"), colors.secondaryContainer, colors.onSecondaryContainer, AddPos.MIDDLE) { openLibrary(2) }
-                AddRow(MaketIcons.Star, tr("Shapes", "Фигуры"), tr("Ready-made shapes and arrows", "Готовые фигуры и стрелки"), colors.tertiaryContainer, colors.onTertiaryContainer, AddPos.MIDDLE) { openLibrary(1) }
-                AddRow(androidx.compose.material.icons.Icons.Outlined.Image, tr("Image", "Изображение"), tr("From your photos or files", "Из галереи или файлов"), colors.surfaceContainerHighest, colors.onSurface, AddPos.LAST) { done { onInsertImage() } }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            // M3: a title-large heading 8 dp in from the list; Expressive: the emphasized headline
+            Text(
+                tr("Add", "Добавить"),
+                style = if (e) MaterialTheme.typography.headlineSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium) else MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(start = if (e) 8.dp else 0.dp, top = 4.dp, bottom = if (e) 16.dp else 8.dp),
+            )
+            // Libraries
+            app.maket.ui.components.SegmentedGroup(topDivider = false) {
+                item { app.maket.ui.components.SegmentedItem(tr("Components", "Компоненты"), supporting = tr("Material 3 and iOS 26", "Material 3 и iOS 26"), icon = MaketIcons.Components, onClick = { Haptics.play(Haptic.CLICK); openLibrary(0) }, trailing = chevron) }
+                item { app.maket.ui.components.SegmentedItem(tr("Icons", "Иконки"), supporting = tr("Material Symbols and iOS-style", "Material Symbols и в стиле iOS"), icon = MaketIcons.Icons, onClick = { Haptics.play(Haptic.CLICK); openLibrary(2) }, trailing = chevron) }
+                item { app.maket.ui.components.SegmentedItem(tr("Shapes", "Фигуры"), supporting = tr("Ready-made shapes and arrows", "Готовые фигуры и стрелки"), icon = MaketIcons.Star, onClick = { Haptics.play(Haptic.CLICK); openLibrary(1) }, trailing = chevron) }
+                item { app.maket.ui.components.SegmentedItem(tr("Image", "Изображение"), supporting = tr("From your photos or files", "Из галереи или файлов"), icon = androidx.compose.material.icons.Icons.Outlined.Image, onClick = { Haptics.play(Haptic.CLICK); done { onInsertImage() } }, trailing = chevron) }
             }
             // Basic elements: eight equal cards, four to a row
-            Section(tr("Elements", "Элементы"))
+            Section(tr("Elements", "Элементы"), divider = !e)
             val entries: List<Triple<ImageVector, String, () -> Unit>> = listOf(
                 Triple(MaketIcons.Text, tr("Text", "Текст")) { done { state.createText(center()) } },
                 Triple(MaketIcons.Frame, tr("Frame", "Фрейм")) { done { state.createAt(center(), Tool.FRAME) } },
@@ -187,20 +198,19 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
                 Triple(MaketIcons.Polygon, Tool.POLYGON.shortLabel) { done { state.createAt(center(), Tool.POLYGON) } },
                 Triple(MaketIcons.Star, Tool.STAR.shortLabel) { done { state.createAt(center(), Tool.STAR) } },
             )
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                entries.chunked(4).forEach { row ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                entries.chunked(4).forEachIndexed { r, row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { (icon, label, action) -> InsertTile(icon, label, Modifier.weight(1f), action) }
+                        row.forEachIndexed { k, (icon, label, action) -> InsertTile(icon, label, r * 4 + k, Modifier.weight(1f), action) }
                     }
                 }
             }
-            // Frames: device group, then its sizes
-            Section(tr("Frames", "Фреймы"))
+            // Frames: device group (filter chips), then its sizes as list rows
+            Section(tr("Frames", "Фреймы"), divider = !e)
             var group by remember { mutableStateOf(app.maket.model.PresetGroup.PHONE) }
             val groups = app.maket.model.PresetGroup.entries
             LazyRow(
                 modifier = Modifier.fadingEdges(horizontal = true, start = 12.dp, end = 28.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(groups, key = { it.name }) { g ->
@@ -208,87 +218,47 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
                 }
             }
             Spacer(Modifier.height(8.dp))
-            // Sizes as a plain list (Figma's frame presets): full names, the size on the right
             val presets = FramePresets.filter { it.group == group }
-            Column(Modifier.padding(horizontal = 16.dp).clip(MaterialTheme.shapes.large).background(colors.surfaceContainer)) {
-                presets.forEachIndexed { k, p ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { Haptics.play(Haptic.CLICK); done { state.insertPresetFrame(p.w, p.h, p.title()) } }.padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(p.title(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        Text("${fmt(p.w)} × ${fmt(p.h)}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            androidx.compose.animation.AnimatedContent(
+                group,
+                transitionSpec = {
+                    androidx.compose.animation.fadeIn(Motion.effects()).togetherWith(androidx.compose.animation.fadeOut(Motion.fastEffects()))
+                        .using(androidx.compose.animation.SizeTransform(clip = false) { _, _ -> Motion.intSizeSpatial })
+                },
+                label = "presets",
+            ) { _ ->
+                app.maket.ui.components.SegmentedGroup(topDivider = false) {
+                    presets.forEach { p ->
+                        item {
+                            app.maket.ui.components.SegmentedItem(
+                                p.title(),
+                                onClick = { Haptics.play(Haptic.CLICK); done { state.insertPresetFrame(p.w, p.h, p.title()) } },
+                                trailing = { Text("${fmt(p.w)} × ${fmt(p.h)}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) },
+                            )
+                        }
                     }
-                    if (k < presets.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant.copy(alpha = 0.6f))
                 }
             }
-            // Import and page actions, as one more grouped list
-            Section(tr("More", "Ещё"))
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                AddRow(androidx.compose.material.icons.Icons.Outlined.UploadFile, tr("SVG file", "SVG-файл"), tr("Imported as editable layers", "Станет редактируемыми слоями"), colors.surfaceContainerHighest, colors.onSurface, AddPos.FIRST) { done { onImportSvg() } }
-                AddRow(androidx.compose.material.icons.Icons.Outlined.ContentPaste, tr("Paste SVG", "Вставить SVG"), tr("Code copied from Figma or an icon site", "Код из Figma или с сайта иконок"), colors.surfaceContainerHighest, colors.onSurface, AddPos.MIDDLE) { done { onPasteSvg() } }
-                AddRow(androidx.compose.material.icons.Icons.Outlined.PostAdd, tr("New page", "Новая страница"), null, colors.surfaceContainerHighest, colors.onSurface, AddPos.LAST) { done { state.addPage() } }
+            // Import and page actions
+            Spacer(Modifier.height(if (e) 24.dp else 8.dp))
+            app.maket.ui.components.SegmentedGroup(title = tr("More", "Ещё")) {
+                item { app.maket.ui.components.SegmentedItem(tr("SVG file", "SVG-файл"), supporting = tr("Imported as editable layers", "Станет редактируемыми слоями"), icon = androidx.compose.material.icons.Icons.Outlined.UploadFile, onClick = { Haptics.play(Haptic.CLICK); done { onImportSvg() } }) }
+                item { app.maket.ui.components.SegmentedItem(tr("Paste SVG", "Вставить SVG"), supporting = tr("Code copied from Figma or an icon site", "Код из Figma или с сайта иконок"), icon = androidx.compose.material.icons.Icons.Outlined.ContentPaste, onClick = { Haptics.play(Haptic.CLICK); done { onPasteSvg() } }) }
+                item { app.maket.ui.components.SegmentedItem(tr("New page", "Новая страница"), icon = androidx.compose.material.icons.Icons.Outlined.PostAdd, onClick = { Haptics.play(Haptic.CLICK); done { state.addPage() } }) }
             }
             Spacer(Modifier.height(24.dp))
         }
     }
 }
 
-private enum class AddPos { FIRST, MIDDLE, LAST }
-
-/** A row of a grouped list (M3 Expressive): rounded ends on the group, a tonal icon badge, title, a line of detail. */
+/** A section heading in a sheet: primary title-small; in Material 3 with a divider above it. */
 @Composable
-private fun AddRow(icon: ImageVector, title: String, supporting: String?, badge: androidx.compose.ui.graphics.Color, onBadge: androidx.compose.ui.graphics.Color, pos: AddPos, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val big = 24.dp
-    val small = 6.dp
-    val shape = RoundedCornerShape(
-        topStart = if (pos == AddPos.FIRST) big else small, topEnd = if (pos == AddPos.FIRST) big else small,
-        bottomStart = if (pos == AddPos.LAST) big else small, bottomEnd = if (pos == AddPos.LAST) big else small,
-    )
-    val interaction = remember { MutableInteractionSource() }
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(shape).background(colors.surfaceContainer)
-            .combinedClickable(interactionSource = interaction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); onClick() })
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(badge), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(22.dp), tint = onBadge)
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (supporting != null) Text(supporting, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
-    }
-}
-
-
-
-
-/** One library entry: tonal icon badge, title, a line of description and a chevron. */
-@Composable
-private fun LibraryRow(icon: ImageVector, title: String, supporting: String, container: androidx.compose.ui.graphics.Color, content: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
-    app.maket.ui.components.SegmentedItem(
-        title, supporting = supporting,
-        leading = {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(container), contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(22.dp), tint = content)
-            }
-        },
-        trailing = { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-        onClick = { Haptics.play(Haptic.CLICK); onClick() },
-    )
-}
-
-@Composable
-private fun Section(title: String) {
+private fun Section(title: String, divider: Boolean = false) {
+    if (divider) HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
     Text(
         title,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 24.dp, top = 24.dp, bottom = 10.dp),
+        modifier = Modifier.padding(start = if (app.maket.ui.theme.isExpressive) 16.dp else 0.dp, top = if (app.maket.ui.theme.isExpressive) 24.dp else 16.dp, bottom = 10.dp),
     )
 }

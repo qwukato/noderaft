@@ -55,7 +55,8 @@ class SideDrawerState(private val scope: CoroutineScope) {
     val isOpen: Boolean get() = progress.targetValue > 0.5f || progress.value > 0.01f
     val isVisible: Boolean get() = dragging || progress.value > 0f || progress.isRunning
 
-    private val motion = spring<Float>(dampingRatio = 1f, stiffness = 520f)
+    // Material 3: critically damped (a plain glide). Expressive: the default spatial spring, a little overshoot
+    private val motion get() = if (app.maket.ui.Motion.expressive) spring<Float>(dampingRatio = 0.78f, stiffness = 380f) else spring(dampingRatio = 1f, stiffness = 520f)
 
     suspend fun open() = progress.animateTo(1f, motion)
     suspend fun close() = progress.animateTo(0f, motion)
@@ -144,8 +145,11 @@ fun SideDrawer(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         content()
         // Known before the first pull: with a placeholder width the very first swipe jumped straight to open
-        val sheetW = min(320.dp, maxWidth - 56.dp)
-        val widthPx = with(androidx.compose.ui.platform.LocalDensity.current) { (sheetW + 8.dp).toPx() }
+        val e = app.maket.ui.theme.isExpressive
+        // Material 3 modal navigation drawer: up to 360 dp, edge to edge; Expressive: a floating card 8 dp in
+        val sheetW = if (e) min(320.dp, maxWidth - 56.dp) else min(360.dp, maxWidth - 56.dp)
+        val inset = if (e) 8.dp else 0.dp
+        val widthPx = with(androidx.compose.ui.platform.LocalDensity.current) { (sheetW + inset).toPx() }
         androidx.compose.runtime.SideEffect { state.widthPx = widthPx }
         if (state.isVisible) {
             val dragState = rememberDraggableState { delta -> state.drag(delta) }
@@ -160,16 +164,18 @@ fun SideDrawer(
             )
             Box(
                 Modifier
-                    .width(sheetW + 8.dp)
+                    .width(sheetW + inset)
                     .fillMaxHeight()
-                    .graphicsLayer { translationX = -size.width * (1f - state.progress.value.coerceIn(0f, 1f)) }
+                    // Expressive lets the spring's small overshoot show; Material 3 stays pinned to the edge
+                    .graphicsLayer { translationX = -size.width * (1f - state.progress.value.coerceIn(0f, if (e) 1.03f else 1f)) }
                     .draggable(dragState, Orientation.Horizontal, onDragStopped = { v -> state.settle(v) }),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(cornerRadius),
+                    // M3: the large (16 dp) corners on the open edge only; Expressive: concentric with the screen corners
+                    shape = if (e) RoundedCornerShape(cornerRadius) else RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp).fillMaxSize(),
+                    shadowElevation = if (e) 2.dp else 1.dp,
+                    modifier = Modifier.padding(start = inset, top = inset, bottom = inset).fillMaxSize(),
                 ) {
                     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) { drawerContent() }
                 }

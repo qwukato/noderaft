@@ -183,10 +183,12 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
                     enter = androidx.compose.animation.expandHorizontally(expandFrom = Alignment.End) + androidx.compose.animation.fadeIn(),
                     exit = androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.End) + androidx.compose.animation.fadeOut(),
                 ) {
+                    val ex = app.maket.ui.theme.isExpressive
                     Box(
-                        Modifier.height(36.dp).width(44.dp)
-                            .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 6.dp, bottomEnd = 6.dp))
-                            .background(colors.surfaceContainerHighest)
+                        // Expressive: the left half of a connected pair; Material 3: a standard icon button
+                        Modifier.height(if (ex) 36.dp else 40.dp).width(if (ex) 44.dp else 40.dp)
+                            .clip(if (ex) RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 6.dp, bottomEnd = 6.dp) else CircleShape)
+                            .background(if (ex) colors.surfaceContainerHighest else Color.Transparent)
                             .clickable(enabled = state.canUndo) { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); state.undo() },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -267,8 +269,9 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
         }
         // Search
         Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp))
-                .background(colors.surfaceContainerHigh).padding(start = 14.dp, end = 6.dp),
+            // M3 search bar: a full pill on surface container high (48 dp here, in a drawer), leading search icon
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().height(if (app.maket.ui.theme.isExpressive) 44.dp else 48.dp).clip(CircleShape)
+                .background(colors.surfaceContainerHigh).padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
@@ -572,7 +575,8 @@ private fun LayersList(
                             drawLine(guide, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), 1.dp.toPx())
                         }
                     }
-                    .clip(RoundedCornerShape(12.dp))
+                    // Material 3: the selected row is a full pill (navigation drawer indicator); Expressive: 12 dp, rounder when chosen
+                    .clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(if (selected) 20.dp else 12.dp) else RoundedCornerShape(50))
                     .background(
                         when {
                             dragging -> colors.surfaceContainerHighest
@@ -751,7 +755,7 @@ private fun MultiSelectBar(state: EditorState) {
     val count = state.selection.size
     val hidden = state.selectedNodes.all { !it.visible }
     androidx.compose.material3.Surface(
-        shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerHighest, shadowElevation = 4.dp,
+        shape = app.maket.ui.theme.rounded(28.dp, 16.dp), color = colors.surfaceContainerHighest, shadowElevation = 4.dp,
         modifier = Modifier.padding(12.dp).fillMaxWidth(),
     ) {
         Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -37,6 +37,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -1693,7 +1697,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             recSaved != null, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 8.dp, start = 16.dp, end = 16.dp),
             enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut() + scaleOut(targetScale = 0.9f),
         ) {
-            if (saved != null) Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.inverseSurface, shadowElevation = 6.dp) {
+            if (saved != null) Surface(shape = app.maket.ui.theme.rounded(24.dp, 4.dp), color = MaterialTheme.colorScheme.inverseSurface, shadowElevation = 6.dp) {
                 Row(Modifier.padding(start = 18.dp, end = 6.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(saved.first, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.inverseOnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     androidx.compose.material3.TextButton(onClick = {
@@ -1736,9 +1740,121 @@ private fun PlayControls(
 ) {
     val colors = MaterialTheme.colorScheme
     val idx = frames.indexOfFirst { it.id == current }
+    val e = app.maket.ui.theme.isExpressive
+    var more by remember { mutableStateOf(false) }
+    // Flows first (start over from one), then every frame
+    val framesMenuItems: @Composable () -> Unit = {
+        // Flows first (start over from one), then every frame
+        if (flows.isNotEmpty()) {
+            Text(tr("Flows", "Потоки"), style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 4.dp))
+            flows.forEach { fl ->
+                Row(
+                    Modifier.widthIn(min = 240.dp).then(if (e) Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(14.dp)) else Modifier)
+                        .clickable { onFramesMenu(false); onFlow(fl) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(24.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp), tint = colors.onPrimary)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(fl.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(colors.outlineVariant))
+            Text(tr("Frames", "Фреймы"), style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 4.dp))
+        }
+        frames.forEachIndexed { i, item ->
+            val on = item.id == current
+            Row(
+                Modifier.widthIn(min = 240.dp).then(if (e) Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(14.dp)) else Modifier)
+                    .background(if (on) colors.secondaryContainer else Color.Transparent)
+                    .clickable { onFramesMenu(false); onPick(item.id) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.width(24.dp))
+                Text(item.name, style = MaterialTheme.typography.bodyMedium, color = if (on) colors.onSecondaryContainer else colors.onSurface, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+    val moreMenuItems: @Composable () -> Unit = {
+        DropdownMenuItem(
+            text = { Text(tr("Show what can be pressed", "Показать, что можно нажать")) },
+            leadingIcon = { Icon(Icons.Outlined.TouchApp, null, tint = if (showHotspots) colors.primary else colors.onSurfaceVariant) },
+            trailingIcon = { if (showHotspots) Icon(Icons.Outlined.Check, null, tint = colors.primary) },
+            onClick = { more = false; onHotspots() },
+        )
+        DropdownMenuItem(
+            text = { Text(tr("Restart", "Начать заново")) },
+            leadingIcon = { Icon(Icons.Outlined.Replay, null) },
+            onClick = { more = false; onRestart() },
+        )
+        DropdownMenuItem(
+            text = { Text(if (recording) tr("Stop recording", "Остановить запись") else tr("Record a GIF", "Записать GIF")) },
+            leadingIcon = { Icon(if (recording) Icons.Outlined.Stop else Icons.Outlined.Videocam, null, tint = if (recording) colors.error else colors.onSurfaceVariant) },
+            onClick = { more = false; onRecord() },
+        )
+        HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = colors.outlineVariant)
+        // The devices fold into one entry (it opens in place)
+        var devOpen by remember { mutableStateOf(false) }
+        val turn by animateFloatAsState(if (devOpen) 180f else 0f, label = "dev")
+        DropdownMenuItem(
+            text = {
+                Column {
+                    Text(tr("Device", "Устройство"))
+                    Text(deviceLabel(device), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                }
+            },
+            leadingIcon = { Icon(Icons.Outlined.Smartphone, null) },
+            trailingIcon = { Icon(Icons.Outlined.ExpandMore, null, Modifier.graphicsLayer { rotationZ = turn }) },
+            onClick = { devOpen = !devOpen },
+        )
+        androidx.compose.animation.AnimatedVisibility(
+            devOpen,
+            // Opens downward in place (the default grows out of a corner, so it looked like it flew in from the side)
+            enter = androidx.compose.animation.expandVertically(app.maket.ui.Motion.intSizeSpatial, expandFrom = androidx.compose.ui.Alignment.Top) + androidx.compose.animation.fadeIn(app.maket.ui.Motion.effects()),
+            exit = androidx.compose.animation.shrinkVertically(app.maket.ui.Motion.intSizeSmooth, shrinkTowards = androidx.compose.ui.Alignment.Top) + androidx.compose.animation.fadeOut(app.maket.ui.Motion.fastEffects()),
+        ) {
+            Column { DeviceItems(device) { more = false; onDevice(it) } }
+        }
+    }
+    if (!e) {
+        // Material 3: a docked bottom app bar — stop, previous, the frame (opens the list), next, overflow
+        Surface(color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp, modifier = modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal + androidx.compose.foundation.layout.WindowInsetsSides.Bottom))
+                    .height(80.dp).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Tip(tr("Stop · Esc", "Остановить · Esc")) { IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, tr("Stop", "Остановить")) } }
+                Tip(if (canBack) tr("Back · ←", "Назад · ←") else tr("Previous frame · ←", "Предыдущий фрейм · ←")) {
+                    IconButton(onClick = onPrev, enabled = canBack || idx > 0) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back", "Назад")) }
+                }
+                Box(Modifier.weight(1f)) {
+                    Row(
+                        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(8.dp)).clickable { onFramesMenu(true) }.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(name.ifEmpty { "—" }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (frames.size > 1 && idx >= 0) Text("${idx + 1} / ${frames.size}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1)
+                        }
+                        Icon(Icons.Outlined.ArrowDropDown, null, tint = colors.onSurfaceVariant)
+                    }
+                    DropdownMenu(framesMenu, { onFramesMenu(false) }) { framesMenuItems() }
+                }
+                Tip(tr("Next frame · →", "Следующий фрейм · →")) {
+                    IconButton(onClick = onNext, enabled = idx < frames.size - 1) { Icon(Icons.AutoMirrored.Outlined.ArrowForward, tr("Next", "Дальше")) }
+                }
+                Box {
+                    IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, tr("More", "Ещё")) }
+                    DropdownMenu(more, { more = false }) { moreMenuItems() }
+                }
+            }
+        }
+        return
+    }
     BoxWithConstraints(modifier.fillMaxWidth().safeDrawingPadding().padding(start = 12.dp, end = 12.dp, bottom = 16.dp)) {
         val compact = maxWidth < 470.dp
-        var more by remember { mutableStateOf(false) }
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
             // Stop: its own round button, apart from the toolbar
             Tip(tr("Stop · Esc", "Остановить · Esc")) {
@@ -1747,7 +1863,7 @@ private fun PlayControls(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Surface(shape = CircleShape, color = colors.surfaceContainerHigh, shadowElevation = 6.dp, modifier = Modifier.weight(1f, fill = false)) {
+            Surface(shape = CircleShape, color = app.maket.ui.theme.chromeColor(), shadowElevation = 6.dp, modifier = Modifier.weight(1f, fill = false)) {
                 Row(Modifier.height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Tip(if (canBack) tr("Back · ←", "Назад · ←") else tr("Previous frame · ←", "Предыдущий фрейм · ←")) {
                         IconButton(onClick = onPrev, enabled = canBack || idx > 0) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back", "Назад")) }
@@ -1769,37 +1885,7 @@ private fun PlayControls(
                             Icon(Icons.Outlined.ExpandMore, null, Modifier.size(20.dp), tint = colors.onSecondaryContainer)
                         }
                         DropdownMenu(framesMenu, { onFramesMenu(false) }, shape = RoundedCornerShape(20.dp), containerColor = colors.surfaceContainerHigh) {
-                            // Flows first (start over from one), then every frame
-                            if (flows.isNotEmpty()) {
-                                Text(tr("Flows", "Потоки"), style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 4.dp))
-                                flows.forEach { fl ->
-                                    Row(
-                                        Modifier.widthIn(min = 240.dp).padding(horizontal = 6.dp).clip(RoundedCornerShape(14.dp))
-                                            .clickable { onFramesMenu(false); onFlow(fl) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Box(Modifier.size(24.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
-                                            Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp), tint = colors.onPrimary)
-                                        }
-                                        Spacer(Modifier.width(12.dp))
-                                        Text(fl.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                                Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(colors.outlineVariant))
-                                Text(tr("Frames", "Фреймы"), style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 4.dp))
-                            }
-                            frames.forEachIndexed { i, item ->
-                                val on = item.id == current
-                                Row(
-                                    Modifier.widthIn(min = 240.dp).padding(horizontal = 6.dp).clip(RoundedCornerShape(14.dp))
-                                        .background(if (on) colors.secondaryContainer else Color.Transparent)
-                                        .clickable { onFramesMenu(false); onPick(item.id) }.padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.width(24.dp))
-                                    Text(item.name, style = MaterialTheme.typography.bodyMedium, color = if (on) colors.onSecondaryContainer else colors.onSurface, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
+                            framesMenuItems()
                         }
                     }
                     Tip(tr("Next frame · →", "Следующий фрейм · →")) {
@@ -1809,45 +1895,7 @@ private fun PlayControls(
                         Box {
                             IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, tr("More", "Ещё")) }
                             DropdownMenu(more, { more = false }, shape = RoundedCornerShape(20.dp), containerColor = colors.surfaceContainerHigh) {
-                                DropdownMenuItem(
-                                    text = { Text(tr("Show what can be pressed", "Показать, что можно нажать")) },
-                                    leadingIcon = { Icon(Icons.Outlined.TouchApp, null, tint = if (showHotspots) colors.primary else colors.onSurfaceVariant) },
-                                    trailingIcon = { if (showHotspots) Icon(Icons.Outlined.Check, null, tint = colors.primary) },
-                                    onClick = { more = false; onHotspots() },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(tr("Restart", "Начать заново")) },
-                                    leadingIcon = { Icon(Icons.Outlined.Replay, null) },
-                                    onClick = { more = false; onRestart() },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (recording) tr("Stop recording", "Остановить запись") else tr("Record a GIF", "Записать GIF")) },
-                                    leadingIcon = { Icon(if (recording) Icons.Outlined.Stop else Icons.Outlined.Videocam, null, tint = if (recording) colors.error else colors.onSurfaceVariant) },
-                                    onClick = { more = false; onRecord() },
-                                )
-                                HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = colors.outlineVariant)
-                                // The devices fold into one entry (it opens in place)
-                                var devOpen by remember { mutableStateOf(false) }
-                                val turn by animateFloatAsState(if (devOpen) 180f else 0f, label = "dev")
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text(tr("Device", "Устройство"))
-                                            Text(deviceLabel(device), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                                        }
-                                    },
-                                    leadingIcon = { Icon(Icons.Outlined.Smartphone, null) },
-                                    trailingIcon = { Icon(Icons.Outlined.ExpandMore, null, Modifier.graphicsLayer { rotationZ = turn }) },
-                                    onClick = { devOpen = !devOpen },
-                                )
-                                androidx.compose.animation.AnimatedVisibility(
-    devOpen,
-    // Opens downward in place (the default grows out of a corner, so it looked like it flew in from the side)
-    enter = androidx.compose.animation.expandVertically(expandFrom = androidx.compose.ui.Alignment.Top) + androidx.compose.animation.fadeIn(),
-    exit = androidx.compose.animation.shrinkVertically(shrinkTowards = androidx.compose.ui.Alignment.Top) + androidx.compose.animation.fadeOut(),
-) {
-                                    Column { DeviceItems(device) { more = false; onDevice(it) } }
-                                }
+                                moreMenuItems()
                             }
                         }
                     } else {

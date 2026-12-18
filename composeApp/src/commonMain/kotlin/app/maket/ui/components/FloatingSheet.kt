@@ -75,7 +75,10 @@ class MorphSheetState(private val scope: CoroutineScope, private val onClosed: (
     val morph: Float get() = if (fullPx <= halfPx) 0f else ((height.value - halfPx) / (fullPx - halfPx)).coerceIn(0f, 1f)
     val isFull: Boolean get() = height.value >= fullPx - 1f
 
-    private val motion = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f)
+    // Opening and settling: Expressive lands with a small bounce (default spatial spring), Material 3 glides in
+    // critically damped; closing never bounces in either
+    private val motion get() = if (app.maket.ui.Motion.expressive) spring<Float>(dampingRatio = 0.82f, stiffness = 380f) else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f)
+    private val closeMotion = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f)
 
     fun dragBy(delta: Float) {
         if (closing) return
@@ -95,19 +98,19 @@ class MorphSheetState(private val scope: CoroutineScope, private val onClosed: (
         }
         if (target < 0f) close(velocity) else {
             if ((target == fullPx) != (h >= fullPx - 1f)) Haptics.play(Haptic.TICK)
-            scope.launch { height.animateTo(target, motion, initialVelocity = -velocity) }
+            scope.launch { height.animateTo(target, if (target >= fullPx) closeMotion else motion, initialVelocity = -velocity) }
         }
     }
 
     fun open() { scope.launch { height.animateTo(halfPx, motion) } }
 
-    fun expand() { scope.launch { height.animateTo(fullPx, motion) } }
+    fun expand() { scope.launch { height.animateTo(fullPx, closeMotion) } }
 
     fun close(velocity: Float = 0f) {
         if (closing) return
         closing = true
         scope.launch {
-            height.animateTo(0f, motion, initialVelocity = -velocity.coerceAtLeast(0f))
+            height.animateTo(0f, closeMotion, initialVelocity = -velocity.coerceAtLeast(0f))
             onClosed()
         }
     }

@@ -71,6 +71,8 @@ fun SegmentedGroup(
     color: Color = MaterialTheme.colorScheme.surfaceContainer,
     outer: Dp = 24.dp,
     inner: Dp = 6.dp,
+    /** Material 3: a divider above the group (between groups on a page; off for the first one in a sheet). */
+    topDivider: Boolean = true,
     content: SegmentedScope.() -> Unit,
 ) {
     val scope = SegmentedScope().apply(content)
@@ -85,7 +87,7 @@ fun SegmentedGroup(
                 layout(p.width - bleed, p.height) { p.place(-bleed / 2, 0) }
             },
         ) {
-            androidx.compose.material3.HorizontalDivider(color = c.outlineVariant)
+            if (topDivider) androidx.compose.material3.HorizontalDivider(color = c.outlineVariant)
             if (title != null) {
                 Text(title, style = MaterialTheme.typography.titleSmall, color = c.primary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp))
             }
