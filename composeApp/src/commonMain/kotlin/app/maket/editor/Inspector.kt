@@ -835,34 +835,31 @@ private fun PaintEditor(
     controls: Boolean = true,
     inline: Boolean = false,
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = H, end = if (controls) 8.dp else H),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HexField(color, { onColor(it, "$keyPrefix-hex") }, onCustom, Modifier.weight(1f))
+    val picking = state.eyedropper != null
+    val ex = app.maket.ui.theme.isExpressive
+    val eyedropper: @Composable () -> Unit = {
         // Eyedropper: pick any colour from the canvas
-        val picking = state.eyedropper != null
         IconButton(
             onClick = {
                 Haptics.play(Haptic.CLICK)
                 state.eyedropper = if (picking) null else { c -> onColor((c and 0x00FFFFFF) or (color and 0xFF000000).let { if (it == 0L) 0xFF000000 else it }, "$keyPrefix-eyedropper") }
             },
-            // Expressive: a tonal squircle; Material 3: a standard toggle icon button (tonal circle only while picking)
+            // Expressive: a tonal squircle (round while picking); Material 3: a standard toggle icon button
             modifier = Modifier.size(40.dp)
-                .clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(12.dp) else CircleShape)
+                .clip(if (ex) RoundedCornerShape(if (picking) 20.dp else 12.dp) else CircleShape)
                 .background(
-                    if (picking) (if (app.maket.ui.theme.isExpressive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer)
-                    else if (app.maket.ui.theme.isExpressive) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent
+                    if (picking) (if (ex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer)
+                    else if (ex) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent
                 ),
         ) {
             Icon(
-                Icons.Outlined.Colorize, tr("Eyedropper", "Пипетка"), Modifier.size(if (app.maket.ui.theme.isExpressive) 20.dp else 24.dp),
-                tint = if (picking) (if (app.maket.ui.theme.isExpressive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer)
-                    else if (app.maket.ui.theme.isExpressive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                Icons.Outlined.Colorize, tr("Eyedropper", "Пипетка"), Modifier.size(if (ex) 20.dp else 24.dp),
+                tint = if (picking) (if (ex) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer)
+                    else if (ex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        NumberField("", alphaPercent(color), { a -> onColor(withAlpha(color, a), "$keyPrefix-alpha") }, Modifier.width(72.dp), min = 0f, max = 100f, suffix = "%")
+    }
+    val tail: @Composable () -> Unit = {
         if (controls) {
             IconButton(onClick = onToggle, modifier = Modifier.size(36.dp)) {
                 Icon(if (visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, if (visible) tr("Hide", "Скрыть") else tr("Show", "Показать"), Modifier.size(20.dp))
@@ -870,6 +867,32 @@ private fun PaintEditor(
             IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Outlined.Close, tr("Remove", "Убрать"), Modifier.size(20.dp))
             }
+        }
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // A narrow panel (the desktop side panel) can't fit everything on one line without cutting the hex:
+        // it takes two — colour and eyedropper, then opacity and the row's controls
+        if (maxWidth < 360.dp) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().padding(start = H, end = if (controls) 8.dp else H), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    HexField(color, { onColor(it, "$keyPrefix-hex") }, onCustom, Modifier.weight(1f))
+                    eyedropper()
+                }
+                Row(Modifier.fillMaxWidth().padding(start = H, end = if (controls) 8.dp else H), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Opacity", "Прозрачность"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1)
+                    NumberField("", alphaPercent(color), { a -> onColor(withAlpha(color, a), "$keyPrefix-alpha") }, Modifier.width(88.dp), min = 0f, max = 100f, suffix = "%")
+                    tail()
+                }
+            }
+        } else Row(
+            Modifier.fillMaxWidth().padding(start = H, end = if (controls) 8.dp else H),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HexField(color, { onColor(it, "$keyPrefix-hex") }, onCustom, Modifier.weight(1f))
+            eyedropper()
+            NumberField("", alphaPercent(color), { a -> onColor(withAlpha(color, a), "$keyPrefix-alpha") }, Modifier.width(72.dp), min = 0f, max = 100f, suffix = "%")
+            tail()
         }
     }
     if (inline) InlineColorPicker(color, onColor, keyPrefix)

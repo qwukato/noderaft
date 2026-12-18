@@ -209,8 +209,11 @@ fun AnimatedDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit
             }
             AnimatedVisibility(
                 vis, Modifier.align(Alignment.Center).imePadding().padding(24.dp),
-                enter = fadeIn(tween(140)) + scaleIn(spring(dampingRatio = 0.85f, stiffness = 520f), initialScale = 0.9f),
-                exit = fadeOut(tween(160)) + scaleOut(tween(180), targetScale = 0.94f),
+                // Material 3: fades in while easing up from 94 % (emphasized decelerate); Expressive: pops in on a
+                // bouncy spatial spring from 80 %
+                enter = if (app.maket.ui.Motion.expressive) fadeIn(tween(120)) + scaleIn(spring(dampingRatio = 0.68f, stiffness = 420f), initialScale = 0.8f)
+                    else fadeIn(tween(150)) + scaleIn(tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)), initialScale = 0.94f),
+                exit = fadeOut(tween(150)) + scaleOut(tween(180), targetScale = if (app.maket.ui.Motion.expressive) 0.9f else 0.96f),
             ) { content() }
         }
         if (!vis.targetState && !vis.currentState && vis.isIdle) LaunchedEffect(Unit) { host.entries -= entry }

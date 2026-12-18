@@ -189,19 +189,29 @@ internal fun QuickActionsDialog(state: EditorState, insertImage: () -> Unit, sho
                 if (list.isEmpty()) {
                     Text(tr("Nothing found", "Ничего не найдено"), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    LazyColumn(Modifier.heightIn(max = 380.dp).padding(8.dp), state = listState) {
+                    val e = app.maket.ui.theme.isExpressive
+                    val colors = MaterialTheme.colorScheme
+                    // Material 3: full-width list rows (the highlighted one tinted); Expressive: pills that
+                    // round into place, with the shortcut on a small key cap
+                    LazyColumn(Modifier.heightIn(max = 380.dp).padding(horizontal = if (e) 8.dp else 0.dp, vertical = 8.dp), state = listState) {
                         itemsIndexed(list) { i, c ->
                             val on = i == cursor
+                            val bg by androidx.compose.animation.animateColorAsState(if (on) colors.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent, app.maket.ui.Motion.fastEffects(), label = "qa")
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                                    .background(if (on) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                                Modifier.fillMaxWidth().then(if (e) Modifier.clip(androidx.compose.foundation.shape.CircleShape) else Modifier)
+                                    .background(bg)
                                     .clickable { run(c) }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    .padding(horizontal = if (e) 16.dp else 24.dp, vertical = if (e) 10.dp else 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(c.title, style = MaterialTheme.typography.bodyLarge, color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
-                                if (c.keys.isNotEmpty()) Text(c.keys, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                Text(c.title, style = MaterialTheme.typography.bodyLarge, color = if (on) colors.onSecondaryContainer else colors.onSurface)
+                                if (c.keys.isNotEmpty()) {
+                                    if (e) Text(
+                                        c.keys, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
+                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(colors.surfaceContainerHighest).padding(horizontal = 8.dp, vertical = 2.dp),
+                                    ) else Text(c.keys, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                                }
                             }
                         }
                     }

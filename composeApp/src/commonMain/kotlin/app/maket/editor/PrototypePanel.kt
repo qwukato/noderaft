@@ -91,6 +91,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -405,7 +406,8 @@ private fun ProtoSwitch(label: String, checked: Boolean, onChange: (Boolean) -> 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        app.maket.ui.components.AppSwitch(checked, { Haptics.play(Haptic.TICK); onChange(it) }, Modifier.graphicsLayer { scaleX = 0.85f; scaleY = 0.85f })
+        // Material 3 keeps the switch at its own size; Expressive tucks it in a little
+        app.maket.ui.components.AppSwitch(checked, { Haptics.play(Haptic.TICK); onChange(it) }, if (app.maket.ui.theme.isExpressive) Modifier.graphicsLayer { scaleX = 0.85f; scaleY = 0.85f } else Modifier)
     }
 }
 
@@ -747,7 +749,7 @@ private fun FlowStartGroup(state: EditorState, frame: Node, compact: Boolean) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     name, { name = it; state.updateFlow(flow.id, "name") { f -> f.copy(name = it) } },
-                    singleLine = true, shape = RoundedCornerShape(14.dp), label = { Text(tr("Name", "Название")) },
+                    singleLine = true, shape = app.maket.ui.theme.rounded(14.dp, 4.dp), label = { Text(tr("Name", "Название")) },
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
@@ -762,7 +764,7 @@ private fun FlowStartGroup(state: EditorState, frame: Node, compact: Boolean) {
             }
             OutlinedTextField(
                 desc, { desc = it; state.updateFlow(flow.id, "desc") { f -> f.copy(description = it) } },
-                shape = RoundedCornerShape(14.dp), label = { Text(tr("Description", "Описание")) }, maxLines = 3,
+                shape = app.maket.ui.theme.rounded(14.dp, 4.dp), label = { Text(tr("Description", "Описание")) }, maxLines = 3,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
@@ -779,9 +781,12 @@ private fun InteractionsGroup(state: EditorState, n: Node, compact: Boolean) {
     ) {
         if (list.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = PH, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(48.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.TouchApp, null, tint = colors.onSecondaryContainer)
-                }
+                if (app.maket.ui.theme.isExpressive) {
+                    // Expressive: a slowly turning, breathing cookie around the icon
+                    app.maket.ui.components.BreathingShape(app.maket.ui.components.UiShapes.Cookie9, colors.secondaryContainer, Modifier.size(56.dp)) {
+                        Icon(Icons.Outlined.TouchApp, null, tint = colors.onSecondaryContainer)
+                    }
+                } else Icon(Icons.Outlined.TouchApp, null, Modifier.size(32.dp), tint = colors.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     tr("Drag the ⊕ on the layer's edge onto a frame, or press + to add an interaction.",
@@ -809,17 +814,27 @@ private fun InteractionsGroup(state: EditorState, n: Node, compact: Boolean) {
 @Composable
 private fun InteractionItem(state: EditorState, n: Node, i: Int, r: Reaction, open: Boolean, conflict: Boolean) {
     val colors = MaterialTheme.colorScheme
-    val bg by animateColorAsState(if (open) colors.secondaryContainer else Color.Transparent, label = "ib")
-    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(16.dp)).background(bg)) {
+    val e = app.maket.ui.theme.isExpressive
+    // Expressive: the open item fills with secondary container and rounds out (shape morph); Material 3: an
+    // expandable list row — no container, a divider above, a chevron that turns
+    val bg by animateColorAsState(if (open && e) colors.secondaryContainer else Color.Transparent, Motion.effects(), label = "ib")
+    val r0 by androidx.compose.animation.core.animateDpAsState(if (open) 28.dp else 16.dp, Motion.spatial(), label = "ir")
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    if (!e && i > 0) HorizontalDivider(color = colors.outlineVariant)
+    Column(Modifier.fillMaxWidth().then(if (e) Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(r0)) else Modifier).background(bg)) {
         Row(
-            Modifier.fillMaxWidth().clickable { Haptics.play(Haptic.TICK); state.protoOpen = if (open) null else n.id to i }
-                .padding(start = 10.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple()) { Haptics.play(Haptic.TICK); state.protoOpen = if (open) null else n.id to i }
+                .padding(start = if (e) 10.dp else 16.dp, end = 2.dp, top = if (e) 6.dp else 8.dp, bottom = if (e) 6.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(if (open) colors.primary else colors.primaryContainer), contentAlignment = Alignment.Center) {
-                Icon(r.trigger.icon(), null, Modifier.size(18.dp), tint = if (open) colors.onPrimary else colors.onPrimaryContainer)
-            }
-            Spacer(Modifier.width(12.dp))
+            if (e) {
+                val shapes = app.maket.ui.components.UiShapes.Avatars
+                app.maket.ui.components.ShapeAvatar(shapes[i % shapes.size], if (open) colors.primary else colors.primaryContainer, pressed || open, size = 40.dp) {
+                    Icon(r.trigger.icon(), null, Modifier.size(20.dp), tint = if (open) colors.onPrimary else colors.onPrimaryContainer)
+                }
+            } else Icon(r.trigger.icon(), null, Modifier.size(24.dp), tint = if (open) colors.primary else colors.onSurfaceVariant)
+            Spacer(Modifier.width(if (e) 12.dp else 16.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -841,11 +856,15 @@ private fun InteractionItem(state: EditorState, n: Node, i: Int, r: Reaction, op
                 }
             }
             app.maket.ui.components.TipIconButton(Icons.Outlined.Remove, tr("Remove interaction", "Удалить взаимодействие"), { Haptics.play(Haptic.CLICK); state.removeInteraction(n.id, i) })
+            if (!e) {
+                val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, Motion.spatial(), label = "chev")
+                Icon(Icons.Outlined.ExpandMore, null, Modifier.padding(end = 10.dp).graphicsLayer { rotationZ = turn }, tint = colors.onSurfaceVariant)
+            }
         }
         AnimatedVisibility(
             open,
-            enter = fadeIn(Motion.effects()) + expandVertically(Motion.intSizeSmooth),
-            exit = fadeOut(Motion.effects()) + shrinkVertically(Motion.intSizeSmooth),
+            enter = fadeIn(Motion.effects()) + expandVertically(Motion.intSizeSpatial, expandFrom = Alignment.Top),
+            exit = fadeOut(Motion.fastEffects()) + shrinkVertically(Motion.intSizeSmooth, shrinkTowards = Alignment.Top),
         ) {
             InteractionDetails(state, n, i, r)
         }
@@ -930,7 +949,7 @@ private fun InteractionDetails(state: EditorState, n: Node, i: Int, r0: Reaction
                 var url by remember(n.id, i) { mutableStateOf(r.url) }
                 OutlinedTextField(
                     url, { url = it; set("url") { old -> old.copy(url = it) } }, singleLine = true,
-                    placeholder = { Text("https://t.me/noderaft") }, shape = RoundedCornerShape(14.dp),
+                    placeholder = { Text("https://t.me/noderaft") }, shape = app.maket.ui.theme.rounded(14.dp, 4.dp),
                     leadingIcon = { Icon(Icons.Outlined.Link, null) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 )
@@ -993,9 +1012,13 @@ private fun KeyCapture(current: String, onKey: (String) -> Unit) {
     val fr = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(52.dp).clip(RoundedCornerShape(14.dp))
-            .background(if (focused) colors.secondaryContainer else colors.surfaceContainerHighest)
-            .border(if (focused) 2.dp else 0.dp, if (focused) colors.primary else Color.Transparent, RoundedCornerShape(14.dp))
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(52.dp)
+            .then(
+                if (app.maket.ui.theme.isExpressive) Modifier.clip(RoundedCornerShape(14.dp))
+                    .background(if (focused) colors.secondaryContainer else colors.surfaceContainerHighest)
+                    .border(if (focused) 2.dp else 0.dp, if (focused) colors.primary else Color.Transparent, RoundedCornerShape(14.dp))
+                else app.maket.ui.components.fieldContainer(focused)
+            )
             .focusRequester(fr).onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -1057,7 +1080,10 @@ private fun OverlaySettingsBlock(state: EditorState, target: Node) {
     val o = target.overlay ?: OverlaySettings()
     fun set(key: String? = null, f: (OverlaySettings) -> OverlaySettings) = state.updateProto(target.id, key) { it.copy(overlay = f(it.overlay ?: OverlaySettings())) }
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHighest).padding(vertical = 10.dp),
+        // Expressive: a tonal inset block; Material 3: an outlined card (12 dp)
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(app.maket.ui.theme.rounded(16.dp))
+            .then(if (app.maket.ui.theme.isExpressive) Modifier.background(colors.surfaceContainerHighest) else Modifier.border(1.dp, colors.outlineVariant, app.maket.ui.theme.rounded(16.dp)))
+            .padding(vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(tr("Overlay", "Оверлей") + " · " + target.name, style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(horizontal = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1198,7 +1224,7 @@ private fun BezierEditor(b: FloatArray, onChange: (FloatArray) -> Unit) {
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(1.4f).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHighest)
+            Modifier.fillMaxWidth().aspectRatio(1.4f).clip(app.maket.ui.theme.rounded(16.dp)).background(colors.surfaceContainerHighest)
                 .onSizeChanged { sz = Size(it.width.toFloat(), it.height.toFloat()) }
                 .pointerInput(Unit) {
                     var which = 0
@@ -1304,7 +1330,7 @@ fun AnimationPreview(r: Reaction, modifier: Modifier = Modifier) {
     val bColor = colors.primaryContainer
     val accent = colors.primary
     val line = colors.outlineVariant
-    Box(modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxWidth().height(112.dp).clip(app.maket.ui.theme.rounded(16.dp)).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(width = 54.dp, height = 96.dp)) {
             val w = size.width
             val h = size.height
@@ -1510,7 +1536,7 @@ fun ConnectPicker(state: EditorState, fromId: String?, modifier: Modifier = Modi
         Haptics.play(Haptic.CONFIRM)
         state.toast(text)
     }
-    Surface(shape = RoundedCornerShape(28.dp), color = app.maket.ui.theme.chromeColor(), shadowElevation = 6.dp, modifier = modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+    Surface(shape = app.maket.ui.theme.rounded(28.dp, 16.dp), color = app.maket.ui.theme.chromeColor(), shadowElevation = 6.dp, modifier = modifier.widthIn(max = 640.dp).fillMaxWidth()) {
         Column(Modifier.padding(vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(36.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
@@ -1536,7 +1562,7 @@ fun ConnectPicker(state: EditorState, fromId: String?, modifier: Modifier = Modi
                     val f = frames[i]
                     val interaction = remember { MutableInteractionSource() }
                     Column(
-                        Modifier.width(92.dp).pressScale(interaction, 0.94f).clip(RoundedCornerShape(16.dp))
+                        Modifier.width(92.dp).pressScale(interaction, 0.94f).clip(app.maket.ui.theme.rounded(16.dp))
                             .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple()) {
                                 state.addInteraction(from.id, f.id, forceAction = if (overlay) ProtoAction.OPEN_OVERLAY else ProtoAction.NAVIGATE)
                                 done(tr("Connected to “${f.name}”", "Связано с «${f.name}»"))
@@ -1631,7 +1657,7 @@ fun ProtoCoach(state: EditorState, onDone: () -> Unit, modifier: Modifier = Modi
                 val on = i == active
                 val bg by animateColorAsState(if (on) colors.secondaryContainer else Color.Transparent, label = "cs")
                 Row(
-                    Modifier.fillMaxWidth().padding(end = 8.dp, top = 2.dp).clip(RoundedCornerShape(14.dp)).background(bg).padding(horizontal = 8.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().padding(end = 8.dp, top = 2.dp).clip(app.maket.ui.theme.rounded(14.dp, 50.dp)).background(bg).padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(

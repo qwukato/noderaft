@@ -216,7 +216,7 @@ private fun IosIconsTab(state: EditorState, query: String, compact: Boolean, onC
 private fun PathTile(p: Path, name: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(
-        Modifier.clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(16.dp) else MaterialTheme.shapes.medium).background(colors.surfaceContainer).clickable { Haptics.play(Haptic.CLICK); onClick() }
+        Modifier.clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(16.dp) else MaterialTheme.shapes.medium).background(if (app.maket.ui.theme.isExpressive) colors.surfaceContainer else androidx.compose.ui.graphics.Color.Transparent).clickable { Haptics.play(Haptic.CLICK); onClick() }
             .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -341,7 +341,7 @@ private fun IconTile(v: ImageVector, name: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     // Same tile as the online symbols: icon and its name underneath
     Column(
-        Modifier.clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(16.dp) else MaterialTheme.shapes.medium).background(colors.surfaceContainer).clickable { Haptics.play(Haptic.CLICK); onClick() }
+        Modifier.clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(16.dp) else MaterialTheme.shapes.medium).background(if (app.maket.ui.theme.isExpressive) colors.surfaceContainer else androidx.compose.ui.graphics.Color.Transparent).clickable { Haptics.play(Haptic.CLICK); onClick() }
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -365,7 +365,7 @@ private fun SymbolTile(name: String, style: Int, fill: Boolean, onPick: (Path) -
         if (p == null) failed = true else path = p
     }
     Column(
-        Modifier.clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(16.dp) else MaterialTheme.shapes.medium).background(colors.surfaceContainer)
+        Modifier.clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(16.dp) else MaterialTheme.shapes.medium).background(if (app.maket.ui.theme.isExpressive) colors.surfaceContainer else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(enabled = path != null) { Haptics.play(Haptic.CLICK); path?.let(onPick) }
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -66,6 +66,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -118,10 +120,13 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
     fun ColumnScope.body(dragMod: Modifier) {
             // Header
             Row(Modifier.fillMaxWidth().then(dragMod).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
-                    Icon(MaketIcons.Components, null, Modifier.size(22.dp), tint = colors.onPrimaryContainer)
-                }
-                Spacer(Modifier.width(12.dp))
+                // Expressive: the library's mark in a cookie; Material 3: the sheet's title stands alone
+                if (app.maket.ui.theme.isExpressive) {
+                    app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.Cookie9, colors.primaryContainer, false) {
+                        Icon(MaketIcons.Components, null, Modifier.size(22.dp), tint = colors.onPrimaryContainer)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                } else Spacer(Modifier.width(8.dp))
                 Text(tr("Library", "Библиотека"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 // The kit (Material 3 or iOS 26) for components and icons: one menu button in the header, not another row
                 Box {
@@ -130,7 +135,7 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                         onClick = { kitMenu = true },
                         label = { Text(if (state.libraryIos) "iOS 26" else "Material 3") },
                         trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(18.dp)) },
-                        shape = RoundedCornerShape(8.dp),
+                        shape = if (app.maket.ui.theme.isExpressive) CircleShape else RoundedCornerShape(8.dp),
                     )
                     app.maket.ui.components.DropdownMenu(kitMenu, { kitMenu = false }) {
                         listOf(false to "Material 3", true to "iOS 26").forEach { (ios, name) ->
@@ -191,7 +196,7 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
     if (compact && maxH > 0.dp) {
         app.maket.ui.components.MorphSheetSurface(sheet, maxH, modifier, topGap = top + 8.dp) { drag -> body(drag) }
     } else {
-        Surface(modifier = modifier, shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerLow, shadowElevation = 8.dp) {
+        Surface(modifier = modifier, shape = app.maket.ui.theme.rounded(28.dp, 16.dp), color = colors.surfaceContainerLow, shadowElevation = if (app.maket.ui.theme.isExpressive) 8.dp else 3.dp) {
             Column {
                 Spacer(Modifier.height(12.dp))
                 body(Modifier)
@@ -204,7 +209,8 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
 private fun SearchPill(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(colors.surfaceContainerHighest).padding(start = 16.dp, end = 4.dp),
+        // M3 search bar: full pill on surface container high; Expressive: the highest tone
+        modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(if (app.maket.ui.theme.isExpressive) colors.surfaceContainerHighest else colors.surfaceContainerHigh).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
@@ -432,8 +438,7 @@ internal fun ComponentTile(
         Modifier
             .fillMaxWidth()
             .pressScale(interaction, 0.96f)
-            .clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(20.dp) else MaterialTheme.shapes.medium)
-            .background(colors.surfaceContainer)
+            .then(libraryTile(interaction))
             .then(if (onLongClick != null) Modifier.then(Modifier.onRightClick { onLongClick() } ) else Modifier)
             .combinedClickable(
                 interactionSource = interaction,
@@ -443,7 +448,7 @@ internal fun ComponentTile(
             )
             .padding(6.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(14.dp)).background(PreviewBg)) {
+        Box(Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(if (app.maket.ui.theme.isExpressive) 14.dp else 8.dp)).background(PreviewBg)) {
             Canvas(Modifier.fillMaxSize()) {
                 val roots = nodes.filter { r -> nodes.none { it.id == r.parentId } }
                 val b = unionBounds(roots) ?: return@Canvas
@@ -506,8 +511,7 @@ private fun ShapeTile(title: String, nodes: List<Node>, measurer: androidx.compo
     Column(
         Modifier
             .pressScale(interaction, 0.94f)
-            .clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(20.dp) else MaterialTheme.shapes.medium)
-            .background(colors.surfaceContainer)
+            .then(libraryTile(interaction))
             .combinedClickable(interactionSource = interaction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); onClick() })
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -526,6 +530,22 @@ private fun ShapeTile(title: String, nodes: List<Node>, measurer: androidx.compo
         Spacer(Modifier.height(6.dp))
         Text(title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
     }
+}
+
+/**
+ * A library tile's container. Material 3: an outlined card (12 dp). Expressive: a tonal card that rounds out while
+ * pressed (shape morph on the fast spatial spring).
+ */
+@Composable
+private fun libraryTile(interaction: MutableInteractionSource): Modifier {
+    val colors = MaterialTheme.colorScheme
+    if (!app.maket.ui.theme.isExpressive) {
+        val shape = MaterialTheme.shapes.medium
+        return Modifier.clip(shape).border(1.dp, colors.outlineVariant, shape)
+    }
+    val pressed by interaction.collectIsPressedAsState()
+    val r by androidx.compose.animation.core.animateDpAsState(if (pressed) 32.dp else 20.dp, Motion.fastSpatial(), label = "tile")
+    return Modifier.clip(RoundedCornerShape(r)).background(colors.surfaceContainer)
 }
 
 /** Just the drawing of a component, fitted into its box (used by compact tiles). */
