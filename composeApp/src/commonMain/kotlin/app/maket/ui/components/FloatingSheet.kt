@@ -78,64 +78,39 @@ class MorphSheetState(private val scope: CoroutineScope, private val onClosed: (
     val morph: Float get() = if (fullPx <= halfPx) 0f else ((height.value - halfPx) / (fullPx - halfPx)).coerceIn(0f, 1f)
     val isFull: Boolean get() = height.value >= fullPx - 1f
 
-    // Opening and settling: Expressive lands with a small bounce (default spatial spring), Material 3 glides in
-    // critically damped; closing never bounces in either
-    private val motion get() = if (app.maket.ui.Motion.expressive) spring<Float>(dampingRatio = 0.82f, stiffness = 380f) else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f)
-    private val closeMotion = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f)
-
-    /** Px for the M3 sheet thresholds (125 dp/s, 56 dp); set by the surface from the density. */
-    var velocityThreshold = 400f
-    var positionalThreshold = 160f
-
-    /** Height when the current drag began, so a release knows which way, and how far, it went. */
-    private var dragStart = 0f
-    var dragging = false
-        private set
+    private val motion = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f)
 
     fun dragBy(delta: Float) {
         if (closing) return
-        if (!dragging) { dragging = true; dragStart = height.value }
-        // Applied right away (not on the next dispatch): several moves within a frame would otherwise read the same
-        // stale height and drop part of the drag
-        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { height.snapTo((height.value - delta).coerceIn(0f, fullPx)) }
+        scope.launch { height.snapTo((height.value - delta).coerceIn(0f, fullPx)) }
     }
 
-    /**
-     * Settles like the M3 bottom sheet: a flick (over 125 dp/s) goes on to the next anchor that way — full, half or
-     * closed; a slow release goes to the next anchor once it has been pulled 56 dp past the one it left, else back.
-     */
+    /** Picks the anchor from position and speed: full, half, or closed. */
     fun settle(velocity: Float) {
-        val wasDragging = dragging
-        dragging = false
         if (closing) return
         val h = height.value
-        val anchors = listOf(0f, halfPx, fullPx).distinct().sorted()
-        val above = anchors.firstOrNull { it > h + 0.5f }
-        val below = anchors.lastOrNull { it < h - 0.5f }
-        val at = anchors.firstOrNull { kotlin.math.abs(it - h) <= 0.5f }
         val target = when {
-            at != null && !wasDragging -> at
-            velocity < -velocityThreshold -> above ?: fullPx
-            velocity > velocityThreshold -> below ?: 0f
-            at != null -> at
-            h >= dragStart -> if (above != null && below != null && h - below > positionalThreshold) above else below ?: fullPx
-            else -> if (above != null && below != null && above - h > positionalThreshold) below else above ?: 0f
+            velocity < -700f -> fullPx
+            velocity > 700f -> if (h > halfPx + 8f) halfPx else -1f
+            h > (halfPx + fullPx) / 2f -> fullPx
+            h < halfPx * 0.62f -> -1f
+            else -> halfPx
         }
-        if (target <= 0.5f) close(velocity) else {
-            if (target != h) Haptics.play(Haptic.GESTURE_THRESHOLD)
-            scope.launch { height.animateTo(target, if (target >= fullPx) closeMotion else motion, initialVelocity = -velocity) }
+        if (target < 0f) close(velocity) else {
+            if ((target == fullPx) != (h >= fullPx - 1f)) Haptics.play(Haptic.TICK)
+            scope.launch { height.animateTo(target, motion, initialVelocity = -velocity) }
         }
     }
 
     fun open() { scope.launch { height.animateTo(halfPx, motion) } }
 
-    fun expand() { scope.launch { height.animateTo(fullPx, closeMotion) } }
+    fun expand() { scope.launch { height.animateTo(fullPx, motion) } }
 
     fun close(velocity: Float = 0f) {
         if (closing) return
         closing = true
         scope.launch {
-            height.animateTo(0f, closeMotion, initialVelocity = -velocity.coerceAtLeast(0f))
+            height.animateTo(0f, motion, initialVelocity = -velocity.coerceAtLeast(0f))
             onClosed()
         }
     }
@@ -146,16 +121,11 @@ class MorphSheetState(private val scope: CoroutineScope, private val onClosed: (
         private var listMoved = false
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
             // Finger up: grow the sheet first, then let the content scroll
-            if (available.y < 0f && height.value < fullPx - 0.5f && source == NestedScrollSource.UserInput && !closing) {
+            if (available.y < 0f && height.value < fullPx - 0.5f && source == NestedScrollSource.UserInput) {
                 val room = fullPx - height.value
                 val use = maxOf(available.y, -room)
                 dragBy(use)
                 return Offset(0f, use)
-            }
-            // Finger down while the sheet is already moving: keep moving the sheet, not the list
-            if (available.y > 0f && dragging && source == NestedScrollSource.UserInput && !closing) {
-                dragBy(available.y)
-                return Offset(0f, available.y)
             }
             return Offset.Zero
         }
@@ -163,7 +133,7 @@ class MorphSheetState(private val scope: CoroutineScope, private val onClosed: (
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
             // Content is at its top and the finger keeps going down: shrink the sheet
             if (source == NestedScrollSource.UserInput && consumed.y != 0f) listMoved = true
-            if (available.y > 0f && source == NestedScrollSource.UserInput && !listMoved && !closing) {
+            if (available.y > 0f && source == NestedScrollSource.UserInput && !listMoved) {
                 dragBy(available.y)
                 return Offset(0f, available.y)
             }
@@ -172,12 +142,16 @@ class MorphSheetState(private val scope: CoroutineScope, private val onClosed: (
 
         override suspend fun onPreFling(available: Velocity): Velocity {
             listMoved = false
-            // Only a gesture that moved the sheet settles it; a plain list fling stays the list's
-            if (!dragging) return Velocity.Zero
+            val h = height.value
+            val atAnchor = kotlin.math.abs(h - fullPx) < 1f || kotlin.math.abs(h - halfPx) < 1f
+            if (atAnchor && !(available.y > 0f && h < fullPx - 1f)) return Velocity.Zero
             settle(available.y)
             return available
         }
     }
+
+    /** Kept for callers of the old drag area; the sheet is driven by its handle, header and content scroll only. */
+    val dragging: Boolean get() = false
 }
 
 @Composable
@@ -209,8 +183,6 @@ fun MorphSheetSurface(
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val fullDp = maxHeight - topGap
     LaunchedEffect(maxHeight, halfFraction) {
-        state.velocityThreshold = with(density) { 125.dp.toPx() }
-        state.positionalThreshold = with(density) { 56.dp.toPx() }
         state.fullPx = with(density) { fullDp.toPx() }
         state.halfPx = with(density) { (maxHeight * halfFraction).toPx() }.coerceAtMost(state.fullPx)
         if (state.height.value == 0f && !state.closing) state.open()
@@ -241,7 +213,7 @@ fun MorphSheetSurface(
         ) {
             SheetHandle(drag)
             val scope = this
-            CompositionLocalProvider(LocalSheetClose provides { state.close() }, LocalSheetDragArea provides Modifier.sheetDragArea(state)) {
+            CompositionLocalProvider(LocalSheetClose provides { state.close() }, LocalSheetDragArea provides Modifier) {
                 content(scope, drag)
             }
         }

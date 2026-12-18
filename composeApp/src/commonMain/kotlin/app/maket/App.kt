@@ -50,9 +50,19 @@ fun App() {
     remember { app.maket.editor.FontRegistry.ensure(); 0 }
     var settings by remember { mutableStateOf(Repository.loadSettings()) }
     val scope = rememberCoroutineScope()
+    val switcher = app.maket.ui.rememberThemeSwitcher()
     val updateSettings: (AppSettings) -> Unit = { s ->
-        settings = s
-        scope.launch { Repository.saveSettings(s) }
+        val looks = s.expressiveUi != settings.expressiveUi || s.theme != settings.theme
+        if (looks && !switcher.busy) scope.launch {
+            // A new design or light/dark: keep a picture of the old look, switch, and reveal the new one over it
+            val kept = switcher.capture()
+            settings = s
+            Repository.saveSettings(s)
+            if (kept) switcher.reveal()
+        } else {
+            settings = s
+            scope.launch { Repository.saveSettings(s) }
+        }
     }
 
     I18n.language = settings.language
@@ -64,6 +74,7 @@ fun App() {
     // New layers and library pieces follow the wallpaper / Windows accent when dynamic colour is on
     val designScheme = app.maket.ui.theme.designScheme(settings.dynamicColor)
     LaunchedEffect(designScheme) { app.maket.editor.DesignColors.update(designScheme) }
+    app.maket.ui.ThemeSwitchHost(switcher) {
     MaketTheme(mode = settings.theme, dynamic = settings.dynamicColor, expressive = settings.expressiveUi) {
         Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
         app.maket.ui.components.SheetHost {
@@ -183,6 +194,7 @@ fun App() {
             }
         }
         }
+    }
     }
 }
 }

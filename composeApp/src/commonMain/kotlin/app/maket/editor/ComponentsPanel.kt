@@ -120,8 +120,8 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
     fun ColumnScope.body(dragMod: Modifier) {
             // Header, search and tabs: buttons, but also a place to pull the sheet up or down from
             Column(Modifier.then(app.maket.ui.components.LocalSheetDragArea.current)) {
-            // No second drag handler here: the area above already drives the sheet (two of them fought and made it jump)
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The header pulls the sheet, as its handle does
+            Row(Modifier.fillMaxWidth().then(dragMod).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Expressive: the library's mark in a cookie; Material 3: the sheet's title stands alone
                 if (app.maket.ui.theme.isExpressive) {
                     app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.FabCookie, colors.primaryContainer, false) {
