@@ -205,8 +205,8 @@ fun flipTone(argb: Long): Long {
     val b = (argb and 0xFF) / 255f
     val mx = max(r, max(g, b)); val mn = min(r, min(g, b))
     val l = (mx + mn) / 2f
+    // Chroma (not HSL saturation, which blows up near white): tinted greys stay greys
     val d = mx - mn
-    val s = if (d == 0f) 0f else d / (1f - abs(2f * l - 1f))
     var h = when {
         d == 0f -> 0f
         mx == r -> ((g - b) / d) % 6f
@@ -215,8 +215,9 @@ fun flipTone(argb: Long): Long {
     } * 60f
     if (h < 0f) h += 360f
     // Near-white ↔ the M3 dark surface rather than pure black (and back)
-    val nl = if (s < 0.2f) 0.07f + (1f - l) * 0.86f else (1f - l).coerceIn(0.18f, 0.86f)
-    val c = (1f - abs(2f * nl - 1f)) * s
+    // Colours: a deep accent turns light (M3 tone 40 → ~80), a light one turns deep
+    val nl = if (d < 0.16f) 0.07f + (1f - l) * 0.86f else (if (l < 0.5f) 1f - l * 0.6f else 1f - l).coerceIn(0.18f, 0.86f)
+    val c = min(d, 1f - abs(2f * nl - 1f))
     val x = c * (1f - abs((h / 60f) % 2f - 1f))
     val m = nl - c / 2f
     val (r1, g1, b1) = when ((h / 60f).toInt().coerceIn(0, 5)) {
