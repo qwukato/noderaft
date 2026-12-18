@@ -10,50 +10,64 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.isSpecified
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.changedToDown
-import androidx.compose.ui.input.pointer.pointerInput
-import kotlin.math.hypot
-import kotlin.math.max
 
 /**
- * Switching the interface design (Material 3 ↔ Material 3 Expressive) or light / dark: the new look spreads out
- * in a circle from where the finger touched, over a still picture of the old one — so nothing jumps; the whole
- * screen changes in one calm, continuous motion (emphasized decelerate, the M3 easing for things coming to rest).
+ * Switching the interface design (Material 3 ↔ Material 3 Expressive) or light / dark.
+ *
+ * A still picture of the old screen is laid over the app, the new look is built underneath while the picture
+ * still covers it (the heavy first frames of the new theme never show), and only once the new screen draws at an
+ * even pace does the picture fade away — one calm cross-fade on the M3 emphasized curve, nothing moving or jumping.
+ * The screen is recorded only for that one picture, not on every frame.
  */
 class ThemeSwitcher {
     internal var layer: GraphicsLayer? = null
+    internal var recording by mutableStateOf(false)
     internal var snapshot by mutableStateOf<ImageBitmap?>(null)
-    internal val progress = Animatable(0f)
-    internal var origin = Offset.Unspecified
-    val busy: Boolean get() = snapshot != null
+    internal val fade = Animatable(1f)
+    val busy: Boolean get() = snapshot != null || recording
 
-    /** Keeps a picture of the screen as it is now; false if there is nothing to keep yet. */
+    /** Keeps a picture of the screen as it is now; false if there is nothing to keep. */
     suspend fun capture(): Boolean {
         val l = layer ?: return false
-        snapshot = runCatching { l.toImageBitmap() }.getOrNull()
+        recording = true
+        try {
+            // Two frames: one to record the screen into the layer, one to be sure it's complete
+            withFrameNanos { }
+            withFrameNanos { }
+            fade.snapTo(1f)
+            snapshot = runCatching { l.toImageBitmap() }.getOrNull()
+        } finally {
+            recording = false
+        }
         return snapshot != null
     }
 
-    /** Uncovers the new look from the touch point, then lets the picture go. */
+    /** Waits for the new look to settle under the picture, then fades the picture out. */
     suspend fun reveal() {
         try {
-            progress.snapTo(0f)
-            progress.animateTo(1f, tween(650, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)))
+            // Let the new theme compose and lay out under cover: wait until frames come at an even pace again
+            // (or a quarter second at most), so the fade runs over a screen that is already still
+            var last = withFrameNanos { it }
+            var calm = 0
+            var waited = 0L
+            while (calm < 3 && waited < 250_000_000L) {
+                val now = withFrameNanos { it }
+                val dt = now - last
+                waited += dt
+                calm = if (dt < 20_000_000L) calm + 1 else 0
+                last = now
+            }
+            fade.animateTo(0f, tween(380, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)))
         } finally {
             snapshot = null
+            fade.snapTo(1f)
         }
     }
 }
@@ -68,25 +82,13 @@ fun ThemeSwitchHost(switcher: ThemeSwitcher, content: @Composable () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            // Remembers where the last touch landed (without taking it), to start the reveal there
-            .pointerInput(switcher) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val e = awaitPointerEvent(PointerEventPass.Initial)
-                        e.changes.firstOrNull { it.changedToDown() }?.let { switcher.origin = it.position }
-                    }
-                }
-            }
             .drawWithContent {
-                layer.record { this@drawWithContent.drawContent() }
-                drawLayer(layer)
+                if (switcher.recording) {
+                    layer.record { this@drawWithContent.drawContent() }
+                    drawLayer(layer)
+                } else drawContent()
                 val snap = switcher.snapshot ?: return@drawWithContent
-                val o = if (switcher.origin.isSpecified) switcher.origin else Offset(size.width / 2f, size.height / 2f)
-                // Far enough to clear the farthest corner
-                val far = max(max(hypot(o.x, o.y), hypot(size.width - o.x, o.y)), max(hypot(o.x, size.height - o.y), hypot(size.width - o.x, size.height - o.y)))
-                val r = far * switcher.progress.value
-                val hole = Path().apply { addOval(Rect(o, r)) }
-                clipPath(hole, ClipOp.Difference) { drawImage(snap) }
+                drawImage(snap, alpha = switcher.fade.value.coerceIn(0f, 1f))
             },
     ) { content() }
 }
