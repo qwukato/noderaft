@@ -283,14 +283,15 @@ fun ConnectedToggle(
         }
     }
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        val full = maxWidth
         // In a narrow panel the extra action steps down a line, so the segments keep the whole width
-        if (extra != null && options.size >= 4 && maxWidth < 320.dp) {
+        if (extra != null && options.size >= 4 && full < 320.dp) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                segments(Modifier.fillMaxWidth(), maxWidth)
+                segments(Modifier.fillMaxWidth(), full)
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { extra() }
             }
         } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            segments(Modifier.weight(1f), if (extra != null) maxWidth - 56.dp else maxWidth)
+            segments(Modifier.weight(1f), if (extra != null) full - 56.dp else full)
             if (extra != null) { Spacer(Modifier.width(8.dp)); extra() }
         }
     }
