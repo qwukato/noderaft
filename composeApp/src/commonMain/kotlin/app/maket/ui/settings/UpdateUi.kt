@@ -140,7 +140,7 @@ fun UpdateCard(onOpen: () -> Unit = {}) {
                 Spacer(Modifier.height(16.dp))
                 val p = Updates.progress
                 if (p != null) {
-                    LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape))
+                    app.maket.ui.components.ProgressBar(p, Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
                     Text(tr("Downloading… ${(p * 100).toInt()}%", "Загрузка… ${(p * 100).toInt()}%"), style = MaterialTheme.typography.labelLarge)
                 } else {

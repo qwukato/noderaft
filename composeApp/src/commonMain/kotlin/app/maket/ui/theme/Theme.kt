@@ -118,21 +118,32 @@ fun MaketTheme(
     content: @Composable () -> Unit,
 ) {
     val dark = isDark(mode)
-    val scheme = (if (dynamic) dynamicColorScheme(dark) else null) ?: if (dark) LavenderDark else LavenderLight
-    val typography = remember {
+    val base0 = (if (dynamic) dynamicColorScheme(dark) else null) ?: if (dark) LavenderDark else LavenderLight
+    // Expressive: chosen things stand out — the secondary container (selected chips, tabs, toggles, nav indicator)
+    // is pulled toward the primary colour instead of the pale lilac, with the primary's own on-colour for contrast
+    val scheme = if (!expressive) base0 else base0.copy(
+        secondaryContainer = androidx.compose.ui.graphics.lerp(base0.primaryContainer, base0.primary, if (dark) 0.14f else 0.3f),
+        onSecondaryContainer = base0.onPrimaryContainer,
+    )
+    val typography = remember(expressive) {
         val family = appFontFamily()
         val base = Typography()
         fun TextStyle.f() = copy(fontFamily = family)
+        // Expressive: the emphasized type — headlines and titles larger and heavier (M3 Expressive emphasized styles)
+        val semi = androidx.compose.ui.text.font.FontWeight.SemiBold
+        val med = androidx.compose.ui.text.font.FontWeight.Medium
+        fun TextStyle.e(size: Float, weight: androidx.compose.ui.text.font.FontWeight) =
+            if (expressive) copy(fontSize = androidx.compose.ui.unit.TextUnit(size, androidx.compose.ui.unit.TextUnitType.Sp), fontWeight = weight, lineHeight = androidx.compose.ui.unit.TextUnit(size * 1.25f, androidx.compose.ui.unit.TextUnitType.Sp)) else this
         Typography(
             displayLarge = base.displayLarge.f(),
             displayMedium = base.displayMedium.f(),
             displaySmall = base.displaySmall.f(),
-            headlineLarge = base.headlineLarge.f(),
-            headlineMedium = base.headlineMedium.f(),
-            headlineSmall = base.headlineSmall.f(),
-            titleLarge = base.titleLarge.f(),
-            titleMedium = base.titleMedium.f(),
-            titleSmall = base.titleSmall.f(),
+            headlineLarge = base.headlineLarge.f().e(34f, semi),
+            headlineMedium = base.headlineMedium.f().e(30f, semi),
+            headlineSmall = base.headlineSmall.f().e(26f, semi),
+            titleLarge = base.titleLarge.f().e(23f, semi),
+            titleMedium = base.titleMedium.f().e(17f, semi),
+            titleSmall = base.titleSmall.f().e(14f, semi),
             bodyLarge = base.bodyLarge.f(),
             bodyMedium = base.bodyMedium.f(),
             bodySmall = base.bodySmall.f(),

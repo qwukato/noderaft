@@ -47,6 +47,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -404,23 +405,13 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            // Property tabs. Material 3: secondary scrollable tabs (a label each, an underline under the open one)
+            // Property tabs. Material 3: primary tabs with icons (icon over label, 64 dp), scrolling when they don't fit
             if (!expressiveUi) {
-                androidx.compose.material3.SecondaryScrollableTabRow(
-                    selectedTabIndex = sections.indexOf(active).coerceAtLeast(0),
-                    containerColor = Color.Transparent,
-                    edgePadding = 4.dp,
-                    divider = { androidx.compose.material3.HorizontalDivider(color = colors.outlineVariant) },
-                ) {
-                    sections.forEach { sec ->
-                        androidx.compose.material3.Tab(
-                            selected = sec == active,
-                            onClick = { Haptics.play(Haptic.TICK); state.dockSection = sec },
-                            text = { Text(sec.title(n), maxLines = 1, softWrap = false) },
-                            selectedContentColor = colors.onSurface, unselectedContentColor = colors.onSurfaceVariant,
-                        )
-                    }
-                }
+                app.maket.ui.components.SheetTabs(
+                    sections.map { it.title(n) }, sections.indexOf(active).coerceAtLeast(0),
+                    { k -> state.dockSection = sections[k] },
+                    icons = sections.map { it.icon() },
+                )
             } else LazyRow(
                 modifier = Modifier.fadingEdges(horizontal = true, start = 16.dp, end = 24.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -460,11 +451,13 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                             .heightIn(max = 320.dp)
                             .fadingEdges(horizontal = false, start = if (atTop) 0.dp else 16.dp, end = if (atEnd) 0.dp else 24.dp)
                             .verticalScroll(scroll)
-                            // Controls sit on the sheet itself (no card inside the sheet), M3 16 dp margins
+                            // Material 3: the fields in filled cards, 16 dp apart; Expressive: on the sheet itself
                             .padding(top = 16.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (expressiveUi) 12.dp else 16.dp),
                     ) {
-                        SectionBody(sec, state, compact = true) { colorTarget = it }
+                        androidx.compose.runtime.CompositionLocalProvider(LocalPropCards provides !expressiveUi) {
+                            SectionBody(sec, state, compact = true) { colorTarget = it }
+                        }
                     }
                 }
             }
@@ -621,6 +614,34 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
 
 private val H = 16.dp
 
+/** True inside the phone's property sheet in Material 3: fields are grouped into filled cards there. */
+private val LocalPropCards = androidx.compose.runtime.compositionLocalOf { false }
+
+/**
+ * A group of related fields. Material 3 property sheet: an optional label (M3 list subheader: label large,
+ * primary), then the fields in one filled card (12 dp corners, a tone above the sheet). Elsewhere the fields just
+ * follow each other, with the label as a plain subheader.
+ */
+@Composable
+private fun PropGroup(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    if (!LocalPropCards.current) {
+        if (title != null) Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = H))
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        return
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        if (title != null) Text(title, style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+        androidx.compose.runtime.CompositionLocalProvider(LocalPropCards provides false) {
+            Column(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(app.maket.ui.theme.fillColor()).padding(vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = content,
+            )
+        }
+    }
+}
+
 @Composable
 private fun Hint(text: String) {
     if (!app.maket.ui.Tips.enabled) return
@@ -640,11 +661,11 @@ private fun FieldRow(content: @Composable RowScope.() -> Unit) {
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = H, vertical = 4.dp),
+        Modifier.fillMaxWidth().clickable { app.maket.ui.components.toggleHaptic(!checked); onChange(!checked) }.padding(horizontal = H, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        app.maket.ui.components.AppSwitch(checked = checked, onCheckedChange = { Haptics.play(Haptic.TICK); onChange(it) })
+        app.maket.ui.components.AppSwitch(checked = checked, onCheckedChange = { onChange(it) })
     }
 }
 
@@ -696,7 +717,7 @@ private fun <T> ChipRow(options: List<Pair<T, String>>, selected: T?, onPick: (T
 fun SectionBody(section: Section, state: EditorState, compact: Boolean, onPickColor: (ColorTarget) -> Unit) {
     val sel = state.selectedNodes
     val n = sel.firstOrNull() ?: return
-    when (section) {
+    val body: @Composable () -> Unit = { when (section) {
         Section.CODE -> DevCodeBody(state, n)
         Section.COMPONENT -> ComponentBody(state, n)
         Section.TEXT -> TextBody(state, n)
@@ -710,15 +731,19 @@ fun SectionBody(section: Section, state: EditorState, compact: Boolean, onPickCo
         Section.LAYOUT -> LayoutBody(state, n, sel.size)
         Section.CORNERS -> CornersBody(state, n)
         Section.OPACITY -> {
+            PropGroup {
             SliderRow(tr("Layer opacity", "Непрозрачность слоя"), (n.opacity * 100f).roundToInt().toFloat(), 0f..100f, "%") { v ->
                 state.updateSelected("opacity") { it.copy(opacity = v / 100f) }
             }
             ChipRow(listOf(25, 50, 75, 100).map { it to "$it%" }, (n.opacity * 100).roundToInt()) { v ->
                 state.updateSelected { it.copy(opacity = v / 100f) }
             }
+            }
+            PropGroup {
             BlendPicker(state, n)
             // Masks live here now: the layer clips everything above it in its group or frame
             SwitchRow(tr("Use as mask", "Использовать как маску"), n.isMask) { state.useAsMask() }
+            }
             Row(Modifier.padding(horizontal = 8.dp)) {
                 TextButton(onClick = { state.stylesOpen = true }) {
                     Icon(Icons.Outlined.Palette, null, Modifier.size(18.dp))
@@ -733,7 +758,10 @@ fun SectionBody(section: Section, state: EditorState, compact: Boolean, onPickCo
         Section.ARRANGE -> ArrangeBody(state, sel.size)
         Section.EXPORT -> ExportBody(state)
         Section.PROTOTYPE -> PrototypeBody(state, n)
-    }
+    } }
+    // Sections that don't group their own fields go in one card in the M3 property sheet
+    if (LocalPropCards.current && section != Section.LAYOUT && section != Section.FILL && section != Section.OPACITY) PropGroup { body() }
+    else body()
 }
 
 // ---------------------------------------------------------------- color
@@ -944,6 +972,8 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
             val upd: (Node) -> Node = { nn -> nn.copy(fills = nn.fills.mapIndexed { j, ff -> if (j == i) g(ff) else ff }) }
             if (key != null) state.updateSelected(key, upd) else state.updateSelected(f = upd)
         }
+        // Each paint is its own card (M3 property sheet); several are numbered
+        PropGroup(if (n.fills.size > 1) tr("Fill ${i + 1}", "Заливка ${i + 1}") else null) {
         run {
             // Text takes gradients too (painted through the glyphs)
             val opts = paintTypes()
@@ -968,8 +998,7 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
         }
         if (f.type == FillType.IMAGE) {
             ImageFillEditor(state, n, f, { updFill(null, it) }, { state.updateSelected { nn -> nn.copy(fills = nn.fills.filterIndexed { j, _ -> j != i }) } })
-            return@forEachIndexed
-        }
+        } else
         // Solid ↔ gradient swap fades and resizes instead of jumping (the whole panel used to re-layout in one frame)
         PaintSwap(f.type == FillType.SOLID) { solid ->
             if (solid) {
@@ -985,6 +1014,7 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
             } else {
                 GradientEditor(state, f, "fill$i", onCustom = { stop -> pick(ColorTarget.StopAt(i, stop)) }) { key, g -> updFill(key, g) }
             }
+        }
         }
     }
     if (n.type != NodeType.TEXT && n.type != NodeType.IMAGE) {
@@ -1164,7 +1194,7 @@ private fun StylesShortcut(state: EditorState) {
 private fun paintTypes() = listOf(
     FillType.SOLID to tr("Solid", "Цвет"),
     FillType.LINEAR to tr("Linear", "Линейный"),
-    FillType.RADIAL to tr("Radial", "Радиал."),
+    FillType.RADIAL to tr("Radial", "Радиальный"),
     FillType.ANGULAR to tr("Angular", "Угловой"),
 )
 
@@ -1610,10 +1640,7 @@ private fun LayoutBody(state: EditorState, n: Node, count: Int) {
     val single = count == 1 && n.type != NodeType.GROUP
     // Figma's alignment row: one layer lines up inside its frame or group, several line up with each other
     val canAlign = count >= 2 || n.parentId != null
-    Text(
-        if (count >= 2) tr("Align selection", "Выровнять выделенное") else tr("Align in parent", "Выровнять в родителе"),
-        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = H),
-    )
+    PropGroup(if (count >= 2) tr("Align selection", "Выровнять выделенное") else tr("Align in parent", "Выровнять в родителе")) {
     Row(Modifier.fillMaxWidth().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         app.maket.ui.components.ConnectedIcons(listOf(
             app.maket.ui.components.ConnectedIcon(Icons.AutoMirrored.Outlined.AlignHorizontalLeft, tr("Align left", "По левому краю"), enabled = canAlign, onClick = { state.align(AlignOp.LEFT) }),
@@ -1626,6 +1653,8 @@ private fun LayoutBody(state: EditorState, n: Node, count: Int) {
             app.maket.ui.components.ConnectedIcon(Icons.Outlined.AlignVerticalBottom, tr("Align bottom", "По нижнему краю"), enabled = canAlign, onClick = { state.align(AlignOp.BOTTOM) }),
         ), Modifier.weight(1f), height = 40.dp)
     }
+    }
+    PropGroup(tr("Position and size", "Положение и размер")) {
     FieldRow {
         NumberField("X", if (single) n.x else b?.left ?: 0f, { state.setGeometry(x = it) }, Modifier.weight(1f))
         NumberField("Y", if (single) n.y else b?.top ?: 0f, { state.setGeometry(y = it) }, Modifier.weight(1f))
@@ -1663,18 +1692,21 @@ private fun LayoutBody(state: EditorState, n: Node, count: Int) {
             app.maket.ui.components.ConnectedIcon(FlipVerticalIcon, tr("Flip vertical", "Отразить по вертикали"), onClick = { state.flip(false) }),
         ), height = 44.dp, fill = false, itemWidth = 46.dp)
     }
+    }
     // Constraints: how this layer follows its frame when the frame is resized (Figma)
     val parentFrame = n.parentId?.let { state.nodeMap[it] }?.takeIf { it.type == NodeType.FRAME && (it.layout == null || it.layout.direction == app.maket.model.LayoutDirection.NONE) }
     if (count == 1 && parentFrame != null) {
-        Text(tr("Constraints", "Ограничения"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = H))
-        ConstraintPicker(n.constraintH, n.constraintV, { v -> state.updateSelected { it.copy(constraintH = v) } }, { v -> state.updateSelected { it.copy(constraintV = v) } })
+        PropGroup(tr("Constraints", "Ограничения")) {
+            ConstraintPicker(n.constraintH, n.constraintV, { v -> state.updateSelected { it.copy(constraintH = v) } }, { v -> state.updateSelected { it.copy(constraintV = v) } })
+        }
     }
     if (n.type == NodeType.FRAME && count == 1) {
-        Text(tr("Resize to device", "Размер устройства"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = H))
-        ChipRow(FramePresets.map { it to it.name }, FramePresets.firstOrNull { it.w == n.w && it.h == n.h }) { p ->
-            state.setGeometry(w = p.w, h = p.h)
+        PropGroup(tr("Resize to device", "Размер устройства")) {
+            ChipRow(FramePresets.map { it to it.name }, FramePresets.firstOrNull { it.w == n.w && it.h == n.h }) { p ->
+                state.setGeometry(w = p.w, h = p.h)
+            }
+            SwitchRow(tr("Clip content", "Обрезать содержимое"), n.clip) { v -> state.updateSelected { it.copy(clip = v) } }
         }
-        SwitchRow(tr("Clip content", "Обрезать содержимое"), n.clip) { v -> state.updateSelected { it.copy(clip = v) } }
     }
 }
 
@@ -1869,7 +1901,7 @@ private fun CornersBody(state: EditorState, n: Node) {
     SliderRow(tr("Corner radius", "Радиус скругления"), min(n.cornerRadius, maxR), 0f..maxR, fieldRange = 0f..10000f) { v ->
         state.updateSelected("radius") { it.copy(cornerRadius = v, cornerRadii = emptyList(), points = it.points.map { p -> p.copy(r = -1f) }) }
     }
-    ChipRow(listOf(0f, 4f, 8f, 12f, 16f, 28f, maxR).distinct().map { it to if (it == maxR && it > 28f) tr("Full", "Макс.") else fmt(it) }, n.cornerRadius) { v ->
+    ChipRow(listOf(0f, 4f, 8f, 12f, 16f, 28f, maxR).distinct().map { it to if (it == maxR && it > 28f) tr("Full", "Максимум") else fmt(it) }, n.cornerRadius) { v ->
         state.updateSelected { it.copy(cornerRadius = v, cornerRadii = emptyList(), points = it.points.map { p -> p.copy(r = -1f) }) }
     }
     SwitchRow(tr("Each corner separately", "Каждый угол отдельно"), independent) { on ->
@@ -2039,7 +2071,7 @@ fun EffectType.title(): String = when (this) {
 
 fun EffectType.shortTitle(): String = when (this) {
     EffectType.DROP_SHADOW -> tr("Shadow", "Тень")
-    EffectType.INNER_SHADOW -> tr("Inner", "Внутр.")
+    EffectType.INNER_SHADOW -> tr("Inner", "Внутренняя")
     EffectType.LAYER_BLUR -> tr("Blur", "Размытие")
     EffectType.BACKGROUND_BLUR -> tr("Backdrop", "Фон")
     EffectType.NOISE -> tr("Noise", "Шум")
@@ -2173,7 +2205,7 @@ private fun EffectEditor(state: EditorState, e: Effect, i: Int, upd: (String?, (
             }
             FieldRow {
                 NumberField(tr("Blur", "Размытие"), e.blur, { v -> upd("fx$i-b") { it.copy(blur = v) } }, Modifier.weight(1f), min = 0f)
-                NumberField(tr("Spread", "Растяж."), e.spread, { v -> upd("fx$i-s") { it.copy(spread = v) } }, Modifier.weight(1f))
+                NumberField(tr("Spread", "Растяжение"), e.spread, { v -> upd("fx$i-s") { it.copy(spread = v) } }, Modifier.weight(1f))
             }
             PaintEditor(
                 state, e.color, e.visible, "fx$i",
@@ -2333,10 +2365,10 @@ private fun AutoLayoutBody(state: EditorState, n: Node, count: Int) {
         GroupLabel(tr("In its auto layout frame", "Внутри автолэйаута"))
         if (!n.absolute) {
             FieldRow {
-                SizingChoice(tr("Width", "Ширина"), if (n.fillW) 1 else 0, listOf(tr("Fixed", "Фикс."), tr("Fill", "Заполнить")), Modifier.weight(1f)) { k ->
+                SizingChoice(tr("Width", "Ширина"), if (n.fillW) 1 else 0, listOf(tr("Fixed", "Своя"), tr("Fill", "Заполнить")), Modifier.weight(1f)) { k ->
                     state.updateSelected("fillW") { it.copy(fillW = k == 1) }
                 }
-                SizingChoice(tr("Height", "Высота"), if (n.fillH) 1 else 0, listOf(tr("Fixed", "Фикс."), tr("Fill", "Заполнить")), Modifier.weight(1f)) { k ->
+                SizingChoice(tr("Height", "Высота"), if (n.fillH) 1 else 0, listOf(tr("Fixed", "Своя"), tr("Fill", "Заполнить")), Modifier.weight(1f)) { k ->
                     state.updateSelected("fillH") { it.copy(fillH = k == 1) }
                 }
             }
@@ -2378,10 +2410,10 @@ private fun AutoLayoutBody(state: EditorState, n: Node, count: Int) {
     SwitchRow(tr("Auto spacing (space between)", "Авто-промежуток (поровну)"), lay.spaceBetween) { v -> upd("between") { it.copy(spaceBetween = v) } }
     // Hug / Fixed per side, as in Figma
     FieldRow {
-        SizingChoice(tr("Width", "Ширина"), if (lay.hugsW) 0 else 1, listOf(tr("Hug", "По содерж."), tr("Fixed", "Фикс.")), Modifier.weight(1f)) { k ->
+        SizingChoice(tr("Width", "Ширина"), if (lay.hugsW) 0 else 1, listOf(tr("Hug", "По содерж."), tr("Fixed", "Своя")), Modifier.weight(1f)) { k ->
             upd("hugW") { it.copy(hugW = k == 0, hugH = it.hugsH) }
         }
-        SizingChoice(tr("Height", "Высота"), if (lay.hugsH) 0 else 1, listOf(tr("Hug", "По содерж."), tr("Fixed", "Фикс.")), Modifier.weight(1f)) { k ->
+        SizingChoice(tr("Height", "Высота"), if (lay.hugsH) 0 else 1, listOf(tr("Hug", "По содерж."), tr("Fixed", "Своя")), Modifier.weight(1f)) { k ->
             upd("hugH") { it.copy(hugH = k == 0, hugW = it.hugsW) }
         }
     }
@@ -2480,7 +2512,7 @@ private fun ArrangeBody(state: EditorState, count: Int) {
     GroupLabel(tr("Structure", "Структура"))
     listOf<Triple<ImageVector, String, () -> Unit>>(
         Triple(MaketIcons.Group, tr("Group", "Группа")) { state.group() },
-        Triple(Icons.Outlined.LayersClear, tr("Ungroup", "Разгруппир.")) { state.ungroup() },
+        Triple(Icons.Outlined.LayersClear, tr("Ungroup", "Разгруппировать")) { state.ungroup() },
         Triple(MaketIcons.Frame, tr("Frame it", "Во фрейм")) { state.wrapInFrame() },
         Triple(MaketIcons.AutoLayout, tr("Auto layout", "Автолэйаут")) { state.addAutoLayout() },
         Triple(MaketIcons.Components, tr("Component", "Компонент")) { state.createComponent() },

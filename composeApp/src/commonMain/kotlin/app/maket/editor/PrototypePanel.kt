@@ -402,12 +402,12 @@ private fun <T> SelectField(
 @Composable
 private fun ProtoSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable { Haptics.play(Haptic.TICK); onChange(!checked) }.padding(horizontal = PH, vertical = 2.dp),
+        Modifier.fillMaxWidth().clickable { app.maket.ui.components.toggleHaptic(!checked); onChange(!checked) }.padding(horizontal = PH, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         // Material 3 keeps the switch at its own size; Expressive tucks it in a little
-        app.maket.ui.components.AppSwitch(checked, { Haptics.play(Haptic.TICK); onChange(it) }, if (app.maket.ui.theme.isExpressive) Modifier.graphicsLayer { scaleX = 0.85f; scaleY = 0.85f } else Modifier)
+        app.maket.ui.components.AppSwitch(checked, { onChange(it) }, if (app.maket.ui.theme.isExpressive) Modifier.graphicsLayer { scaleX = 0.85f; scaleY = 0.85f } else Modifier)
     }
 }
 

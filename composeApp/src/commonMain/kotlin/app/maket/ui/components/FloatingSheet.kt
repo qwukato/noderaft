@@ -83,26 +83,46 @@ class MorphSheetState(private val scope: CoroutineScope, private val onClosed: (
     private val motion get() = if (app.maket.ui.Motion.expressive) spring<Float>(dampingRatio = 0.82f, stiffness = 380f) else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f)
     private val closeMotion = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f)
 
+    /** Px for the M3 sheet thresholds (125 dp/s, 56 dp); set by the surface from the density. */
+    var velocityThreshold = 400f
+    var positionalThreshold = 160f
+
+    /** Height when the current drag began, so a release knows which way, and how far, it went. */
+    private var dragStart = 0f
+    var dragging = false
+        private set
+
     fun dragBy(delta: Float) {
         if (closing) return
+        if (!dragging) { dragging = true; dragStart = height.value }
         // Applied right away (not on the next dispatch): several moves within a frame would otherwise read the same
         // stale height and drop part of the drag
         scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { height.snapTo((height.value - delta).coerceIn(0f, fullPx)) }
     }
 
-    /** Picks the anchor from position and speed: full, half, or closed. */
+    /**
+     * Settles like the M3 bottom sheet: a flick (over 125 dp/s) goes on to the next anchor that way — full, half or
+     * closed; a slow release goes to the next anchor once it has been pulled 56 dp past the one it left, else back.
+     */
     fun settle(velocity: Float) {
+        val wasDragging = dragging
+        dragging = false
         if (closing) return
         val h = height.value
+        val anchors = listOf(0f, halfPx, fullPx).distinct().sorted()
+        val above = anchors.firstOrNull { it > h + 0.5f }
+        val below = anchors.lastOrNull { it < h - 0.5f }
+        val at = anchors.firstOrNull { kotlin.math.abs(it - h) <= 0.5f }
         val target = when {
-            velocity < -700f -> fullPx
-            velocity > 700f -> if (h > halfPx + 8f) halfPx else -1f
-            h > (halfPx + fullPx) / 2f -> fullPx
-            h < halfPx * 0.62f -> -1f
-            else -> halfPx
+            at != null && !wasDragging -> at
+            velocity < -velocityThreshold -> above ?: fullPx
+            velocity > velocityThreshold -> below ?: 0f
+            at != null -> at
+            h >= dragStart -> if (above != null && below != null && h - below > positionalThreshold) above else below ?: fullPx
+            else -> if (above != null && below != null && above - h > positionalThreshold) below else above ?: 0f
         }
-        if (target < 0f) close(velocity) else {
-            if ((target == fullPx) != (h >= fullPx - 1f)) Haptics.play(Haptic.TICK)
+        if (target <= 0.5f) close(velocity) else {
+            if (target != h) Haptics.play(Haptic.GESTURE_THRESHOLD)
             scope.launch { height.animateTo(target, if (target >= fullPx) closeMotion else motion, initialVelocity = -velocity) }
         }
     }
@@ -126,11 +146,16 @@ class MorphSheetState(private val scope: CoroutineScope, private val onClosed: (
         private var listMoved = false
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
             // Finger up: grow the sheet first, then let the content scroll
-            if (available.y < 0f && height.value < fullPx - 0.5f && source == NestedScrollSource.UserInput) {
+            if (available.y < 0f && height.value < fullPx - 0.5f && source == NestedScrollSource.UserInput && !closing) {
                 val room = fullPx - height.value
                 val use = maxOf(available.y, -room)
                 dragBy(use)
                 return Offset(0f, use)
+            }
+            // Finger down while the sheet is already moving: keep moving the sheet, not the list
+            if (available.y > 0f && dragging && source == NestedScrollSource.UserInput && !closing) {
+                dragBy(available.y)
+                return Offset(0f, available.y)
             }
             return Offset.Zero
         }
@@ -138,7 +163,7 @@ class MorphSheetState(private val scope: CoroutineScope, private val onClosed: (
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
             // Content is at its top and the finger keeps going down: shrink the sheet
             if (source == NestedScrollSource.UserInput && consumed.y != 0f) listMoved = true
-            if (available.y > 0f && source == NestedScrollSource.UserInput && !listMoved) {
+            if (available.y > 0f && source == NestedScrollSource.UserInput && !listMoved && !closing) {
                 dragBy(available.y)
                 return Offset(0f, available.y)
             }
@@ -147,9 +172,8 @@ class MorphSheetState(private val scope: CoroutineScope, private val onClosed: (
 
         override suspend fun onPreFling(available: Velocity): Velocity {
             listMoved = false
-            val h = height.value
-            val atAnchor = kotlin.math.abs(h - fullPx) < 1f || kotlin.math.abs(h - halfPx) < 1f
-            if (atAnchor && !(available.y > 0f && h < fullPx - 1f)) return Velocity.Zero
+            // Only a gesture that moved the sheet settles it; a plain list fling stays the list's
+            if (!dragging) return Velocity.Zero
             settle(available.y)
             return available
         }
@@ -185,6 +209,8 @@ fun MorphSheetSurface(
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val fullDp = maxHeight - topGap
     LaunchedEffect(maxHeight, halfFraction) {
+        state.velocityThreshold = with(density) { 125.dp.toPx() }
+        state.positionalThreshold = with(density) { 56.dp.toPx() }
         state.fullPx = with(density) { fullDp.toPx() }
         state.halfPx = with(density) { (maxHeight * halfFraction).toPx() }.coerceAtMost(state.fullPx)
         if (state.height.value == 0f && !state.closing) state.open()
@@ -236,6 +262,7 @@ fun Modifier.sheetDragArea(state: MorphSheetState): Modifier = this.pointerInput
         var dy = 0f
         var dx = 0f
         val slop = viewConfiguration.touchSlop
+        try {
         while (true) {
             val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
             val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -244,6 +271,7 @@ fun Modifier.sheetDragArea(state: MorphSheetState): Modifier = this.pointerInput
                 if (dragging) { ch.consume(); state.settle(tracker.calculateVelocity().y) }
                 break
             }
+            if (ch.isConsumed && !dragging) break
             val d = ch.position - ch.previousPosition
             if (!dragging) {
                 dy += d.y; dx += d.x
@@ -254,6 +282,10 @@ fun Modifier.sheetDragArea(state: MorphSheetState): Modifier = this.pointerInput
                 state.dragBy(d.y)
                 ch.consume()
             }
+        }
+        } finally {
+            // A gesture cut off midway (cancelled, the touch stolen) still lands the sheet on an anchor
+            if (state.dragging) state.settle(0f)
         }
     }
 }

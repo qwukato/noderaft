@@ -645,7 +645,7 @@ private fun LayersList(
                                 return@awaitEachGesture
                             }
                             // Held (or dragged with the mouse): pick the layer up
-                            if (!mouseDrag) app.maket.ui.Haptics.play(app.maket.ui.Haptic.LONG_PRESS)
+                            if (!mouseDrag) app.maket.ui.Haptics.play(app.maket.ui.Haptic.DRAG_START)
                             if (n.id !in state.selection) {
                                 if (state.multiSelect) state.selection = state.selection + n.id else state.selection = setOf(n.id)
                             }

@@ -32,6 +32,8 @@ import app.maket.ui.Haptics
  */
 class DragMenuState {
     internal val items = mutableMapOf<Any, Pair<Rect, () -> Unit>>()
+    /** Items that open a nested page of the menu instead of acting: the menu stays open for them. */
+    internal val pageItems = mutableSetOf<Any>()
     var hovered by mutableStateOf<Any?>(null)
         internal set
     var sliding by mutableStateOf(false)
@@ -86,10 +88,23 @@ fun Modifier.slideToMenu(state: DragMenuState, open: () -> Unit, close: () -> Un
                     Haptics.play(Haptic.CLICK)
                     open()
                 }
+                // Resting on an item that opens a nested page opens it after a short dwell, like a cascading menu
+                val dwellMs = 350L
+                var hoverSince = 0L
+                var lastTime = down.uptimeMillis
                 while (true) {
                     val left = holdMs - (currentEvent.changes.firstOrNull()?.uptimeMillis?.minus(down.uptimeMillis) ?: 0L)
-                    val ev = if (opened) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                    val onPage = opened && state.hovered != null && state.hovered in state.pageItems
+                    val ev = if (opened && !onPage) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                    else if (opened) withTimeoutOrNull((dwellMs - (lastTime - hoverSince)).coerceAtLeast(1L)) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final) }
                     else withTimeoutOrNull(left.coerceAtLeast(1L)) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final) }
+                    if (ev == null && opened) {
+                        // Dwelled on a page item: open its page and go on sliding in it
+                        val h = state.hovered
+                        state.hovered = null
+                        h?.let { state.items[it]?.second }?.invoke()
+                        continue
+                    }
                     if (ev == null) {
                         // Held still: open now, so the slide works even inside scrolling lists
                         val anchorNow = state.anchor?.let { runCatching { it.localToScreen(Offset.Zero) }.getOrNull() }
@@ -98,6 +113,7 @@ fun Modifier.slideToMenu(state: DragMenuState, open: () -> Unit, close: () -> Un
                         continue
                     }
                     val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    lastTime = ch.uptimeMillis
                     if (!ch.pressed) break
                     if (!opened) {
                         val moved = (ch.position - down.position).getDistance() > slop
@@ -113,10 +129,12 @@ fun Modifier.slideToMenu(state: DragMenuState, open: () -> Unit, close: () -> Un
                     val a = state.anchor ?: continue
                     val screen = runCatching { a.localToScreen(ch.position) }.getOrNull() ?: continue
                     if ((ch.position - openedAt).getDistance() > slop) slid = true
-                    val hit = state.items.entries.firstOrNull { it.value.first.contains(screen) }?.key
+                    // The newest page wins while two pages overlap mid-transition
+                    val hit = state.items.entries.lastOrNull { it.value.first.contains(screen) }?.key
                     if (hit != state.hovered) {
                         if (hit != null) Haptics.play(Haptic.TICK)
                         state.hovered = hit
+                        hoverSince = ch.uptimeMillis
                     }
                 }
                 if (opened) {
@@ -124,7 +142,10 @@ fun Modifier.slideToMenu(state: DragMenuState, open: () -> Unit, close: () -> Un
                     state.sliding = false
                     state.hovered = null
                     val action = h?.let { state.items[it]?.second }
-                    if (action != null) {
+                    if (action != null && h in state.pageItems) {
+                        // Let go on a page item: open the page and keep the menu up to tap in it
+                        action()
+                    } else if (action != null) {
                         Haptics.play(Haptic.CONFIRM)
                         action()
                         close()
@@ -138,9 +159,12 @@ fun Modifier.slideToMenu(state: DragMenuState, open: () -> Unit, close: () -> Un
  * On a menu item: lets a sliding finger pick it, and lights it up while the finger is over it.
  * Does nothing outside a [DragMenuScope].
  */
-fun Modifier.slideTarget(key: Any, onPick: () -> Unit): Modifier = composed {
+fun Modifier.slideTarget(key: Any, opensPage: Boolean = false, onPick: () -> Unit): Modifier = composed {
     val st = LocalDragMenu.current ?: return@composed this
-    DisposableEffect(st, key) { onDispose { st.items.remove(key) } }
+    DisposableEffect(st, key, opensPage) {
+        if (opensPage) st.pageItems += key
+        onDispose { st.items.remove(key); st.pageItems.remove(key) }
+    }
     val on = st.hovered == key
     val bg by animateColorAsState(if (on) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f) else Color.Transparent, label = "slide")
     this

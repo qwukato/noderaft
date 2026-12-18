@@ -265,7 +265,18 @@ actual fun appFontFamily(): FontFamily = googleSans
 actual fun platformHaptic(kind: app.maket.ui.Haptic) {
     val v = AndroidBridge.view ?: return
     val constant = when (kind) {
-        app.maket.ui.Haptic.TICK -> android.view.HapticFeedbackConstants.CLOCK_TICK
+        app.maket.ui.Haptic.TICK ->
+            if (Build.VERSION.SDK_INT >= 34) android.view.HapticFeedbackConstants.SEGMENT_TICK else android.view.HapticFeedbackConstants.CLOCK_TICK
+        app.maket.ui.Haptic.TOGGLE_ON ->
+            if (Build.VERSION.SDK_INT >= 34) android.view.HapticFeedbackConstants.TOGGLE_ON else android.view.HapticFeedbackConstants.VIRTUAL_KEY
+        app.maket.ui.Haptic.TOGGLE_OFF ->
+            if (Build.VERSION.SDK_INT >= 34) android.view.HapticFeedbackConstants.TOGGLE_OFF else android.view.HapticFeedbackConstants.CLOCK_TICK
+        app.maket.ui.Haptic.GESTURE_THRESHOLD ->
+            if (Build.VERSION.SDK_INT >= 34) android.view.HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE else android.view.HapticFeedbackConstants.CLOCK_TICK
+        app.maket.ui.Haptic.DRAG_START ->
+            if (Build.VERSION.SDK_INT >= 34) android.view.HapticFeedbackConstants.DRAG_START else android.view.HapticFeedbackConstants.LONG_PRESS
+        app.maket.ui.Haptic.GESTURE_END ->
+            if (Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.GESTURE_END else android.view.HapticFeedbackConstants.CLOCK_TICK
         app.maket.ui.Haptic.CLICK -> android.view.HapticFeedbackConstants.VIRTUAL_KEY
         app.maket.ui.Haptic.LONG_PRESS -> android.view.HapticFeedbackConstants.LONG_PRESS
         app.maket.ui.Haptic.CONFIRM ->

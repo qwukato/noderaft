@@ -107,14 +107,6 @@ enum class Tool(val shortcut: String) {
             PEN -> tr("Pen", "Перо")
             PENCIL -> tr("Pencil", "Карандаш")
         }
-
-    /** Fits under a small tile. */
-    val shortLabel: String
-        get() = when (this) {
-            RECT -> tr("Rectangle", "Прямоуг.")
-            POLYGON -> tr("Polygon", "Многоуг.")
-            else -> label
-        }
 }
 
 enum class SelectMode {

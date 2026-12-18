@@ -641,7 +641,7 @@ fun ConnectedIcons(
                         val fg = when { it.selected -> colors.onSecondaryContainer; it.danger -> colors.error; else -> colors.onSurfaceVariant }
                         Box(
                             Modifier.size(40.dp).clip(CircleShape).background(bg)
-                                .then(if (it.enabled) Modifier.slideTarget("ci:" + it.label, it.onClick) else Modifier)
+                                .then(if (it.enabled) Modifier.slideTarget("ci:" + it.label, onPick = it.onClick) else Modifier)
                                 .clickable(enabled = it.enabled) { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); it.onClick() }
                                 .semantics { contentDescription = it.label },
                             contentAlignment = Alignment.Center,
@@ -689,7 +689,7 @@ fun ConnectedIcons(
                     .clip(shape)
                     .background(bg)
                     // A finger sliding through an open popup menu can pick these too
-                    .then(if (it.enabled) Modifier.slideTarget("ci:" + it.label, it.onClick) else Modifier)
+                    .then(if (it.enabled) Modifier.slideTarget("ci:" + it.label, onPick = it.onClick) else Modifier)
                     .clickable(enabled = it.enabled, interactionSource = interaction, indication = androidx.compose.material3.ripple()) {
                         app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK)
                         it.onClick()

@@ -122,11 +122,17 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
             Column(Modifier.then(app.maket.ui.components.LocalSheetDragArea.current)) {
             // No second drag handler here: the area above already drives the sheet (two of them fought and made it jump)
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.width(8.dp))
+                // Expressive: the library's mark in a cookie; Material 3: the sheet's title stands alone
+                if (app.maket.ui.theme.isExpressive) {
+                    app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.FabCookie, colors.primaryContainer, false) {
+                        Icon(MaketIcons.Components, null, Modifier.size(22.dp), tint = colors.onPrimaryContainer)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                } else Spacer(Modifier.width(8.dp))
                 // The sheet's title; Expressive sets it in the emphasized (heavier, larger) style
                 Text(
                     tr("Library", "Библиотека"),
-                    style = if (app.maket.ui.theme.isExpressive) MaterialTheme.typography.headlineSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium) else MaterialTheme.typography.titleLarge,
+                    style = if (app.maket.ui.theme.isExpressive) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                 )
                 // The kit (Material 3 or iOS 26) for components and icons: one menu button in the header, not another row
@@ -162,11 +168,12 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
             Spacer(Modifier.height(12.dp))
             // Source: components · shapes · icons · this file
             val mine = state.document.components.size + state.mainComponents().size
-            // Scrollable primary tabs (the same in both designs)
+            // M3: primary tabs with a gliding underline. Expressive: label pills on a tonal track
             app.maket.ui.components.SheetTabs(
                 listOf(tr("Components", "Компоненты"), tr("Shapes", "Фигуры"), tr("Icons", "Иконки"), tr("Mine", "Мои")),
                 state.libraryTab, { state.libraryTab = it }, badge = { if (it == 3) mine else 0 },
             )
+            if (app.maket.ui.theme.isExpressive) Spacer(Modifier.height(4.dp))
             }
             AnimatedContent(
                 targetState = state.libraryTab,

@@ -922,7 +922,7 @@ private fun CheckItem(label: String, checked: Boolean, onChange: (Boolean) -> Un
     if (!app.maket.ui.theme.isExpressive) {
         // Material 3 menu item that toggles: a leading check when on (the label keeps its place either way)
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).slideTarget(label) { onChange(!checked) }.clickable { Haptics.play(Haptic.TICK); onChange(!checked) }
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).slideTarget(label) { onChange(!checked) }.clickable { app.maket.ui.components.toggleHaptic(!checked); onChange(!checked) }
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -936,14 +936,14 @@ private fun CheckItem(label: String, checked: Boolean, onChange: (Boolean) -> Un
         return
     }
     Row(
-        Modifier.fillMaxWidth().height(48.dp).slideTarget(label) { onChange(!checked) }.clickable { Haptics.play(Haptic.TICK); onChange(!checked) }
+        Modifier.fillMaxWidth().height(48.dp).slideTarget(label) { onChange(!checked) }.clickable { app.maket.ui.components.toggleHaptic(!checked); onChange(!checked) }
             // Material 3: the label lines up with the labels of the items that have icons (12 + 24 + 12 dp)
             .padding(start = if (app.maket.ui.theme.isExpressive) 20.dp else 48.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         app.maket.ui.components.AppSwitch(
-            checked = checked, onCheckedChange = { Haptics.play(Haptic.TICK); onChange(it) },
+            checked = checked, onCheckedChange = { onChange(it) },
             modifier = Modifier.graphicsLayer { scaleX = 0.8f; scaleY = 0.8f },
         )
     }
@@ -976,7 +976,7 @@ internal fun MenuPages(page: Int, modifier: Modifier = Modifier, content: @Compo
 @Composable
 internal fun SubmenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String? = null, onOpen: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    MenuRow(icon, label, onClick = { Haptics.play(Haptic.TICK); onOpen() }) {
+    MenuRow(icon, label, onClick = { Haptics.play(Haptic.TICK); onOpen() }, opensPage = true) {
         if (value != null) Text(value, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
     }
@@ -987,7 +987,7 @@ internal fun SubmenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 internal fun SubmenuBack(title: String, onBack: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().height(48.dp).clickable { Haptics.play(Haptic.TICK); onBack() }.padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().height(48.dp).slideTarget("back:$title", opensPage = true, onPick = onBack).clickable { Haptics.play(Haptic.TICK); onBack() }.padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back", "Назад"), Modifier.size(24.dp), tint = colors.onSurfaceVariant)
@@ -1154,6 +1154,7 @@ internal fun QuickAction(
 @Composable
 internal fun MenuRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: (() -> Unit)? = null,
+    opensPage: Boolean = false,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1161,7 +1162,7 @@ internal fun MenuRow(
     // Material 3 menu item: 48 dp, 12 dp in, a 24 dp leading icon, 12 dp to the label
     Row(
         Modifier.fillMaxWidth().height(if (e) 44.dp else 48.dp)
-            .then(if (onClick != null) Modifier.slideTarget(label, onClick).clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.slideTarget(label, opensPage = opensPage, onPick = onClick).clickable(onClick = onClick) else Modifier)
             .padding(start = if (e) 16.dp else 12.dp, end = if (e) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1361,7 +1362,7 @@ private fun ShortcutsDialog(onDismiss: () -> Unit) {
         "Shift+X" to tr("Swap fill and stroke", "Заливку ↔ обводку"),
         "Alt+A / D" to tr("Align left / right", "Выровнять влево / вправо"),
         "Alt+W / S" to tr("Align top / bottom", "Выровнять вверх / вниз"),
-        "Alt+H / V" to tr("Centre horizontally / vertically", "По центру гориз. / верт."),
+        "Alt+H / V" to tr("Centre horizontally / vertically", "По центру по горизонтали / вертикали"),
         "Tab / Shift+Tab" to tr("Next / previous layer", "Следующий / предыдущий слой"),
         "Ctrl+R" to tr("Rename", "Переименовать"),
         "Ctrl+B" to tr("Bold text", "Жирный текст"),

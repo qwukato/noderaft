@@ -81,7 +81,7 @@ class SideDrawerState(private val scope: CoroutineScope) {
             dragValue > 0.5f -> 1f
             else -> 0f
         }
-        if (target == 1f && progress.value < 1f) app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK)
+        if (target == 1f && progress.value < 1f) app.maket.ui.Haptics.play(app.maket.ui.Haptic.GESTURE_THRESHOLD)
         scope.launch { progress.animateTo(target, motion, initialVelocity = v) }
     }
 

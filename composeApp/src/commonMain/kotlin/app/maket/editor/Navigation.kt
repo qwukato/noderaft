@@ -108,9 +108,10 @@ fun FrameChip(state: EditorState, f: app.maket.model.Node) {
 // ------------------------------------------------------------------ insert panel
 
 /**
- * One basic element in the Add sheet.
+ * One basic element in the Add sheet: icon beside its full name (two to a row, so "Прямоугольник" is never cut
+ * down to "Прямоуг.").
  *
- * Material 3: an outlined card (12 dp, 1 dp outline-variant), icon over label, ripple only.
+ * Material 3: a filled card (12 dp), 24 dp icon, ripple only.
  * Material 3 Expressive: a tonal card whose icon sits in a shape from the expressive set; pressing squeezes the card,
  * rounds its corners and morphs the shape (fast spatial spring with bounce).
  */
@@ -122,35 +123,25 @@ private fun InsertTile(icon: ImageVector, label: String, index: Int, modifier: M
     val pressed by interaction.collectIsPressedAsState()
     val r by androidx.compose.animation.core.animateDpAsState(if (e && pressed) 32.dp else if (e) 20.dp else 12.dp, Motion.fastSpatial(), label = "tileR")
     val shape = RoundedCornerShape(r)
-    Column(
+    Row(
         modifier
-            .pressScale(interaction, 0.94f)
-            .height(if (e) 92.dp else 80.dp)
+            .pressScale(interaction, 0.96f)
+            .height(if (e) 64.dp else 56.dp)
             .clip(shape)
-            // Expressive: tonal; Material 3: a filled card
             .background(if (e) colors.surfaceContainer else app.maket.ui.theme.fillColor())
             .combinedClickable(interactionSource = interaction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); onClick() })
-            .padding(horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+            .padding(start = if (e) 12.dp else 16.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         if (e) {
             val tones = listOf(colors.primaryContainer to colors.onPrimaryContainer, colors.secondaryContainer to colors.onSecondaryContainer, colors.tertiaryContainer to colors.onTertiaryContainer)
             val (bg, fg) = tones[index % tones.size]
-            app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.Avatars[index % app.maket.ui.components.UiShapes.Avatars.size], bg, pressed, size = 44.dp) {
-                Icon(icon, null, Modifier.size(22.dp), tint = fg)
+            app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.Avatars[index % app.maket.ui.components.UiShapes.Avatars.size], bg, pressed, size = 40.dp) {
+                Icon(icon, null, Modifier.size(20.dp), tint = fg)
             }
-            Spacer(Modifier.height(8.dp))
-        } else {
-            Icon(icon, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
-        }
-        androidx.compose.foundation.text.BasicText(
-            label,
-            style = MaterialTheme.typography.labelLarge.copy(color = colors.onSurface, textAlign = TextAlign.Center),
-            maxLines = 1,
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize, stepSize = 0.5.sp),
-        )
+        } else Icon(icon, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+        Spacer(Modifier.width(12.dp))
+        app.maket.ui.components.FitText(label, MaterialTheme.typography.labelLarge, colors.onSurface, Modifier.weight(1f))
     }
 }
 
@@ -177,7 +168,7 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
             // M3: a title-large heading 8 dp in from the list; Expressive: the emphasized headline
             Text(
                 tr("Add", "Добавить"),
-                style = if (e) MaterialTheme.typography.headlineSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium) else MaterialTheme.typography.titleLarge,
+                style = if (e) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(start = if (e) 8.dp else 0.dp, top = 4.dp, bottom = if (e) 16.dp else 8.dp),
             )
             // Libraries
@@ -187,22 +178,22 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
                 item { app.maket.ui.components.SegmentedItem(tr("Shapes", "Фигуры"), supporting = tr("Ready-made shapes and arrows", "Готовые фигуры и стрелки"), icon = MaketIcons.Star, onClick = { Haptics.play(Haptic.CLICK); openLibrary(1) }, trailing = chevron) }
                 item { app.maket.ui.components.SegmentedItem(tr("Image", "Изображение"), supporting = tr("From your photos or files", "Из галереи или файлов"), icon = androidx.compose.material.icons.Icons.Outlined.Image, onClick = { Haptics.play(Haptic.CLICK); done { onInsertImage() } }, trailing = chevron) }
             }
-            // Basic elements: eight equal cards, four to a row
+            // Basic elements: eight equal cards, two to a row (full names)
             Section(tr("Elements", "Элементы"), divider = !e)
             val entries: List<Triple<ImageVector, String, () -> Unit>> = listOf(
                 Triple(MaketIcons.Text, tr("Text", "Текст")) { done { state.createText(center()) } },
                 Triple(MaketIcons.Frame, tr("Frame", "Фрейм")) { done { state.createAt(center(), Tool.FRAME) } },
-                Triple(MaketIcons.Rectangle, Tool.RECT.shortLabel) { done { state.createAt(center(), Tool.RECT) } },
-                Triple(MaketIcons.Ellipse, Tool.ELLIPSE.shortLabel) { done { state.createAt(center(), Tool.ELLIPSE) } },
-                Triple(MaketIcons.Line, Tool.LINE.shortLabel) { done { state.createAt(center(), Tool.LINE) } },
-                Triple(MaketIcons.Arrow, Tool.ARROW.shortLabel) { done { state.createAt(center(), Tool.ARROW) } },
-                Triple(MaketIcons.Polygon, Tool.POLYGON.shortLabel) { done { state.createAt(center(), Tool.POLYGON) } },
-                Triple(MaketIcons.Star, Tool.STAR.shortLabel) { done { state.createAt(center(), Tool.STAR) } },
+                Triple(MaketIcons.Rectangle, Tool.RECT.label) { done { state.createAt(center(), Tool.RECT) } },
+                Triple(MaketIcons.Ellipse, Tool.ELLIPSE.label) { done { state.createAt(center(), Tool.ELLIPSE) } },
+                Triple(MaketIcons.Line, Tool.LINE.label) { done { state.createAt(center(), Tool.LINE) } },
+                Triple(MaketIcons.Arrow, Tool.ARROW.label) { done { state.createAt(center(), Tool.ARROW) } },
+                Triple(MaketIcons.Polygon, Tool.POLYGON.label) { done { state.createAt(center(), Tool.POLYGON) } },
+                Triple(MaketIcons.Star, Tool.STAR.label) { done { state.createAt(center(), Tool.STAR) } },
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                entries.chunked(4).forEachIndexed { r, row ->
+                entries.chunked(2).forEachIndexed { r, row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEachIndexed { k, (icon, label, action) -> InsertTile(icon, label, r * 4 + k, Modifier.weight(1f), action) }
+                        row.forEachIndexed { k, (icon, label, action) -> InsertTile(icon, label, r * 2 + k, Modifier.weight(1f), action) }
                     }
                 }
             }

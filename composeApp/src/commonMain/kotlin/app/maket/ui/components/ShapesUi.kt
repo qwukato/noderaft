@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -186,4 +187,44 @@ fun MorphAvatar(color: Color, pressed: Boolean, modifier: Modifier = Modifier, s
         modifier.size(size).clip(androidx.compose.foundation.shape.RoundedCornerShape(pct.toInt())).background(color),
         contentAlignment = Alignment.Center,
     ) { content() }
+}
+
+/**
+ * Determinate progress. Expressive: the M3 Expressive wavy linear indicator — the done part is a wave that keeps
+ * travelling, a gap, then the flat track with its stop dot. Material 3: the standard linear indicator.
+ */
+@Composable
+fun ProgressBar(progress: Float, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    if (!app.maket.ui.theme.isExpressive) {
+        androidx.compose.material3.LinearProgressIndicator(progress = { progress }, modifier = modifier.height(4.dp))
+        return
+    }
+    val wave = rememberInfiniteTransition(label = "wave")
+    val phase by wave.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "phase")
+    val p by androidx.compose.animation.core.animateFloatAsState(progress.coerceIn(0f, 1f), app.maket.ui.Motion.smooth(), label = "p")
+    androidx.compose.foundation.Canvas(modifier.height(10.dp)) {
+        val stroke = 4.dp.toPx()
+        val amp = 3.dp.toPx()
+        val wl = 40.dp.toPx()
+        val gap = 4.dp.toPx()
+        val cy = size.height / 2f
+        val end = size.width * p
+        // The done part: a wave, flattening out at the very start and end so it meets the track cleanly
+        if (end > stroke) {
+            val path = Path()
+            var x = stroke / 2f
+            path.moveTo(x, cy)
+            while (x <= end - stroke / 2f) {
+                val y = cy + amp * sin(x / wl * 2f * PI.toFloat() - phase)
+                path.lineTo(x, y)
+                x += 2f
+            }
+            drawPath(path, colors.primary, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
+        // The rest of the track, and the stop indicator at its end
+        val ts = (end + gap + stroke).coerceAtMost(size.width)
+        if (ts < size.width - stroke / 2f) drawLine(colors.secondaryContainer, androidx.compose.ui.geometry.Offset(ts, cy), androidx.compose.ui.geometry.Offset(size.width - stroke / 2f, cy), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawCircle(colors.primary, stroke / 2f, androidx.compose.ui.geometry.Offset(size.width - stroke / 2f, cy))
+    }
 }

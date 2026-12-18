@@ -470,9 +470,14 @@ private fun ToolsRow(state: EditorState, expanded: Boolean, onInsertImage: () ->
     // placing an image lives with the other inserts behind the FAB
     val items = toolItems(expanded).let { all -> if (m3Phone) all.filter { it != ToolItem.Divider && it != ToolItem.Image } else all }
     if (m3Phone) {
-        Row(Modifier.fillMaxWidth().fillMaxHeight(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            items.forEach { item -> ToolItemButton(state, item, onInsertImage) }
-        }
+        // Still a scrolling row (that simply fits): its swipes reach the drawer, so a swipe right on the bar pulls
+        // the layers out as before
+        LazyRow(
+            state = listState,
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) { items(items.size) { i -> ToolItemButton(state, items[i], onInsertImage) } }
         return
     }
     FadingRow(listState) {
