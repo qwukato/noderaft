@@ -113,14 +113,25 @@ fun SegmentedGroup(
                     bottomStart = if (i == n - 1) outer else inner,
                     bottomEnd = if (i == n - 1) outer else inner,
                 )
-                // Each row knows its place, so its icon takes its own expressive shape and tone
-                androidx.compose.runtime.CompositionLocalProvider(LocalSegmentIndex provides (title?.length ?: 0) + i) {
-                    Box(Modifier.fillMaxWidth().clip(shape).background(color)) { item() }
+                // Each row knows its place, so its icon takes its own expressive shape and tone; a pressed row
+                // rounds its corners out (M3 Expressive list shape morph)
+                val press = remember { androidx.compose.runtime.mutableStateOf(false) }
+                val k by androidx.compose.animation.core.animateFloatAsState(if (press.value) 1f else 0f, app.maket.ui.Motion.fastSpatial(), label = "segp")
+                val r = { base: Dp -> base + (20.dp - base).coerceAtLeast(0.dp) * k }
+                val live = RoundedCornerShape(
+                    topStart = r(if (i == 0) outer else inner), topEnd = r(if (i == 0) outer else inner),
+                    bottomStart = r(if (i == n - 1) outer else inner), bottomEnd = r(if (i == n - 1) outer else inner),
+                )
+                androidx.compose.runtime.CompositionLocalProvider(LocalSegmentIndex provides (title?.length ?: 0) + i, LocalSegmentPress provides press) {
+                    Box(Modifier.fillMaxWidth().clip(live).background(color)) { item() }
                 }
             }
         }
     }
 }
+
+/** Set by a row while it is pressed, so its segment can morph (Expressive). */
+val LocalSegmentPress = androidx.compose.runtime.compositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
 
 /** The position of a row inside its segmented group (drives the Expressive icon shape and tone). */
 val LocalSegmentIndex = androidx.compose.runtime.compositionLocalOf { 0 }
@@ -141,6 +152,8 @@ fun SegmentedItem(
     val e = app.maket.ui.theme.isExpressive
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val segPress = LocalSegmentPress.current
+    androidx.compose.runtime.SideEffect { segPress?.value = pressed }
     Column(
         modifier
             .fillMaxWidth()

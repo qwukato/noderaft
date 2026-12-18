@@ -135,8 +135,8 @@ fun DropdownMenu(
         if (expanded) {
             closing[0] = false
             shown = true
-            // Soft spring, no overshoot: settles gently instead of snapping open
-            progress.animateTo(1f, spring(dampingRatio = 0.92f, stiffness = 380f))
+            // Material 3: a gentle, critically damped grow. Expressive: the same grow with a small springy overshoot
+            progress.animateTo(1f, if (app.maket.ui.Motion.expressive) spring(dampingRatio = 0.78f, stiffness = 420f) else spring(dampingRatio = 1f, stiffness = 500f))
         } else if (shown) {
             closing[0] = true
             progress.animateTo(0f, tween(160, easing = androidx.compose.animation.core.FastOutLinearInEasing))
