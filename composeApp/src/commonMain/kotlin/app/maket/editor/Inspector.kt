@@ -382,7 +382,7 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                     val b = state.selectionBounds
                     Text(
                         (if (sel.size == 1) n.type.displayName() else tr("Mixed", "Разные")) +
-                            (b?.let { " · ${fmt(if (sel.size == 1) n.w else it.width)} × ${fmt(if (sel.size == 1) n.h else it.height)}" } ?: ""),
+                            (b?.let { " · ${fmt(if (sel.size == 1) n.w else it.width)}\u00A0×\u00A0${fmt(if (sel.size == 1) n.h else it.height)}" } ?: ""),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                         // Wraps (kind, then size) rather than cutting the size off on a narrow phone
