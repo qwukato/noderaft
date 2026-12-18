@@ -2,6 +2,13 @@
 
 A short list of what changed in each version. The newest version is at the top.
 
+## 1.12.0
+
+- **Variations:** one layout in several themes (light, dark…): shared layout, each with its own colours, corners and effects
+- **Interface design choice:** Material 3 or Material 3 Expressive
+- **Smooth theme and design switching**
+- Fixed a crash when exporting PNG, other fixes and improvements
+
 ## 1.11.0
 
 - **Your own components like Figma:** instances, variants, Text / Boolean / Instance swap properties, interactive components
