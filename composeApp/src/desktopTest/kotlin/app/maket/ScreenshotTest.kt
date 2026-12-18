@@ -341,7 +341,8 @@ class ScreenshotTest {
     @Test
     fun insertSheetM3() = shot("insert_sheet", 412 * 2, 900 * 2, 2f) {
         Themed {
-            val st = remember { EditorState(fitted()) }
+            val doc = fitted()
+            val st = remember { EditorState(doc) }
             app.maket.ui.components.SheetHost { app.maket.editor.InsertSheet(st, {}, onDismiss = {}) }
         }
     }
@@ -349,7 +350,8 @@ class ScreenshotTest {
     @Test
     fun insertSheetExpressive() = shot("insert_sheet_e", 412 * 2, 900 * 2, 2f) {
         Themed(expressive = true) {
-            val st = remember { EditorState(fitted()) }
+            val doc = fitted()
+            val st = remember { EditorState(doc) }
             app.maket.ui.components.SheetHost { app.maket.editor.InsertSheet(st, {}, onDismiss = {}) }
         }
     }
@@ -357,7 +359,8 @@ class ScreenshotTest {
     @Test
     fun layersPanelExpressive() = shot("layers_panel_e", 360 * 2, 900 * 2, 2f) {
         Themed(expressive = true) {
-            val st = remember { EditorState(fitted()).apply { selection = setOf(idOf("Search bar")) } }
+            val doc = fitted()
+            val st = remember { EditorState(doc).apply { selection = setOf(idOf("Search bar")) } }
             LayersPanel(st, Modifier.fillMaxSize())
         }
     }
