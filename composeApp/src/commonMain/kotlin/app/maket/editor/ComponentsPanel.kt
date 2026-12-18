@@ -118,16 +118,16 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
     val maxH = with(density) { state.canvasSize.height.toDp() }
     @Composable
     fun ColumnScope.body(dragMod: Modifier) {
-            // Header
+            // Header, search and tabs: buttons, but also a place to pull the sheet up or down from
+            Column(Modifier.then(app.maket.ui.components.LocalSheetDragArea.current)) {
             Row(Modifier.fillMaxWidth().then(dragMod).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Expressive: the library's mark in a cookie; Material 3: the sheet's title stands alone
-                if (app.maket.ui.theme.isExpressive) {
-                    app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.Cookie9, colors.primaryContainer, false) {
-                        Icon(MaketIcons.Components, null, Modifier.size(22.dp), tint = colors.onPrimaryContainer)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                } else Spacer(Modifier.width(8.dp))
-                Text(tr("Library", "Библиотека"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                // The sheet's title; Expressive sets it in the emphasized (heavier, larger) style
+                Text(
+                    tr("Library", "Библиотека"),
+                    style = if (app.maket.ui.theme.isExpressive) MaterialTheme.typography.headlineSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium) else MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
                 // The kit (Material 3 or iOS 26) for components and icons: one menu button in the header, not another row
                 Box {
                     var kitMenu by remember { mutableStateOf(false) }
@@ -167,6 +167,7 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                 state.libraryTab, { state.libraryTab = it }, badge = { if (it == 3) mine else 0 },
             )
             if (app.maket.ui.theme.isExpressive) Spacer(Modifier.height(4.dp))
+            }
             AnimatedContent(
                 targetState = state.libraryTab,
                 // Material 3: fade through (out quickly, in with a slight grow). Expressive: the page slides toward
@@ -255,7 +256,7 @@ private fun LibraryGrid(
             state = listState,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().fadingEdges(fs, fe, 24.dp),
+            modifier = Modifier.fillMaxWidth().then(app.maket.ui.components.LocalSheetDragArea.current).fadingEdges(fs, fe, 24.dp),
         ) {
             item {
                 app.maket.ui.components.TonalChip(selected = category == null, onClick = { onCategory(null); Haptics.play(Haptic.TICK) }, label = { Text(tr("All", "Все")) })

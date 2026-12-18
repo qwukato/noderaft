@@ -122,22 +122,8 @@ fun SegmentedGroup(
                     topStart = r(if (i == 0) outer else inner), topEnd = r(if (i == 0) outer else inner),
                     bottomStart = r(if (i == n - 1) outer else inner), bottomEnd = r(if (i == n - 1) outer else inner),
                 )
-                // Choreography: rows arrive one after another, rising a little on the expressive spring
-                val enter = remember { androidx.compose.animation.core.Animatable(0f) }
-                androidx.compose.runtime.LaunchedEffect(Unit) {
-                    kotlinx.coroutines.delay(25L * i)
-                    enter.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f))
-                }
                 androidx.compose.runtime.CompositionLocalProvider(LocalSegmentIndex provides (title?.length ?: 0) + i, LocalSegmentPress provides press) {
-                    Box(
-                        Modifier.fillMaxWidth()
-                            .graphicsLayer {
-                                val t = enter.value
-                                alpha = t.coerceIn(0f, 1f)
-                                translationY = (1f - t) * 16.dp.toPx()
-                            }
-                            .clip(live).background(color),
-                    ) { item() }
+                    Box(Modifier.fillMaxWidth().clip(live).background(color)) { item() }
                 }
             }
         }
@@ -184,13 +170,9 @@ fun SegmentedItem(
                 Icon(icon, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
                 Spacer(Modifier.width(16.dp))
             } else if (icon != null) {
-                // Expressive: the icon sits in a shape of the M3 Expressive set (cookie, clover, soft pentagon…) in one
-                // of the container tones; pressing the row morphs it toward a circle with a little turn
-                val idx = LocalSegmentIndex.current
-                val tones = listOf(colors.primaryContainer to colors.onPrimaryContainer, colors.secondaryContainer to colors.onSecondaryContainer, colors.tertiaryContainer to colors.onTertiaryContainer)
-                val (bgc, fgc) = tones[idx % tones.size]
-                ShapeAvatar(UiShapes.Avatars[idx % UiShapes.Avatars.size], bgc, pressed) {
-                    Icon(icon, null, Modifier.size(22.dp), tint = fgc)
+                // Expressive: the icon in a secondary-container circle that squares off while the row is pressed
+                MorphAvatar(colors.secondaryContainer, pressed) {
+                    Icon(icon, null, Modifier.size(22.dp), tint = colors.onSecondaryContainer)
                 }
                 Spacer(Modifier.width(16.dp))
             }
@@ -260,14 +242,43 @@ fun ConnectedToggle(
     val colors = MaterialTheme.colorScheme
     val e = app.maket.ui.theme.isExpressive
     val h = if (e) height else minOf(height, 40.dp).coerceAtLeast(32.dp)
-    val segments: @Composable (Modifier) -> Unit = { m ->
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val large = MaterialTheme.typography.labelLarge
+    val medium = MaterialTheme.typography.labelMedium
+    val segments: @Composable (Modifier, Dp) -> Unit = { m, room ->
+        // Fit before anything is cut: full padding → tighter padding → no icons → a smaller label. Each step is
+        // only taken when the row still wouldn't fit; the label itself is never shortened.
+        val level = remember(options, icons, room, e, selected) {
+            val roomPx = with(density) { room.toPx() }
+            (0..3).firstOrNull { lv ->
+                val pad = with(density) { (if (lv == 0) (if (e) (if (options.size >= 4) 12.dp else 16.dp) else 12.dp) else if (lv == 3) 6.dp else 8.dp).toPx() }
+                val style = if (lv == 3) medium else large
+                val total = options.indices.sumOf { i ->
+                    val label = options[i]
+                    val text = if (label.isEmpty()) 0f else measurer.measure(label, style).size.width.toFloat()
+                    val hasIcon = icons?.getOrNull(i) != null
+                    val lead = with(density) {
+                        when {
+                            label.isEmpty() -> if (hasIcon) 22.dp.toPx() else 0f
+                            lv >= 2 -> 0f
+                            hasIcon -> (if (e) 28.dp else 26.dp).toPx()
+                            !e && i == selected -> 26.dp.toPx()
+                            else -> 0f
+                        }
+                    }
+                    (2 * pad + text + lead).toDouble()
+                } + with(density) { ((if (e) 2.dp else 0.dp) * (options.size - 1) + 4.dp).toPx() }
+                total <= roomPx
+            } ?: 3
+        }
         FitRow(
             m, h, if (e) 2.dp else 0.dp,
             rowModifier = if (e) Modifier else Modifier.clip(CircleShape).border(1.dp, colors.outline, CircleShape),
         ) {
             options.forEachIndexed { i, label ->
-                if (e) ExpressiveSegment(i, options.size, label, icons?.getOrNull(i), i == selected, h) { onSelect(i) }
-                else M3Segment(i, label, icons?.getOrNull(i), i == selected) { onSelect(i) }
+                if (e) ExpressiveSegment(i, options.size, label, icons?.getOrNull(i), i == selected, h, level) { onSelect(i) }
+                else M3Segment(i, label, icons?.getOrNull(i), i == selected, level) { onSelect(i) }
             }
         }
     }
@@ -275,33 +286,34 @@ fun ConnectedToggle(
         // In a narrow panel the extra action steps down a line, so the segments keep the whole width
         if (extra != null && options.size >= 4 && maxWidth < 320.dp) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                segments(Modifier.fillMaxWidth())
+                segments(Modifier.fillMaxWidth(), maxWidth)
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { extra() }
             }
         } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            segments(Modifier.weight(1f))
+            segments(Modifier.weight(1f), if (extra != null) maxWidth - 56.dp else maxWidth)
             if (extra != null) { Spacer(Modifier.width(8.dp)); extra() }
         }
     }
 }
 
 @Composable
-private fun M3Segment(i: Int, label: String, icon: ImageVector?, on: Boolean, onClick: () -> Unit) {
+private fun M3Segment(i: Int, label: String, icon: ImageVector?, on: Boolean, level: Int, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val bg by animateColorAsState(if (on) colors.secondaryContainer else Color.Transparent, app.maket.ui.Motion.effects(), label = "m3sb")
     val fg by animateColorAsState(if (on) colors.onSecondaryContainer else colors.onSurface, app.maket.ui.Motion.effects(), label = "m3sf")
     // The check grows in from nothing (M3: it takes the icon's place, or appears before a bare label)
-    val check by androidx.compose.animation.core.animateFloatAsState(if (on && label.isNotEmpty()) 1f else 0f, app.maket.ui.Motion.fastSpatial(), label = "m3sc")
+    val check by androidx.compose.animation.core.animateFloatAsState(if (on && label.isNotEmpty() && level < 2) 1f else 0f, app.maket.ui.Motion.fastSpatial(), label = "m3sc")
+    val showIcon = level < 2
     Row(
         Modifier
             .then(if (i > 0) Modifier.drawBehind { drawRect(colors.outline, size = androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height)) } else Modifier)
             .background(bg)
             .clickable { if (!on) { Haptics.play(Haptic.TICK); onClick() } }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = if (level == 0) 12.dp else if (level == 3) 6.dp else 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null && label.isNotEmpty()) {
+        if (icon != null && label.isNotEmpty() && showIcon) {
             // Icon ↔ check, cross-faded in the same 18 dp slot
             Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
                 Icon(icon, null, Modifier.size(18.dp).graphicsLayer { alpha = 1f - check; scaleX = 1f - 0.4f * check; scaleY = scaleX }, tint = fg)
@@ -316,12 +328,12 @@ private fun M3Segment(i: Int, label: String, icon: ImageVector?, on: Boolean, on
                 if (check > 0.01f) Icon(androidx.compose.material.icons.Icons.Outlined.Check, null, Modifier.requiredSize(18.dp), tint = fg)
             }
         }
-        if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, softWrap = false)
+        if (label.isNotEmpty()) Text(label, style = if (level == 3) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, softWrap = false)
     }
 }
 
 @Composable
-private fun ExpressiveSegment(i: Int, count: Int, label: String, icon: ImageVector?, on: Boolean, height: Dp, onClick: () -> Unit) {
+private fun ExpressiveSegment(i: Int, count: Int, label: String, icon: ImageVector?, on: Boolean, height: Dp, level: Int, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -343,15 +355,15 @@ private fun ExpressiveSegment(i: Int, count: Int, label: String, icon: ImageVect
             .clip(shape)
             .background(bg)
             .clickable(interactionSource = interaction, indication = ripple()) { if (!on) { Haptics.play(Haptic.TICK); onClick() } }
-            .padding(horizontal = (if (count >= 4) 12.dp else 16.dp) + grow / 2),
+            .padding(horizontal = (if (level == 0) (if (count >= 4) 12.dp else 16.dp) else if (level == 3) 6.dp else 8.dp) + grow / 2),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
+        if (icon != null && (level < 2 || label.isEmpty())) {
             Icon(icon, label.ifEmpty { null }, Modifier.size(if (label.isEmpty()) 22.dp else 20.dp), tint = fg)
             if (label.isNotEmpty()) Spacer(Modifier.width(8.dp))
         }
-        if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, softWrap = false)
+        if (label.isNotEmpty()) Text(label, style = if (level == 3) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, softWrap = false)
     }
 }
 

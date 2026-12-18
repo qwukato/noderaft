@@ -370,15 +370,21 @@ fun BottomBar(
             containerColor = if (done) colors.primary else colors.primaryContainer,
             contentColor = if (done) colors.onPrimary else colors.onPrimaryContainer,
             interactionSource = fabInteraction,
-            // Expressive: the FAB morphs — rounder while pressed, fully round once it turns into "Done"
+            // Expressive: a cookie-shaped FAB (M3 Expressive shape set). Pressed it turns a little; as "Done" it
+            // morphs into a circle — all on the expressive spatial spring
             shape = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.shape else {
                 val pressed by fabInteraction.collectIsPressedAsState()
-                val r by androidx.compose.animation.core.animateDpAsState(if (done) 28.dp else if (pressed) 24.dp else 16.dp, Motion.fastSpatial(), label = "fabR")
-                RoundedCornerShape(r)
+                val round by androidx.compose.animation.core.animateFloatAsState(if (done) 1f else 0f, Motion.spatial(), label = "fabRound")
+                val turn by androidx.compose.animation.core.animateFloatAsState(if (pressed) 1f else 0f, Motion.fastSpatial(), label = "fabTurn")
+                app.maket.ui.components.PolarShape(
+                    app.maket.ui.components.UiShapes.morph(app.maket.ui.components.UiShapes.Cookie9, app.maket.ui.components.UiShapes.Circle, round.coerceIn(0f, 1f)),
+                    rotation = 40f * turn + 20f,
+                )
             },
             // Docked in the M3 bottom app bar the FAB sits flat in it; floating (Expressive) it keeps its lift
             elevation = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.bottomAppBarFabElevation() else androidx.compose.material3.FloatingActionButtonDefaults.elevation(),
-            modifier = if (docked) Modifier else Modifier.pressScale(fabInteraction, 0.9f),
+            // Expressive: the cookie FAB matches the 64 dp floating toolbar beside it
+            modifier = if (docked) Modifier else Modifier.size(64.dp).pressScale(fabInteraction, 0.9f),
         ) {
             AnimatedContent(
                 targetState = done,

@@ -93,9 +93,13 @@ private class MenuPosition(
         x = x.coerceIn(margin, max(margin, windowSize.width - w - margin))
         val belowY = anchorBounds.bottom + dy
         val aboveY = anchorBounds.top - h - dy
-        val down = below ?: (belowY + h <= windowSize.height - margin || aboveY < margin).also { below = it }
-        var y = if (down) belowY else aboveY
-        y = y.coerceIn(margin, max(margin, windowSize.height - h - margin))
+        val roomBelow = windowSize.height - margin - belowY
+        val roomAbove = anchorBounds.top - dy - margin
+        // Below when it fits; otherwise the side with more room. A menu taller than its side stays on that side
+        // and scrolls (it is never pushed over its anchor, which made a long menu grow out of the far corner)
+        val down = below ?: (h <= roomBelow || roomBelow >= roomAbove).also { below = it }
+        var y = if (down) belowY else max(margin, aboveY)
+        y = y.coerceIn(margin, max(margin, windowSize.height - margin - minOf(h, if (down) roomBelow else roomAbove)))
         val p0 = placed
         if (p0 != null) {
             // Already open: stay put, only nudged as far as needed to keep a grown menu on screen
@@ -104,9 +108,10 @@ private class MenuPosition(
             y = p0.y.coerceIn(margin, max(margin, windowSize.height - h - margin))
             return IntOffset(x, y)
         }
-        if (w > 0 && h > 0) { placed = IntOffset(x, y); onRoom(windowSize.height - margin - y) }
+        if (w > 0 && h > 0) { placed = IntOffset(x, y); onRoom(if (down) windowSize.height - margin - y else roomAbove) }
+        // Grows out of the anchor: from its top edge when below it, from its bottom edge when above
         val px = (((anchorBounds.left + anchorBounds.right) / 2f - x) / w.coerceAtLeast(1)).coerceIn(0f, 1f)
-        val py = if (y >= anchorBounds.top) 0f else 1f
+        val py = if (down) 0f else 1f
         onOrigin(TransformOrigin(px, py))
         return IntOffset(x, y)
     }

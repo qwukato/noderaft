@@ -48,6 +48,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
@@ -210,12 +213,51 @@ fun MorphSheetSurface(
         ) {
             SheetHandle(drag)
             val scope = this
-            CompositionLocalProvider(LocalSheetClose provides { state.close() }) {
+            CompositionLocalProvider(LocalSheetClose provides { state.close() }, LocalSheetDragArea provides Modifier.sheetDragArea(state)) {
                 content(scope, drag)
             }
         }
     }
 }
+
+/**
+ * Lets the non-scrolling parts of a sheet (header, search, tabs, chip rows) pull it up or down even though they are
+ * full of buttons: once a touch clearly moves vertically, the sheet takes the gesture (buttons are not pressed);
+ * taps, and sideways scrolls of chip rows, still go to the buttons.
+ */
+fun Modifier.sheetDragArea(state: MorphSheetState): Modifier = this.pointerInput(state) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+        val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+        tracker.addPosition(down.uptimeMillis, down.position)
+        var dragging = false
+        var dy = 0f
+        var dx = 0f
+        val slop = viewConfiguration.touchSlop
+        while (true) {
+            val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+            tracker.addPosition(ch.uptimeMillis, ch.position)
+            if (!ch.pressed) {
+                if (dragging) { ch.consume(); state.settle(tracker.calculateVelocity().y) }
+                break
+            }
+            val d = ch.position - ch.previousPosition
+            if (!dragging) {
+                dy += d.y; dx += d.x
+                if (kotlin.math.abs(dx) > slop && kotlin.math.abs(dx) > kotlin.math.abs(dy)) break
+                if (kotlin.math.abs(dy) > slop && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.2f) dragging = true
+            }
+            if (dragging) {
+                state.dragBy(d.y)
+                ch.consume()
+            }
+        }
+    }
+}
+
+/** The drag area of the sheet around this content (see [sheetDragArea]); nothing outside a morphing sheet. */
+val LocalSheetDragArea = androidx.compose.runtime.compositionLocalOf<Modifier> { Modifier }
 
 /** Holds the open floating sheets; they are drawn above the app in the same window (no system dialog). */
 class SheetHostState {

@@ -356,26 +356,8 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
             // Header
             Row(Modifier.fillMaxWidth().then(dragMod).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (expressiveUi) {
-                    // Expressive: the layer's mark in an expressive shape that turns to a new one (morphing) whenever
-                    // the selection changes kind
-                    val shapes = app.maket.ui.components.UiShapes.Avatars
-                    val idx = (if (sel.size > 1) 7 else n.type.ordinal) % shapes.size
-                    val k = remember { androidx.compose.animation.core.Animatable(0f) }
-                    var from by remember { mutableStateOf(idx) }
-                    var to by remember { mutableStateOf(idx) }
-                    LaunchedEffect(idx) {
-                        if (idx != to) {
-                            from = to; to = idx
-                            k.snapTo(0f)
-                            k.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f))
-                        }
-                    }
-                    val t = if (from == to) 1f else k.value
-                    Box(
-                        Modifier.size(40.dp).clip(app.maket.ui.components.PolarShape(app.maket.ui.components.UiShapes.morph(shapes[from], shapes[to], t.coerceIn(0f, 1.15f)), rotation = 45f * t))
-                            .background(colors.secondaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    // Expressive: the layer's mark in a tonal circle
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
                         Icon(if (sel.size > 1) MaketIcons.Group else n.icon(), null, Modifier.size(20.dp), tint = colors.onSecondaryContainer)
                     }
                 } else Icon(if (sel.size > 1) MaketIcons.Group else n.icon(), null, Modifier.padding(horizontal = 8.dp).size(24.dp), tint = colors.onSurfaceVariant)

@@ -157,3 +157,18 @@ fun Busy(modifier: Modifier = Modifier, size: Dp = 20.dp) {
     if (app.maket.ui.theme.isExpressive) ExpressiveLoadingIndicator(modifier.size(size), size = size)
     else androidx.compose.material3.CircularProgressIndicator(modifier.size(size), strokeWidth = if (size <= 18.dp) 1.5.dp else if (size <= 22.dp) 2.dp else 2.5.dp)
 }
+
+/**
+ * The M3 Expressive icon container for list rows and tiles: a circle in a tonal colour that squares off a little
+ * while pressed (shape change on interaction, fast spatial spring), then springs back round.
+ */
+@Composable
+fun MorphAvatar(color: Color, pressed: Boolean, modifier: Modifier = Modifier, size: Dp = 40.dp, content: @Composable () -> Unit) {
+    val k = remember { Animatable(0f) }
+    LaunchedEffect(pressed) { k.animateTo(if (pressed) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 800f)) }
+    val pct = (50f - 22f * k.value).coerceIn(20f, 50f)
+    Box(
+        modifier.size(size).clip(androidx.compose.foundation.shape.RoundedCornerShape(pct.toInt())).background(color),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}

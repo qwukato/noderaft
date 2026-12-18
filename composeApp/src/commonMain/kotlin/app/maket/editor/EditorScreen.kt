@@ -177,6 +177,7 @@ import app.maket.ui.components.RenameDialog
 import app.maket.ui.components.ConnectedActions
 import app.maket.ui.components.GroupLabel
 import app.maket.ui.components.TipIconButton
+import app.maket.ui.components.Tip
 import app.maket.ui.icons.MaketIcons
 import app.maket.ui.tr
 import kotlinx.coroutines.FlowPreview
@@ -1548,6 +1549,50 @@ private fun CompactSnackbar(data: androidx.compose.material3.SnackbarData) {
 private fun CanvasControls(state: EditorState, onLayers: () -> Unit, layersOn: Boolean) {
     val colors = MaterialTheme.colorScheme
     var zoomMenu by remember { mutableStateOf(false) }
+    if (!app.maket.ui.theme.isExpressive) {
+        // Material 3: two small FABs (layers, library — tonal while open) and the zoom as a small FAB-shaped
+        // label, 8 dp apart, floating over the canvas above the bottom app bar
+        val zoomSlide = app.maket.ui.components.rememberDragMenuState()
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tip(tr("Layers & pages", "Слои и страницы")) {
+                androidx.compose.material3.SmallFloatingActionButton(
+                    onClick = { Haptics.play(Haptic.TICK); onLayers() },
+                    containerColor = if (layersOn) colors.secondaryContainer else app.maket.ui.theme.chromeColor(),
+                    contentColor = if (layersOn) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                ) { Icon(MaketIcons.Layers, tr("Layers & pages", "Слои и страницы")) }
+            }
+            Tip(tr("Components", "Компоненты")) {
+                androidx.compose.material3.SmallFloatingActionButton(
+                    onClick = { Haptics.play(Haptic.TICK); state.libraryOpen = !state.libraryOpen; if (state.libraryOpen) state.dockOpen = false },
+                    containerColor = if (state.libraryOpen) colors.secondaryContainer else app.maket.ui.theme.chromeColor(),
+                    contentColor = if (state.libraryOpen) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                ) { Icon(MaketIcons.Components, tr("Components", "Компоненты")) }
+            }
+            Box {
+                Surface(
+                    onClick = { Haptics.play(Haptic.TICK); zoomMenu = true },
+                    shape = MaterialTheme.shapes.medium,
+                    color = if (zoomMenu) colors.secondaryContainer else app.maket.ui.theme.chromeColor(),
+                    shadowElevation = 3.dp,
+                    modifier = Modifier.height(40.dp).widthIn(min = 64.dp).slideToMenu(zoomSlide, open = { zoomMenu = true }, close = { zoomMenu = false }),
+                ) {
+                    Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                        Text("${(state.scale * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+                    }
+                }
+                DropdownMenu(expanded = zoomMenu, onDismissRequest = { zoomMenu = false }) {
+                    app.maket.ui.components.DragMenuScope(zoomSlide) { Column {
+                        MenuRow(Icons.Outlined.Add, tr("Zoom in", "Увеличить"), onClick = { state.zoomByAnimated(1.5f) })
+                        MenuRow(Icons.Outlined.Remove, tr("Zoom out", "Уменьшить"), onClick = { state.zoomByAnimated(1 / 1.5f) })
+                        MenuRow(MaketIcons.Size, tr("Zoom to fit", "Показать всё"), onClick = { zoomMenu = false; state.zoomToFit() })
+                        MenuRow(Icons.Outlined.CenterFocusStrong, tr("Zoom to selection", "К выделенному"), onClick = { zoomMenu = false; state.zoomToSelection() })
+                        MenuRow(Icons.Outlined.FitScreen, "100%", onClick = { zoomMenu = false; state.zoomTo100() })
+                    } }
+                }
+            }
+        }
+        return
+    }
     Surface(shape = app.maket.ui.theme.floatingBarShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp, modifier = Modifier.height(56.dp)) {
         // 6 dp inset on every side: the connected group's round ends are concentric with the pill
         Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {

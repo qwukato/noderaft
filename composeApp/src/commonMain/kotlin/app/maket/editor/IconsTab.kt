@@ -155,7 +155,7 @@ private fun IosIconsTab(state: EditorState, query: String, compact: Boolean, onC
     val searching = query.isNotBlank()
     val names = remember(query, cat) { if (searching) IosSymbols.search(query) else IosSymbols.byCategory[cat].orEmpty() }
     Column {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.then(app.maket.ui.components.LocalSheetDragArea.current).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 ConnectedToggle(listOf(tr("Outline", "Контур"), tr("Fill", "Заливка")), if (fill) 1 else 0, { fill = it == 1 }, height = 40.dp)
             }
@@ -248,7 +248,7 @@ private fun MaterialIconsTab(state: EditorState, query: String, compact: Boolean
     // Fetch the full Material Symbols list right away, so every style/fill combination is available
     LaunchedEffect(Unit) { if (MaterialSymbols.state == 0) MaterialSymbols.loadNames() }
     Column {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.then(app.maket.ui.components.LocalSheetDragArea.current).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 ConnectedToggle(
                     listOf(tr("Outlined", "Контур"), tr("Rounded", "Скруглённые"), tr("Sharp", "Острые")),

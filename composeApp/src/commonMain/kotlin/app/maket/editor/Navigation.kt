@@ -135,10 +135,8 @@ private fun InsertTile(icon: ImageVector, label: String, index: Int, modifier: M
         verticalArrangement = Arrangement.Center,
     ) {
         if (e) {
-            val tones = listOf(colors.primaryContainer to colors.onPrimaryContainer, colors.secondaryContainer to colors.onSecondaryContainer, colors.tertiaryContainer to colors.onTertiaryContainer)
-            val (bg, fg) = tones[index % tones.size]
-            app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.Avatars[index % app.maket.ui.components.UiShapes.Avatars.size], bg, pressed, size = 44.dp) {
-                Icon(icon, null, Modifier.size(22.dp), tint = fg)
+            app.maket.ui.components.MorphAvatar(colors.secondaryContainer, pressed, size = 44.dp) {
+                Icon(icon, null, Modifier.size(22.dp), tint = colors.onSecondaryContainer)
             }
             Spacer(Modifier.height(8.dp))
         } else {

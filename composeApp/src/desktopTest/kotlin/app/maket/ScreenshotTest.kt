@@ -351,6 +351,55 @@ class ScreenshotTest {
         }
     }
 
+    // ---- Russian, both designs: nothing may be cut
+    @Test
+    fun settingsPhoneRu() = shot("settings_phone_ru", 360 * 2, 1300 * 2, 2f, ru = true) {
+        Themed { SettingsScreen(AppSettings(), {}, {}) }
+    }
+
+    @Test
+    fun settingsPhoneRuExpressive() = shot("settings_phone_e_ru", 360 * 2, 1300 * 2, 2f, ru = true) {
+        Themed(dark = true, expressive = true) { SettingsScreen(AppSettings(expressiveUi = true), {}, {}) }
+    }
+
+    @Test
+    fun editorDockRu() = shot("editor_phone_dock_ru", 360 * 2, 800 * 2, 2f, ru = true) {
+        Themed { EditorScreen(fitted(), AppSettings(showHints = false), {}, {}, {}, initialSelection = setOf(idOf("Hero card")), initialDockOpen = true) }
+    }
+
+    @Test
+    fun editorDockRuExpressive() = shot("editor_phone_dock_e_ru", 360 * 2, 800 * 2, 2f, ru = true) {
+        Themed(expressive = true) { EditorScreen(fitted(), AppSettings(showHints = false, expressiveUi = true), {}, {}, {}, initialSelection = setOf(idOf("Hero card")), initialDockOpen = true) }
+    }
+
+    @Test
+    fun insertSheetRuExpressive() = shot("insert_sheet_e_ru", 360 * 2, 800 * 2, 2f, ru = true) {
+        Themed(expressive = true) {
+            val doc = fitted()
+            val st = remember { EditorState(doc) }
+            app.maket.ui.components.SheetHost { app.maket.editor.InsertSheet(st, {}, onDismiss = {}) }
+        }
+    }
+
+    @Test
+    fun componentsPhoneRu() = shot("components_phone_ru", 360 * 2, 800 * 2, 2f, ru = true) {
+        Themed {
+            val doc = fitted()
+            val st = remember { EditorState(doc) }
+            app.maket.editor.ComponentsPanel(st, compact = true, onClose = {}, modifier = Modifier.fillMaxSize())
+        }
+    }
+
+    @Test
+    fun editorPhoneRu() = shot("editor_phone_ru", 360 * 2, 800 * 2, 2f, ru = true) {
+        Themed { EditorScreen(fitted(), AppSettings(showHints = true), {}, {}, {}) }
+    }
+
+    @Test
+    fun editorPhoneRuExpressive() = shot("editor_phone_e_ru", 360 * 2, 800 * 2, 2f, ru = true) {
+        Themed(expressive = true) { EditorScreen(fitted(), AppSettings(showHints = true, expressiveUi = true), {}, {}, {}) }
+    }
+
     // ---- Add sheet and layers in both designs
     @Test
     fun insertSheetM3() = shot("insert_sheet", 412 * 2, 900 * 2, 2f) {
