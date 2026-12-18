@@ -384,7 +384,8 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                             (b?.let { " · ${fmt(if (sel.size == 1) n.w else it.width)} × ${fmt(if (sel.size == 1) n.h else it.height)}" } ?: ""),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
-                        maxLines = 1,
+                        // Wraps (kind, then size) rather than cutting the size off on a narrow phone
+                        maxLines = 2,
                     )
                 }
                 if (expressiveUi) {

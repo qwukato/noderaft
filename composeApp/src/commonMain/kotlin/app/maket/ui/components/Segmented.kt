@@ -179,7 +179,7 @@ fun SegmentedItem(
             Column(Modifier.weight(1f)) {
                 Text(title, style = if (e) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge, color = colors.onSurface)
                 if (supporting != null) {
-                    Text(supporting, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(supporting, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
             }
             if (trailing != null) {
