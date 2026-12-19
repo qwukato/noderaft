@@ -48,6 +48,10 @@ class GlassSpec(
     val chromatic: Float = 0f,
     /** Saturation of what is seen through (AndroidLiquidGlass's vibrancy is 1.5). */
     val saturation: Float = 1f,
+    /** Rim highlight: line strength (1 = default), line width (1 = default) and soft glow (1 = default). */
+    val highlight: Float = 1f,
+    val rimWidth: Float = 1f,
+    val glow: Float = 1f,
 )
 
 /**
@@ -70,6 +74,9 @@ uniform float chromaticAberration;
 uniform float saturation;
 uniform float2 lightDir;
 uniform float lightAmount;
+uniform float highlight;
+uniform float rimWidth;
+uniform float glow;
 
 float radiusAt(float2 centeredCoord, float4 radii) {
     if (centeredCoord.x >= 0.0) {
@@ -165,8 +172,11 @@ half4 main(float2 coord) {
         color.rgb = clamp(mix(half3(luma), color.rgb, half(saturation)), half3(0.0), half3(color.a));
     }
     // Highlight.Default: a half-point line inside the edge, white at 50 %, lit by |grad · light|, added (Plus)
-    float cover = 1.0 - smoothstep(0.25, 0.75, -sd);
-    float h = lightAmount * 0.5 * abs(dot(g0, lightDir)) * cover;
+    float rw = 0.5 * rimWidth;
+    float cover = 1.0 - smoothstep(rw - 0.25, rw + 0.25, -sd);
+    // The soft glow inside the rim, added on top of the default look when it is turned up
+    float soft = exp(-max(-sd, 0.0) / (refractionHeight * 0.3 + 1.0));
+    float h = lightAmount * abs(dot(g0, lightDir)) * (0.5 * highlight * cover + 0.25 * max(glow - 1.0, 0.0) * soft);
     return half4(min(color.rgb + half3(h), half3(1.0)), min(color.a + h, 1.0));
 }
 """
@@ -190,6 +200,9 @@ uniform float refraction;
 uniform float dispersion;
 uniform float2 lightDir;
 uniform float lightAmount;
+uniform float highlight;
+uniform float rimWidth;
+uniform float glow;
 
 half4 sampleAt(float2 w) {
     return content.eval((w - coordOffset) / coordScale);
@@ -234,9 +247,9 @@ half4 main(float2 coord) {
     float k2 = dot(n, lightDir);
     float facing = 0.28 + 0.72 * pow(max(k2, 0.0), 1.4) + 0.45 * pow(max(-k2, 0.0), 1.4);
     float dist = t * bevel;
-    float line = exp(-dist / 0.85);
-    float glow = exp(-dist / (min(bevel, 16.0) * 0.28 + 0.5));
-    float h = clamp(lightAmount * facing * (line * 0.75 + glow * 0.16), 0.0, 1.0);
+    float line = exp(-dist / (0.85 * rimWidth));
+    float soft = exp(-dist / (min(bevel, 16.0) * 0.28 + 0.5));
+    float h = clamp(lightAmount * facing * (line * 0.75 * highlight + soft * 0.16 * glow), 0.0, 1.0);
     return half4(c.rgb * (1.0 - h) + h, c.a * (1.0 - h) + h);
 }
 """

@@ -737,6 +737,7 @@ private fun DrawScope.drawGlassOver(
         refraction = refr * bevel * (if (rrect != null) 2f else 1.6f),
         dispersion = (e.dispersion / 100f).coerceIn(0f, 1f),
         lightX = sin(la), lightY = -cos(la), light = (e.light / 100f).coerceIn(0f, 1f), frost = e.blur.coerceAtLeast(0f),
+        highlight = (e.highlight / 100f).coerceIn(0f, 2f), rimWidth = e.rimWidth.coerceIn(0.25f, 8f), glow = (e.glow / 100f).coerceIn(0f, 2f),
         rrect = rrect,
         chromatic = if (rrect != null) (e.dispersion / 50f).coerceIn(0f, 1f) else 0f,
         saturation = if (rrect != null) 1.5f else 1f,
@@ -990,6 +991,63 @@ private inline fun DrawScope.flipped(x: Boolean, y: Boolean, pivot: Offset, bloc
 }
 
 /** Draws [node] and its subtree. [tree] maps parent id to ordered children. */
+/**
+ * Colour looks on top of a layer (photos included), kept inside its own pixels: the layer is drawn into its own
+ * buffer, the tint / light is painted over it with its blend mode, then everything outside the layer's alpha is cut
+ * away by drawing the layer once more as a mask (DstIn).
+ */
+private fun DrawScope.drawRecoloured(node: Node, area: Rect, looks: List<app.maket.model.Effect>, alpha: Float, body: DrawScope.() -> Unit) {
+    if (area.width <= 0f || area.height <= 0f) { body(); return }
+    drawIntoCanvas { c ->
+        c.saveLayer(area, Paint())
+        body()
+        val c0 = node.center()
+        for (e in looks) {
+            val strength = (e.light / 100f).coerceIn(0f, 1f) * alpha
+            if (strength <= 0.001f) continue
+            // Gradient direction across the layer's own box (turned with it): angle 0 = from the top
+            val a = (e.angle) * (PI.toFloat() / 180f)
+            val dir = Offset(kotlin.math.sin(a), -kotlin.math.cos(a))
+            val r = node.rotation * (PI.toFloat() / 180f)
+            val wd = Offset(dir.x * cos(r) - dir.y * sin(r), dir.x * sin(r) + dir.y * cos(r))
+            val reach = (abs(wd.x) * node.w + abs(wd.y) * node.h) / 2f
+            val from = c0 + wd * reach
+            val to = c0 - wd * reach
+            if (e.type == app.maket.model.EffectType.TINT) {
+                val col = e.color.toColor()
+                val col2 = if ((e.color2 ushr 24) == 0L) col else e.color2.toColor()
+                val brush = Brush.linearGradient(listOf(col, col2), from, to)
+                val bm = when (e.mode) {
+                    1 -> androidx.compose.ui.graphics.BlendMode.Multiply
+                    2 -> androidx.compose.ui.graphics.BlendMode.Overlay
+                    3 -> androidx.compose.ui.graphics.BlendMode.SrcAtop
+                    else -> androidx.compose.ui.graphics.BlendMode.Color
+                }
+                drawRect(brush, area.topLeft, area.size, alpha = strength, blendMode = bm)
+            } else {
+                // Light: a lit side and a shaded side, softened toward the middle by [spread] (0..100 %)
+                val lit = e.color.toColor().copy(alpha = 1f)
+                val shade = if ((e.color2 ushr 24) == 0L) Color.Black else e.color2.toColor().copy(alpha = 1f)
+                val soft = (e.spread / 100f).coerceIn(0f, 1f)
+                val mid = Color(0.5f, 0.5f, 0.5f)
+                val stops = arrayOf(0f to lit, (0.5f * soft).coerceAtLeast(0.001f) to androidx.compose.ui.graphics.lerp(lit, mid, soft), 0.5f to mid, (1f - 0.5f * soft).coerceAtMost(0.999f) to androidx.compose.ui.graphics.lerp(shade, mid, soft), 1f to shade)
+                val bm = when (e.mode) {
+                    1 -> androidx.compose.ui.graphics.BlendMode.HardLight
+                    2 -> androidx.compose.ui.graphics.BlendMode.Screen
+                    else -> androidx.compose.ui.graphics.BlendMode.Overlay
+                }
+                val brush = if (e.mode == 2) Brush.linearGradient(listOf(lit, Color.Black), from, to) else Brush.linearGradient(*stops, start = from, end = to)
+                drawRect(brush, area.topLeft, area.size, alpha = strength, blendMode = bm)
+            }
+        }
+        // Keep it inside the layer: what the layer covers stays, the rest goes
+        c.saveLayer(area, Paint().apply { blendMode = androidx.compose.ui.graphics.BlendMode.DstIn })
+        body()
+        c.restore()
+        c.restore()
+    }
+}
+
 fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEnv, parentAlpha: Float = 1f, scaled: Boolean = false) {
     if (!node.visible) return
     if (!scaled) env.scales[node.id]?.takeIf { it != 1f }?.let { k ->
@@ -1013,14 +1071,16 @@ fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEn
             if (!ok) drawNodeBody(node, fx, tree, env, alpha)
         } else drawNodeBody(node, fx, tree, env, alpha)
     }
+    val looks = fx.filter { it.visible && (it.type == app.maket.model.EffectType.TINT || it.type == app.maket.model.EffectType.LIGHT) }
+    val painted: DrawScope.() -> Unit = if (looks.isEmpty()) body else ({ drawRecoloured(node, subtreeBounds(node, tree).inflate(2f), looks, alpha, body) })
     if (node.blend != app.maket.model.LayerBlend.NORMAL) {
         drawIntoCanvas { c ->
             val p = Paint().apply { blendMode = node.blend.toBlendMode() }
             c.saveLayer(subtreeBounds(node, tree).inflate(4f), p)
-            body()
+            painted()
             c.restore()
         }
-    } else body()
+    } else painted()
     if (env.trackBackdrop && !env.inBackdrop && node.type != NodeType.GROUP && node.type != NodeType.FRAME) env.remember(node, node.backdropFrost())
 }
 

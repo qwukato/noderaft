@@ -759,6 +759,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlass33(
             shader.setFloatUniform("lightDir", g.lightX, g.lightY)
             shader.setFloatUniform("lightAmount", g.light)
         }
+        shader.setFloatUniform("highlight", g.highlight)
+        shader.setFloatUniform("rimWidth", g.rimWidth)
+        shader.setFloatUniform("glow", g.glow)
         val lens = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content")
         val effect = if (g.frost > 0.5f) {
             val sigma = g.frost / 2f * s

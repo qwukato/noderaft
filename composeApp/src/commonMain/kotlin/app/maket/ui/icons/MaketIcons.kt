@@ -93,6 +93,8 @@ object MaketIcons {
     val FxBackgroundBlur: ImageVector get() = MI.Outlined.BlurLinear
     val FxNoise: ImageVector get() = MI.Outlined.Grain
     val FxGlass: ImageVector get() = MI.Outlined.WaterDrop
+    val FxTint: ImageVector get() = MI.Outlined.Palette
+    val FxLight: ImageVector get() = MI.Outlined.WbSunny
     val Mask: ImageVector get() = MI.Outlined.Contrast
     val Icons: ImageVector get() = MI.Outlined.Interests
     val Components: ImageVector get() = MI.Outlined.Widgets

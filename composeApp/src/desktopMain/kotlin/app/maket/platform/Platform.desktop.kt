@@ -685,6 +685,9 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
         b.uniform("lightAmount", g.light)
         b.child("mask", maskShader!!)
     }
+    b.uniform("highlight", g.highlight)
+    b.uniform("rimWidth", g.rimWidth)
+    b.uniform("glow", g.glow)
     b.child("content", behind)
     val lens = b.makeShader(null)
     drawIntoCanvas { c ->

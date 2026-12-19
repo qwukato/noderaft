@@ -1239,6 +1239,12 @@ class EditorState(initial: Document) {
                 }
             }
         }
+        // Snap to pixel grid (Figma): wherever the magnets pulled, the layer's own x / y lands on a whole pixel —
+        // centring an odd size between even ones no longer leaves it at .5
+        if (settings.snapToPixels && startSel.size == 1) {
+            val f0 = startSel.first()
+            d = Offset(pixel(f0.x + d.x) - f0.x, pixel(f0.y + d.y) - f0.y)
+        } else if (settings.snapToPixels) d = Offset(pixel(b.left + d.x) - b.left, pixel(b.top + d.y) - b.top)
         setNodes(dragStartNodes.translateSubtrees(dragIds, d.x, d.y).liveLayoutDrag(dragIds).normalizeGroups())
         activeOverlay = null
     }
@@ -1425,7 +1431,9 @@ class EditorState(initial: Document) {
             val sx = snap.dx != 0f
             val sy = snap.dy != 0f
             edgeSnapX = sx; edgeSnapY = sy
-            fun px(v: Float, snapped: Boolean) = if (snapped) v else pixel(v)
+            // Like Figma with "Snap to pixel grid": a snapped edge still lands on a whole pixel (a target sitting on a
+            // half pixel — a centre of an odd size — would otherwise leave 0.5 gaps and sizes)
+            fun px(v: Float, @Suppress("UNUSED_PARAMETER") snapped: Boolean) = pixel(v)
             if (hx == -1) l = px(origin.x + l + snap.dx, sx) - origin.x
             if (hx == 1) r = px(origin.x + r + snap.dx, sx) - origin.x
             if (hy == -1) t = px(origin.y + t + snap.dy, sy) - origin.y
@@ -1466,6 +1474,47 @@ class EditorState(initial: Document) {
             if (hx == 1) r += dloc.x
             if (hy == -1) t += dloc.y
             if (hy == 1) b += dloc.y
+        } else if (single != null && !keepAspect && settings.smartGuides) {
+            // Any other angle (Figma): the handle being dragged is a point in the page; it snaps to the edges and centres
+            // of other layers, and the layer's sides move along their own (turned) axes to reach it
+            val cands = snapCandidates(dragIds.flatMap { dragStartNodes.descendantIds(it) + it }.toSet(), single.parentId)
+            val hxF = if (hx == 0) (l + r) / 2f else if (hx == -1) l else r
+            val hyF = if (hy == 0) (t + b) / 2f else if (hy == -1) t else b
+            val p = single.center() + rotateVector(Offset(hxF - w0 / 2f, hyF - h0 / 2f), rot)
+            val snap = computeSnap(Rect(p, p), listOf(p.x), listOf(p.y), cands)
+            if (snap.dx != 0f || snap.dy != 0f) {
+                val ux = rotateVector(Offset(1f, 0f), rot)
+                val uy = rotateVector(Offset(0f, 1f), rot)
+                var dlx = 0f
+                var dly = 0f
+                if (hx != 0 && hy != 0) {
+                    // A corner reaches the snapped point exactly
+                    val dloc = rotateVector(Offset(snap.dx, snap.dy), -rot)
+                    dlx = dloc.x; dly = dloc.y
+                } else {
+                    // An edge handle moves along one axis only: slide it until it meets the target line
+                    val u = if (hx != 0) ux else uy
+                    val sX = if (snap.dx != 0f && abs(u.x) > 0.15f) snap.dx / u.x else null
+                    val sY = if (snap.dy != 0f && abs(u.y) > 0.15f) snap.dy / u.y else null
+                    val sAlong = listOfNotNull(sX, sY).minByOrNull { abs(it) }
+                    if (sAlong != null) { if (hx != 0) dlx = sAlong else dly = sAlong }
+                }
+                if (dlx != 0f || dly != 0f) {
+                    setGuidesWithFeedback(snap.guides)
+                    edgeSnapX = dlx != 0f; edgeSnapY = dly != 0f
+                    if (hx == -1) l += dlx
+                    if (hx == 1) r += dlx
+                    if (hy == -1) t += dly
+                    if (hy == 1) b += dly
+                } else setGuidesWithFeedback(emptyList())
+            } else setGuidesWithFeedback(emptyList())
+        }
+        // Turned layers keep whole-pixel sizes too (Figma rounds W and H)
+        if (rot != 0f && settings.snapToPixels) {
+            if (hx == 1 && !edgeSnapX) r = l + (r - l).roundToInt()
+            if (hx == -1 && !edgeSnapX) l = r - (r - l).roundToInt()
+            if (hy == 1 && !edgeSnapY) b = t + (b - t).roundToInt()
+            if (hy == -1 && !edgeSnapY) t = b - (b - t).roundToInt()
         }
         // Square magnet: width and height pull together when nearly equal
         if (settings.smartGuides && !keepAspect) {

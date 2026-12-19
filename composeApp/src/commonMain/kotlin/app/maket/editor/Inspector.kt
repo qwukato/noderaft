@@ -287,6 +287,7 @@ sealed interface ColorTarget {
     data class StopAt(val fill: Int, val stop: Int) : ColorTarget
     data class StrokeStopAt(val stroke: Int, val stop: Int) : ColorTarget
     data class EffectColor(val index: Int) : ColorTarget
+    data class EffectColor2(val index: Int) : ColorTarget
     data object PageBackground : ColorTarget
     /** Swaps one colour everywhere in the selection; [from] follows the edits. */
     class Replace(var from: Long) : ColorTarget
@@ -2095,6 +2096,8 @@ fun EffectType.title(): String = when (this) {
     EffectType.BACKGROUND_BLUR -> tr("Background blur", "Размытие фона")
     EffectType.NOISE -> tr("Noise", "Шум")
     EffectType.GLASS -> tr("Glass", "Стекло")
+    EffectType.TINT -> tr("Colour overlay", "Перекраска")
+    EffectType.LIGHT -> tr("Directional light", "Направленный свет")
 }
 
 fun EffectType.shortTitle(): String = when (this) {
@@ -2104,6 +2107,8 @@ fun EffectType.shortTitle(): String = when (this) {
     EffectType.BACKGROUND_BLUR -> tr("Backdrop", "Фон")
     EffectType.NOISE -> tr("Noise", "Шум")
     EffectType.GLASS -> tr("Glass", "Стекло")
+    EffectType.TINT -> tr("Colour", "Цвет")
+    EffectType.LIGHT -> tr("Light", "Свет")
 }
 
 fun EffectType.icon(): ImageVector = when (this) {
@@ -2113,6 +2118,8 @@ fun EffectType.icon(): ImageVector = when (this) {
     EffectType.BACKGROUND_BLUR -> MaketIcons.FxBackgroundBlur
     EffectType.NOISE -> MaketIcons.FxNoise
     EffectType.GLASS -> MaketIcons.FxGlass
+    EffectType.TINT -> MaketIcons.FxTint
+    EffectType.LIGHT -> MaketIcons.FxLight
 }
 
 private fun EffectType.defaultEffect(): Effect = when (this) {
@@ -2122,6 +2129,8 @@ private fun EffectType.defaultEffect(): Effect = when (this) {
     EffectType.BACKGROUND_BLUR -> Effect(EffectType.BACKGROUND_BLUR, blur = 16f)
     EffectType.NOISE -> Effect(EffectType.NOISE, color = 0x40000000, size = 1f, density = 0.5f)
     EffectType.GLASS -> Effect(EffectType.GLASS, blur = 4f)
+    EffectType.TINT -> Effect(EffectType.TINT, color = 0xFF6750A4, color2 = 0x00000000, light = 100f, angle = 90f, mode = 0)
+    EffectType.LIGHT -> Effect(EffectType.LIGHT, color = 0xFFFFF4E0, color2 = 0xFF000000, light = 60f, angle = -45f, spread = 70f, mode = 0)
 }
 
 private fun EffectType.allowedFor(n: Node): Boolean = when (this) {
@@ -2129,6 +2138,7 @@ private fun EffectType.allowedFor(n: Node): Boolean = when (this) {
     EffectType.DROP_SHADOW -> n.type != NodeType.GROUP
     EffectType.LAYER_BLUR -> true
     EffectType.GLASS -> n.type != NodeType.GROUP && n.type != NodeType.LINE
+    EffectType.TINT, EffectType.LIGHT -> true
 }
 
 private fun Effect.summary(): String = when (type) {
@@ -2136,6 +2146,8 @@ private fun Effect.summary(): String = when (type) {
     EffectType.LAYER_BLUR, EffectType.BACKGROUND_BLUR -> fmt(blur)
     EffectType.NOISE -> "${fmt(size)} · ${(density * 100).roundToInt()}%"
     EffectType.GLASS -> tr("Refraction", "Преломление") + " ${refraction.roundToInt()} · " + tr("depth", "глубина") + " ${fmt(depth)}"
+    EffectType.TINT -> (if ((color2 ushr 24) == 0L) tr("Solid", "Цвет") else tr("Gradient", "Градиент")) + " · ${light.roundToInt()}%"
+    EffectType.LIGHT -> "${angle.roundToInt()}° · ${light.roundToInt()}%"
 }
 
 /** Figma-style effect stack: add any number of shadows, blurs and noise, each in its own collapsible card. */
@@ -2266,6 +2278,30 @@ private fun EffectEditor(state: EditorState, e: Effect, i: Int, upd: (String?, (
             }
         }
         EffectType.GLASS -> GlassEditor(state, e, i, upd)
+        EffectType.TINT -> {
+            // Recolour a layer or a photo: one colour, or a gradient between two
+            ChipRow(listOf(0 to tr("Recolour", "Перекрасить"), 1 to tr("Multiply", "Умножение"), 2 to tr("Overlay", "Перекрытие"), 3 to tr("Solid", "Сплошной")), e.mode) { m -> upd(null) { it.copy(mode = m) } }
+            GroupLabel(tr("Colour", "Цвет"))
+            PaintEditor(state, e.color, e.visible, "fx$i", onColor = { c, key -> upd(key) { it.copy(color = c) } }, onToggle = {}, onRemove = {}, onCustom = { pick(ColorTarget.EffectColor(i)) }, controls = false)
+            val grad = (e.color2 ushr 24) != 0L
+            ChipRow(listOf(false to tr("One colour", "Один цвет"), true to tr("Gradient", "Градиент")), grad) { g ->
+                upd(null) { it.copy(color2 = if (g) 0xFFFFB4AB else 0x00000000) }
+            }
+            if (grad) {
+                GroupLabel(tr("Gradient to", "Градиент до"))
+                PaintEditor(state, e.color2, e.visible, "fx$i-2", onColor = { c, key -> upd(key) { it.copy(color2 = c or 0xFF000000L) } }, onToggle = {}, onRemove = {}, onCustom = { pick(ColorTarget.EffectColor2(i)) }, controls = false)
+                SliderRow(tr("Direction", "Направление"), e.angle, -180f..180f, "°") { v -> upd("fx$i-ang") { it.copy(angle = v.roundToInt().toFloat()) } }
+            }
+            SliderRow(tr("Strength", "Сила"), e.light, 0f..100f, "%") { v -> upd("fx$i-li") { it.copy(light = v.roundToInt().toFloat()) } }
+        }
+        EffectType.LIGHT -> {
+            ChipRow(listOf(0 to tr("Soft", "Мягкий"), 1 to tr("Hard", "Жёсткий"), 2 to tr("Glow", "Свечение")), e.mode) { m -> upd(null) { it.copy(mode = m) } }
+            SliderRow(tr("Direction", "Направление"), e.angle, -180f..180f, "°") { v -> upd("fx$i-ang") { it.copy(angle = v.roundToInt().toFloat()) } }
+            SliderRow(tr("Intensity", "Яркость"), e.light, 0f..100f, "%") { v -> upd("fx$i-li") { it.copy(light = v.roundToInt().toFloat()) } }
+            SliderRow(tr("Softness", "Мягкость"), e.spread, 0f..100f, "%") { v -> upd("fx$i-sp") { it.copy(spread = v.roundToInt().toFloat()) } }
+            GroupLabel(tr("Light colour", "Цвет света"))
+            PaintEditor(state, e.color, e.visible, "fx$i", onColor = { c, key -> upd(key) { it.copy(color = c) } }, onToggle = {}, onRemove = {}, onCustom = { pick(ColorTarget.EffectColor(i)) }, controls = false)
+        }
         EffectType.NOISE -> {
             SliderRow(tr("Grain size", "Размер зерна"), e.size, 0.5f..8f, fieldRange = 0.5f..16f) { v -> upd("fx$i-size") { it.copy(size = (v * 2).roundToInt() / 2f) } }
             SliderRow(tr("Density", "Плотность"), (e.density * 100f).roundToInt().toFloat(), 0f..100f, "%") { v -> upd("fx$i-d") { it.copy(density = v / 100f) } }
@@ -2302,6 +2338,10 @@ private fun GlassEditor(state: EditorState, e: Effect, i: Int, upd: (String?, (E
     GroupLabel(tr("Light", "Свет"))
     SliderRow(tr("Angle", "Угол"), e.angle, -180f..180f, "°") { v -> upd("fx$i-ang") { it.copy(angle = v.roundToInt().toFloat()) } }
     SliderRow(tr("Intensity", "Яркость"), e.light, 0f..100f, "%") { v -> upd("fx$i-li") { it.copy(light = v.roundToInt().toFloat()) } }
+    // The rim's highlight: the bright line (Figma's "Highlight"), how thick it is, and the soft glow under it
+    SliderRow(tr("Highlight", "Блик"), e.highlight, 0f..200f, "%") { v -> upd("fx$i-hl") { it.copy(highlight = v.roundToInt().toFloat()) } }
+    SliderRow(tr("Rim width", "Толщина обводки"), e.rimWidth, 0.25f..8f, " px") { v -> upd("fx$i-rw") { it.copy(rimWidth = (v * 4f).roundToInt() / 4f) } }
+    SliderRow(tr("Glow", "Свечение"), e.glow, 0f..200f, "%") { v -> upd("fx$i-gl") { it.copy(glow = v.roundToInt().toFloat()) } }
     GroupLabel(tr("Glass", "Стекло"))
     SliderRow(tr("Refraction", "Преломление"), e.refraction, 0f..100f) { v -> upd("fx$i-rf") { it.copy(refraction = v.roundToInt().toFloat()) } }
     SliderRow(tr("Depth", "Глубина"), e.depth, 1f..100f, fieldRange = 1f..1000f) { v -> upd("fx$i-dp") { it.copy(depth = v.roundToInt().toFloat()) } }
@@ -2701,6 +2741,7 @@ fun ColorPickerFor(state: EditorState, target: ColorTarget?, compact: Boolean, o
         is ColorTarget.StopAt -> n?.fills?.getOrNull(target.fill)?.stops?.getOrNull(target.stop)?.color?.toColor()
         is ColorTarget.StrokeStopAt -> n?.strokes?.getOrNull(target.stroke)?.paint?.stops?.getOrNull(target.stop)?.color?.toColor()
         is ColorTarget.EffectColor -> n?.allEffects()?.getOrNull(target.index)?.color?.toColor()
+        is ColorTarget.EffectColor2 -> n?.allEffects()?.getOrNull(target.index)?.color2?.toColor()
         ColorTarget.PageBackground -> canvasBackground(state)
         is ColorTarget.Replace -> target.from.toColor()
     } ?: Color.Black
@@ -2711,6 +2752,7 @@ fun ColorPickerFor(state: EditorState, target: ColorTarget?, compact: Boolean, o
             is ColorTarget.StopAt -> tr("Gradient stop", "Точка градиента")
             is ColorTarget.StrokeStopAt -> tr("Stroke gradient stop", "Точка градиента обводки")
             is ColorTarget.EffectColor -> tr("Effect color", "Цвет эффекта")
+            is ColorTarget.EffectColor2 -> tr("Gradient end", "Конец градиента")
             ColorTarget.PageBackground -> tr("Page background", "Фон страницы")
             is ColorTarget.Replace -> tr("Selection color", "Цвет выделения")
         },
@@ -2739,6 +2781,9 @@ fun ColorPickerFor(state: EditorState, target: ColorTarget?, compact: Boolean, o
                 }
                 is ColorTarget.EffectColor -> state.updateSelected("effect-color") { nn ->
                     nn.copy(shadow = null, effects = nn.allEffects().mapIndexed { i, e -> if (i == target.index) e.copy(color = v) else e })
+                }
+                is ColorTarget.EffectColor2 -> state.updateSelected("effect-color2") { nn ->
+                    nn.copy(shadow = null, effects = nn.allEffects().mapIndexed { i, e -> if (i == target.index) e.copy(color2 = v or 0xFF000000L) else e })
                 }
                 ColorTarget.PageBackground -> state.updatePage("page-bg") { it.copy(background = v) }
                 is ColorTarget.Replace -> { state.replaceSelectionColor(target.from, v); target.from = v }

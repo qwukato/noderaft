@@ -69,7 +69,13 @@ data class StrokeStyle(
 )
 
 @Serializable
-enum class EffectType { DROP_SHADOW, INNER_SHADOW, LAYER_BLUR, BACKGROUND_BLUR, NOISE, GLASS }
+enum class EffectType {
+    DROP_SHADOW, INNER_SHADOW, LAYER_BLUR, BACKGROUND_BLUR, NOISE, GLASS,
+    /** Recolours the layer (a photo too): one colour or a gradient from [Effect.color] to [Effect.color2]. */
+    TINT,
+    /** Directional light: lit from [Effect.angle], shaded on the far side. */
+    LIGHT,
+}
 
 /** One entry of a layer's effect stack (Figma-style). Blur-only types use [blur] as the radius. */
 @Serializable
@@ -97,6 +103,14 @@ data class Effect(
     val dispersion: Float = 50f,
     /** Glass: how far the bend reaches toward the middle (0..100). */
     val splay: Float = 0f,
+    /** Glass: strength of the bright line on the rim (0..200 %), its width (0.25..8 px) and the soft glow inside (0..200 %). */
+    val highlight: Float = 100f,
+    /** Tint: gradient end colour (fully transparent = one colour); light: shade colour. */
+    val color2: Long = 0x00000000,
+    /** Tint: 0 recolour (keeps light and shade), 1 multiply, 2 overlay, 3 solid. Light: 0 soft, 1 hard, 2 glow. */
+    val mode: Int = 0,
+    val rimWidth: Float = 1f,
+    val glow: Float = 100f,
     /**
      * Background blur: progressive (Figma / iOS) — no blur at [progStart] (0..100 % of the layer), full at [progEnd].
      * [progDir]: where the full blur is — 0 top, 1 bottom, 2 left, 3 right.
