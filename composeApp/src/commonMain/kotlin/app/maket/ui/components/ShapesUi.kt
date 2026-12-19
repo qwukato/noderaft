@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
@@ -235,7 +236,7 @@ fun ProgressBar(progress: Float, modifier: Modifier = Modifier) {
  * Skeleton loading: a soft highlight sweeps across the placeholder (surface container tones, 1.2 s, linear),
  * the way Material placeholders shimmer while their content loads.
  */
-fun Modifier.shimmer(active: Boolean = true): Modifier = if (!active) this else androidx.compose.ui.composed(factory = {
+fun Modifier.shimmer(active: Boolean = true): Modifier = if (!active) this else this.composed(factory = {
     val c = MaterialTheme.colorScheme
     val t = rememberInfiniteTransition(label = "shimmer")
     val x by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "sx")
