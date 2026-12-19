@@ -1,6 +1,7 @@
 package app.maket
 
 import app.maket.model.resizeComponent
+import app.maket.editor.startProps
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
