@@ -158,6 +158,7 @@ fun DropdownMenu(
     if (expanded && !was[0]) { provider.reset(); room = Int.MAX_VALUE }
     was[0] = expanded
     Popup(popupPositionProvider = provider, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
+      androidx.compose.runtime.CompositionLocalProvider(LocalInMenu provides true) {
         // Material 3: the menu container is extra-small (4 dp corners) on surface container, level-2 shadow;
         // Expressive keeps the fuller, rounder menu the caller asked for
         val e = app.maket.ui.theme.isExpressive
@@ -187,6 +188,7 @@ fun DropdownMenu(
                 content = content,
             )
         }
+      }
     }
 }
 

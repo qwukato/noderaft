@@ -102,7 +102,7 @@ fun TipIconButton(
     enabled: Boolean = true,
     tint: Color? = null,
 ) {
-    TooltipBox(
+    TipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
         tooltip = { PlainTooltip { Text(label) } },
         state = rememberTooltipState(),
@@ -136,7 +136,7 @@ fun TipIconButton(
 /** Shows [label] in a plain M3 tooltip on long press (or hover) over [content]. */
 @Composable
 fun Tip(label: String, content: @Composable () -> Unit) {
-    TooltipBox(
+    TipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
         tooltip = { PlainTooltip { Text(label) } },
         state = rememberTooltipState(),
@@ -154,7 +154,7 @@ fun TipToggleButton(
     modifier: Modifier = Modifier,
     size: Dp = 40.dp,
 ) {
-    TooltipBox(
+    TipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
         tooltip = { PlainTooltip { Text(label) } },
         state = rememberTooltipState(),
@@ -632,7 +632,7 @@ fun ConnectedIcons(
         Row(modifier, horizontalArrangement = if (fill) Arrangement.SpaceEvenly else Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
             items.forEach { it ->
                 Box((if (fill) Modifier.weight(1f) else Modifier.width(itemWidth)).height(height), contentAlignment = Alignment.Center) {
-                    TooltipBox(
+                    TipBox(
                         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
                         tooltip = { PlainTooltip { Text(it.label) } },
                         state = rememberTooltipState(),
@@ -678,7 +678,7 @@ fun ConnectedIcons(
             // Button group: the pressed button swells and its neighbours give way (M3 Expressive)
             val swell by androidx.compose.animation.core.animateFloatAsState(if (pressed) 1f else 0f, app.maket.ui.Motion.fastSpatial(), label = "swell")
             Box((if (fill) Modifier.weight(1f + 0.18f * swell) else Modifier.width(itemWidth + 8.dp * swell)).height(height)) {
-            TooltipBox(
+            TipBox(
                 positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
                 tooltip = { PlainTooltip { Text(it.label) } },
                 state = rememberTooltipState(),
@@ -846,4 +846,21 @@ fun FitText(
         }
         androidx.compose.material3.Text(text, style = fitted, color = color, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
+}
+
+
+/** True inside a menu: tooltips there would float off to the top of the screen, so they are left out. */
+val LocalInMenu = androidx.compose.runtime.compositionLocalOf { false }
+
+/** A plain tooltip on long press — except inside a menu, where the content shows on its own. */
+@androidx.compose.runtime.Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+fun TipBox(
+    positionProvider: androidx.compose.ui.window.PopupPositionProvider,
+    tooltip: @androidx.compose.runtime.Composable androidx.compose.material3.TooltipScope.() -> Unit,
+    state: androidx.compose.material3.TooltipState,
+    content: @androidx.compose.runtime.Composable () -> Unit,
+) {
+    if (LocalInMenu.current) content()
+    else androidx.compose.material3.TooltipBox(positionProvider = positionProvider, tooltip = tooltip, state = state, content = content)
 }

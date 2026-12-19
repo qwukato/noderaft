@@ -141,11 +141,11 @@ fun Tool.hint(): String = when (this) {
 fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit, size: Dp = 48.dp) {
     val colors = MaterialTheme.colorScheme
     if (!app.maket.ui.theme.isExpressive) { M3ToolButton(icon, label, selected, onClick, size); return }
-    // M3 Expressive icon button in a toolbar: 48 dp target, 40 dp round container — filled with secondary
-    // container when selected; pressing squares the corners off (round → 12 dp) on the fast spatial spring
+    // M3 Expressive toolbar icon button: 48 dp target, 40 dp round container filled with secondary container when
+    // selected (the colour fades on the fast effects spring); a press shows the ripple
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val corner by androidx.compose.animation.core.animateDpAsState(if (pressed) 12.dp else 20.dp, Motion.fastSpatial(), label = "tbc")
+
     val bg by animateColorAsState(if (selected) colors.secondaryContainer else Color.Transparent, Motion.effects(), label = "tbb")
     val fg by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, Motion.effects(), label = "tbf")
     TooltipBox(
@@ -155,7 +155,7 @@ fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () 
     ) {
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.pressScale(interaction, 0.86f).size(40.dp).clip(RoundedCornerShape(corner)).background(bg)
+                Modifier.size(40.dp).clip(CircleShape).background(bg)
                     .clickable(interactionSource = interaction, indication = ripple()) { Haptics.play(Haptic.TICK); onClick() },
                 contentAlignment = Alignment.Center,
             ) { Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(24.dp)) }
@@ -353,30 +353,13 @@ fun BottomBar(
         val menuMode = !docked && fabMenu
         val open by androidx.compose.animation.core.animateFloatAsState(if (menuMode) 1f else 0f, Motion.fastSpatial(), label = "fabm")
         Box {
-        if (!docked) {
-            fun center() = state.toWorld(state.canvasCenter())
-            fun lib(tab: Int) { fabMenu = false; state.libraryTab = tab; state.libraryOpen = true; state.dockOpen = false }
-            app.maket.ui.components.FabMenu(
-                fabMenu,
-                listOf(
-                    app.maket.ui.components.FabMenuEntry(Icons.Outlined.GridView, tr("All elements", "Все элементы")) { fabMenu = false; onInsert() },
-                    app.maket.ui.components.FabMenuEntry(Icons.Outlined.Image, tr("Image", "Изображение")) { fabMenu = false; onInsertImage() },
-                    app.maket.ui.components.FabMenuEntry(MaketIcons.Icons, tr("Icons", "Иконки")) { lib(2) },
-                    app.maket.ui.components.FabMenuEntry(MaketIcons.Star, tr("Shapes", "Фигуры")) { lib(1) },
-                    app.maket.ui.components.FabMenuEntry(MaketIcons.Components, tr("Components", "Компоненты")) { lib(0) },
-                    app.maket.ui.components.FabMenuEntry(MaketIcons.Frame, tr("Frame", "Фрейм")) { fabMenu = false; state.createAt(center(), Tool.FRAME) },
-                ),
-                onDismiss = { fabMenu = false },
-            )
-        }
         FloatingActionButton(
             onClick = {
                 Haptics.play(Haptic.CLICK)
                 when {
                     state.editingPathId != null -> state.finishPen()
                     showSelection -> state.clearSelection()
-                    docked -> onInsert()
-                    else -> fabMenu = !fabMenu
+                    else -> onInsert()
                 }
             },
             containerColor = if (done || menuMode) colors.primary else colors.primaryContainer,
@@ -425,7 +408,7 @@ fun BottomBar(
             // 8 dp in from its ends) and the 56 dp FAB 8 dp beside it, both centred on one line
             val maxBar = maxWidth - 56.dp - 8.dp
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(shape = CircleShape, color = colors.surfaceContainer, shadowElevation = 6.dp, modifier = Modifier.widthIn(max = maxBar).height(64.dp).then(swipeMod)) {
+                Surface(shape = CircleShape, color = colors.surfaceContainer, shadowElevation = 6.dp, modifier = (if (expanded) Modifier.widthIn(max = maxBar) else Modifier.width(maxBar)).height(64.dp).then(swipeMod)) {
                     Box(Modifier.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) { barContent() }
                 }
                 fab(false)
@@ -472,7 +455,9 @@ private fun PointToolsRow(state: EditorState) {
 
 @Composable
 private fun ToolsRow(state: EditorState, expanded: Boolean, onInsertImage: () -> Unit, listState: androidx.compose.foundation.lazy.LazyListState) {
-    val m3Phone = !app.maket.ui.theme.isExpressive && !expanded
+    // On a phone, in both designs: just the tools, spread evenly across a bar that doesn't scroll (placing an
+    // image lives with the other inserts behind the FAB)
+    val m3Phone = !expanded
     // Material 3 bottom app bar on a phone: just the tools, spread evenly across the bar (no divider, no scrolling);
     // placing an image lives with the other inserts behind the FAB
     val items = toolItems(expanded).let { all -> if (m3Phone) all.filter { it != ToolItem.Divider && it != ToolItem.Image } else all }
