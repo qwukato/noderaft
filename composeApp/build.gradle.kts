@@ -70,6 +70,8 @@ kotlin {
             implementation(compose.ui)
             implementation(compose.material3)
             implementation(compose.materialIconsExtended)
+            // RoundedPolygon: the geometry behind the Material 3 Expressive shapes (Google's own definitions)
+            implementation("androidx.graphics:graphics-shapes:1.0.1")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
         }
