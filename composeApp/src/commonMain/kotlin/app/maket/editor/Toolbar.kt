@@ -146,8 +146,11 @@ fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () 
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
 
-    val bg by animateColorAsState(if (selected) colors.secondaryContainer else Color.Transparent, Motion.effects(), label = "tbb")
-    val fg by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, Motion.effects(), label = "tbf")
+    // M3 Expressive toggle icon button: round when off, square (12 dp) and filled with primary when on — the shape
+    // morphs on the fast spatial spring, the colour on fast effects
+    val bg by animateColorAsState(if (selected) colors.primary else Color.Transparent, Motion.fastEffects(), label = "tbb")
+    val fg by animateColorAsState(if (selected) colors.onPrimary else colors.onSurfaceVariant, Motion.fastEffects(), label = "tbf")
+    val corner by androidx.compose.animation.core.animateDpAsState(if (selected) 12.dp else 20.dp, Motion.fastSpatial(), label = "tbc")
     TooltipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
         tooltip = { PlainTooltip { Text(label) } },
@@ -155,7 +158,7 @@ fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () 
     ) {
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(bg)
+                Modifier.size(40.dp).clip(RoundedCornerShape(corner)).background(bg)
                     .clickable(interactionSource = interaction, indication = ripple()) { Haptics.play(Haptic.TICK); onClick() },
                 contentAlignment = Alignment.Center,
             ) { Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(24.dp)) }
@@ -179,7 +182,7 @@ private fun M3ToolButton(icon: ImageVector, label: String, selected: Boolean, on
     ) {
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(bg)
+                Modifier.size(40.dp).clip(RoundedCornerShape(corner)).background(bg)
                     .clickable { Haptics.play(Haptic.TICK); onClick() },
                 contentAlignment = Alignment.Center,
             ) { Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(24.dp)) }

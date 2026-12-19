@@ -418,7 +418,10 @@ class EditorState(initial: Document) {
     }
 
     private fun setGuidesWithFeedback(g: List<Guide>) {
-        if (guides.isEmpty() && g.isNotEmpty()) Haptics.play(Haptic.TICK)
+        // A light tick each time the drag clicks onto a new guide (edge, centre, spacing), like a detent
+        val was = guides.map { it.kind to it.label }.toSet() + guides.map { it.a }.toSet()
+        val now = g.map { it.kind to it.label }.toSet() + g.map { it.a }.toSet()
+        if (g.isNotEmpty() && (guides.isEmpty() || !was.containsAll(now))) Haptics.play(Haptic.TICK)
         guides = g
     }
 

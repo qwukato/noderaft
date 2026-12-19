@@ -145,6 +145,30 @@ private fun InsertTile(icon: ImageVector, label: String, index: Int, modifier: M
     }
 }
 
+private class LibCard(val icon: ImageVector, val title: String, val line: String, val tone: Int, val onClick: () -> Unit)
+
+/** Expressive Add sheet: one library as a filled card (16 dp) — a 48 dp tonal icon container, title and a line. */
+@Composable
+private fun LibraryCard(c: LibCard, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val tones = listOf(colors.primaryContainer to colors.onPrimaryContainer, colors.secondaryContainer to colors.onSecondaryContainer, colors.tertiaryContainer to colors.onTertiaryContainer, colors.secondaryContainer to colors.onSecondaryContainer)
+    val (bg, fg) = tones[c.tone % tones.size]
+    Column(
+        modifier.pressScale(interaction, 0.96f).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHigh)
+            .clickable(interactionSource = interaction, indication = ripple(), onClick = c.onClick)
+            .padding(16.dp),
+    ) {
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(bg), contentAlignment = Alignment.Center) {
+            Icon(c.icon, null, Modifier.size(24.dp), tint = fg)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(c.title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Text(c.line, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2)
+    }
+}
+
 /** Insert panel behind the toolbar FAB: library, elements, frames by device, import and pages. */
 @Composable
 fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -> Unit = {}, onPasteSvg: () -> Unit = {}, onDismiss: () -> Unit) {
@@ -171,8 +195,23 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
                 style = if (e) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(start = if (e) 8.dp else 0.dp, top = 4.dp, bottom = if (e) 16.dp else 8.dp),
             )
-            // Libraries
-            app.maket.ui.components.SegmentedGroup(topDivider = false) {
+            // Libraries. Material 3: a grouped list. Expressive: four cards, two by two — each a tonal icon
+            // container over its name and a short line, the most used things first and largest on the sheet
+            if (e) {
+                val libs = listOf(
+                    LibCard(MaketIcons.Components, tr("Components", "Компоненты"), tr("Material 3 and iOS 26", "Material 3 и iOS 26"), 0) { Haptics.play(Haptic.CLICK); openLibrary(0) },
+                    LibCard(MaketIcons.Icons, tr("Icons", "Иконки"), tr("Material Symbols, iOS-style", "Material Symbols и iOS"), 1) { Haptics.play(Haptic.CLICK); openLibrary(2) },
+                    LibCard(MaketIcons.Star, tr("Shapes", "Фигуры"), tr("Shapes and arrows", "Фигуры и стрелки"), 2) { Haptics.play(Haptic.CLICK); openLibrary(1) },
+                    LibCard(androidx.compose.material.icons.Icons.Outlined.Image, tr("Image", "Изображение"), tr("Photos or files", "Галерея или файлы"), 3) { Haptics.play(Haptic.CLICK); done { onInsertImage() } },
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    libs.chunked(2).forEach { row ->
+                        Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { c -> LibraryCard(c, Modifier.weight(1f).fillMaxHeight()) }
+                        }
+                    }
+                }
+            } else app.maket.ui.components.SegmentedGroup(topDivider = false) {
                 item { app.maket.ui.components.SegmentedItem(tr("Components", "Компоненты"), supporting = tr("Material 3 and iOS 26", "Material 3 и iOS 26"), icon = MaketIcons.Components, onClick = { Haptics.play(Haptic.CLICK); openLibrary(0) }, trailing = chevron) }
                 item { app.maket.ui.components.SegmentedItem(tr("Icons", "Иконки"), supporting = tr("Material Symbols and iOS-style", "Material Symbols и в стиле iOS"), icon = MaketIcons.Icons, onClick = { Haptics.play(Haptic.CLICK); openLibrary(2) }, trailing = chevron) }
                 item { app.maket.ui.components.SegmentedItem(tr("Shapes", "Фигуры"), supporting = tr("Ready-made shapes and arrows", "Готовые фигуры и стрелки"), icon = MaketIcons.Star, onClick = { Haptics.play(Haptic.CLICK); openLibrary(1) }, trailing = chevron) }

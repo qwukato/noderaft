@@ -1899,9 +1899,9 @@ private fun PlayControls(
                         Tip(tr("Show what can be pressed · H", "Показать, что можно нажать · H")) {
                             IconButton(onClick = onHotspots) {
                                 Box(
-                                    Modifier.size(40.dp).clip(CircleShape).background(if (showHotspots) colors.secondaryContainer else Color.Transparent),
+                                    Modifier.size(40.dp).clip(RoundedCornerShape(androidx.compose.animation.core.animateDpAsState(if (showHotspots) 12.dp else 20.dp, app.maket.ui.Motion.fastSpatial(), label = "hs").value)).background(if (showHotspots) colors.primary else Color.Transparent),
                                     contentAlignment = Alignment.Center,
-                                ) { Icon(Icons.Outlined.TouchApp, null, tint = if (showHotspots) colors.onSecondaryContainer else colors.onSurfaceVariant) }
+                                ) { Icon(Icons.Outlined.TouchApp, null, tint = if (showHotspots) colors.onPrimary else colors.onSurfaceVariant) }
                             }
                         }
                         Tip(tr("Restart · R", "Заново · R")) {

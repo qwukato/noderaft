@@ -222,7 +222,15 @@ fun HomeScreen(
     Scaffold(
         modifier = Modifier.weight(1f),
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
-        bottomBar = { if (!wide) HomeNavBar(tab) { tab = it } },
+        // Expressive: the navigation bar slides away while the list scrolls down and comes back on the way up
+        // (M3 Expressive "hide on scroll"); Material 3 keeps it in place
+        bottomBar = {
+            if (!wide) androidx.compose.animation.AnimatedVisibility(
+                fabExpanded || !app.maket.ui.theme.isExpressive,
+                enter = androidx.compose.animation.expandVertically(Motion.intSizeSmooth, expandFrom = Alignment.Top) + fadeIn(Motion.effects()),
+                exit = androidx.compose.animation.shrinkVertically(Motion.intSizeSmooth, shrinkTowards = Alignment.Top) + fadeOut(Motion.effects()),
+            ) { HomeNavBar(tab) { tab = it } }
+        },
         floatingActionButton = {
             val expressiveUi = app.maket.ui.theme.isExpressive
             HomeFab(

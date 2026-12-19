@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
 import app.maket.data.AppLifecycle
 import app.maket.data.AppSettings
 import app.maket.data.Repository
@@ -81,6 +82,7 @@ fun App() {
             var screen by remember { mutableStateOf<Screen>(Screen.Home) }
             var docs by remember { mutableStateOf<List<DocumentMeta>>(emptyList()) }
             var loaded by remember { mutableStateOf(false) }
+            var opening by remember { mutableStateOf(false) }
 
             suspend fun refresh() {
                 docs = Repository.listDocuments()
@@ -130,8 +132,11 @@ fun App() {
                         loaded = loaded,
                         onOpen = { id ->
                             scope.launch {
-                                val d = Repository.load(id)
-                                if (d != null) screen = Screen.Editor(d)
+                                opening = true
+                                try {
+                                    val d = Repository.load(id)
+                                    if (d != null) screen = Screen.Editor(d)
+                                } finally { opening = false }
                             }
                         },
                         onCreate = { t ->
@@ -191,6 +196,18 @@ fun App() {
                         },
                     )
                 }
+            }
+            // Opening a big file: the loading indicator (M3 Expressive: morphing shapes) after a short beat, so quick
+            // opens never flash it
+            androidx.compose.animation.AnimatedVisibility(
+                opening, Modifier.fillMaxSize(),
+                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150, delayMillis = 250)),
+                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
+            ) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f)),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) { app.maket.ui.components.Busy(Modifier, androidx.compose.ui.unit.Dp(48f)) }
             }
         }
         }

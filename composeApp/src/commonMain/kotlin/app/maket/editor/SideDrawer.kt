@@ -56,7 +56,8 @@ class SideDrawerState(private val scope: CoroutineScope) {
     val isVisible: Boolean get() = dragging || progress.value > 0f || progress.isRunning
 
     // Material 3: critically damped (a plain glide). Expressive: the default spatial spring, a little overshoot
-    private val motion get() = if (app.maket.ui.Motion.expressive) spring<Float>(dampingRatio = 0.78f, stiffness = 380f) else spring(dampingRatio = 1f, stiffness = 520f)
+    // A large surface: glides in critically damped in both designs (no bounce)
+    private val motion get() = spring<Float>(dampingRatio = 1f, stiffness = 520f)
 
     suspend fun open() = progress.animateTo(1f, motion)
     suspend fun close() = progress.animateTo(0f, motion)
@@ -167,7 +168,7 @@ fun SideDrawer(
                     .width(sheetW + inset)
                     .fillMaxHeight()
                     // Expressive lets the spring's small overshoot show; Material 3 stays pinned to the edge
-                    .graphicsLayer { translationX = -size.width * (1f - state.progress.value.coerceIn(0f, if (e) 1.03f else 1f)) }
+                    .graphicsLayer { translationX = -size.width * (1f - state.progress.value.coerceIn(0f, 1f)) }
                     .draggable(dragState, Orientation.Horizontal, onDragStopped = { v -> state.settle(v) }),
             ) {
                 Surface(
