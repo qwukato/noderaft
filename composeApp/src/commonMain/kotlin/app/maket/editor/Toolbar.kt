@@ -159,7 +159,7 @@ fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () 
     ) {
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(40.dp).drawBehind { drawCircle(bg, radius = size.minDimension / 2f * grow) }.clip(CircleShape)
+                Modifier.size(40.dp).drawBehind { drawCircle(bg, radius = minOf(size.width, size.height) / 2f * grow) }.clip(CircleShape)
                     .clickable(interactionSource = interaction, indication = ripple()) { Haptics.play(Haptic.TICK); onClick() },
                 contentAlignment = Alignment.Center,
             ) {

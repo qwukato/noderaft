@@ -235,7 +235,7 @@ fun ProgressBar(progress: Float, modifier: Modifier = Modifier) {
  * Skeleton loading: a soft highlight sweeps across the placeholder (surface container tones, 1.2 s, linear),
  * the way Material placeholders shimmer while their content loads.
  */
-fun Modifier.shimmer(active: Boolean = true): Modifier = if (!active) this else androidx.compose.ui.composed {
+fun Modifier.shimmer(active: Boolean = true): Modifier = if (!active) this else androidx.compose.ui.composed(factory = {
     val c = MaterialTheme.colorScheme
     val t = rememberInfiniteTransition(label = "shimmer")
     val x by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "sx")
@@ -250,7 +250,7 @@ fun Modifier.shimmer(active: Boolean = true): Modifier = if (!active) this else 
             ),
         )
     }
-}
+})
 
 /** Lets files call [shimmer] without an extra import. */
 object ShimmerScope { fun Modifier.shimmerHere(): Modifier = this.shimmer() }
