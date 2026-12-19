@@ -180,8 +180,13 @@ private fun lerpColor(a: Long, b: Long, t: Float): Long {
     return mix(24) or mix(16) or mix(8) or mix(0)
 }
 
+private fun withAlphaK(c: Long, k: Float): Long = ((((c ushr 24) and 0xFF) * k).toLong().coerceIn(0, 255) shl 24) or (c and 0xFFFFFF)
+
 private fun lerpFills(a: List<Fill>, b: List<Fill>, t: Float): List<Fill> =
-    if (a.size != b.size) b else b.mapIndexed { i, f ->
+    // A fill that appears (a selected item's container) fades in, one that goes fades out
+    if (a.isEmpty() && b.isNotEmpty() && b.all { it.type == FillType.SOLID }) b.map { it.copy(color = withAlphaK(it.color, t)) }
+    else if (b.isEmpty() && a.isNotEmpty() && a.all { it.type == FillType.SOLID }) (if (t >= 1f) b else a.map { it.copy(color = withAlphaK(it.color, 1f - t)) })
+    else if (a.size != b.size) b else b.mapIndexed { i, f ->
         val o = a[i]
         if (o.type == FillType.SOLID && f.type == FillType.SOLID) f.copy(color = lerpColor(o.color, f.color, t)) else f
     }
@@ -220,11 +225,13 @@ internal fun blend(
     shift: Offset = Offset.Zero,
     focus: Offset? = null,
     scalesOut: MutableMap<String, Float>? = null,
+    /** Progress of colour and opacity (M3's effects spring, no overshoot); by default the space progress, clamped. */
+    effects: Float = t,
 ): List<Node> {
     val fromByKey = HashMap<String, Node>()
     from.forEach { n -> fromByKey[fromKeys[n.id] ?: n.id] = n }
     // Space may overshoot (an M3 Expressive spring); colours and fades never do
-    val te = t.coerceIn(0f, 1f)
+    val te = effects.coerceIn(0f, 1f)
     // Layers that appear or go away one after another (a FAB menu's items): the nearest to where you
     // tapped first when they appear, the farthest first when they go — each fading and growing in
     val toggled = to.filter { n -> fromByKey[toKeys[n.id] ?: n.id]?.let { o -> o.visible != n.visible } == true }
@@ -258,9 +265,14 @@ internal fun blend(
         }
         // A small part that's new (a checkbox's check, a radio's dot) grows in as it fades in
         if (o == null && scalesOut != null && max(n.w, n.h) <= 48f && te < 1f) scalesOut[n.id] = lerp(0.4f, 1f, te * te * (3f - 2f * te))
+        // An active indicator that lights up (a navigation bar's or rail's pill, a tab's line) grows out from its
+        // centre as it fills in — the M3 navigation indicator motion; the one that goes dark only fades
+        val grows = o != null && o.fills.none { it.visible && (it.color ushr 24) > 8L } && n.fills.any { it.visible && (it.color ushr 24) > 8L } &&
+            n.type != NodeType.TEXT && n.type != NodeType.PATH && n.h > 4f && (n.name.contains("indicator", true) || n.name == "Item" || n.name == "Indicator")
+        val gx = if (grows) lerp(0.25f, 1f, t.coerceAtLeast(0f)) else 1f
         out += if (o == null) n.copy(opacity = n.opacity * te) else n.copy(
-            x = lerp(o.x + shift.x, n.x, t), y = lerp(o.y + shift.y, n.y, t),
-            w = lerp(o.w, n.w, t).coerceAtLeast(0f), h = lerp(o.h, n.h, t).coerceAtLeast(0f),
+            x = if (grows) n.x + n.w * (1f - gx) / 2f else lerp(o.x + shift.x, n.x, t), y = lerp(o.y + shift.y, n.y, t),
+            w = if (grows) n.w * gx else lerp(o.w, n.w, t).coerceAtLeast(0f), h = lerp(o.h, n.h, t).coerceAtLeast(0f),
             rotation = lerp(o.rotation, n.rotation, t), opacity = lerp(op0, op1, pf),
             visible = n.visible || o.visible,
             cornerRadii = if (o.cornerRadii.size == 4 && n.cornerRadii.size == 4) n.cornerRadii.mapIndexed { i, r -> lerp(o.cornerRadii[i], r, t).coerceAtLeast(0f) } else n.cornerRadii,
@@ -408,6 +420,10 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     // --- changes inside the screen (a switch flips, a tab is chosen…), glided
     var compFrom by remember { mutableStateOf<List<Node>?>(null) }
     val cProg = remember { Animatable(1f) }
+    // Colour / opacity of that change: M3's effects spring runs beside the spatial one and never overshoots
+    val eProg = remember { Animatable(1f) }
+    // The motion of the component being worked (its settings, else the guidelines for its kind)
+    var motion by remember { mutableStateOf(CompMotion()) }
     // --- touch feedback
     // What's pressed: the point and the part under it, resolved again every frame against what's on
     // screen — so after a tap rebuilds the component, the layer still fits the part as it is now
@@ -482,7 +498,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     fun settled(): List<Node> {
         blendScales.clear()
         val from = compFrom ?: return nodes
-        return blend(from, nodes, cProg.value, idKey(from), idKey(nodes), focus = changeFocus, scalesOut = blendScales)
+        return blend(from, nodes, cProg.value, idKey(from), idKey(nodes), focus = changeFocus, scalesOut = blendScales, effects = eProg.value)
     }
 
     fun change(newNodes: List<Node>, fade: Int = 0, after: () -> Unit = {}) {
@@ -490,11 +506,28 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         val before = settled()
         nodes = newNodes
         compFrom = before
+        val m = motion
+        if (m.none && fade == 0) {
+            // "No animation": the new state at once
+            compFrom = null
+            scope.launch { cProg.snapTo(1f); eProg.snapTo(1f); after() }
+            return
+        }
         scope.launch {
             cProg.snapTo(0f)
-            if (fade > 0) cProg.animateTo(1f, tween(fade, easing = Emphasized))
-            // M3 Expressive spatial spring: quick, with a slight overshoot
-            else cProg.animateTo(1f, spring(dampingRatio = if (app.maket.ui.Motion.expressive) 0.8f else 0.9f, stiffness = 380f))
+            eProg.snapTo(0f)
+            if (fade > 0) {
+                launch { eProg.animateTo(1f, tween(fade, easing = Emphasized)) }
+                cProg.animateTo(1f, tween(fade, easing = Emphasized))
+            } else {
+                // Space on the component's spatial spring (fast for small controls, default for bars, slow for
+                // big surfaces), colour on the matching effects spring — MotionScheme in androidx material3
+                val (sd, ss) = m.spatial()
+                val (ed, es) = m.effects()
+                launch { eProg.animateTo(1f, spring(dampingRatio = ed, stiffness = es, visibilityThreshold = 0.001f)) }
+                cProg.animateTo(1f, spring(dampingRatio = sd, stiffness = ss, visibilityThreshold = 0.001f))
+                eProg.snapTo(1f)
+            }
             compFrom = null
             after()
         }
@@ -976,7 +1009,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         var list = scrolledOf(settled())
         if (hasLoading) list = liveMotion(list, clock)
         val ph = pressNow(list)
-        if (ph != null) list = pressedLook(list, ph, pressProg.value.coerceIn(0f, 1f))
+        if (ph != null && motionOf(ph.root).press) list = pressedLook(list, ph, pressProg.value.coerceIn(0f, 1f))
         iosT?.let { t -> list = iosLook(list, t, iosPress.value, iosPull.value, iosPos.value, ::fit, speed = iosSpeed.value, sx = iosSX.value, sy = iosSY.value) }
         return list to ph
     }
@@ -1152,8 +1185,10 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 pressUnit = hit.unit.id
                                 pressFrame = f.id
                                 rippleAt = w0
-                                pressJob = scope.launch { pressProg.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 1500f)) }
-                                scope.launch { rippleAlpha.snapTo(1f); rippleGrow.snapTo(0f); rippleGrow.animateTo(1f, tween(225, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+                                motion = motionOf(hit.root)
+                                // Pressing: the fast spatial spring (no bounce on the way in), the ripple grows 225 ms
+                                pressJob = scope.launch { pressProg.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 1400f)) }
+                                if (motion.ripple) scope.launch { rippleAlpha.snapTo(1f); rippleGrow.snapTo(0f); rippleGrow.animateTo(1f, tween(225, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
                             }
                             fun release() {
                                 // Springs back with a little bounce (M3 Expressive), the ripple fades, nothing stays behind
@@ -1163,7 +1198,9 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                     kotlinx.coroutines.withTimeoutOrNull(110) { job.join() }
                                     if (pressAt != w0) return@launch
                                     job.cancel()
-                                    pressProg.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 800f))
+                                    // Let go: back on the component's own spatial spring (a little bounce in Expressive)
+                                    val (sd, ss) = motion.spatial()
+                                    if (motion.none) pressProg.snapTo(0f) else pressProg.animateTo(0f, spring(dampingRatio = sd, stiffness = maxOf(ss, 800f)))
                                     if (pressAt == w0) { pressAt = null; pressUnit = null; pressProg.snapTo(0f) }
                                 }
                                 scope.launch { delay(75); rippleAlpha.animateTo(0f, tween(150)) }
@@ -1507,7 +1544,10 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             }
                             Haptics.play(Haptic.CLICK)
                             changeFocus = w0
-                            val out = tapComponent(listS, hit, w0, ::fit)
+                            motion = motionOf(hit.root)
+                            val out0 = tapComponent(listS, hit, w0, ::fit)
+                            // "Changes on tap" off: the component stays as designed (fields still take typing, back still works)
+                            val out = if (motion.select) out0 else TapOutcome(listS, edit = out0.edit, back = out0.back, consumed = out0.consumed)
                             if (out.nodes !== listS) change(unscroll(out.nodes))
                             // A field's ✕ cleared it while typing: start over from empty
                             if (out.edit != null && out.edit == editing && out.nodes.firstOrNull { it.id == out.edit }?.libProps?.get("value").isNullOrEmpty()) typed = ""
@@ -1528,7 +1568,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             ) {
                 val (base, ph) = shown()
                 val tree = buildTree(base)
-                val sq0 = ph?.let { squishOf(base, it) }
+                val sq0 = ph?.takeIf { motionOf(it.root).press }?.let { squishOf(base, it) }
                 val sq = sq0?.let { (id, k) -> id to (1f - (1f - k) * pressProg.value) }
                 val allScales = if (sq != null && sq.second != 1f) blendScales + sq else blendScales.toMap()
                 val env = RenderEnv(measurer, state.document.images, state.imageCache, scales = allScales)
@@ -1542,8 +1582,9 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 ripple = if (ripple) rippleAt else null, rippleGrow = rippleGrow.value, rippleAlpha = rippleAlpha.value)
                         }
                         val hh = if (hoverFrame == f.id) hoverAt?.let { playHit(base, f.id, it) } else null
-                        if (ph != null && pressFrame == f.id && (rippleAlpha.value > 0.01f || pressProg.value > 0.01f)) layer(ph, 0.10f * pressProg.value.coerceIn(0f, 1f), ripple = true)
-                        else if (hh != null) layer(hh, 0.08f, ripple = false)
+                        // M3 state layers: pressed 10 %, hovered 8 % of the content colour (off when the component says so)
+                        if (ph != null && pressFrame == f.id && motionOf(ph.root).ripple && (rippleAlpha.value > 0.01f || pressProg.value > 0.01f)) layer(ph, 0.10f * pressProg.value.coerceIn(0f, 1f), ripple = true)
+                        else if (hh != null && motionOf(hh.root).ripple) layer(hh, 0.08f, ripple = false)
                         val fl = max(flash.value, if (showHotspots) 1f else 0f)
                         if (fl > 0.01f) {
                             val ids = base.descendantIds(f.id)

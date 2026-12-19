@@ -747,7 +747,10 @@ fun SectionBody(section: Section, state: EditorState, compact: Boolean, onPickCo
     val n = sel.firstOrNull() ?: return
     val body: @Composable () -> Unit = { when (section) {
         Section.CODE -> DevCodeBody(state, n)
-        Section.COMPONENT -> ComponentBody(state, n)
+        Section.COMPONENT -> {
+            ComponentBody(state, n)
+            if (n.libKey != null && !n.isComponent && n.mainId == null) MotionBody(state, n)
+        }
         Section.TEXT -> TextBody(state, n)
         Section.IMAGE -> ImageBody(state, n)
         Section.VECTOR -> VectorBody(state, n)
@@ -1298,6 +1301,44 @@ private fun ParamBody(state: EditorState, n: Node, comp: ParamComponent) {
         IconPickerSheet(onDismiss = { iconFor = null }) { name -> set(key, name); iconFor = null }
     }
     Hint(tr("Change any setting — the component is rebuilt in place, keeping its position.", "Меняйте любые параметры — компонент перестраивается на месте."))
+}
+
+/**
+ * How the component moves in Play mode: Material 3's motion (Expressive or Standard springs, or none), its speed
+ * (by default what the guidelines give its kind), the press state layer and ripple, the press squish / shape morph,
+ * and whether a tap changes it at all.
+ */
+@Composable
+private fun MotionBody(state: EditorState, n: Node) {
+    val m = motionOf(n)
+    val p = n.libProps
+    fun set(k: String, v: String) = state.updateSelected("motion-$k") { it.copy(libProps = it.libProps + (k to v)) }
+    GroupLabel(tr("Animation in Play", "Анимация в режиме запуска"))
+    val ios = n.libKey?.startsWith("ios-") == true
+    if (!ios) {
+        val styleI = MotionStyles.indexOfFirst { it.first == m.style }.coerceAtLeast(0)
+        app.maket.ui.components.ConnectedToggle(MotionStyles.map { it.second() }, styleI, { set("_motion", MotionStyles[it].first) }, Modifier.padding(horizontal = H), height = 40.dp)
+    }
+    if (!m.none) {
+        val sp = p["_speed"]?.takeIf { it.isNotEmpty() } ?: "auto"
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MotionSpeeds.forEach { (k, label) ->
+                app.maket.ui.components.TonalChip(selected = k == sp, onClick = { set("_speed", k) }, label = { Text(label(), maxLines = 1, softWrap = false) },
+                    leadingIcon = if (k == sp) ({ Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)) }) else null)
+            }
+        }
+    }
+    if (!ios) {
+        SwitchRow(tr("Press highlight and ripple", "Подсветка и волна при нажатии"), m.ripple) { set("_ripple", it.toString()) }
+        SwitchRow(tr("Squish and shape morph on press", "Сжатие и смена формы при нажатии"), m.press) { set("_press", it.toString()) }
+    }
+    SwitchRow(tr("Tap changes it (selects, toggles, opens)", "Нажатие меняет его (выбор, переключение, открытие)"), m.select) { set("_select", it.toString()) }
+    val (d, s) = m.spatial()
+    Hint(
+        if (m.none) tr("Changes show at once.", "Изменения показываются сразу.")
+        else tr("Space: spring ${fmt(d)} / ${s.roundToInt()}; colour: spring 1 / ${m.effects().second.roundToInt()} — Material 3 motion tokens.",
+            "Движение: пружина ${fmt(d)} / ${s.roundToInt()}; цвет: пружина 1 / ${m.effects().second.roundToInt()} — токены движения Material 3."),
+    )
 }
 
 /** Library components: switch variant, edit texts and swap icons without digging into layers. */
