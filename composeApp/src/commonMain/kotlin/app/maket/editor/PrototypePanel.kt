@@ -1392,9 +1392,10 @@ fun PrototypeBar(state: EditorState, modifier: Modifier = Modifier) {
     if (!app.maket.ui.theme.isExpressive) {
         // Material 3: the same docked bottom app bar as the tools — leave, what is selected, interactions, Play FAB
         val count = n?.allInteractions?.size ?: 0
-        Surface(color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp, modifier = modifier.fillMaxWidth()) {
+        // Material 3 docked toolbar, 64 dp, surface container
+        Surface(color = colors.surfaceContainer, shadowElevation = 3.dp, modifier = modifier.fillMaxWidth()) {
             Row(
-                Modifier.fillMaxWidth().navigationBarsPadding().height(80.dp).padding(start = 4.dp, end = 16.dp),
+                Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp).padding(start = 4.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 app.maket.ui.components.TipIconButton(Icons.Outlined.Close, tr("Back to design", "Вернуться к дизайну"), { Haptics.play(Haptic.CLICK); state.setPrototypeMode(false) })
@@ -1461,11 +1462,16 @@ fun PrototypeBar(state: EditorState, modifier: Modifier = Modifier) {
             }
         }
         val fab = remember { MutableInteractionSource() }
+        // The screen's main action as the M3 Expressive medium FAB: 80 dp, 20 dp corners, 28 dp icon; pressing
+        // rounds it further (shape morph on the fast spatial spring)
+        val fp by fab.collectIsPressedAsState()
+        val fr by androidx.compose.animation.core.animateDpAsState(if (fp) 28.dp else 20.dp, app.maket.ui.Motion.fastSpatial(), label = "pfr")
         androidx.compose.material3.FloatingActionButton(
             onClick = { Haptics.play(Haptic.CLICK); state.play() },
             containerColor = colors.primary, contentColor = colors.onPrimary,
-            interactionSource = fab, modifier = Modifier.pressScale(fab, 0.9f),
-        ) { Icon(Icons.Outlined.PlayArrow, tr("Play", "Запустить")) }
+            shape = RoundedCornerShape(fr),
+            interactionSource = fab, modifier = Modifier.pressScale(fab, 0.94f).size(80.dp),
+        ) { Icon(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), Modifier.size(28.dp)) }
     }
 }
 

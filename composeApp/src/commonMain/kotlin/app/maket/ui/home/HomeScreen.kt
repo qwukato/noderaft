@@ -66,6 +66,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.automirrored.outlined.MenuOpen
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
@@ -269,6 +271,39 @@ fun HomeScreen(
             containerColor = app.maket.ui.theme.pageColor(),
             // Same Pixel header as Settings: the big title slides up into the bar as you scroll
             topBar = {
+                // Material 3: a search app bar on top (the M3 search bar, 56 dp pill on surface container high,
+                // as current Google apps open) with the overflow beside it; Expressive keeps the big collapsing title
+                if (!app.maket.ui.theme.isExpressive) {
+                    var overflow by remember { mutableStateOf(false) }
+                    Row(
+                        Modifier.fillMaxWidth().background(app.maket.ui.theme.pageColor()).statusBarsPadding().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            Modifier.weight(1f).height(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable { Haptics.play(Haptic.TICK); searching = true }.padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(16.dp))
+                            Text(tr("Search in Noderaft", "Поиск в Noderaft"), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { Haptics.play(Haptic.TICK); nearby = true }) { Icon(Icons.Outlined.Devices, tr("Phone ⇄ Computer", "Телефон ⇄ Компьютер"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                        Box {
+                            IconButton(onClick = { overflow = true }) { Icon(Icons.Outlined.MoreVert, tr("More", "Ещё")) }
+                            androidx.compose.material3.DropdownMenu(overflow, { overflow = false }) {
+                                if (docs.isNotEmpty()) androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(tr("Select files", "Выбрать файлы")) }, leadingIcon = { Icon(Icons.Outlined.Checklist, null) },
+                                    onClick = { overflow = false; selecting = true },
+                                )
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(tr("Trash", "Корзина")) }, leadingIcon = { Icon(Icons.Outlined.Delete, null) },
+                                    onClick = { overflow = false; trash = true },
+                                )
+                            }
+                        }
+                    }
+                } else
                 app.maket.ui.components.PixelTopBar("Noderaft", null, scroll) {
                     app.maket.ui.components.Tip(tr("Search files", "Поиск файлов")) { IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, tr("Search files", "Поиск файлов")) } }
                     app.maket.ui.components.Tip(tr("Phone ⇄ Computer", "Телефон ⇄ Компьютер")) {
@@ -1032,27 +1067,71 @@ private fun ExpressiveNavBar(selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
-/** On large screens the same destinations live in a rail, with the create FAB at its top. */
+/**
+ * On large screens the destinations live in a rail with the create FAB at its top.
+ * Material 3: the navigation rail. Expressive: the expandable navigation rail — a menu button opens it from the
+ * 96 dp column of icons to a 220 dp panel with labels beside the icons and an extended FAB (fast spatial spring).
+ */
 @Composable
 private fun HomeRail(selected: Int, onSelect: (Int) -> Unit, onCreate: () -> Unit) {
-    androidx.compose.material3.NavigationRail(
-        containerColor = app.maket.ui.theme.pageColor(),
-        header = {
-            androidx.compose.material3.FloatingActionButton(
-                onClick = onCreate,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.padding(top = 12.dp, bottom = 12.dp),
-            ) { Icon(Icons.Outlined.Add, tr("New design", "Новый дизайн")) }
-        },
-        modifier = Modifier.fillMaxHeight(),
+    val colors = MaterialTheme.colorScheme
+    if (!app.maket.ui.theme.isExpressive) {
+        androidx.compose.material3.NavigationRail(
+            containerColor = app.maket.ui.theme.pageColor(),
+            header = {
+                androidx.compose.material3.FloatingActionButton(
+                    onClick = onCreate,
+                    containerColor = colors.primaryContainer,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 12.dp),
+                ) { Icon(Icons.Outlined.Add, tr("New design", "Новый дизайн")) }
+            },
+            modifier = Modifier.fillMaxHeight(),
+        ) {
+            HomeDests.forEachIndexed { i, d ->
+                androidx.compose.material3.NavigationRailItem(
+                    selected = i == selected,
+                    onClick = { if (i != selected) { Haptics.play(Haptic.TICK); onSelect(i) } },
+                    icon = { Icon(if (i == selected) d.selectedIcon else d.icon, null) },
+                    label = { Text(d.label()) },
+                )
+            }
+        }
+        return
+    }
+    var open by remember { mutableStateOf(false) }
+    val w by androidx.compose.animation.core.animateDpAsState(if (open) 220.dp else 96.dp, Motion.fastSpatial(), label = "railW")
+    Column(
+        Modifier.fillMaxHeight().width(w).background(app.maket.ui.theme.pageColor()).statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        IconButton(onClick = { Haptics.play(Haptic.TICK); open = !open }) {
+            Icon(if (open) Icons.AutoMirrored.Outlined.MenuOpen else Icons.Outlined.Menu, tr("Menu", "Меню"))
+        }
+        Spacer(Modifier.height(8.dp))
+        androidx.compose.material3.ExtendedFloatingActionButton(
+            onClick = onCreate, expanded = open,
+            icon = { Icon(Icons.Outlined.Add, null) }, text = { Text(tr("New design", "Новый дизайн"), maxLines = 1) },
+            containerColor = colors.primaryContainer,
+        )
+        Spacer(Modifier.height(20.dp))
         HomeDests.forEachIndexed { i, d ->
-            androidx.compose.material3.NavigationRailItem(
-                selected = i == selected,
-                onClick = { if (i != selected) { Haptics.play(Haptic.TICK); onSelect(i) } },
-                icon = { Icon(if (i == selected) d.selectedIcon else d.icon, null) },
-                label = { Text(d.label()) },
-            )
+            val on = i == selected
+            val bg by androidx.compose.animation.animateColorAsState(if (on) colors.secondaryContainer else Color.Transparent, Motion.fastEffects(), label = "rb")
+            Row(
+                Modifier.height(if (open) 56.dp else 32.dp).then(if (open) Modifier.fillMaxWidth() else Modifier.width(56.dp))
+                    .clip(CircleShape).background(bg)
+                    .clickable { if (!on) { Haptics.play(Haptic.TICK); onSelect(i) } }
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(if (on) d.selectedIcon else d.icon, null, tint = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant)
+                if (open) {
+                    Spacer(Modifier.width(12.dp))
+                    Text(d.label(), style = MaterialTheme.typography.labelLarge, color = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant, maxLines = 1)
+                }
+            }
+            if (!open) Text(d.label(), style = MaterialTheme.typography.labelMedium, color = if (on) colors.secondary else colors.onSurfaceVariant,
+                modifier = Modifier.width(56.dp).padding(top = 4.dp, bottom = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
         }
     }
 }

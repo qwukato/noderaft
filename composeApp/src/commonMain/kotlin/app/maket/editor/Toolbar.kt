@@ -402,10 +402,10 @@ fun BottomBar(
         }
     }
     if (!app.maket.ui.theme.isExpressive) {
-        // Material 3 bottom app bar: docked edge to edge, 80 dp over the navigation bar, icon buttons from 4 dp in
-        // and the FAB 16 dp from the end
-        Surface(color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp, modifier = modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().navigationBarsPadding().height(80.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Material 3 docked toolbar (the current M3 replacement for the bottom app bar): edge to edge, 64 dp over
+        // the navigation bar, surface container, the tools spread evenly and the FAB 16 dp from the end
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 3.dp, modifier = modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp).padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f).fillMaxHeight().then(swipeMod), contentAlignment = Alignment.CenterStart) { barContent() }
                 Spacer(Modifier.width(4.dp))
                 fab(true)

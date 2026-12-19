@@ -824,7 +824,7 @@ private fun M3EditorTopBar(
 ) {
     val colors = MaterialTheme.colorScheme
     var more by remember { mutableStateOf(false) }
-    Surface(color = app.maket.ui.theme.chromeColor(), shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,

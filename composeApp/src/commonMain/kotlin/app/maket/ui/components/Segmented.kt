@@ -598,7 +598,8 @@ fun AppSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier:
                 .clip(CircleShape).background(thumb),
             contentAlignment = Alignment.Center,
         ) {
-            if (e) Icon(
+            // Expressive: icons in both states; Material 3: the check on the selected handle only
+            if (e || checked) Icon(
                 if (checked) androidx.compose.material.icons.Icons.Outlined.Check else androidx.compose.material.icons.Icons.Outlined.Close,
                 null, Modifier.size(16.dp), tint = icon,
             )

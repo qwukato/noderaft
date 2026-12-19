@@ -1820,10 +1820,10 @@ private fun PlayControls(
     }
     if (!e) {
         // Material 3: a docked bottom app bar — stop, previous, the frame (opens the list), next, overflow
-        Surface(color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp, modifier = modifier.fillMaxWidth()) {
+        Surface(color = colors.surfaceContainer, shadowElevation = 3.dp, modifier = modifier.fillMaxWidth()) {
             Row(
                 Modifier.fillMaxWidth().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal + androidx.compose.foundation.layout.WindowInsetsSides.Bottom))
-                    .height(80.dp).padding(horizontal = 4.dp),
+                    .height(64.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Tip(tr("Stop · Esc", "Остановить · Esc")) { IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, tr("Stop", "Остановить")) } }

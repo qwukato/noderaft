@@ -172,8 +172,35 @@ private fun Float.near(o: Float) = abs(this - o) < 1e-4f
  */
 @Composable
 fun Busy(modifier: Modifier = Modifier, size: Dp = 20.dp) {
-    // The standard M3 circular indicator in both designs (small waits); content that is loading shows skeletons
-    androidx.compose.material3.CircularProgressIndicator(modifier.size(size), strokeWidth = if (size <= 18.dp) 1.5.dp else if (size <= 22.dp) 2.dp else 2.5.dp)
+    // Material 3: the circular indicator. Expressive: its wavy form — the arc ripples as it turns (the M3 Expressive
+    // circular wavy indicator); small sizes keep the plain arc, as the spec flattens the wave below 24 dp
+    if (!app.maket.ui.theme.isExpressive || size < 24.dp) {
+        androidx.compose.material3.CircularProgressIndicator(modifier.size(size), strokeWidth = if (size <= 18.dp) 1.5.dp else if (size <= 22.dp) 2.dp else 2.5.dp)
+        return
+    }
+    val colors = MaterialTheme.colorScheme
+    val t = rememberInfiniteTransition(label = "wavy")
+    val turn by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "turn")
+    val sweep by t.animateFloat(60f, 280f, infiniteRepeatable(tween(1000, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "sweep")
+    val phase by t.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(900, easing = LinearEasing)), label = "ph")
+    androidx.compose.foundation.Canvas(modifier.size(size)) {
+        val stroke = this.size.minDimension * 0.09f
+        val amp = this.size.minDimension * 0.035f
+        val r = this.size.minDimension / 2f - stroke - amp
+        val c = this.center
+        // Track: the full ring, faint
+        drawCircle(colors.secondaryContainer, r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+        val path = Path()
+        val start = (turn - 90f) * PI.toFloat() / 180f
+        val steps = 90
+        for (k in 0..steps) {
+            val a = start + (sweep * PI.toFloat() / 180f) * k / steps
+            val rr = r + amp * sin(a * 9f + phase)
+            val x = c.x + rr * cos(a); val y = c.y + rr * sin(a)
+            if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, colors.primary, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    }
 }
 
 /**

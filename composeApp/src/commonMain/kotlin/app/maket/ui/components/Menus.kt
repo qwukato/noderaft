@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -245,7 +247,17 @@ fun DialogCard(
         // M3 dialog: 24 dp padding; the headline is centred only under a hero icon, else it starts at the edge
         Column(Modifier.padding(24.dp), horizontalAlignment = if (icon != null) Alignment.CenterHorizontally else Alignment.Start) {
             if (icon != null) {
-                androidx.compose.material3.Icon(icon, null, tint = iconTint)
+                if (app.maket.ui.theme.isExpressive) {
+                    // Expressive: the hero icon in a 56 dp container of its colour role (error for destructive)
+                    val err = iconTint == MaterialTheme.colorScheme.error
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.size(56.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                            .background(if (err) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Icon(icon, null, tint = if (err) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                } else androidx.compose.material3.Icon(icon, null, tint = iconTint)
                 Spacer(Modifier.height(16.dp))
             }
             Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = if (icon != null) TextAlign.Center else TextAlign.Start)
