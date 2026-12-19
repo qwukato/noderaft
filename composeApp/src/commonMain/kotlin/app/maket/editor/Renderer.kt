@@ -1032,7 +1032,7 @@ private fun DrawScope.drawRecoloured(node: Node, area: Rect, looks: List<app.mak
                 val mid = Color(0.5f, 0.5f, 0.5f)
                 val stops = arrayOf(0f to lit, (0.5f * soft).coerceAtLeast(0.001f) to androidx.compose.ui.graphics.lerp(lit, mid, soft), 0.5f to mid, (1f - 0.5f * soft).coerceAtMost(0.999f) to androidx.compose.ui.graphics.lerp(shade, mid, soft), 1f to shade)
                 val bm = when (e.mode) {
-                    1 -> androidx.compose.ui.graphics.BlendMode.HardLight
+                    1 -> androidx.compose.ui.graphics.BlendMode.Hardlight
                     2 -> androidx.compose.ui.graphics.BlendMode.Screen
                     else -> androidx.compose.ui.graphics.BlendMode.Overlay
                 }

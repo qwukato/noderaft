@@ -16,6 +16,8 @@ import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.outlined.AlignHorizontalLeft
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.BlurLinear
 import androidx.compose.material.icons.outlined.BlurOn
