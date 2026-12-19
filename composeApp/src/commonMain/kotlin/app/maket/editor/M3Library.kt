@@ -1446,10 +1446,11 @@ val ParamCard = ParamComponent(
         stroke = if (v["style"] == "outlined") StrokeStyle(M3.outlineVariant, 1f, align = 1) else null,
         effects = if (v["style"] == "elevated") elevation(1) else emptyList(),
         layout = AutoLayout(LayoutDirection.VERTICAL, 0f, 0f, 0f, LayoutAlign.START, true))
-    if (v.on("media")) rect("Media", 0f, 0f, w, w * 0.5f, col, M3.tertiaryContainer)
-    val content = frame("Content", 0f, 0f, w, 10f, col, layout = AutoLayout(LayoutDirection.VERTICAL, 8f, 16f, 16f, LayoutAlign.START, true))
-    text("Title", 0f, 0f, v["title"].orEmpty(), content, 22f, 400, M3.onSurface, width = w - 32f)
-    if (v["body"].orEmpty().isNotBlank()) text("Body", 0f, 0f, v["body"].orEmpty(), content, 14f, 400, M3.onSurfaceVariant, width = w - 32f)
+    if (v.on("media")) fill(rect("Media", 0f, 0f, w, w * 0.5f, col, M3.tertiaryContainer))
+    val content = frame("Content", 0f, 0f, w, 10f, col, layout = AutoLayout(LayoutDirection.VERTICAL, 8f, 16f, 16f, LayoutAlign.START, hug = false, hugW = false, hugH = true))
+    fill(content)
+    fill(text("Title", 0f, 0f, v["title"].orEmpty(), content, 22f, 400, M3.onSurface, width = w - 32f))
+    if (v["body"].orEmpty().isNotBlank()) fill(text("Body", 0f, 0f, v["body"].orEmpty(), content, 14f, 400, M3.onSurfaceVariant, width = w - 32f))
     if (v.on("button")) {
         val b = frame("Button", 0f, 0f, 10f, 40f, content, fill = M3.primary, radius = 20f, layout = hug(ph = 24f, pv = 11.6f))
         text("Label", 0f, 0f, tr("Book", "Забронировать"), b, 14f, 500, M3.onPrimary)

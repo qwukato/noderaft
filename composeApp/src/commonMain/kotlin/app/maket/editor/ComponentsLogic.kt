@@ -150,6 +150,9 @@ fun componentFor(key: String?): ParamComponent? = ParamComponents.firstOrNull { 
 /** iOS components lay themselves out at the size they're stretched to (instead of being scaled afterwards). */
 val ParamComponent.drawsAtSize: Boolean get() = id.startsWith("ios-")
 
+/** The setting that is the component's width (or length), if it has one: resizing sets it and redraws. */
+val ParamComponent.lengthProp: String? get() = props.firstOrNull { it is NumberProp && it.key == "width" }?.key
+
 /** The settings a component is built from: its own, plus the stretched size for the ones that draw at size. */
 fun Map<String, String>.buildProps(comp: ParamComponent): Map<String, String> =
     filterKeys { !it.startsWith("_") || (comp.drawsAtSize && (it == "_w" || it == "_h" || it == "_c")) }
