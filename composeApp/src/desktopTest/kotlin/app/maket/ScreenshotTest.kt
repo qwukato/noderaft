@@ -1,5 +1,7 @@
 package app.maket
 
+import app.maket.model.resizeComponent
+
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -289,6 +291,33 @@ class ScreenshotTest {
                     if (i % 5 == 0 && i > 0) { x = 0f; y += rowH + 60f; rowH = 0f }
                     val built = item.build(androidx.compose.ui.geometry.Offset(x, y))
                     val fitted = app.maket.editor.fitTextNodes(built, m).normalized()
+                    val b = app.maket.model.unionBounds(fitted.filter { r -> fitted.none { it.id == r.parentId } })!!
+                    nodes += fitted
+                    x += b.width + 60f
+                    rowH = maxOf(rowH, b.height)
+                }
+                example.copy(pages = listOf(example.pages.first().copy(nodes = nodes, background = 0xFFFEF7FF)))
+            }
+            EditorScreen(doc, AppSettings(showHints = false), {}, {}, {})
+        }
+    }
+
+    /** Every Material component stretched like a resize handle would (wider and taller): nothing should squash or drift. */
+    @Test
+    fun libraryStretched() = shot("library_stretched", 2400, 2000, 1f) {
+        Themed {
+            val m = rememberTextMeasurer()
+            val doc = remember {
+                val nodes = mutableListOf<app.maket.model.Node>()
+                var x = 0f
+                var y = 0f
+                var rowH = 0f
+                app.maket.editor.M3Library.forEachIndexed { i, item ->
+                    if (i % 6 == 0 && i > 0) { x = 0f; y += rowH + 60f; rowH = 0f }
+                    val built = app.maket.editor.fitTextNodes(item.build(androidx.compose.ui.geometry.Offset(x, y)), m).normalized()
+                    val root = built.first { r -> built.none { it.id == r.parentId } }
+                    val box = androidx.compose.ui.geometry.Rect(root.x, root.y, root.x + root.w * 1.5f + 40f, root.y + root.h * 1.3f + 16f)
+                    val fitted = app.maket.editor.fitTextNodes(built.resizeComponent(root.id, box), m).normalized()
                     val b = app.maket.model.unionBounds(fitted.filter { r -> fitted.none { it.id == r.parentId } })!!
                     nodes += fitted
                     x += b.width + 60f
