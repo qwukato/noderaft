@@ -168,10 +168,10 @@ fun SegmentedItem(
         modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(interactionSource = interaction, indication = ripple()) { Haptics.play(haptic); onClick() } else Modifier)
-            // M3 list item: 16 dp sides, 8 dp (one line) / 12 dp (two+ lines) top and bottom
+            // M3 list item: 16 dp sides; one line 56 dp (8 dp padding), two lines 72 dp (12 dp padding)
             .padding(horizontal = 16.dp, vertical = if (e) 14.dp else if (supporting != null) 12.dp else 8.dp),
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = if (!e && supporting != null) 48.dp else 40.dp), verticalAlignment = Alignment.CenterVertically) {
             if (leading != null) {
                 leading()
                 Spacer(Modifier.width(16.dp))

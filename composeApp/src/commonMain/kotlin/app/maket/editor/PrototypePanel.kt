@@ -1462,16 +1462,11 @@ fun PrototypeBar(state: EditorState, modifier: Modifier = Modifier) {
             }
         }
         val fab = remember { MutableInteractionSource() }
-        // The screen's main action as the M3 Expressive medium FAB: 80 dp, 20 dp corners, 28 dp icon; pressing
-        // rounds it further (shape morph on the fast spatial spring)
-        val fp by fab.collectIsPressedAsState()
-        val fr by androidx.compose.animation.core.animateDpAsState(if (fp) 28.dp else 20.dp, app.maket.ui.Motion.fastSpatial(), label = "pfr")
         androidx.compose.material3.FloatingActionButton(
             onClick = { Haptics.play(Haptic.CLICK); state.play() },
             containerColor = colors.primary, contentColor = colors.onPrimary,
-            shape = RoundedCornerShape(fr),
-            interactionSource = fab, modifier = Modifier.pressScale(fab, 0.94f).size(80.dp),
-        ) { Icon(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), Modifier.size(28.dp)) }
+            interactionSource = fab, modifier = Modifier.pressScale(fab, 0.9f),
+        ) { Icon(Icons.Outlined.PlayArrow, tr("Play", "Запустить")) }
     }
 }
 

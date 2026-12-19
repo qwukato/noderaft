@@ -900,7 +900,6 @@ private fun M3EditorTopBar(
                                     MenuRow(MaketIcons.Image, tr("Place image", "Картинка"), onClick = act { onInsertImage() })
                                     MenuRow(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() })
                                     MenuRow(Icons.Outlined.Contrast, tr("Variations", "Вариации"), onClick = act { state.variationsOpen = true })
-                                    MenuRow(Icons.Outlined.Contrast, tr("Variations", "Вариации"), onClick = act { state.variationsOpen = true })
                                     MenuRow(Icons.Outlined.History, tr("Version history", "История версий"), onClick = act { state.versionsOpen = true })
                                     if (isDesktopPlatform) MenuRow(Icons.Outlined.Keyboard, tr("Keyboard shortcuts", "Горячие клавиши"), onClick = act { onShortcuts() })
                                 }

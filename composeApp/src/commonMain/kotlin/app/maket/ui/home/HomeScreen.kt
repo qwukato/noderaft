@@ -66,6 +66,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.automirrored.outlined.MenuOpen
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Close
@@ -111,6 +112,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.clipToBounds
+import kotlin.math.roundToInt
 import app.maket.ui.theme.card
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -221,6 +225,13 @@ fun HomeScreen(
         androidx.compose.runtime.snapshotFlow { grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset < 24 }
             .collect { if (it) fabExpanded = true }
     }
+    // A new design (or a new tab) never starts with the bars hidden
+    val expressiveNow = app.maket.ui.theme.isExpressive
+    LaunchedEffect(expressiveNow) { fabExpanded = true }
+    // Material 3: which home view — your files or templates (tabs under the search bar)
+    var homeView by remember { mutableStateOf(0) }
+    // Material 3: the search bar scrolls away with the content and comes back on the way up (enter-always)
+    val searchScroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
     val wide = maxWidth >= 600.dp
     Row(Modifier.fillMaxSize()) {
@@ -267,7 +278,9 @@ fun HomeScreen(
     else ->
     Box(Modifier.fillMaxSize()) {
         Scaffold(
-            modifier = Modifier.nestedScroll(fabScroll).nestedScroll(scroll.nestedScrollConnection),
+            // Expressive: the big title collapses; Material 3: the search bar hides on scroll (its own behaviour —
+            // the collapsing-title one, with no bar to collapse, used to swallow the first scroll)
+            modifier = Modifier.nestedScroll(fabScroll).nestedScroll(if (app.maket.ui.theme.isExpressive) scroll.nestedScrollConnection else searchScroll.nestedScrollConnection),
             containerColor = app.maket.ui.theme.pageColor(),
             // Same Pixel header as Settings: the big title slides up into the bar as you scroll
             topBar = {
@@ -275,8 +288,20 @@ fun HomeScreen(
                 // as current Google apps open) with the overflow beside it; Expressive keeps the big collapsing title
                 if (!app.maket.ui.theme.isExpressive) {
                     var overflow by remember { mutableStateOf(false) }
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    Column(
+                        Modifier.fillMaxWidth().background(app.maket.ui.theme.pageColor()).statusBarsPadding()
+                            // Enter-always: the bar's height shrinks by the scroll offset (and grows back on scroll up)
+                            .layout { m, c ->
+                                val p = m.measure(c)
+                                searchScroll.state.heightOffsetLimit = -p.height.toFloat()
+                                val h = (p.height + searchScroll.state.heightOffset).roundToInt().coerceAtLeast(0)
+                                layout(p.width, h) { p.place(0, h - p.height) }
+                            }
+                            .clipToBounds(),
+                    ) {
                     Row(
-                        Modifier.fillMaxWidth().background(app.maket.ui.theme.pageColor()).statusBarsPadding().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
@@ -302,6 +327,19 @@ fun HomeScreen(
                                 )
                             }
                         }
+                    }
+                    // M3 primary tabs: your files / templates
+                    androidx.compose.material3.PrimaryTabRow(selectedTabIndex = homeView, containerColor = app.maket.ui.theme.pageColor()) {
+                        listOf(tr("My files", "Мои файлы"), tr("Templates", "Шаблоны")).forEachIndexed { i, label ->
+                            androidx.compose.material3.Tab(
+                                selected = homeView == i,
+                                onClick = { if (homeView != i) { Haptics.play(Haptic.TICK); homeView = i } },
+                                text = { Text(label, maxLines = 1) },
+                                selectedContentColor = MaterialTheme.colorScheme.primary,
+                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                     }
                 } else
                 app.maket.ui.components.PixelTopBar("Noderaft", null, scroll) {
@@ -334,15 +372,34 @@ fun HomeScreen(
                         onClose = { onSettingsChange(settings.copy(dismissedUpdate = app.maket.data.Updates.latest?.version ?: "")) },
                     )
                 }
-                item(span = { GridItemSpan(maxLineSpan) }, key = "createTitle") {
+                val m3 = !app.maket.ui.theme.isExpressive
+                if (m3 && homeView == 1) {
+                    // Templates view: every template as a card in the grid
+                    items(DocTemplates.size, key = { "tpl$it" }) { i ->
+                        val t = DocTemplates[i]
+                        val colors = MaterialTheme.colorScheme
+                        Column(
+                            Modifier.animateItem().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer)
+                                .clickable { Haptics.play(Haptic.CLICK); onCreate(t) },
+                        ) {
+                            Box(Modifier.fillMaxWidth().height(148.dp), contentAlignment = Alignment.Center) { TemplatePreview(t.kind) }
+                            Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 14.dp)) {
+                                Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(t.subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                if (!m3) item(span = { GridItemSpan(maxLineSpan) }, key = "createTitle") {
                     SectionTitle(tr("Start a new design", "Новый дизайн"))
                 }
-                item(span = { GridItemSpan(maxLineSpan) }, key = "templates") {
+                if (!m3) item(span = { GridItemSpan(maxLineSpan) }, key = "templates") {
                     TemplateCarousel { t -> Haptics.play(Haptic.CLICK); onCreate(t) }
                 }
+                if (!m3 || homeView == 0) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "recentTitle") {
                     Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(tr("Your files", "Ваши файлы"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                        Text(if (m3) tr("Files", "Файлы") else tr("Your files", "Ваши файлы"), style = if (m3) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
                         if (docs.size > 1) {
                             // Sorting as a small connected toggle
                             Box(Modifier.width(184.dp)) {
@@ -378,6 +435,7 @@ fun HomeScreen(
                             onStartSelect = { selecting = true; if (meta.id !in picked) picked.add(meta.id) },
                         )
                     }
+                }
                 }
             }
         }
@@ -529,6 +587,9 @@ private fun TemplateCarousel(onPick: (DocTemplate) -> Unit) {
 
 // ------------------------------------------------------------------ search view
 
+/** Searches made in this session (Material 3 search view shows them as recent searches). */
+private object SearchHistory { val items = androidx.compose.runtime.mutableStateListOf<String>() }
+
 @Composable
 private fun SearchView(docs: List<DocumentMeta>, thumbs: Map<String, Document?>, bottom: androidx.compose.ui.unit.Dp, onClose: () -> Unit, onOpen: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
@@ -540,11 +601,14 @@ private fun SearchView(docs: List<DocumentMeta>, thumbs: Map<String, Document?>,
     val q = query.trim()
     val results = docs.filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
         .let { if (byName) it.sortedBy { d -> d.name.lowercase() } else it.sortedByDescending { d -> d.updatedAt } }
-    Surface(color = app.maket.ui.theme.pageColor(), modifier = Modifier.fillMaxSize()) {
+    val m3 = !app.maket.ui.theme.isExpressive
+    // Material 3: the full-screen search view — a flat header in surface container high (no pill) with a divider
+    // under it, then recent searches until something is typed. Expressive: the search pill on the page
+    Surface(color = if (m3) colors.surfaceContainerHigh else app.maket.ui.theme.pageColor(), modifier = Modifier.fillMaxSize()) {
         Column(Modifier.statusBarsPadding().imePadding()) {
-            // M3 search bar: a full pill with back and clear
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).height(56.dp).clip(CircleShape).background(colors.surfaceContainerHigh),
+                if (m3) Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp)
+                else Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).height(56.dp).clip(CircleShape).background(colors.surfaceContainerHigh),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 app.maket.ui.components.Tip(tr("Back", "Назад")) { IconButton(onClick = onClose, modifier = Modifier.padding(start = 4.dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back", "Назад")) } }
@@ -562,6 +626,23 @@ private fun SearchView(docs: List<DocumentMeta>, thumbs: Map<String, Document?>,
                 AnimatedVisibility(query.isNotEmpty(), enter = fadeIn() + androidx.compose.animation.scaleIn(), exit = fadeOut() + androidx.compose.animation.scaleOut()) {
                     app.maket.ui.components.Tip(tr("Clear", "Очистить")) { IconButton(onClick = { query = "" }, modifier = Modifier.padding(end = 4.dp)) { Icon(Icons.Outlined.Close, tr("Clear", "Очистить")) } }
                 }
+            }
+            if (m3) androidx.compose.material3.HorizontalDivider(color = colors.outline)
+            // Recent searches (Material 3), until something is typed
+            if (m3 && q.isEmpty() && SearchHistory.items.isNotEmpty()) {
+                Text(tr("Recent searches", "Недавние запросы"), style = MaterialTheme.typography.titleSmall, color = colors.primary, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
+                SearchHistory.items.take(5).forEach { h ->
+                    Row(
+                        Modifier.fillMaxWidth().height(56.dp).clickable { query = h }.padding(start = 16.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.History, null, tint = colors.onSurfaceVariant)
+                        Spacer(Modifier.width(16.dp))
+                        Text(h, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { SearchHistory.items.remove(h) }) { Icon(Icons.Outlined.Close, tr("Remove", "Убрать"), tint = colors.onSurfaceVariant) }
+                    }
+                }
+                androidx.compose.material3.HorizontalDivider(color = colors.outlineVariant, modifier = Modifier.padding(vertical = 8.dp))
             }
             // Count + sort, as a small segmented toggle
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -599,7 +680,7 @@ private fun SearchView(docs: List<DocumentMeta>, thumbs: Map<String, Document?>,
                     )
                     Row(
                         Modifier.animateItem().fillMaxWidth().then(if (app.maket.ui.theme.isExpressive) Modifier.clip(shape).background(colors.surfaceBright) else Modifier)
-                            .clickable { Haptics.play(Haptic.CLICK); onOpen(m.id) }
+                            .clickable { Haptics.play(Haptic.CLICK); if (q.isNotEmpty()) { SearchHistory.items.remove(q); SearchHistory.items.add(0, q) }; onOpen(m.id) }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
