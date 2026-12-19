@@ -770,15 +770,48 @@ fun List<Node>.resizeComponent(rootId: String, newBox: Rect): List<Node> {
             n.id !in inside -> n
             // Auto layout re-places everything; just keep the parts with the root for now
             lay != null -> n.copy(x = n.x + newBox.left - old.left, y = n.y + newBox.top - old.top)
-            n.type == NodeType.TEXT -> {
-                val c = Offset(newBox.left + (n.x + n.w / 2f - old.left) * sx, newBox.top + (n.y + n.h / 2f - old.top) * sy)
-                n.copy(x = c.x - n.w / 2f, y = c.y - n.h / 2f)
-            }
-            else -> n.scaledInto(old, newBox)
+            else -> n.pinnedInto(old, newBox)
         }
     }
     if (rot != 0f) list = list.rotateSubtree(all, pivot, rot)
     return list
+}
+
+/**
+ * Figma-like constraints for a component without auto layout, worked out from where a part sits: a part
+ * spanning most of the width (a track, an outline, a divider) stretches, one near the left / right edge stays
+ * pinned to that edge, one in the middle stays centred. Icons, dots, handles and texts never change size —
+ * an icon in a stretched bar stays 24 dp, exactly like in the Material 3 Figma kit.
+ */
+private fun Node.pinnedInto(old: Rect, new: Rect): Node {
+    val dw = new.width - old.width
+    val dh = new.height - old.height
+    val fixed = type == NodeType.TEXT || name.startsWith("Icon") || keepsShape() ||
+        name in setOf("Handle", "Stop", "Dot", "Badge", "Avatar", "Thumb", "Knob", "Drag handle", "Selected", "Today")
+    fun axis(pos: Float, size: Float, o0: Float, oSize: Float, delta: Float, canStretch: Boolean, proportional: Boolean): Pair<Float, Float> {
+        val rel = pos - o0
+        if (oSize <= 0.01f) return pos to size
+        // Stretches: spans most of the side and may change size
+        if (canStretch && size >= oSize * 0.6f) return pos to (size + delta).coerceAtLeast(1f)
+        val c = (rel + size / 2f) / oSize
+        val shift = when {
+            proportional -> delta * c
+            c < 0.34f -> 0f
+            c > 0.66f -> delta
+            else -> delta / 2f
+        }
+        return pos + shift to size
+    }
+    // A slider's handle and stops keep their place along the track (its value), not an edge
+    val (nx, nw) = axis(x, w, old.left, old.width, dw, !fixed, name == "Handle" || name == "Stop")
+    val (ny, nh) = axis(y, h, old.top, old.height, dh, !fixed, false)
+    val moved = copy(x = nx + (new.left - old.left), y = ny + (new.top - old.top))
+    if (nw == w && nh == h) return moved
+    // Stretch along with its points (paths) by the box change
+    return moved.copy(x = moved.x, y = moved.y).let { m ->
+        val from = Rect(m.x, m.y, m.x + w, m.y + h)
+        m.scaledInto(from, Rect(m.x, m.y, m.x + nw, m.y + nh))
+    }
 }
 
 /** Shapes that would look broken if squashed: icons, circles, regular polygons, stars, pictures. */
