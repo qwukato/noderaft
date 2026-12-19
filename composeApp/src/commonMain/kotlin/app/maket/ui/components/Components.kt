@@ -859,8 +859,9 @@ fun TipBox(
     positionProvider: androidx.compose.ui.window.PopupPositionProvider,
     tooltip: @androidx.compose.runtime.Composable androidx.compose.material3.TooltipScope.() -> Unit,
     state: androidx.compose.material3.TooltipState,
+    modifier: Modifier = Modifier,
     content: @androidx.compose.runtime.Composable () -> Unit,
 ) {
-    if (LocalInMenu.current) content()
-    else androidx.compose.material3.TooltipBox(positionProvider = positionProvider, tooltip = tooltip, state = state, content = content)
+    if (LocalInMenu.current) androidx.compose.foundation.layout.Box(modifier) { content() }
+    else androidx.compose.material3.TooltipBox(positionProvider = positionProvider, tooltip = tooltip, state = state, modifier = modifier, content = content)
 }
