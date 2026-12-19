@@ -37,7 +37,7 @@ data class AppSettings(
     /** The prototype mode's first-steps card was closed. */
     val protoCoachDone: Boolean = false,
     /** Interface design: false = Material 3 (strict, calm), true = Material 3 Expressive. */
-    val expressiveUi: Boolean = false,
+    val expressiveUi: Boolean = true,
 )
 
 object Repository {

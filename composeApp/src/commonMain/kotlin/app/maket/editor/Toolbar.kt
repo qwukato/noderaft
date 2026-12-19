@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.widthIn
 import app.maket.ui.components.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.drawWithContent
@@ -139,38 +141,24 @@ fun Tool.hint(): String = when (this) {
 fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit, size: Dp = 48.dp) {
     val colors = MaterialTheme.colorScheme
     if (!app.maket.ui.theme.isExpressive) { M3ToolButton(icon, label, selected, onClick, size); return }
+    // M3 Expressive icon button in a toolbar: 48 dp target, 40 dp round container — filled with secondary
+    // container when selected; pressing squares the corners off (round → 12 dp) on the fast spatial spring
     val interaction = remember { MutableInteractionSource() }
-    val indicator by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 700f), label = "ind")
-    val fg by animateColorAsState(if (selected) colors.onPrimary else colors.onSurfaceVariant, Motion.effects(), label = "fg")
+    val pressed by interaction.collectIsPressedAsState()
+    val corner by androidx.compose.animation.core.animateDpAsState(if (pressed) 12.dp else 20.dp, Motion.fastSpatial(), label = "tbc")
+    val bg by animateColorAsState(if (selected) colors.secondaryContainer else Color.Transparent, Motion.effects(), label = "tbb")
+    val fg by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, Motion.effects(), label = "tbf")
     TooltipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
         tooltip = { PlainTooltip { Text(label) } },
         state = rememberTooltipState(),
     ) {
-        Box(
-            Modifier
-                .size(size)
-                .pressScale(interaction, 0.86f)
-                .clip(CircleShape)
-                .clickable(interactionSource = interaction, indication = ripple(bounded = true), onClick = {
-                    Haptics.play(Haptic.TICK)
-                    onClick()
-                }),
-            contentAlignment = Alignment.Center,
-        ) {
-            // M3 Expressive: the selected tool sits in a filled squircle that grows out of the icon
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Box(
-                Modifier
-                    .size(size)
-                    .graphicsLayer {
-                        scaleX = 0.5f + 0.5f * indicator
-                        scaleY = 0.5f + 0.5f * indicator
-                        alpha = indicator.coerceIn(0f, 1f)
-                    }
-                    .clip(RoundedCornerShape(size * (0.5f - 0.17f * indicator.coerceIn(0f, 1f))))
-                    .background(colors.primary)
-            )
-            Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(24.dp))
+                Modifier.size(40.dp).clip(RoundedCornerShape(corner)).background(bg)
+                    .clickable(interactionSource = interaction, indication = ripple()) { Haptics.play(Haptic.TICK); onClick() },
+                contentAlignment = Alignment.Center,
+            ) { Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(24.dp)) }
         }
     }
 }
@@ -357,36 +345,47 @@ fun BottomBar(
             }
         }
     }
+    // Expressive: "+" opens the M3 Expressive FAB menu (the FAB itself turns into its round, primary close button)
+    var fabMenu by remember { mutableStateOf(false) }
+    if (done) fabMenu = false
     val fab: @Composable (docked: Boolean) -> Unit = { docked ->
         val fabInteraction = remember { MutableInteractionSource() }
+        val menuMode = !docked && fabMenu
+        val open by androidx.compose.animation.core.animateFloatAsState(if (menuMode) 1f else 0f, Motion.fastSpatial(), label = "fabm")
+        Box {
+        if (!docked) {
+            fun center() = state.toWorld(state.canvasCenter())
+            fun lib(tab: Int) { fabMenu = false; state.libraryTab = tab; state.libraryOpen = true; state.dockOpen = false }
+            app.maket.ui.components.FabMenu(
+                fabMenu,
+                listOf(
+                    app.maket.ui.components.FabMenuEntry(Icons.Outlined.GridView, tr("All elements", "Все элементы")) { fabMenu = false; onInsert() },
+                    app.maket.ui.components.FabMenuEntry(Icons.Outlined.Image, tr("Image", "Изображение")) { fabMenu = false; onInsertImage() },
+                    app.maket.ui.components.FabMenuEntry(MaketIcons.Icons, tr("Icons", "Иконки")) { lib(2) },
+                    app.maket.ui.components.FabMenuEntry(MaketIcons.Star, tr("Shapes", "Фигуры")) { lib(1) },
+                    app.maket.ui.components.FabMenuEntry(MaketIcons.Components, tr("Components", "Компоненты")) { lib(0) },
+                    app.maket.ui.components.FabMenuEntry(MaketIcons.Frame, tr("Frame", "Фрейм")) { fabMenu = false; state.createAt(center(), Tool.FRAME) },
+                ),
+                onDismiss = { fabMenu = false },
+            )
+        }
         FloatingActionButton(
             onClick = {
                 Haptics.play(Haptic.CLICK)
                 when {
                     state.editingPathId != null -> state.finishPen()
                     showSelection -> state.clearSelection()
-                    else -> onInsert()
+                    docked -> onInsert()
+                    else -> fabMenu = !fabMenu
                 }
             },
-            containerColor = if (done) colors.primary else colors.primaryContainer,
-            contentColor = if (done) colors.onPrimary else colors.onPrimaryContainer,
+            containerColor = if (done || menuMode) colors.primary else colors.primaryContainer,
+            contentColor = if (done || menuMode) colors.onPrimary else colors.onPrimaryContainer,
             interactionSource = fabInteraction,
-            // Expressive: a cookie-shaped FAB (M3 Expressive shape set). Pressed, it turns by one lobe on the fast
-            // spatial spring (the size never changes); as "Done" it morphs into a circle
-            shape = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.shape else {
-                val pressed by fabInteraction.collectIsPressedAsState()
-                val round by androidx.compose.animation.core.animateFloatAsState(if (done) 1f else 0f, Motion.spatial(), label = "fabRound")
-                val turn by androidx.compose.animation.core.animateFloatAsState(if (pressed) 1f else 0f, Motion.fastSpatial(), label = "fabTurn")
-                app.maket.ui.components.PolarShape(
-                    app.maket.ui.components.UiShapes.morph(app.maket.ui.components.UiShapes.FabCookie, app.maket.ui.components.UiShapes.Circle, round.coerceIn(0f, 1f)),
-                    rotation = 45f * turn,
-                )
-            },
-            // Docked in the M3 bottom app bar the FAB sits flat in it; floating (Expressive) it keeps its lift
+            // M3 Expressive FAB beside a floating toolbar: the standard 56 dp FAB with 16 dp corners, level-3 lift;
+            // with its menu open it rounds into the circular close button
+            shape = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.shape else RoundedCornerShape(androidx.compose.ui.unit.lerp(16.dp, 28.dp, open.coerceIn(0f, 1f))),
             elevation = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.bottomAppBarFabElevation() else androidx.compose.material3.FloatingActionButtonDefaults.elevation(),
-            // Expressive: the cookie FAB matches the 64 dp floating toolbar beside it
-            // requiredSize: the bar beside it can never squeeze it out of round
-            modifier = if (docked) Modifier else Modifier.requiredSize(64.dp),
         ) {
             AnimatedContent(
                 targetState = done,
@@ -397,8 +396,10 @@ fun BottomBar(
                 label = "fab",
             ) { sel ->
                 if (sel) Icon(Icons.Outlined.Check, tr("Done", "Готово"))
-                else Icon(Icons.Outlined.Add, tr("Insert", "Добавить"))
+                // "+" turns into × as the menu opens
+                else Icon(Icons.Outlined.Add, tr("Insert", "Добавить"), Modifier.graphicsLayer { rotationZ = 135f * open })
             }
+        }
         }
     }
     if (!app.maket.ui.theme.isExpressive) {
@@ -415,11 +416,12 @@ fun BottomBar(
     }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints {
-            // Room for the 64 dp FAB and the gap, so the bar never takes the FAB's width
-            val maxBar = maxWidth - 64.dp - 12.dp
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(shape = app.maket.ui.theme.floatingBarShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 4.dp, modifier = Modifier.widthIn(max = maxBar).height(64.dp).then(swipeMod)) {
-                    barContent()
+            // M3 Expressive floating toolbar with FAB: a 64 dp full-round toolbar (surface container, level 3,
+            // 8 dp in from its ends) and the 56 dp FAB 8 dp beside it, both centred on one line
+            val maxBar = maxWidth - 56.dp - 8.dp
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(shape = CircleShape, color = colors.surfaceContainer, shadowElevation = 6.dp, modifier = Modifier.widthIn(max = maxBar).height(64.dp).then(swipeMod)) {
+                    Box(Modifier.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) { barContent() }
                 }
                 fab(false)
             }

@@ -129,21 +129,20 @@ fun MaketTheme(
         val family = appFontFamily()
         val base = Typography()
         fun TextStyle.f() = copy(fontFamily = family)
-        // Expressive: the emphasized type — headlines and titles larger and heavier (M3 Expressive emphasized styles)
-        val semi = androidx.compose.ui.text.font.FontWeight.SemiBold
+        // Expressive keeps the M3 type scale (sizes, line heights, tracking) and sets the headlines — screen and
+        // sheet titles — in the emphasized style (weight 500); everything else stays baseline
         val med = androidx.compose.ui.text.font.FontWeight.Medium
-        fun TextStyle.e(size: Float, weight: androidx.compose.ui.text.font.FontWeight) =
-            if (expressive) copy(fontSize = androidx.compose.ui.unit.TextUnit(size, androidx.compose.ui.unit.TextUnitType.Sp), fontWeight = weight, lineHeight = androidx.compose.ui.unit.TextUnit(size * 1.25f, androidx.compose.ui.unit.TextUnitType.Sp)) else this
+        fun TextStyle.e() = if (expressive) copy(fontWeight = med) else this
         Typography(
             displayLarge = base.displayLarge.f(),
             displayMedium = base.displayMedium.f(),
             displaySmall = base.displaySmall.f(),
-            headlineLarge = base.headlineLarge.f().e(34f, semi),
-            headlineMedium = base.headlineMedium.f().e(30f, semi),
-            headlineSmall = base.headlineSmall.f().e(26f, semi),
-            titleLarge = base.titleLarge.f().e(23f, semi),
-            titleMedium = base.titleMedium.f().e(17f, semi),
-            titleSmall = base.titleSmall.f().e(14f, semi),
+            headlineLarge = base.headlineLarge.f().e(),
+            headlineMedium = base.headlineMedium.f().e(),
+            headlineSmall = base.headlineSmall.f().e(),
+            titleLarge = base.titleLarge.f(),
+            titleMedium = base.titleMedium.f(),
+            titleSmall = base.titleSmall.f(),
             bodyLarge = base.bodyLarge.f(),
             bodyMedium = base.bodyMedium.f(),
             bodySmall = base.bodySmall.f(),

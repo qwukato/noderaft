@@ -178,13 +178,13 @@ fun SegmentedItem(
                 Icon(icon, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
                 Spacer(Modifier.width(16.dp))
             } else if (icon != null) {
-                // Expressive: the icon sits in a shape of the M3 Expressive set (cookie, clover, soft pentagon…) in one
-                // of the container tones; pressing the row morphs it toward a circle with a little turn
+                // Expressive list item: the leading icon in a 40 dp round container (the M3 list "avatar" slot),
+                // tinted by the container tones in turn as Android's own Expressive settings do
                 val idx = LocalSegmentIndex.current
                 val tones = listOf(colors.primaryContainer to colors.onPrimaryContainer, colors.secondaryContainer to colors.onSecondaryContainer, colors.tertiaryContainer to colors.onTertiaryContainer)
                 val (bgc, fgc) = tones[idx % tones.size]
-                ShapeAvatar(UiShapes.Avatars[idx % UiShapes.Avatars.size], bgc, pressed) {
-                    Icon(icon, null, Modifier.size(22.dp), tint = fgc)
+                Box(Modifier.size(40.dp).clip(CircleShape).background(bgc), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, Modifier.size(24.dp), tint = fgc)
                 }
                 Spacer(Modifier.width(16.dp))
             }
@@ -405,8 +405,8 @@ fun PixelTopBar(
     }
     val f = scroll.state.collapsedFraction.coerceIn(0f, 1f)
     val h = androidx.compose.ui.unit.lerp(expanded, collapsed, f)
-    // Expressive: the emphasized display style (heavier) for the big title
-    val big = MaterialTheme.typography.headlineLarge.copy(fontSize = 36.sp, lineHeight = 44.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+    // Expressive large flexible app bar: the title in display small (36/44)
+    val big = MaterialTheme.typography.displaySmall
     Box(Modifier.fillMaxWidth().background(container).statusBarsPadding().height(h)) {
         if (onBack != null) {
             Box(
@@ -591,6 +591,17 @@ fun SheetTabs(
 ) {
     val colors = MaterialTheme.colorScheme
     val e = app.maket.ui.theme.isExpressive
+    if (e) {
+        // Material 3 Expressive has no tab track: views switch with a connected button group (2 dp gaps, 8 dp
+        // inner corners; the chosen button fills with primary and rounds fully, a pressed one swells)
+        ConnectedToggle(
+            labels.mapIndexed { i, t -> badge(i).let { b -> if (b > 0) "$t $b" else t } },
+            selected, onSelect,
+            modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            icons = icons, height = 40.dp,
+        )
+        return
+    }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val style = MaterialTheme.typography.titleSmall
