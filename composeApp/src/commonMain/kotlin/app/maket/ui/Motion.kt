@@ -33,6 +33,12 @@ object Motion {
     /** Large surfaces: sheets, docks, panels — no overshoot in either scheme. */
     fun <T> smooth() = spring<T>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = if (expressive) 500f else 700f)
 
+    /** Big moves (a full-screen change): slow spatial. */
+    fun <T> slowSpatial() = if (expressive) spring<T>(dampingRatio = 0.8f, stiffness = 200f) else spring(dampingRatio = 0.9f, stiffness = 300f)
+
+    /** Slow colour / opacity (staggers, large fades). */
+    fun <T> slowEffects() = spring<T>(dampingRatio = 1f, stiffness = 800f)
+
     /** Color / opacity. */
     fun <T> effects() = spring<T>(dampingRatio = 1f, stiffness = 1600f)
 
@@ -42,21 +48,13 @@ object Motion {
     val intOffsetSmooth get() = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = if (expressive) 500f else 700f, visibilityThreshold = IntOffset(1, 1))
     val intOffsetSpatial get() = if (expressive) spring(dampingRatio = 0.8f, stiffness = 380f, visibilityThreshold = IntOffset(1, 1)) else spring(dampingRatio = 0.9f, stiffness = 700f, visibilityThreshold = IntOffset(1, 1))
     val intSizeSmooth get() = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = if (expressive) 500f else 700f, visibilityThreshold = IntSize(1, 1))
-    val intSizeSpatial get() = if (expressive) spring(dampingRatio = 0.85f, stiffness = 420f, visibilityThreshold = IntSize(1, 1)) else spring(dampingRatio = 0.9f, stiffness = 700f, visibilityThreshold = IntSize(1, 1))
+    val intSizeSpatial get() = if (expressive) spring(dampingRatio = 0.8f, stiffness = 380f, visibilityThreshold = IntSize(1, 1)) else spring(dampingRatio = 0.9f, stiffness = 700f, visibilityThreshold = IntSize(1, 1))
 }
 
-/** Expressive press feedback: squish on press, spring back with a little overshoot on release. */
-fun Modifier.pressScale(interaction: MutableInteractionSource, pressedScale: Float = 0.9f): Modifier = composed {
-    // The squish on press is Expressive motion; Material 3 answers a press with its ripple / state layer only
-    if (!app.maket.ui.theme.isExpressive) return@composed Modifier
-    val pressed by interaction.collectIsPressedAsState()
-    val s by animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = if (pressed) tween(90) else spring(dampingRatio = 0.45f, stiffness = 700f),
-        label = "press",
-    )
-    graphicsLayer {
-        scaleX = s
-        scaleY = s
-    }
-}
+/**
+ * Press feedback by scaling. Neither Material 3 nor M3 Expressive shrinks a component when pressed (M3 answers with
+ * the ripple / state layer, Expressive with a shape morph of the component itself), so this changes nothing; it is
+ * kept so call sites stay simple.
+ */
+@Suppress("UNUSED_PARAMETER")
+fun Modifier.pressScale(interaction: MutableInteractionSource, pressedScale: Float = 0.9f): Modifier = this

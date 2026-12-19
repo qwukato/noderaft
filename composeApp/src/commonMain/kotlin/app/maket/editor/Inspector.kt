@@ -15,6 +15,8 @@ import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.FormatStrikethrough
 import androidx.compose.material.icons.outlined.FormatUnderlined
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.ui.unit.sp
@@ -479,19 +481,24 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
 
 @Composable
 private fun PropertyTab(section: Section, node: Node, selected: Boolean, onClick: () -> Unit) {
+    // M3 Expressive standard button group (small, 40 dp): unselected buttons are round icon buttons on surface
+    // container high; the selected one fills with primary, shows its label and squares its corners (round → 12 dp);
+    // a pressed button squares off too. Shape and width move on the fast spatial spring, colour on fast effects.
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
-    val bg by animateColorAsState(if (selected) colors.secondaryContainer else colors.surfaceContainerHigh, Motion.effects(), label = "tabBg")
-    val fg by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, Motion.effects(), label = "tabFg")
+    val pressed by interaction.collectIsPressedAsState()
+    val r by animateDpAsState(if (selected || pressed) 12.dp else 20.dp, Motion.fastSpatial(), label = "tabR")
+    val bg by animateColorAsState(if (selected) colors.primary else colors.surfaceContainerHigh, Motion.fastEffects(), label = "tabBg")
+    val fg by animateColorAsState(if (selected) colors.onPrimary else colors.onSurfaceVariant, Motion.fastEffects(), label = "tabFg")
     Row(
         Modifier
-            .pressScale(interaction, 0.94f)
             .height(40.dp)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(r))
             .background(bg)
             .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick)
-            .animateContentSize(Motion.smooth())
-            .padding(horizontal = if (selected) 14.dp else 12.dp),
+            .animateContentSize(Motion.intSizeSpatial)
+            .semantics { contentDescription = section.title(node) }
+            .padding(horizontal = if (selected) 16.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val swatch = when (section) {
@@ -499,12 +506,8 @@ private fun PropertyTab(section: Section, node: Node, selected: Boolean, onClick
             Section.STROKE -> node.strokes.firstOrNull { it.visible }?.color
             else -> null
         }
-        if (swatch != null) {
-            ColorDot(swatch.toColor(), 18.dp)
-        } else {
-            Icon(section.icon(), section.title(node), Modifier.size(20.dp), tint = fg)
-        }
-        // M3 Expressive: only the selected tab spells out its name, the rest are icons — everything fits
+        if (swatch != null) ColorDot(swatch.toColor(), 20.dp, Modifier.padding(2.dp))
+        else Icon(section.icon(), null, Modifier.size(24.dp), tint = fg)
         if (selected) {
             Spacer(Modifier.width(8.dp))
             Text(section.title(node), style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)

@@ -384,7 +384,7 @@ fun BottomBar(
             interactionSource = fabInteraction,
             // M3 Expressive FAB beside a floating toolbar: the standard 56 dp FAB with 16 dp corners, level-3 lift;
             // with its menu open it rounds into the circular close button
-            shape = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.shape else RoundedCornerShape(androidx.compose.ui.unit.lerp(16.dp, 28.dp, open.coerceIn(0f, 1f))),
+            shape = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.shape else RoundedCornerShape(androidx.compose.ui.unit.lerp(16.dp, 28.dp, open.coerceIn(0f, 1f).let { it })),
             elevation = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.bottomAppBarFabElevation() else androidx.compose.material3.FloatingActionButtonDefaults.elevation(),
         ) {
             AnimatedContent(
@@ -396,8 +396,12 @@ fun BottomBar(
                 label = "fab",
             ) { sel ->
                 if (sel) Icon(Icons.Outlined.Check, tr("Done", "Готово"))
-                // "+" turns into × as the menu opens
-                else Icon(Icons.Outlined.Add, tr("Insert", "Добавить"), Modifier.graphicsLayer { rotationZ = 135f * open })
+                // Toggle FAB (FAB menu): "+" becomes × halfway through, the icon going from 24 to 20 dp
+                else Icon(
+                    if (open > 0.5f) Icons.Outlined.Close else Icons.Outlined.Add,
+                    if (menuMode) tr("Close", "Закрыть") else tr("Insert", "Добавить"),
+                    Modifier.size(androidx.compose.ui.unit.lerp(24.dp, 20.dp, open.coerceIn(0f, 1f))),
+                )
             }
         }
         }

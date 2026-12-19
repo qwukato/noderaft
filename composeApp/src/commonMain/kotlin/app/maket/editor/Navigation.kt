@@ -112,8 +112,7 @@ fun FrameChip(state: EditorState, f: app.maket.model.Node) {
  * down to "Прямоуг.").
  *
  * Material 3: a filled card (12 dp), 24 dp icon, ripple only.
- * Material 3 Expressive: a tonal card whose icon sits in a shape from the expressive set; pressing squeezes the card,
- * rounds its corners and morphs the shape (fast spatial spring with bounce).
+ * Material 3 Expressive: a filled card (16 dp) with the icon in a round tonal container.
  */
 @Composable
 private fun InsertTile(icon: ImageVector, label: String, index: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -121,14 +120,14 @@ private fun InsertTile(icon: ImageVector, label: String, index: Int, modifier: M
     val colors = MaterialTheme.colorScheme
     val e = app.maket.ui.theme.isExpressive
     val pressed by interaction.collectIsPressedAsState()
-    val r by androidx.compose.animation.core.animateDpAsState(if (e && pressed) 32.dp else if (e) 20.dp else 12.dp, Motion.fastSpatial(), label = "tileR")
-    val shape = RoundedCornerShape(r)
+    // Filled card: 12 dp (M3) / 16 dp (Expressive, large corners); a press answers with the ripple
+    val shape = RoundedCornerShape(if (e) 16.dp else 12.dp)
     Row(
         modifier
             .pressScale(interaction, 0.96f)
             .height(if (e) 64.dp else 56.dp)
             .clip(shape)
-            .background(if (e) colors.surfaceContainer else app.maket.ui.theme.fillColor())
+            .background(if (e) colors.surfaceContainerHigh else app.maket.ui.theme.fillColor())
             .combinedClickable(interactionSource = interaction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); onClick() })
             .padding(start = if (e) 12.dp else 16.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -136,8 +135,9 @@ private fun InsertTile(icon: ImageVector, label: String, index: Int, modifier: M
         if (e) {
             val tones = listOf(colors.primaryContainer to colors.onPrimaryContainer, colors.secondaryContainer to colors.onSecondaryContainer, colors.tertiaryContainer to colors.onTertiaryContainer)
             val (bg, fg) = tones[index % tones.size]
-            app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.Avatars[index % app.maket.ui.components.UiShapes.Avatars.size], bg, pressed, size = 40.dp) {
-                Icon(icon, null, Modifier.size(20.dp), tint = fg)
+            // The icon in a 40 dp round tonal container, as in the Expressive lists
+            Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(bg), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(24.dp), tint = fg)
             }
         } else Icon(icon, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
         Spacer(Modifier.width(12.dp))

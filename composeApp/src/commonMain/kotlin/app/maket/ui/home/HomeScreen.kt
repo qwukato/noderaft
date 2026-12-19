@@ -389,7 +389,7 @@ fun HomeScreen(
         }
 
         // M3 Expressive FAB menu open: a light scrim; a tap anywhere closes it
-        androidx.compose.animation.AnimatedVisibility(fabMenu, Modifier.fillMaxSize(), enter = fadeIn(Motion.effects()), exit = fadeOut(Motion.effects())) {
+        androidx.compose.animation.AnimatedVisibility(false, Modifier.fillMaxSize(), enter = fadeIn(Motion.effects()), exit = fadeOut(Motion.effects())) {
             Box(
                 Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { fabMenu = false },
@@ -970,8 +970,8 @@ private fun HomeNavBar(selected: Int, onSelect: (Int) -> Unit) {
 }
 
 /**
- * M3 Expressive (flexible) navigation bar: 64 dp, the active indicator springs open from the icon's width to a
- * 56 dp pill with a bounce, the icon gives a little hop, the label turns primary and emphasized.
+ * M3 Expressive (flexible) navigation bar: 64 dp, vertical items; the 56 × 32 dp active indicator opens from the
+ * icon on the fast spatial spring, the label (label medium) turns secondary.
  */
 @Composable
 private fun ExpressiveNavBar(selected: Int, onSelect: (Int) -> Unit) {
@@ -980,7 +980,8 @@ private fun ExpressiveNavBar(selected: Int, onSelect: (Int) -> Unit) {
         Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
             HomeDests.forEachIndexed { i, d ->
                 val on = i == selected
-                val p by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 700f), label = "nav")
+                // The active indicator opens from the icon to its 56 dp width on the fast spatial spring
+                val p by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, Motion.fastSpatial(), label = "nav")
                 val interaction = remember { MutableInteractionSource() }
                 Column(
                     Modifier.weight(1f).fillMaxHeight()
@@ -997,7 +998,7 @@ private fun ExpressiveNavBar(selected: Int, onSelect: (Int) -> Unit) {
                         androidx.compose.material3.BadgedBox(badge = { if (i == 2 && app.maket.data.Updates.available) androidx.compose.material3.Badge() }) {
                             Icon(
                                 if (on) d.selectedIcon else d.icon, null,
-                                Modifier.graphicsLayer { translationY = -2.dp.toPx() * kotlin.math.sin(p.coerceIn(0f, 1f) * kotlin.math.PI.toFloat()) },
+                                Modifier,
                                 tint = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant,
                             )
                         }
@@ -1005,7 +1006,6 @@ private fun ExpressiveNavBar(selected: Int, onSelect: (Int) -> Unit) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         d.label(), style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                         color = if (on) colors.secondary else colors.onSurfaceVariant, maxLines = 1,
                     )
                 }
@@ -1077,8 +1077,8 @@ private fun HomeFab(
     ) {
         val colors = MaterialTheme.colorScheme
         val e = app.maket.ui.theme.isExpressive
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (e) FabMenuItems(menuOpen, onPick, onMore)
+        Box {
+            if (e) FabMenu(menuOpen, onPick, onMore, onDismiss = onClick)
             // Own extended FAB: the label folds with one critically damped spring (no overshoot, no jump in height).
             // Expressive FAB menu: opening, it morphs into a round primary close button (shape, colour, icon turn)
             val open by androidx.compose.animation.core.animateFloatAsState(if (menuOpen) 1f else 0f, Motion.fastSpatial(), label = "fabm")
@@ -1092,10 +1092,14 @@ private fun HomeFab(
                 color = bg, contentColor = fg,
                 shadowElevation = 6.dp,
                 interactionSource = interaction,
-                modifier = if (e) Modifier.pressScale(interaction, 0.92f) else Modifier,
+                modifier = Modifier,
             ) {
                 Row(Modifier.height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Add, tr("New design", "Новый дизайн"), Modifier.graphicsLayer { rotationZ = 135f * open })
+                    // Toggle FAB: "+" becomes × halfway, shrinking 24 → 20 dp
+                    Icon(
+                        if (open > 0.5f) Icons.Outlined.Close else Icons.Outlined.Add, tr("New design", "Новый дизайн"),
+                        Modifier.size(androidx.compose.ui.unit.lerp(24.dp, 20.dp, open.coerceIn(0f, 1f))),
+                    )
                     AnimatedVisibility(
                         expanded && !menuOpen,
                         enter = androidx.compose.animation.expandHorizontally(fold, expandFrom = Alignment.Start) + fadeIn(androidx.compose.animation.core.tween(160, delayMillis = 60)),
@@ -1112,52 +1116,22 @@ private fun HomeFab(
     }
 }
 
-/**
- * M3 Expressive FAB menu: up to six large pill items stacked over the FAB, in primary container. They pop up one after
- * another from the FAB (scale + fade on the expressive spring), last item first.
- */
+/** The M3 Expressive FAB menu of the home screen: quick starts and "All templates". */
 @Composable
-private fun FabMenuItems(open: Boolean, onPick: (DocTemplate) -> Unit, onMore: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val items: List<Triple<androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit>> = listOf(
-        Triple(Icons.Outlined.GridView, tr("All templates", "Все шаблоны"), onMore),
-        Triple(Icons.Outlined.Slideshow, tr("Presentation", "Презентация")) { DocTemplates.firstOrNull { it.kind == app.maket.model.TemplateKind.SLIDES }?.let(onPick) },
-        Triple(Icons.Outlined.CropPortrait, tr("Story", "Сторис")) { DocTemplates.firstOrNull { it.kind == app.maket.model.TemplateKind.STORY }?.let(onPick) },
-        Triple(Icons.Outlined.CropSquare, tr("Social post", "Пост")) { DocTemplates.firstOrNull { it.kind == app.maket.model.TemplateKind.POST }?.let(onPick) },
-        Triple(Icons.Outlined.PhoneAndroid, tr("Phone", "Телефон")) { DocTemplates.firstOrNull { it.kind == app.maket.model.TemplateKind.PHONE }?.let(onPick) },
-        Triple(Icons.Outlined.Gesture, tr("Blank canvas", "Пустой холст")) { DocTemplates.firstOrNull { it.kind == app.maket.model.TemplateKind.BLANK }?.let(onPick) },
+private fun FabMenu(open: Boolean, onPick: (DocTemplate) -> Unit, onMore: () -> Unit, onDismiss: () -> Unit) {
+    fun kind(k: app.maket.model.TemplateKind) { DocTemplates.firstOrNull { it.kind == k }?.let(onPick) }
+    app.maket.ui.components.FabMenu(
+        open,
+        listOf(
+            app.maket.ui.components.FabMenuEntry(Icons.Outlined.GridView, tr("All templates", "Все шаблоны"), onMore),
+            app.maket.ui.components.FabMenuEntry(Icons.Outlined.Slideshow, tr("Presentation", "Презентация")) { kind(app.maket.model.TemplateKind.SLIDES) },
+            app.maket.ui.components.FabMenuEntry(Icons.Outlined.CropPortrait, tr("Story", "Сторис")) { kind(app.maket.model.TemplateKind.STORY) },
+            app.maket.ui.components.FabMenuEntry(Icons.Outlined.CropSquare, tr("Social post", "Пост")) { kind(app.maket.model.TemplateKind.POST) },
+            app.maket.ui.components.FabMenuEntry(Icons.Outlined.PhoneAndroid, tr("Phone", "Телефон")) { kind(app.maket.model.TemplateKind.PHONE) },
+            app.maket.ui.components.FabMenuEntry(Icons.Outlined.Gesture, tr("Blank canvas", "Пустой холст")) { kind(app.maket.model.TemplateKind.BLANK) },
+        ),
+        onDismiss = onDismiss,
     )
-    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-        items.forEachIndexed { i, (icon, label, action) ->
-            // Nearest the FAB appears first
-            val order = items.lastIndex - i
-            AnimatedVisibility(
-                open,
-                enter = fadeIn(androidx.compose.animation.core.tween(120, delayMillis = order * 30)) +
-                    androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 800f), initialScale = 0.4f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)) +
-                    androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 600f), expandFrom = Alignment.Bottom),
-                exit = fadeOut(androidx.compose.animation.core.tween(90)) +
-                    androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(120), targetScale = 0.6f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)) +
-                    androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(160), shrinkTowards = Alignment.Bottom),
-            ) {
-                val interaction = remember { MutableInteractionSource() }
-                androidx.compose.material3.Surface(
-                    onClick = { Haptics.play(Haptic.CLICK); action() },
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    color = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
-                    shadowElevation = 3.dp,
-                    interactionSource = interaction,
-                    modifier = Modifier.pressScale(interaction, 0.94f),
-                ) {
-                    Row(Modifier.height(56.dp).padding(start = 20.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(icon, null, Modifier.size(24.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable

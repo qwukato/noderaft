@@ -141,7 +141,7 @@ fun DropdownMenu(
             closing[0] = false
             shown = true
             // Material 3: a gentle, critically damped grow. Expressive: the same grow with a small springy overshoot
-            progress.animateTo(1f, if (app.maket.ui.Motion.expressive) spring(dampingRatio = 0.78f, stiffness = 420f) else spring(dampingRatio = 1f, stiffness = 500f))
+            progress.animateTo(1f, if (app.maket.ui.Motion.expressive) spring(dampingRatio = 0.8f, stiffness = 380f) else spring(dampingRatio = 1f, stiffness = 500f))
         } else if (shown) {
             closing[0] = true
             progress.animateTo(0f, tween(160, easing = androidx.compose.animation.core.FastOutLinearInEasing))
@@ -164,7 +164,7 @@ fun DropdownMenu(
         Surface(
             shape = if (e) shape else MaterialTheme.shapes.extraSmall,
             color = if (e) containerColor else MaterialTheme.colorScheme.surfaceContainer,
-            shadowElevation = 3.dp, tonalElevation = if (e) 2.dp else 0.dp,
+            shadowElevation = 3.dp,
             modifier = Modifier.padding(4.dp).graphicsLayer {
                 val p = progress.value
                 transformOrigin = origin[0]

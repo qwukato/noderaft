@@ -474,32 +474,15 @@ fun ModeTabs(state: EditorState, modifier: Modifier = Modifier) {
         }
         return
     }
-    BoxWithConstraints(
-        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp)
-            .height(48.dp).clip(CircleShape).background(colors.surfaceContainerHighest).padding(4.dp),
-    ) {
-        val half = maxWidth / 2
-        val x by animateDpAsState(if (state.prototypeMode) half else 0.dp, Motion.fastSpatial(), label = "tab")
-        Box(Modifier.offset(x = x).width(half).fillMaxSize().clip(CircleShape).background(colors.primary))
-        Row(Modifier.fillMaxSize()) {
-            listOf(false to (tr("Design", "Дизайн") to Icons.Outlined.Tune), true to (tr("Prototype", "Прототип") to Icons.Outlined.TouchApp)).forEach { (proto, p) ->
-                val on = state.prototypeMode == proto
-                val fg by animateColorAsState(if (on) colors.onPrimary else colors.onSurfaceVariant, label = "tf")
-                Box(Modifier.weight(1f).fillMaxSize()) { Tip(if (proto) tr("Prototype · Alt+9", "Прототип · Alt+9") else tr("Design · Alt+8", "Дизайн · Alt+8")) {
-                    Row(
-                        Modifier.fillMaxSize().clip(CircleShape)
-                            .clickable { if (!on) { Haptics.play(Haptic.TICK); state.setPrototypeMode(proto) } },
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(p.second, null, Modifier.size(18.dp), tint = fg)
-                        Spacer(Modifier.width(8.dp))
-                        Text(p.first, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
-                    }
-                } }
-            }
-        }
-    }
+    // Material 3 Expressive: a connected button group (no sliding track)
+    app.maket.ui.components.ConnectedToggle(
+        listOf(tr("Design", "Дизайн"), tr("Prototype", "Прототип")),
+        if (state.prototypeMode) 1 else 0,
+        { state.setPrototypeMode(it == 1) },
+        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
+        icons = listOf(Icons.Outlined.Tune, Icons.Outlined.TouchApp),
+        height = 40.dp,
+    )
 }
 
 /** Switches between designing and prototyping. */

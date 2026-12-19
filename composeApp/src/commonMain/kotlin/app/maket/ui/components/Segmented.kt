@@ -510,8 +510,8 @@ fun TonalChip(
     val p by androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, app.maket.ui.Motion.fastSpatial(), label = "chip")
     val bg by animateColorAsState(if (selected) c.secondaryContainer else Color.Transparent, app.maket.ui.Motion.effects(), label = "chipbg")
     val fg by animateColorAsState(if (selected) c.onSecondaryContainer else c.onSurfaceVariant, app.maket.ui.Motion.effects(), label = "chipfg")
-    // Material 3: 8 dp chips. Expressive: a chosen chip rounds into a pill on the spatial spring (shape morph)
-    val r = if (e) androidx.compose.ui.unit.lerp(8.dp, 16.dp, p.coerceIn(0f, 1f)) else 8.dp
+    // Chips have 8 dp corners in both Material 3 and M3 Expressive
+    val r = 8.dp
     val shape = RoundedCornerShape(r)
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg) {
         Row(
