@@ -23,7 +23,7 @@ import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.graphics.shapes.CornerRounding
 import androidx.graphics.shapes.RoundedPolygon
-import androidx.graphics.shapes.TransformResult
+
 import androidx.graphics.shapes.circle
 import androidx.graphics.shapes.rectangle
 import androidx.graphics.shapes.star
@@ -46,7 +46,7 @@ object M3ShapeDefs {
 
     private fun RoundedPolygon.transformed(matrix: Matrix): RoundedPolygon = transformed { x, y ->
         val p = matrix.map(Offset(x, y))
-        TransformResult(p.x, p.y)
+        androidx.collection.FloatFloatPair(p.x, p.y)
     }
 
         fun circle(numVertices: Int = 10): RoundedPolygon {
