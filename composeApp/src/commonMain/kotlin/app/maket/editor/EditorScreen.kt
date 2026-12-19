@@ -944,10 +944,12 @@ private fun CheckItem(label: String, checked: Boolean, onChange: (Boolean) -> Un
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            androidx.compose.animation.AnimatedVisibility(checked, enter = fadeIn(Motion.fastEffects()) + scaleIn(Motion.fastEffects(), initialScale = 0.6f), exit = fadeOut(Motion.fastEffects())) {
-                Icon(Icons.Outlined.Check, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            // A fixed 24 dp slot: the check fades in and out inside it, so the row never changes width
+            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.animation.AnimatedVisibility(checked, enter = fadeIn(Motion.fastEffects()) + scaleIn(Motion.fastEffects(), initialScale = 0.6f), exit = fadeOut(Motion.fastEffects()) + scaleOut(Motion.fastEffects(), targetScale = 0.6f)) {
+                    Icon(Icons.Outlined.Check, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            if (!checked) Spacer(Modifier.size(24.dp))
             Spacer(Modifier.width(12.dp))
             Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
         }

@@ -312,17 +312,6 @@ fun HomeScreen(
                             }
                         }
                     }
-                    androidx.compose.material3.PrimaryTabRow(selectedTabIndex = homeView, containerColor = app.maket.ui.theme.pageColor()) {
-                        listOf(tr("My files", "Мои файлы"), tr("Templates", "Шаблоны")).forEachIndexed { i, label ->
-                            androidx.compose.material3.Tab(
-                                selected = homeView == i,
-                                onClick = { if (homeView != i) { Haptics.play(Haptic.TICK); homeView = i } },
-                                text = { Text(label, maxLines = 1) },
-                                selectedContentColor = MaterialTheme.colorScheme.primary,
-                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
                 } else
                 app.maket.ui.components.PixelTopBar("Noderaft", null, scroll) {
                     app.maket.ui.components.Tip(tr("Search files", "Поиск файлов")) { IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, tr("Search files", "Поиск файлов")) } }
@@ -355,7 +344,7 @@ fun HomeScreen(
                     )
                 }
                 val m3 = !expressiveNow
-                if (m3 && homeView == 1) {
+                if (false) {
                     // Templates view: every template as a card in the grid
                     items(DocTemplates.size, key = { "tpl$it" }) { i ->
                         val t = DocTemplates[i]
@@ -372,16 +361,17 @@ fun HomeScreen(
                         }
                     }
                 }
-                if (!m3) item(span = { GridItemSpan(maxLineSpan) }, key = "createTitle") {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "createTitle") {
                     SectionTitle(tr("Start a new design", "Новый дизайн"))
                 }
-                if (!m3) item(span = { GridItemSpan(maxLineSpan) }, key = "templates") {
-                    TemplateCarousel { t -> Haptics.play(Haptic.CLICK); onCreate(t) }
+                item(span = { GridItemSpan(maxLineSpan) }, key = "templates") {
+                    if (m3) M3TemplateRow { t -> Haptics.play(Haptic.CLICK); onCreate(t) }
+                    else TemplateCarousel { t -> Haptics.play(Haptic.CLICK); onCreate(t) }
                 }
-                if (!m3 || homeView == 0) {
+                run {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "recentTitle") {
                     Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (m3) tr("Files", "Файлы") else tr("Your files", "Ваши файлы"), style = if (m3) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                        Text(tr("Your files", "Ваши файлы"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
                         if (docs.size > 1) {
                             // Sorting as a small connected toggle
                             Box(Modifier.width(184.dp)) {
@@ -525,6 +515,27 @@ private fun SectionTitle(text: String) {
 }
 
 // ------------------------------------------------------------------ templates (M3 carousel)
+
+/**
+ * Material 3: templates as a horizontally scrolling row of filled cards (12 dp corners, surface container), the
+ * preview on top and its name and size below — the plain M3 card row, without the Expressive carousel masks.
+ */
+@Composable
+private fun M3TemplateRow(onPick: (DocTemplate) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        items(DocTemplates.size) { i ->
+            val t = DocTemplates[i]
+            Column(Modifier.width(160.dp).clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer).clickable { onPick(t) }) {
+                Box(Modifier.fillMaxWidth().height(148.dp), contentAlignment = Alignment.Center) { TemplatePreview(t.kind) }
+                Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 14.dp)) {
+                    Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(t.subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun TemplateCarousel(onPick: (DocTemplate) -> Unit) {
