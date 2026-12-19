@@ -241,9 +241,13 @@ private fun MaterialIconsTab(state: EditorState, query: String, compact: Boolean
     // Bundled icons (Material Icons) have Rounded and Sharp only filled; unfilled = Outlined
     val bundledStyle = if (!fill) 0 else when (family) { 1 -> 2; 2 -> 3; else -> 1 }
     val bundledExact = fill || family == 0
+    // Google's categories (like fonts.google.com/icons and the iOS tab): a chip row; searching looks through names
+    // and Google's tags across every category
+    var cat by remember { mutableStateOf(0) }
+    val searching = query.isNotBlank()
     val online = if (MaterialSymbols.state == 2) {
-        val qq = query.trim().lowercase().replace(" ", "_")
-        MaterialSymbols.names.filter { qq.isEmpty() || qq in it }.take(if (qq.isEmpty()) 120 else 300)
+        if (searching) MaterialSymbolIndex.search(query).take(400)
+        else MaterialSymbolIndex.categories[cat].names
     } else emptyList()
     // Fetch the full Material Symbols list right away, so every style/fill combination is available
     LaunchedEffect(Unit) { if (MaterialSymbols.state == 0) MaterialSymbols.loadNames() }
@@ -261,6 +265,16 @@ private fun MaterialIconsTab(state: EditorState, query: String, compact: Boolean
                 fill, { Haptics.play(Haptic.TICK); fill = !fill },
                 label = { Text(tr("Fill", "Заливка"), maxLines = 1, softWrap = false) },
             )
+        }
+        if (!searching && MaterialSymbols.state == 2) {
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(MaterialSymbolIndex.categories.size) { i ->
+                    app.maket.ui.components.TonalChip(i == cat, { Haptics.play(Haptic.TICK); cat = i }, label = { Text(MaterialSymbolIndex.categories[i].title, maxLines = 1, softWrap = false) })
+                }
+            }
         }
         if (swapping) {
             Text(
@@ -288,7 +302,11 @@ private fun MaterialIconsTab(state: EditorState, query: String, compact: Boolean
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.padding(top = 12.dp)) {
-                    Header(tr("All Material Symbols", "Все Material Symbols"))
+                    Header(
+                        if (MaterialSymbols.state != 2) tr("All Material Symbols", "Все Material Symbols")
+                        else if (searching) tr("Found · ${online.size}", "Найдено · ${online.size}")
+                        else MaterialSymbolIndex.categories[cat].title + " · ${online.size}",
+                    )
                     when (MaterialSymbols.state) {
                         0, 3 -> {
                             Text(

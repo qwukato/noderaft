@@ -496,7 +496,7 @@ private fun ShapesGrid(state: EditorState, query: String, compact: Boolean, onCl
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Text(
-                tr("Material 3 Expressive shapes. Corner count, depth and rounding stay editable in Properties → Shape.", "Фигуры Material 3 Expressive. Число углов, глубину и скругления можно менять в «Свойства → Форма»."),
+                tr("The 35 Material 3 Expressive shapes, built from Google's own definitions. They land as vector paths you can edit point by point.", "35 фигур Material 3 Expressive по определениям Google. Вставляются как векторы — их можно править по точкам."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             )
         }
