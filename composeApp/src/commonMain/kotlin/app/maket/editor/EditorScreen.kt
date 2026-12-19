@@ -275,16 +275,14 @@ fun EditorScreen(
     fun importSvgFile() {
         scope.launch {
             val f = app.maket.platform.pickAnyFile(listOf("image/svg+xml", "text/xml", "application/xml", "text/plain")) ?: return@launch
-            val text = f.second.decodeToString()
-            if (!looksLikeSvg(text)) state.toast(tr("This file isn’t an SVG", "Это не SVG-файл"))
-            else state.importSvgText(text, f.first)
+            state.importMarkup(f.second.decodeToString(), f.first)
         }
     }
 
     fun pasteSvg() {
         val t = systemClipboard.getText()?.text
-        if (t != null && looksLikeSvg(t)) state.importSvgText(t, "SVG")
-        else state.toast(tr("No SVG code in the clipboard", "В буфере обмена нет SVG-кода"))
+        if (t != null && xmlKind(t) != XmlKind.UNKNOWN) state.importMarkup(t, if (xmlKind(t) == XmlKind.SVG) "SVG" else "XML")
+        else state.toast(tr("No SVG or XML code in the clipboard", "В буфере обмена нет кода SVG или XML"))
     }
 
     PlatformBackHandler(enabled = !state.presenting) {

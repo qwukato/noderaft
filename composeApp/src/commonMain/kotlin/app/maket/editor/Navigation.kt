@@ -283,8 +283,8 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
             // Import and page actions
             Spacer(Modifier.height(if (e) 24.dp else 8.dp))
             app.maket.ui.components.SegmentedGroup(title = tr("More", "Ещё")) {
-                item { app.maket.ui.components.SegmentedItem(tr("SVG file", "SVG-файл"), supporting = tr("Imported as editable layers", "Станет редактируемыми слоями"), icon = androidx.compose.material.icons.Icons.Outlined.UploadFile, onClick = { Haptics.play(Haptic.CLICK); done { onImportSvg() } }) }
-                item { app.maket.ui.components.SegmentedItem(tr("Paste SVG", "Вставить SVG"), supporting = tr("Code copied from Figma or an icon site", "Код из Figma или с сайта иконок"), icon = androidx.compose.material.icons.Icons.Outlined.ContentPaste, onClick = { Haptics.play(Haptic.CLICK); done { onPasteSvg() } }) }
+                item { app.maket.ui.components.SegmentedItem(tr("SVG or XML file", "Файл SVG или XML"), supporting = tr("SVG, Android vector drawable or layout — as editable layers", "SVG, вектор или разметка Android — редактируемыми слоями"), icon = androidx.compose.material.icons.Icons.Outlined.UploadFile, onClick = { Haptics.play(Haptic.CLICK); done { onImportSvg() } }) }
+                item { app.maket.ui.components.SegmentedItem(tr("Paste SVG or XML", "Вставить SVG или XML"), supporting = tr("Code from Figma, an icon site or Android Studio", "Код из Figma, с сайта иконок или из Android Studio"), icon = androidx.compose.material.icons.Icons.Outlined.ContentPaste, onClick = { Haptics.play(Haptic.CLICK); done { onPasteSvg() } }) }
                 item { app.maket.ui.components.SegmentedItem(tr("New page", "Новая страница"), icon = androidx.compose.material.icons.Icons.Outlined.PostAdd, onClick = { Haptics.play(Haptic.CLICK); done { state.addPage() } }) }
             }
             Spacer(Modifier.height(24.dp))

@@ -2632,6 +2632,34 @@ class EditorState(initial: Document) {
         return true
     }
 
+    /** SVG, an Android vector drawable or an Android layout file: each lands as editable layers. */
+    fun importMarkup(text: String, name: String): Boolean = when (xmlKind(text)) {
+        XmlKind.SVG -> importSvgText(text, name)
+        XmlKind.VECTOR -> vectorDrawableToSvg(text)?.let { importSvgText(it, name.removeSuffix(".xml")) } ?: run { toast(tr("Couldn’t read this vector", "Не удалось прочитать вектор")); false }
+        XmlKind.LAYOUT -> importLayoutXml(text, name.removeSuffix(".xml"))
+        XmlKind.UNKNOWN -> { toast(tr("This isn’t SVG or Android XML", "Это не SVG и не XML-разметка Android")); false }
+    }
+
+    private fun importLayoutXml(xml: String, name: String): Boolean {
+        val res = importAndroidLayout(xml, name) ?: run {
+            toast(tr("Couldn’t read this layout", "Не удалось прочитать разметку"))
+            return false
+        }
+        val c = toWorld(canvasCenter())
+        val dx = pixel(c.x - res.width / 2f)
+        val dy = pixel(c.y - res.height / 2f)
+        val moved = res.nodes.map { n -> n.copy(x = n.x + dx, y = n.y + dy) }
+        checkpoint()
+        commit(nodes + moved, record = false)
+        val root = moved.first { it.parentId == null }
+        selection = setOf(root.id)
+        tool = Tool.SELECT
+        if (res.width * scale > canvasSize.width * 0.9f || res.height * scale > canvasSize.height * 0.9f) zoomToSelection()
+        Haptics.play(Haptic.CONFIRM)
+        notice = Notice(tr("Layout imported", "Разметка импортирована"), tr("${moved.size - 1} layers · auto layout", "Слоёв: ${moved.size - 1} · автолейаут"))
+        return true
+    }
+
     /** Set before picking a photo: it becomes this layer's fill instead of a new layer. */
     var imageFillTarget: String? = null
     /** Opens the photo picker (set by the screen). */
