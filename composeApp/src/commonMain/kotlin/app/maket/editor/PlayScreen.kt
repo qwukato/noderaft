@@ -1812,8 +1812,8 @@ private fun PlayControls(
         androidx.compose.animation.AnimatedVisibility(
             devOpen,
             // Opens downward in place (the default grows out of a corner, so it looked like it flew in from the side)
-            enter = androidx.compose.animation.expandVertically(app.maket.ui.Motion.intSizeSpatial, expandFrom = androidx.compose.ui.Alignment.Top) + androidx.compose.animation.fadeIn(app.maket.ui.Motion.effects()),
-            exit = androidx.compose.animation.shrinkVertically(app.maket.ui.Motion.intSizeSmooth, shrinkTowards = androidx.compose.ui.Alignment.Top) + androidx.compose.animation.fadeOut(app.maket.ui.Motion.fastEffects()),
+            enter = androidx.compose.animation.expandVertically(app.maket.ui.Motion.intSizeSpatial, clip = false, expandFrom = androidx.compose.ui.Alignment.Top) + androidx.compose.animation.fadeIn(app.maket.ui.Motion.effects()),
+            exit = androidx.compose.animation.shrinkVertically(app.maket.ui.Motion.intSizeSmooth, clip = false, shrinkTowards = androidx.compose.ui.Alignment.Top) + androidx.compose.animation.fadeOut(app.maket.ui.Motion.fastEffects()),
         ) {
             Column { DeviceItems(device) { more = false; onDevice(it) } }
         }

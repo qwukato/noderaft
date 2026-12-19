@@ -121,10 +121,8 @@ fun MaketTheme(
     val base0 = (if (dynamic) dynamicColorScheme(dark) else null) ?: if (dark) LavenderDark else LavenderLight
     // Expressive: chosen things stand out — the secondary container (selected chips, tabs, toggles, nav indicator)
     // is pulled toward the primary colour instead of the pale lilac, with the primary's own on-colour for contrast
-    val scheme = if (!expressive) base0 else base0.copy(
-        secondaryContainer = androidx.compose.ui.graphics.lerp(base0.primaryContainer, base0.primary, if (dark) 0.14f else 0.3f),
-        onSecondaryContainer = base0.onPrimaryContainer,
-    )
+    // Both designs use the scheme's own tones (no darkened containers)
+    val scheme = base0
     val typography = remember(expressive) {
         val family = appFontFamily()
         val base = Typography()

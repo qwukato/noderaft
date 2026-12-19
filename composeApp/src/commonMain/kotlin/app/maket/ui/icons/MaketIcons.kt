@@ -1,6 +1,18 @@
 package app.maket.ui.icons
 
 import androidx.compose.material.icons.Icons as MI
+import androidx.compose.material.icons.filled.NearMe
+import androidx.compose.material.icons.filled.PanTool
+import androidx.compose.material.icons.filled.Square
+import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Polyline
+import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.HighlightAlt
+import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.outlined.AlignHorizontalLeft
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -89,4 +101,24 @@ object MaketIcons {
     val BoolSubtract: ImageVector get() = MI.Outlined.JoinLeft
     val BoolIntersect: ImageVector get() = MI.Outlined.JoinInner
     val BoolExclude: ImageVector get() = MI.Outlined.JoinRight
+}
+
+/**
+ * The filled form of an outlined Material icon, as Material shows a chosen destination or tool (outlined → filled);
+ * icons without a filled form stay as they are.
+ */
+fun ImageVector.filledForm(): ImageVector = when (name) {
+    MI.Outlined.NearMe.name -> MI.Filled.NearMe
+    MI.Outlined.PanTool.name -> MI.Filled.PanTool
+    MI.Outlined.CropSquare.name -> MI.Filled.Square
+    MI.Outlined.Circle.name -> MI.Filled.Circle
+    MI.Outlined.StarOutline.name -> MI.Filled.Star
+    MI.Outlined.Polyline.name -> MI.Filled.Polyline
+    MI.Outlined.Draw.name -> MI.Filled.Draw
+    MI.Outlined.Image.name -> MI.Filled.Image
+    MI.Outlined.Layers.name -> MI.Filled.Layers
+    MI.Outlined.HighlightAlt.name -> MI.Filled.HighlightAlt
+    MI.Outlined.Widgets.name -> MI.Filled.Widgets
+    MI.Outlined.Gesture.name -> MI.Filled.Gesture
+    else -> this
 }

@@ -371,7 +371,10 @@ private fun SymbolTile(name: String, style: Int, fill: Boolean, onPick: (Path) -
                     scale(k, k, Offset.Zero) { drawPath(p, tint) }
                 }
             } else if (!failed) {
-                app.maket.ui.components.Busy(Modifier, 16.dp)
+                // Skeleton while the symbol downloads
+                androidx.compose.foundation.layout.Box(
+                    with(app.maket.ui.components.ShimmerScope) { Modifier.size(28.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(colors.surfaceContainerHighest).shimmerHere() },
+                )
             }
         }
         TileLabel(name.replace('_', ' '))

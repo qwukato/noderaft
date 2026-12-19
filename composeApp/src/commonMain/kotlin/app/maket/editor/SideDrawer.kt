@@ -57,7 +57,8 @@ class SideDrawerState(private val scope: CoroutineScope) {
 
     // Material 3: critically damped (a plain glide). Expressive: the default spatial spring, a little overshoot
     // A large surface: glides in critically damped in both designs (no bounce)
-    private val motion get() = spring<Float>(dampingRatio = 1f, stiffness = 520f)
+    // A tiny visibility threshold: the default (1 %) ends the glide with a visible snap of a few dp
+    private val motion get() = spring<Float>(dampingRatio = 1f, stiffness = 520f, visibilityThreshold = 0.0005f)
 
     suspend fun open() = progress.animateTo(1f, motion)
     suspend fun close() = progress.animateTo(0f, motion)

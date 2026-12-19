@@ -149,6 +149,7 @@ import app.maket.ui.Motion
 import app.maket.ui.components.ConfirmDialog
 import app.maket.ui.components.RenameDialog
 import app.maket.ui.pressScale
+import app.maket.ui.components.shimmer
 import app.maket.ui.theme.MaketLogo
 import app.maket.ui.theme.MaketMark
 import app.maket.ui.tr
@@ -169,6 +170,8 @@ fun HomeScreen(
     settings: app.maket.data.AppSettings,
     onSettingsChange: (app.maket.data.AppSettings) -> Unit,
     onFilesChanged: () -> Unit = {},
+    /** The file being opened: its card shimmers (skeleton) until the editor is up. */
+    opening: String? = null,
 ) {
     var trash by remember { mutableStateOf(false) }
     var nearby by remember { mutableStateOf(false) }
@@ -326,6 +329,7 @@ fun HomeScreen(
                         DocCard(
                             meta = meta,
                             doc = thumbs[meta.id],
+                            loading = opening == meta.id,
                             onOpen = { Haptics.play(Haptic.CLICK); onOpen(meta.id) },
                             onRename = { renaming = meta },
                             onDuplicate = { onDuplicate(meta.id) },
@@ -727,6 +731,7 @@ private fun TemplatePreview(kind: TemplateKind) {
 private fun DocCard(
     meta: DocumentMeta, doc: Document?, onOpen: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit,
     selecting: Boolean = false, picked: Boolean = false, onToggle: () -> Unit = {}, onStartSelect: () -> Unit = {},
+    loading: Boolean = false,
 ) {
     var menu by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
@@ -739,6 +744,7 @@ private fun DocCard(
             .fillMaxWidth()
             .pressScale(interaction, 0.97f)
             .card(RoundedCornerShape(24.dp), colors.surfaceBright, color = if (picked) cardBg else null)
+            .then(Modifier.shimmer(loading))
             .onRightClick { if (!selecting) menu = true }
             .combinedClickable(
                 interactionSource = interaction,
@@ -750,7 +756,9 @@ private fun DocCard(
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.1f)) {
             Box(
-                Modifier.fillMaxSize().padding(inset).clip(app.maket.ui.theme.rounded(16.dp, 8.dp)).background(colors.surfaceContainerHighest),
+                // Until its preview is ready the preview area is a skeleton
+                Modifier.fillMaxSize().padding(inset).clip(app.maket.ui.theme.rounded(16.dp, 8.dp)).background(colors.surfaceContainerHighest)
+                    .then(Modifier.shimmer(doc == null)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (doc != null) Thumbnail(doc) else MaketMark(28.dp, colors.outlineVariant)
@@ -1004,11 +1012,9 @@ private fun ExpressiveNavBar(selected: Int, onSelect: (Int) -> Unit) {
                         contentAlignment = Alignment.Center,
                     ) {
                         androidx.compose.material3.BadgedBox(badge = { if (i == 2 && app.maket.data.Updates.available) androidx.compose.material3.Badge() }) {
-                            Icon(
-                                if (on) d.selectedIcon else d.icon, null,
-                                Modifier,
-                                tint = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                            )
+                            androidx.compose.animation.Crossfade(on, animationSpec = Motion.fastEffects(), label = "navi") { o ->
+                                Icon(if (o) d.selectedIcon else d.icon, null, tint = if (o) colors.onSecondaryContainer else colors.onSurfaceVariant)
+                            }
                         }
                     }
                     Spacer(Modifier.height(4.dp))

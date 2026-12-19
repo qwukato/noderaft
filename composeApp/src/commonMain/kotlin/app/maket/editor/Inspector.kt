@@ -2570,9 +2570,10 @@ private fun ExportBody(state: EditorState) {
         sel.isEmpty() -> tr("All frames (${targets.size})", "Все фреймы (${targets.size})")
         else -> tr("Selection (${targets.size})", "Выделение (${targets.size})")
     }
+    var exporting by remember { mutableStateOf(false) }
     Row(Modifier.padding(horizontal = H)) {
         FilledTonalButton(
-            enabled = targets.isNotEmpty(),
+            enabled = targets.isNotEmpty() && !exporting,
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 val doc = state.document
@@ -2580,6 +2581,8 @@ private fun ExportBody(state: EditorState) {
                 val measurer = state.measurer ?: return@FilledTonalButton
                 Haptics.play(Haptic.CLICK)
                 scope.launch {
+                  exporting = true
+                  try {
                     val single = sel.isNotEmpty() || targets.size == 1
                     val groups = if (single) listOf(targets) else targets.map { listOf(it) }
                     var saved = 0
@@ -2599,12 +2602,15 @@ private fun ExportBody(state: EditorState) {
                         Haptics.play(Haptic.CONFIRM)
                         state.notice = Notice(tr("Exported · ", "Готово · ") + (if (saved == 1) lastName else tr("$saved files", "файлов: $saved")), where ?: "", openable = true)
                     } else state.toast(tr("Export failed", "Не удалось экспортировать"))
+                  } finally { exporting = false }
                 }
             },
         ) {
-            Icon(Icons.Outlined.FileDownload, null, Modifier.size(18.dp))
+            // While it renders and saves: the progress indicator takes the icon's place
+            if (exporting) app.maket.ui.components.Busy(Modifier, 18.dp)
+            else Icon(Icons.Outlined.FileDownload, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(tr("Export ", "Экспорт: ") + what, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (exporting) tr("Exporting…", "Экспортирую…") else tr("Export ", "Экспорт: ") + what, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     // As code: a Jetpack Compose screen (real M3 components) or a web page

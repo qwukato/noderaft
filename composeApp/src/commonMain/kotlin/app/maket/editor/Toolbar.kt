@@ -96,6 +96,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
@@ -105,6 +106,7 @@ import app.maket.ui.Haptic
 import app.maket.ui.Haptics
 import app.maket.ui.Motion
 import app.maket.ui.icons.MaketIcons
+import app.maket.ui.icons.filledForm
 import app.maket.ui.pressScale
 import app.maket.ui.tr
 
@@ -144,11 +146,12 @@ fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () 
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
 
-    // M3 Expressive toggle icon button: round when off, square (12 dp) and filled with primary when on — the shape
-    // morphs on the fast spatial spring, the colour on fast effects
-    val bg by animateColorAsState(if (selected) colors.primary else Color.Transparent, Motion.fastEffects(), label = "tbb")
-    val fg by animateColorAsState(if (selected) colors.onPrimary else colors.onSurfaceVariant, Motion.fastEffects(), label = "tbf")
-    val corner by androidx.compose.animation.core.animateDpAsState(if (selected) 12.dp else 20.dp, Motion.fastSpatial(), label = "tbc")
+    // As in the M3 Expressive floating toolbar: the chosen tool sits in a 40 dp secondary-container circle with its
+    // icon filled
+    val bg by animateColorAsState(if (selected) colors.secondaryContainer else Color.Transparent, Motion.fastEffects(), label = "tbb")
+    val fg by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, Motion.fastEffects(), label = "tbf")
+    // The selected container grows out of the icon on the fast spatial spring
+    val grow by androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0.6f, Motion.fastSpatial(), label = "tbg")
     TooltipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
         tooltip = { PlainTooltip { Text(label) } },
@@ -156,10 +159,15 @@ fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () 
     ) {
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(corner)).background(bg)
+                Modifier.size(40.dp).drawBehind { drawCircle(bg, radius = size.minDimension / 2f * grow) }.clip(CircleShape)
                     .clickable(interactionSource = interaction, indication = ripple()) { Haptics.play(Haptic.TICK); onClick() },
                 contentAlignment = Alignment.Center,
-            ) { Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(24.dp)) }
+            ) {
+                // Chosen: the icon turns filled, cross-fading as Material's own selected icons do
+                androidx.compose.animation.Crossfade(selected, animationSpec = Motion.fastEffects(), label = "tbi") { on ->
+                    Icon(if (on) icon.filledForm() else icon, contentDescription = label, tint = fg, modifier = Modifier.size(24.dp))
+                }
+            }
         }
     }
 }
@@ -183,7 +191,12 @@ private fun M3ToolButton(icon: ImageVector, label: String, selected: Boolean, on
                 Modifier.size(40.dp).clip(CircleShape).background(bg)
                     .clickable { Haptics.play(Haptic.TICK); onClick() },
                 contentAlignment = Alignment.Center,
-            ) { Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(24.dp)) }
+            ) {
+                // Chosen: the icon turns filled, cross-fading as Material's own selected icons do
+                androidx.compose.animation.Crossfade(selected, animationSpec = Motion.fastEffects(), label = "tbi") { on ->
+                    Icon(if (on) icon.filledForm() else icon, contentDescription = label, tint = fg, modifier = Modifier.size(24.dp))
+                }
+            }
         }
     }
 }
@@ -409,7 +422,10 @@ fun BottomBar(
             // 8 dp in from its ends) and the 56 dp FAB 8 dp beside it, both centred on one line
             val maxBar = maxWidth - 56.dp - 8.dp
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(shape = CircleShape, color = colors.surfaceContainer, shadowElevation = 6.dp, modifier = (if (expanded) Modifier.widthIn(max = maxBar) else Modifier.width(maxBar)).height(64.dp).then(swipeMod)) {
+                // Selection actions turn it into the vibrant toolbar (primary container), contextual actions as in
+                // M3 Expressive; the tools come back on the standard one
+                val barColor by animateColorAsState(if (showSelection) colors.primaryContainer else colors.surfaceContainer, Motion.effects(), label = "barc")
+                Surface(shape = CircleShape, color = barColor, contentColor = if (showSelection) colors.onPrimaryContainer else colors.onSurface, shadowElevation = 6.dp, modifier = (if (expanded) Modifier.widthIn(max = maxBar) else Modifier.width(maxBar)).height(64.dp).then(swipeMod)) {
                     Box(Modifier.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) { barContent() }
                 }
                 fab(false)

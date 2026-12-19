@@ -233,7 +233,7 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
                 val selected = p.id == state.pageId
                 val e = app.maket.ui.theme.isExpressive
                 val bg by androidx.compose.animation.animateColorAsState(if (selected) colors.secondaryContainer else if (e) colors.surfaceContainerHighest else Color.Transparent, label = "pg")
-                Box {
+                Box(Modifier.animateItem()) {
                     // Material 3: a filter chip (32 dp, 8 dp corners, outlined until chosen)
                     Row(
                         Modifier.height(if (e) 36.dp else 32.dp).clip(RoundedCornerShape(if (e) 12.dp else 8.dp)).background(bg)

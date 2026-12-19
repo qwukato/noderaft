@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -170,8 +171,8 @@ private fun Float.near(o: Float) = abs(this - o) < 1e-4f
  */
 @Composable
 fun Busy(modifier: Modifier = Modifier, size: Dp = 20.dp) {
-    if (app.maket.ui.theme.isExpressive) ExpressiveLoadingIndicator(modifier.size(size), size = size)
-    else androidx.compose.material3.CircularProgressIndicator(modifier.size(size), strokeWidth = if (size <= 18.dp) 1.5.dp else if (size <= 22.dp) 2.dp else 2.5.dp)
+    // The standard M3 circular indicator in both designs (small waits); content that is loading shows skeletons
+    androidx.compose.material3.CircularProgressIndicator(modifier.size(size), strokeWidth = if (size <= 18.dp) 1.5.dp else if (size <= 22.dp) 2.dp else 2.5.dp)
 }
 
 /**
@@ -228,3 +229,28 @@ fun ProgressBar(progress: Float, modifier: Modifier = Modifier) {
         drawCircle(colors.primary, stroke / 2f, androidx.compose.ui.geometry.Offset(size.width - stroke / 2f, cy))
     }
 }
+
+
+/**
+ * Skeleton loading: a soft highlight sweeps across the placeholder (surface container tones, 1.2 s, linear),
+ * the way Material placeholders shimmer while their content loads.
+ */
+fun Modifier.shimmer(active: Boolean = true): Modifier = if (!active) this else androidx.compose.ui.composed {
+    val c = MaterialTheme.colorScheme
+    val t = rememberInfiniteTransition(label = "shimmer")
+    val x by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "sx")
+    drawWithContent {
+        drawContent()
+        val w = size.width
+        drawRect(
+            androidx.compose.ui.graphics.Brush.linearGradient(
+                listOf(Color.Transparent, c.surface.copy(alpha = 0.55f), Color.Transparent),
+                start = androidx.compose.ui.geometry.Offset(w * x - w * 0.5f, 0f),
+                end = androidx.compose.ui.geometry.Offset(w * x, size.height),
+            ),
+        )
+    }
+}
+
+/** Lets files call [shimmer] without an extra import. */
+object ShimmerScope { fun Modifier.shimmerHere(): Modifier = this.shimmer() }

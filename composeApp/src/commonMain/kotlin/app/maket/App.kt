@@ -82,7 +82,7 @@ fun App() {
             var screen by remember { mutableStateOf<Screen>(Screen.Home) }
             var docs by remember { mutableStateOf<List<DocumentMeta>>(emptyList()) }
             var loaded by remember { mutableStateOf(false) }
-            var opening by remember { mutableStateOf(false) }
+            var opening by remember { mutableStateOf<String?>(null) }
 
             suspend fun refresh() {
                 docs = Repository.listDocuments()
@@ -130,13 +130,14 @@ fun App() {
                     Screen.Home -> HomeScreen(
                         docs = docs,
                         loaded = loaded,
+                        opening = opening,
                         onOpen = { id ->
                             scope.launch {
-                                opening = true
+                                opening = id
                                 try {
                                     val d = Repository.load(id)
                                     if (d != null) screen = Screen.Editor(d)
-                                } finally { opening = false }
+                                } finally { opening = null }
                             }
                         },
                         onCreate = { t ->
@@ -196,18 +197,6 @@ fun App() {
                         },
                     )
                 }
-            }
-            // Opening a big file: the loading indicator (M3 Expressive: morphing shapes) after a short beat, so quick
-            // opens never flash it
-            androidx.compose.animation.AnimatedVisibility(
-                opening, Modifier.fillMaxSize(),
-                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150, delayMillis = 250)),
-                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
-            ) {
-                androidx.compose.foundation.layout.Box(
-                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f)),
-                    contentAlignment = androidx.compose.ui.Alignment.Center,
-                ) { app.maket.ui.components.Busy(Modifier, androidx.compose.ui.unit.Dp(48f)) }
             }
         }
         }

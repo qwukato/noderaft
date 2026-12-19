@@ -423,16 +423,16 @@ fun EditorScreen(
                             VariationSwitcher(state)
                             AnimatedVisibility(
                                 settings.showHints && !state.prototypeMode,
-                                enter = fadeIn(Motion.effects()) + expandVertically(Motion.intSizeSmooth),
-                                exit = fadeOut(Motion.effects()) + shrinkVertically(Motion.intSizeSmooth),
+                                enter = fadeIn(Motion.effects()) + expandVertically(Motion.intSizeSmooth, clip = false),
+                                exit = fadeOut(Motion.effects()) + shrinkVertically(Motion.intSizeSmooth, clip = false),
                             ) {
                                 HintCard(expanded) { onSettingsChange(settings.copy(showHints = false)) }
                             }
                             // Prototype mode's first steps (a tip: off with the other tips in Settings)
                             AnimatedVisibility(
                                 settings.showHints && state.prototypeMode && !settings.protoCoachDone,
-                                enter = fadeIn(Motion.effects()) + expandVertically(Motion.intSizeSmooth),
-                                exit = fadeOut(Motion.effects()) + shrinkVertically(Motion.intSizeSmooth),
+                                enter = fadeIn(Motion.effects()) + expandVertically(Motion.intSizeSmooth, clip = false),
+                                exit = fadeOut(Motion.effects()) + shrinkVertically(Motion.intSizeSmooth, clip = false),
                             ) {
                                 ProtoCoach(state, onDone = { onSettingsChange(settings.copy(protoCoachDone = true)) })
                             }
