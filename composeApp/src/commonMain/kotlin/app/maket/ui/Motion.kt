@@ -51,10 +51,18 @@ object Motion {
     val intSizeSpatial get() = if (expressive) spring(dampingRatio = 0.8f, stiffness = 380f, visibilityThreshold = IntSize(1, 1)) else spring(dampingRatio = 0.9f, stiffness = 700f, visibilityThreshold = IntSize(1, 1))
 }
 
-/**
- * Press feedback by scaling. Neither Material 3 nor M3 Expressive shrinks a component when pressed (M3 answers with
- * the ripple / state layer, Expressive with a shape morph of the component itself), so this changes nothing; it is
- * kept so call sites stay simple.
- */
-@Suppress("UNUSED_PARAMETER")
-fun Modifier.pressScale(interaction: MutableInteractionSource, pressedScale: Float = 0.9f): Modifier = this
+/** Expressive press feedback: squish on press, spring back with a little overshoot on release. */
+fun Modifier.pressScale(interaction: MutableInteractionSource, pressedScale: Float = 0.9f): Modifier = composed {
+    // The squish on press is Expressive motion; Material 3 answers a press with its ripple / state layer only
+    if (!app.maket.ui.theme.isExpressive) return@composed Modifier
+    val pressed by interaction.collectIsPressedAsState()
+    val s by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = if (pressed) tween(90) else spring(dampingRatio = 0.45f, stiffness = 700f),
+        label = "press",
+    )
+    graphicsLayer {
+        scaleX = s
+        scaleY = s
+    }
+}

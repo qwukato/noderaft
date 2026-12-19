@@ -24,6 +24,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.border
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -555,19 +557,51 @@ fun toggleHaptic(on: Boolean) = app.maket.ui.Haptics.play(if (on) app.maket.ui.H
  */
 @Composable
 fun AppSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier) {
+    // The M3 switch drawn to its spec, with the motion of the chosen scheme:
+    // track 52 × 32 dp (full round; off: surface container highest with a 2 dp outline; on: primary);
+    // handle 16 dp off, 24 dp on, 28 dp while pressed (off: outline; on: on-primary). Expressive shows the icons
+    // (× off, ✓ on), which make the off handle 24 dp too. The handle travels and resizes on the fast spatial spring
+    // (bouncy in Expressive, critically damped in M3); colours change on the fast effects spring.
     val e = app.maket.ui.theme.isExpressive
-    androidx.compose.material3.Switch(
-        checked = checked,
-        // Android haptics: a switch answers with the toggle-on / toggle-off feel, not a generic tick
-        onCheckedChange = onCheckedChange?.let { cb -> { v: Boolean -> app.maket.ui.Haptics.play(if (v) app.maket.ui.Haptic.TOGGLE_ON else app.maket.ui.Haptic.TOGGLE_OFF); cb(v) } },
-        modifier = modifier,
-        thumbContent = if (!e) null else ({
-            Icon(
-                if (checked) androidx.compose.material.icons.Icons.Outlined.Check else androidx.compose.material.icons.Icons.Outlined.Close,
-                null, Modifier.size(androidx.compose.material3.SwitchDefaults.IconSize),
-            )
-        }),
+    val colors = MaterialTheme.colorScheme
+    val enabled = onCheckedChange != null
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pos by androidx.compose.animation.core.animateFloatAsState(if (checked) 1f else 0f, app.maket.ui.Motion.fastSpatial(), label = "swPos")
+    val handle by androidx.compose.animation.core.animateDpAsState(
+        when { pressed -> 28.dp; checked || e -> 24.dp; else -> 16.dp }, app.maket.ui.Motion.fastSpatial(), label = "swSize",
     )
+    val track by animateColorAsState(if (checked) colors.primary else colors.surfaceContainerHighest, app.maket.ui.Motion.fastEffects(), label = "swTrack")
+    val border by animateColorAsState(if (checked) colors.primary else colors.outline, app.maket.ui.Motion.fastEffects(), label = "swBorder")
+    val thumb by animateColorAsState(if (checked) colors.onPrimary else colors.outline, app.maket.ui.Motion.fastEffects(), label = "swThumb")
+    val icon by animateColorAsState(if (checked) colors.onPrimaryContainer else colors.surfaceContainerHighest, app.maket.ui.Motion.fastEffects(), label = "swIcon")
+    Box(
+        modifier
+            .size(width = 52.dp, height = 48.dp)
+            .then(
+                if (enabled) Modifier.toggleable(
+                    value = checked, interactionSource = interaction, indication = null, role = androidx.compose.ui.semantics.Role.Switch,
+                    onValueChange = { v -> app.maket.ui.Haptics.play(if (v) app.maket.ui.Haptic.TOGGLE_ON else app.maket.ui.Haptic.TOGGLE_OFF); onCheckedChange?.invoke(v) },
+                ) else Modifier,
+            )
+            .graphicsLayer { alpha = if (enabled) 1f else 0.38f },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(Modifier.size(52.dp, 32.dp).clip(CircleShape).background(track).border(2.dp, border, CircleShape))
+        // Handle centre: 16 dp from the start when off, 36 dp when on
+        val cx = 16.dp + 20.dp * pos
+        Box(
+            Modifier.offset(x = cx - handle / 2).size(handle)
+                .indication(interaction, ripple(bounded = false, radius = 20.dp))
+                .clip(CircleShape).background(thumb),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (e) Icon(
+                if (checked) androidx.compose.material.icons.Icons.Outlined.Check else androidx.compose.material.icons.Icons.Outlined.Close,
+                null, Modifier.size(16.dp), tint = icon,
+            )
+        }
+    }
 }
 
 /**

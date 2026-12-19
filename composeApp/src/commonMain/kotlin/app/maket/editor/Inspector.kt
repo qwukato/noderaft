@@ -492,6 +492,7 @@ private fun PropertyTab(section: Section, node: Node, selected: Boolean, onClick
     val fg by animateColorAsState(if (selected) colors.onPrimary else colors.onSurfaceVariant, Motion.fastEffects(), label = "tabFg")
     Row(
         Modifier
+            .pressScale(interaction, 0.94f)
             .height(40.dp)
             .clip(RoundedCornerShape(r))
             .background(bg)

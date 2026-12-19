@@ -1,6 +1,7 @@
 package app.maket.editor
 
 import androidx.compose.animation.AnimatedVisibility
+import app.maket.ui.pressScale
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.CubicBezierEasing
@@ -1855,15 +1856,10 @@ private fun PlayControls(
     }
     BoxWithConstraints(modifier.fillMaxWidth().safeDrawingPadding().padding(start = 12.dp, end = 12.dp, bottom = 16.dp)) {
         val compact = maxWidth < 470.dp
+        // M3 Expressive floating toolbar with FAB: the 64 dp standard toolbar (surface container, level 3) and,
+        // 8 dp after it, the 56 dp FAB (16 dp corners) — here Stop
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-            // Stop: its own round button, apart from the toolbar
-            Tip(tr("Stop · Esc", "Остановить · Esc")) {
-                Surface(onClick = onClose, shape = CircleShape, color = colors.primaryContainer, shadowElevation = 6.dp, modifier = Modifier.size(56.dp)) {
-                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Close, tr("Stop", "Остановить"), tint = colors.onPrimaryContainer) }
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            Surface(shape = CircleShape, color = app.maket.ui.theme.chromeColor(), shadowElevation = 6.dp, modifier = Modifier.weight(1f, fill = false)) {
+            Surface(shape = CircleShape, color = colors.surfaceContainer, shadowElevation = 6.dp, modifier = Modifier.weight(1f, fill = false)) {
                 Row(Modifier.height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Tip(if (canBack) tr("Back · ←", "Назад · ←") else tr("Previous frame · ←", "Предыдущий фрейм · ←")) {
                         IconButton(onClick = onPrev, enabled = canBack || idx > 0) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back", "Назад")) }
@@ -1884,7 +1880,7 @@ private fun PlayControls(
                             Spacer(Modifier.width(4.dp))
                             Icon(Icons.Outlined.ExpandMore, null, Modifier.size(20.dp), tint = colors.onSecondaryContainer)
                         }
-                        DropdownMenu(framesMenu, { onFramesMenu(false) }, shape = RoundedCornerShape(20.dp), containerColor = colors.surfaceContainerHigh) {
+                        DropdownMenu(framesMenu, { onFramesMenu(false) }) {
                             framesMenuItems()
                         }
                     }
@@ -1894,7 +1890,7 @@ private fun PlayControls(
                     if (compact) {
                         Box {
                             IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, tr("More", "Ещё")) }
-                            DropdownMenu(more, { more = false }, shape = RoundedCornerShape(20.dp), containerColor = colors.surfaceContainerHigh) {
+                            DropdownMenu(more, { more = false }) {
                                 moreMenuItems()
                             }
                         }
@@ -1903,9 +1899,9 @@ private fun PlayControls(
                         Tip(tr("Show what can be pressed · H", "Показать, что можно нажать · H")) {
                             IconButton(onClick = onHotspots) {
                                 Box(
-                                    Modifier.size(40.dp).clip(CircleShape).background(if (showHotspots) colors.primary else Color.Transparent),
+                                    Modifier.size(40.dp).clip(CircleShape).background(if (showHotspots) colors.secondaryContainer else Color.Transparent),
                                     contentAlignment = Alignment.Center,
-                                ) { Icon(Icons.Outlined.TouchApp, null, tint = if (showHotspots) colors.onPrimary else colors.onSurfaceVariant) }
+                                ) { Icon(Icons.Outlined.TouchApp, null, tint = if (showHotspots) colors.onSecondaryContainer else colors.onSurfaceVariant) }
                             }
                         }
                         Tip(tr("Restart · R", "Заново · R")) {
@@ -1916,7 +1912,7 @@ private fun PlayControls(
                             Tip(tr("Device", "Устройство")) {
                                 IconButton(onClick = { devMenu = true }) { Icon(Icons.Outlined.Smartphone, tr("Device", "Устройство"), tint = if (device.isNotEmpty()) colors.primary else colors.onSurfaceVariant) }
                             }
-                            DropdownMenu(devMenu, { devMenu = false }, shape = RoundedCornerShape(20.dp), containerColor = colors.surfaceContainerHigh) {
+                            DropdownMenu(devMenu, { devMenu = false }) {
                                 DeviceItems(device) { devMenu = false; onDevice(it) }
                             }
                         }
@@ -1927,6 +1923,14 @@ private fun PlayControls(
                         }
                     }
                 }
+            }
+            Spacer(Modifier.width(8.dp))
+            Tip(tr("Stop · Esc", "Остановить · Esc")) {
+                val si = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                androidx.compose.material3.FloatingActionButton(
+                    onClick = onClose, containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
+                    interactionSource = si, modifier = Modifier.pressScale(si, 0.92f),
+                ) { Icon(Icons.Outlined.Close, tr("Stop", "Остановить")) }
             }
         }
     }

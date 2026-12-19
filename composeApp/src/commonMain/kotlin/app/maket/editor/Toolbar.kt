@@ -155,7 +155,7 @@ fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () 
     ) {
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(corner)).background(bg)
+                Modifier.pressScale(interaction, 0.86f).size(40.dp).clip(RoundedCornerShape(corner)).background(bg)
                     .clickable(interactionSource = interaction, indication = ripple()) { Haptics.play(Haptic.TICK); onClick() },
                 contentAlignment = Alignment.Center,
             ) { Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(24.dp)) }
@@ -386,6 +386,7 @@ fun BottomBar(
             // with its menu open it rounds into the circular close button
             shape = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.shape else RoundedCornerShape(androidx.compose.ui.unit.lerp(16.dp, 28.dp, open.coerceIn(0f, 1f).let { it })),
             elevation = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.bottomAppBarFabElevation() else androidx.compose.material3.FloatingActionButtonDefaults.elevation(),
+            modifier = if (docked) Modifier else Modifier.pressScale(fabInteraction, 0.92f),
         ) {
             AnimatedContent(
                 targetState = done,

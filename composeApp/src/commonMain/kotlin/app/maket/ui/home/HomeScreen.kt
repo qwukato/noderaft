@@ -1092,7 +1092,7 @@ private fun HomeFab(
                 color = bg, contentColor = fg,
                 shadowElevation = 6.dp,
                 interactionSource = interaction,
-                modifier = Modifier,
+                modifier = if (e) Modifier.pressScale(interaction, 0.92f) else Modifier,
             ) {
                 Row(Modifier.height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     // Toggle FAB: "+" becomes × halfway, shrinking 24 → 20 dp

@@ -36,57 +36,79 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import app.maket.ui.Haptic
 import app.maket.ui.Haptics
-import kotlin.math.roundToInt
+import app.maket.ui.pressScale
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.setValue
 
 class FabMenuEntry(val icon: ImageVector, val label: String, val onClick: () -> Unit)
 
 /**
- * M3 Expressive FAB menu, built to the Material tokens (FabMenuBaselineTokens):
- * items 56 dp tall, full-round, primary container, level-3 shadow, 24 dp start/end padding, 24 dp icon 8 dp from a
- * title-medium label; 4 dp between items; 8 dp above the close button; end-aligned with the FAB.
- * Motion as in Material's FloatingActionButtonMenu: items are revealed one by one from the bottom (a stagger on the
- * slow-effects spring); each one's width grows out from its end edge on the fast-spatial spring while it fades in on
- * the fast-effects spring; closing runs the same in reverse. Tap outside or Back closes it.
- * Place it in the FAB's box: it positions itself from the FAB's bounds.
+ * M3 Expressive FAB menu: up to six 56 dp full-round items in primary container (24 dp padding, 24 dp icon, 8 dp to a
+ * title-medium label), 4 dp apart, end-aligned 8 dp above the FAB, which turns into the round close button.
+ *
+ * Motion: the items rise out of the FAB one after another, nearest first (35 ms apart) — each fades in on the
+ * fast-effects spring while it grows from 70 % and slides up 16 dp on the default spatial spring, from its corner by
+ * the FAB. Closing folds them all back towards the FAB at once, quicker, without bounce.
+ * Tap outside or Back closes it. Place it in the FAB's box: it positions itself from the FAB's bounds.
  */
 @Composable
 fun FabMenu(open: Boolean, entries: List<FabMenuEntry>, onDismiss: () -> Unit) {
     val n = entries.size
-    // How many items (from the bottom) are revealed — animated as a number so they come one after another
-    val revealed = remember { Animatable(0f) }
+    val shown = remember(n) { List(n) { Animatable(0f) } }
+    var mounted by androidx.compose.runtime.mutableStateOf(false)
     LaunchedEffect(open, n) {
-        revealed.animateTo(if (open) n.toFloat() else 0f, spring(dampingRatio = 1f, stiffness = 800f, visibilityThreshold = 0.01f))
+        if (open) {
+            mounted = true
+            kotlinx.coroutines.coroutineScope {
+                for (k in 0 until n) {
+                    val item = shown[n - 1 - k] // nearest the FAB first
+                    launch { item.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 380f)) }
+                    kotlinx.coroutines.delay(35)
+                }
+            }
+        } else if (mounted) {
+            kotlinx.coroutines.coroutineScope {
+                shown.forEach { a -> launch { a.animateTo(0f, spring(dampingRatio = 1f, stiffness = 1600f)) } }
+            }
+            mounted = false
+        }
     }
-    if (!open && revealed.value <= 0.001f && !revealed.isRunning) return
-    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }
-    val place = remember(gap) {
+    if (!mounted) return
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // The popup gets 12 dp of room on every side so the items' shadows aren't cut off at its edge
+    val pad = 12.dp
+    val padPx = with(density) { pad.roundToPx() }
+    val gap = with(density) { 8.dp.roundToPx() }
+    val rise = with(density) { 16.dp.toPx() }
+    val place = remember(gap, padPx) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
-                IntOffset(anchorBounds.right - popupContentSize.width, anchorBounds.top - gap - popupContentSize.height)
+                IntOffset(anchorBounds.right - popupContentSize.width + padPx, anchorBounds.top - gap - popupContentSize.height + padPx)
         }
     }
     val colors = MaterialTheme.colorScheme
     Popup(place, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(pad), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             entries.forEachIndexed { i, entry ->
-                val fromBottom = n - 1 - i
-                val on = revealed.value > fromBottom + 0.01f
-                val width by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 800f), label = "fmw")
-                val alpha by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 1f, stiffness = 3800f), label = "fma")
+                val a = shown[i]
+                val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Surface(
                     onClick = { Haptics.play(Haptic.CLICK); entry.onClick() },
+                    enabled = open,
                     shape = CircleShape,
                     color = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
                     shadowElevation = 6.dp,
+                    interactionSource = interaction,
                     modifier = Modifier
-                        .graphicsLayer { this.alpha = alpha.coerceIn(0f, 1f) }
-                        // Width grows from the end edge (the FAB's side); the content is clipped, never squeezed
-                        .layout { m, c ->
-                            val p = m.measure(c)
-                            val w = (p.width * width.coerceAtLeast(0f)).roundToInt()
-                            layout(w, p.height) { p.place(w - p.width, 0) }
+                        .graphicsLayer {
+                            val v = a.value
+                            alpha = (v * 1.6f).coerceIn(0f, 1f)
+                            val sc = 0.7f + 0.3f * v
+                            scaleX = sc; scaleY = sc
+                            translationY = (1f - v) * rise
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
                         }
-                        .clipToBounds(),
+                        .pressScale(interaction, 0.94f),
                 ) {
                     Row(Modifier.height(56.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(entry.icon, null, Modifier.size(24.dp))

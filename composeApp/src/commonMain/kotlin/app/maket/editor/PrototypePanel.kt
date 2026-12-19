@@ -407,7 +407,7 @@ private fun ProtoSwitch(label: String, checked: Boolean, onChange: (Boolean) -> 
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         // Material 3 keeps the switch at its own size; Expressive tucks it in a little
-        app.maket.ui.components.AppSwitch(checked, { onChange(it) }, if (app.maket.ui.theme.isExpressive) Modifier.graphicsLayer { scaleX = 0.85f; scaleY = 0.85f } else Modifier)
+        app.maket.ui.components.AppSwitch(checked, { onChange(it) })
     }
 }
 
