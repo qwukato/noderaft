@@ -494,7 +494,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             cProg.snapTo(0f)
             if (fade > 0) cProg.animateTo(1f, tween(fade, easing = Emphasized))
             // M3 Expressive spatial spring: quick, with a slight overshoot
-            else cProg.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 380f))
+            else cProg.animateTo(1f, spring(dampingRatio = if (app.maket.ui.Motion.expressive) 0.8f else 0.9f, stiffness = 380f))
             compFrom = null
             after()
         }
@@ -1141,7 +1141,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 pressFrame = f.id
                                 rippleAt = w0
                                 pressJob = scope.launch { pressProg.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 1500f)) }
-                                scope.launch { rippleAlpha.snapTo(1f); rippleGrow.snapTo(0f); rippleGrow.animateTo(1f, tween(450, easing = Emphasized)) }
+                                scope.launch { rippleAlpha.snapTo(1f); rippleGrow.snapTo(0f); rippleGrow.animateTo(1f, tween(225, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
                             }
                             fun release() {
                                 // Springs back with a little bounce (M3 Expressive), the ripple fades, nothing stays behind
@@ -1151,10 +1151,10 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                     kotlinx.coroutines.withTimeoutOrNull(110) { job.join() }
                                     if (pressAt != w0) return@launch
                                     job.cancel()
-                                    pressProg.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 600f))
+                                    pressProg.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 800f))
                                     if (pressAt == w0) { pressAt = null; pressUnit = null; pressProg.snapTo(0f) }
                                 }
-                                scope.launch { delay(90); rippleAlpha.animateTo(0f, tween(300)) }
+                                scope.launch { delay(75); rippleAlpha.animateTo(0f, tween(150)) }
                             }
                             val slider = hit?.root?.libKey == "p-slider" || hit?.root?.libKey == "ios-slider"
                             fun sliderTo(p: Offset, glide: Boolean) {

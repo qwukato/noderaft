@@ -250,6 +250,26 @@ internal fun B.iconButton(v: ImageVector, parent: String?, color: Long = M3.onSu
 }
 
 /** Empty layer that takes the free space in a row (pushes what follows to the end). */
+/** Takes [id] out of its frame's auto layout (Figma "Absolute position"): a floating label, a notch. */
+internal fun B.absolute(id: String) {
+    val i = nodes.indexOfLast { it.id == id }
+    if (i >= 0) nodes[i] = nodes[i].copy(absolute = true)
+}
+
+/** M3 text button: 40 dp tall, 12 dp side padding, Label large in primary. */
+internal fun B.textButton(label: String, parent: String, name: String, color: Long = M3.primary): String {
+    val b = frame("Text button", 0f, 0f, 10f, 40f, parent, radius = 20f, layout = hug(ph = 12f, pv = 10f))
+    text(name, 0f, 0f, label, b, 14f, 500, color)
+    return b
+}
+
+/** M3 filled button: 40 dp tall, 24 dp side padding. */
+internal fun B.filledButton(label: String, parent: String): String {
+    val b = frame("Button", 0f, 0f, 10f, 40f, parent, fill = M3.primary, radius = 20f, layout = hug(ph = 24f, pv = 10f))
+    text("Label", 0f, 0f, label, b, 14f, 500, M3.onPrimary)
+    return b
+}
+
 internal fun B.spacerFixed(parent: String, w: Float): String = frame("Gap", 0f, 0f, w, 1f, parent)
 
 internal fun B.spacer(parent: String): String { val id = frame("Spacer", 0f, 0f, 1f, 1f, parent); fill(id); return id }
@@ -397,11 +417,12 @@ private val StaticLibrary: List<LibItem> = listOf(
         fill(rect("Indicator", 0f, 0f, 280f, 2f, f, M3.primary))
     },
     item("tf-outlined", LibCategory.INPUTS, "Outlined text field", "Контурное поле", "With a floating label", "С плавающей подписью") {
-        val f = frame("Outlined text field", 0f, 0f, 280f, 64f, clip = false)
-        rect("Outline", 0f, 8f, 280f, 56f, f, 0x00FFFFFFL, 4f, StrokeStyle(M3.outline, 1f, align = 1))
-        rect("Label background", 12f, 0f, 60f, 16f, f, M3.surface)
-        text("Label", 16f, 0f, tr("Name", "Имя"), f, 12f, 400, M3.onSurfaceVariant)
-        text("Value", 16f, 26f, tr("Anna Smirnova", "Анна Смирнова"), f, 16f, 400, M3.onSurface)
+        // Outlined text field: 56 dp, 4 dp corners, 1 dp outline; the label floats over the outline's notch (Body small 12)
+        val f = frame("Outlined text field", 0f, 0f, 280f, 56f, radius = 4f, stroke = StrokeStyle(M3.outline, 1f, align = 1), clip = false,
+            layout = AutoLayout(LayoutDirection.HORIZONTAL, 16f, 16f, 0f, LayoutAlign.CENTER, hug = false))
+        fill(text("Value", 0f, 0f, tr("Anna Smirnova", "Анна Смирнова"), f, 16f, 400, M3.onSurface, width = 248f))
+        absolute(rect("Label background", 12f, -8f, 4f + 40f, 16f, f, M3.surface))
+        absolute(text("Label", 16f, -9f, tr("Name", "Имя"), f, 12f, 400, M3.onSurfaceVariant))
     },
     item("search", LibCategory.INPUTS, "Search bar", "Строка поиска", "Full-width search", "Поиск во всю ширину") {
         // M3 search bar: 56 dp, full radius, 16 dp leading / trailing padding; the hint fills the middle
@@ -444,15 +465,19 @@ private val StaticLibrary: List<LibItem> = listOf(
         }
     },
     item("rail", LibCategory.NAVIGATION, "Navigation rail", "Боковая навигация", "Tablets and desktop", "Планшеты и ПК") {
-        val f = frame("Navigation rail", 0f, 0f, 96f, 360f, fill = M3.surface)
-        val fab = frame("FAB", 20f, 16f, 56f, 56f, f, fill = M3.primaryContainer, radius = 16f, layout = hug(ph = 16f, pv = 16f))
+        // Navigation rail: 96 dp wide; FAB on top, destinations below (56 × 32 indicator, 24 dp icon, Label medium 12, 4 dp apart)
+        val f = frame("Navigation rail", 0f, 0f, 96f, 360f, fill = M3.surface, layout = fixedLay(LayoutDirection.VERTICAL, gap = 12f, pv = 44f).copy(justify = LayoutAlign.START, paddingV = 16f))
+        val slot = frame("FAB slot", 0f, 0f, 96f, 76f, f, layout = fixedLay(LayoutDirection.VERTICAL).copy(justify = LayoutAlign.START))
+        val fab = frame("FAB", 0f, 0f, 56f, 56f, slot, fill = M3.primaryContainer, radius = 16f, layout = fixedLay())
         icon(Icons.Outlined.Edit, 0f, 0f, fab, M3.onPrimaryContainer)
         val items = listOf(Icons.Outlined.Home to tr("Home", "Главная"), Icons.Outlined.Star to tr("Saved", "Избранное"), Icons.Outlined.Settings to tr("Settings", "Настройки"))
         items.forEachIndexed { i, (ic, l) ->
-            val y = 104f + i * 72f
-            if (i == 0) rect("Active indicator", 16f, y, 64f, 32f, f, M3.secondaryContainer, 16f)
-            icon(ic, 36f, y + 4f, f, if (i == 0) M3.onSecondaryContainer else M3.onSurfaceVariant)
-            text("Label", 0f, y + 38f, l, f, 12f, 500, M3.onSurfaceVariant, width = 96f, align = TextAlignment.CENTER)
+            val sel = i == 0
+            val cell = frame("Item", 0f, 0f, 96f, 56f, f, layout = hug(LayoutDirection.VERTICAL, gap = 4f, ph = 0f, pv = 0f))
+            nodes[nodes.lastIndex] = nodes.last().copy(layout = nodes.last().layout!!.copy(hugW = false), w = 96f)
+            val ind = frame("Indicator", 0f, 0f, 56f, 32f, cell, fill = if (sel) M3.secondaryContainer else null, radius = 16f, layout = fixedLay())
+            icon(ic, 0f, 0f, ind, if (sel) M3.onSecondaryContainer else M3.onSurfaceVariant)
+            text("Label", 0f, 0f, l, cell, 12f, if (sel) 700 else 500, if (sel) M3.secondary else M3.onSurfaceVariant)
         }
     },
     item("tabs", LibCategory.NAVIGATION, "Tabs", "Вкладки", "Primary tabs", "Основные вкладки") {
@@ -481,24 +506,31 @@ private val StaticLibrary: List<LibItem> = listOf(
     },
     // Containment
     item("card-elevated", LibCategory.CONTAINMENT, "Elevated card", "Приподнятая карточка", "Content with a shadow", "Контент с тенью") {
-        val f = frame("Elevated card", 0f, 0f, 280f, 152f, fill = M3.surfaceLow, radius = 12f, effects = elevation(1))
-        text("Title", 16f, 16f, tr("Weekend in Kazan", "Выходные в Казани"), f, 22f, 400, M3.onSurface)
-        text("Body", 16f, 52f, tr("Two days, three museums and a lot of tea.", "Два дня, три музея и много чая."), f, 14f, 400, M3.onSurfaceVariant, width = 248f)
-        val b = frame("Button", 168f, 96f, 10f, 40f, f, fill = M3.primary, radius = 20f, layout = hug(ph = 24f, pv = 10f))
-        text("Label", 0f, 0f, tr("Book", "Забронировать"), b, 14f, 500, M3.onPrimary)
+        // Elevated card: surface container low, 12 dp corners, elevation 1; 16 dp padding, content stacks and hugs
+        val f = frame("Elevated card", 0f, 0f, 280f, 152f, fill = M3.surfaceLow, radius = 12f, effects = elevation(1), layout = fixedW(gap = 8f, ph = 16f, pv = 16f))
+        fill(text("Title", 0f, 0f, tr("Weekend in Kazan", "Выходные в Казани"), f, 22f, 400, M3.onSurface, width = 248f))
+        fill(text("Body", 0f, 0f, tr("Two days, three museums and a lot of tea.", "Два дня, три музея и много чая."), f, 14f, 400, M3.onSurfaceVariant, width = 248f))
+        val actions = frame("Actions", 0f, 0f, 248f, 48f, f, layout = AutoLayout(LayoutDirection.HORIZONTAL, 8f, 0f, 0f, LayoutAlign.CENTER, hug = false, justify = LayoutAlign.END, hugW = false, hugH = true).copy(paddingV = 0f))
+        nodes[nodes.lastIndex] = nodes.last().copy(layout = nodes.last().layout!!.copy(paddingV = 4f)); fill(actions)
+        filledButton(tr("Book", "Забронировать"), actions)
     },
     item("card-filled", LibCategory.CONTAINMENT, "Filled card", "Заливная карточка", "Subtle container", "Спокойный контейнер") {
-        val f = frame("Filled card", 0f, 0f, 280f, 120f, fill = M3.surfaceHighest, radius = 12f)
-        dot("Avatar", 16f, 16f, 40f, f, M3.primaryContainer)
-        text("Title", 68f, 16f, tr("Anna Smirnova", "Анна Смирнова"), f, 16f, 500, M3.onSurface)
-        text("Subtitle", 68f, 38f, tr("Product designer", "Продуктовый дизайнер"), f, 14f, 400, M3.onSurfaceVariant)
-        text("Body", 16f, 76f, tr("Sent you a new mockup.", "Прислала новый макет."), f, 14f, 400, M3.onSurfaceVariant)
+        // Filled card: surface container highest, 12 dp corners, no shadow
+        val f = frame("Filled card", 0f, 0f, 280f, 120f, fill = M3.surfaceHighest, radius = 12f, layout = fixedW(gap = 12f, ph = 16f, pv = 16f))
+        val head = frame("Header", 0f, 0f, 248f, 40f, f, layout = AutoLayout(LayoutDirection.HORIZONTAL, 12f, 0f, 0f, LayoutAlign.CENTER, hug = false, hugW = false, hugH = true)); fill(head)
+        dot("Avatar", 0f, 0f, 40f, head, M3.primaryContainer)
+        val t = frame("Text", 0f, 0f, 196f, 40f, head, layout = AutoLayout(LayoutDirection.VERTICAL, 2f, 0f, 0f, LayoutAlign.START, hug = false, hugW = false, hugH = true)); fill(t)
+        fill(text("Title", 0f, 0f, tr("Anna Smirnova", "Анна Смирнова"), t, 16f, 500, M3.onSurface, width = 196f))
+        fill(text("Subtitle", 0f, 0f, tr("Product designer", "Продуктовый дизайнер"), t, 14f, 400, M3.onSurfaceVariant, width = 196f))
+        fill(text("Body", 0f, 0f, tr("Sent you a new mockup.", "Прислала новый макет."), f, 14f, 400, M3.onSurfaceVariant, width = 248f))
     },
     item("card-outlined", LibCategory.CONTAINMENT, "Outlined card", "Контурная карточка", "Separated by a border", "Отделена рамкой") {
-        val f = frame("Outlined card", 0f, 0f, 280f, 180f, fill = M3.surface, radius = 12f, stroke = StrokeStyle(M3.outlineVariant, 1f, align = 1))
-        rect("Media", 0f, 0f, 280f, 100f, f, M3.tertiaryContainer)
-        text("Title", 16f, 112f, tr("Material You", "Material You"), f, 16f, 500, M3.onSurface)
-        text("Body", 16f, 136f, tr("Personal, adaptive, expressive.", "Личный, гибкий, выразительный."), f, 14f, 400, M3.onSurfaceVariant)
+        // Outlined card: surface, 1 dp outline variant, 12 dp corners; the media spans the width, text below with 16 dp padding
+        val f = frame("Outlined card", 0f, 0f, 280f, 180f, fill = M3.surface, radius = 12f, stroke = StrokeStyle(M3.outlineVariant, 1f, align = 1), layout = fixedW(), clip = true)
+        fill(rect("Media", 0f, 0f, 280f, 120f, f, M3.tertiaryContainer))
+        val body = frame("Content", 0f, 0f, 280f, 60f, f, layout = fixedW(gap = 4f, ph = 16f, pv = 16f)); fill(body)
+        fill(text("Title", 0f, 0f, tr("Material You", "Material You"), body, 16f, 500, M3.onSurface, width = 248f))
+        fill(text("Body", 0f, 0f, tr("Personal, adaptive, expressive.", "Личный, гибкий, выразительный."), body, 14f, 400, M3.onSurfaceVariant, width = 248f))
     },
     item("list", LibCategory.CONTAINMENT, "List items", "Элементы списка", "Leading, text, trailing", "Иконка, текст, действие") {
         val col = frame("List", 0f, 0f, 360f, 10f, fill = M3.surface, layout = AutoLayout(LayoutDirection.VERTICAL, 0f, 0f, 8f, LayoutAlign.START, true))
@@ -511,25 +543,35 @@ private val StaticLibrary: List<LibItem> = listOf(
         }
     },
     item("dialog", LibCategory.CONTAINMENT, "Dialog", "Диалог", "Confirm a decision", "Подтверждение решения") {
-        val f = frame("Dialog", 0f, 0f, 312f, 196f, fill = M3.surfaceHigh, radius = 28f, effects = elevation(3))
-        text("Headline", 24f, 24f, tr("Delete design?", "Удалить макет?"), f, 24f, 400, M3.onSurface)
-        text("Body", 24f, 64f, tr("It will be removed from this device. You can't undo this.", "Он будет удалён с устройства. Это нельзя отменить."), f, 14f, 400, M3.onSurfaceVariant, width = 264f)
-        text("Cancel", 136f, 150f, tr("Cancel", "Отмена"), f, 14f, 500, M3.primary)
-        text("Confirm", 224f, 150f, tr("Delete", "Удалить"), f, 14f, 500, M3.primary)
+        // Basic dialog: surface container high, 28 dp corners, 24 dp padding; headline (Headline small 24) 16 dp above the
+        // body (Body medium), actions 24 dp below, right-aligned text buttons 8 dp apart
+        val f = frame("Dialog", 0f, 0f, 312f, 196f, fill = M3.surfaceHigh, radius = 28f, effects = elevation(3), layout = fixedW(gap = 16f, ph = 24f, pv = 24f))
+        fill(text("Headline", 0f, 0f, tr("Delete design?", "Удалить макет?"), f, 24f, 400, M3.onSurface, width = 264f))
+        fill(text("Body", 0f, 0f, tr("It will be removed from this device. You can't undo this.", "Он будет удалён с устройства. Это нельзя отменить."), f, 14f, 400, M3.onSurfaceVariant, width = 264f))
+        val a = frame("Actions", 0f, 0f, 264f, 48f, f, layout = AutoLayout(LayoutDirection.HORIZONTAL, 8f, 0f, 0f, LayoutAlign.CENTER, hug = false, justify = LayoutAlign.END, hugW = false, hugH = true)); fill(a)
+        nodes[nodes.lastIndex] = nodes.last().copy(layout = nodes.last().layout!!.copy(paddingV = 4f))
+        textButton(tr("Cancel", "Отмена"), a, "Cancel")
+        textButton(tr("Delete", "Удалить"), a, "Confirm")
     },
     item("sheet", LibCategory.CONTAINMENT, "Bottom sheet", "Нижний лист", "Extra content from below", "Доп. содержимое снизу") {
-        val f = frame("Bottom sheet", 0f, 0f, 412f, 220f, fill = M3.surfaceLow, effects = elevation(1))
+        // Bottom sheet: surface container low, 28 dp top corners, elevation 1; drag handle 32 × 4 with 22 dp above and below
+        val f = frame("Bottom sheet", 0f, 0f, 412f, 220f, fill = M3.surfaceLow, effects = elevation(1), layout = fixedW(align = LayoutAlign.CENTER, pv = 0f).copy(paddingV = 0f))
         nodes[nodes.lastIndex] = nodes.last().copy(cornerRadii = listOf(28f, 28f, 0f, 0f))
-        rect("Drag handle", 190f, 22f, 32f, 4f, f, M3.outline, 2f)
-        text("Title", 24f, 48f, tr("Share with", "Поделиться"), f, 22f, 400, M3.onSurface)
+        val hz = frame("Handle zone", 0f, 0f, 412f, 48f, f, layout = fixedLay()); fill(hz)
+        rect("Drag handle", 0f, 0f, 32f, 4f, hz, M3.onSurfaceVariant, 2f)
+        val t = frame("Header", 0f, 0f, 412f, 40f, f, layout = fixedW(ph = 24f)); fill(t)
+        fill(text("Title", 0f, 0f, tr("Share with", "Поделиться"), t, 22f, 400, M3.onSurface, width = 364f))
+        val row = frame("Contacts", 0f, 0f, 412f, 96f, f, layout = AutoLayout(LayoutDirection.HORIZONTAL, 0f, 16f, 16f, LayoutAlign.START, hug = false, hugW = false, hugH = true).copy(spaceBetween = true)); fill(row)
         listOf(0xFFD0BCFF, 0xFFFFD8E4, 0xFFCCE8E7, 0xFFFFDDB3).forEachIndexed { i, c ->
-            dot("Contact", 24f + i * 88f, 100f, 56f, f, c)
-            text("Name", 8f + i * 88f, 166f, listOf("Anna", "Ivan", "Olga", "Max")[i], f, 12f, 500, M3.onSurfaceVariant, width = 88f, align = TextAlignment.CENTER)
+            val col = frame("Contact", 0f, 0f, 72f, 80f, row, layout = hug(LayoutDirection.VERTICAL, gap = 8f, ph = 8f, pv = 0f))
+            dot("Avatar", 0f, 0f, 56f, col, c)
+            text("Name", 0f, 0f, listOf("Anna", "Ivan", "Olga", "Max")[i], col, 12f, 500, M3.onSurfaceVariant)
         }
     },
     item("divider", LibCategory.CONTAINMENT, "Divider", "Разделитель", "Groups content", "Разделяет группы") {
-        val f = frame("Divider", 0f, 0f, 320f, 17f)
-        rect("Line", 0f, 8f, 320f, 1f, f, M3.outlineVariant)
+        // Divider: 1 dp outline variant; the line fills the width
+        val f = frame("Divider", 0f, 0f, 320f, 17f, layout = fixedLay(LayoutDirection.VERTICAL))
+        fill(rect("Line", 0f, 0f, 320f, 1f, f, M3.outlineVariant))
     },
     // Communication
     item("snackbar", LibCategory.COMMUNICATION, "Snackbar", "Снекбар", "Brief message", "Короткое сообщение") {
@@ -666,35 +708,41 @@ private val StaticLibrary: List<LibItem> = listOf(
         }
     },
     item("m3e-docked-toolbar", LibCategory.EXPRESSIVE, "Docked toolbar", "Закреплённая панель", "Full width at the bottom", "Во всю ширину снизу") {
-        val f = frame("Docked toolbar", 0f, 0f, 412f, 64f, fill = M3.surfaceContainer)
+        // Docked toolbar (M3 Expressive): 64 dp, surface container, actions spread evenly with 16 dp side padding
+        val f = frame("Docked toolbar", 0f, 0f, 412f, 64f, fill = M3.surfaceContainer, layout = fixedLay(ph = 16f).copy(spaceBetween = true))
         listOf(Icons.Outlined.Home, Icons.Outlined.Search, Icons.Outlined.Add, Icons.Outlined.Notifications, Icons.Outlined.Person).forEachIndexed { i, ic ->
-            val cx = 412f / 5f * (i + 0.5f)
             if (i == 2) {
-                val b = frame("FAB", cx - 28f, 4f, 56f, 56f, f, fill = M3.primaryContainer, radius = 16f, layout = hug(ph = 16f, pv = 16f))
+                val b = frame("FAB", 0f, 0f, 56f, 56f, f, fill = M3.primaryContainer, radius = 16f, layout = fixedLay())
                 icon(ic, 0f, 0f, b, M3.onPrimaryContainer)
-            } else icon(ic, cx - 12f, 20f, f, M3.onSurfaceVariant)
+            } else iconButton(ic, f)
         }
     },
     item("m3e-navbar", LibCategory.EXPRESSIVE, "Flexible navigation bar", "Гибкая панель навигации", "Short bar, label beside icon", "Короткая, подпись рядом") {
-        val f = frame("Navigation bar", 0f, 0f, 600f, 64f, fill = M3.surfaceContainer)
+        // Flexible navigation bar (horizontal items): 64 dp; each slot fills an equal share, the item is a 40 dp pill
+        // (16 dp padding, 4 dp between icon and Label medium)
+        val f = frame("Navigation bar", 0f, 0f, 600f, 64f, fill = M3.surfaceContainer, layout = fixedLay(ph = 8f))
         val items = listOf(Icons.Outlined.Home to tr("Home", "Главная"), Icons.Outlined.Search to tr("Search", "Поиск"), Icons.Outlined.Star to tr("Saved", "Избранное"), Icons.Outlined.Person to tr("Profile", "Профиль"))
-        val w = 600f / items.size
         items.forEachIndexed { i, (ic, l) ->
-            val pill = frame("Item", w * i + 12f, 12f, w - 24f, 40f, f, fill = if (i == 0) M3.secondaryContainer else null, radius = 20f, layout = hug(gap = 4f, ph = 16f, pv = 8f))
-            icon(ic, 0f, 0f, pill, if (i == 0) M3.onSecondaryContainer else M3.onSurfaceVariant)
-            text("Label", 0f, 0f, l, pill, 12f, 500, if (i == 0) M3.onSecondaryContainer else M3.onSurfaceVariant)
+            val sel = i == 0
+            val slot = frame("Destination", 0f, 0f, 146f, 64f, f, layout = fixedLay()); fill(slot, w = true, h = true)
+            val pill = frame("Item", 0f, 0f, 10f, 40f, slot, fill = if (sel) M3.secondaryContainer else null, radius = 20f, layout = hug(gap = 4f, ph = 16f, pv = 8f))
+            icon(ic, 0f, 0f, pill, if (sel) M3.onSecondaryContainer else M3.onSurfaceVariant)
+            text("Label", 0f, 0f, l, pill, 12f, 500, if (sel) M3.onSecondaryContainer else M3.onSurfaceVariant)
         }
     },
     item("m3e-rail-expanded", LibCategory.EXPRESSIVE, "Expanded navigation rail", "Раскрытая боковая навигация", "Replaces the drawer", "Вместо выдвижного меню") {
-        val f = frame("Navigation rail", 0f, 0f, 220f, 360f, fill = M3.surface)
-        icon(Icons.Outlined.Menu, 28f, 24f, f, M3.onSurfaceVariant)
-        val fab = frame("Extended FAB", 20f, 64f, 10f, 56f, f, fill = M3.primaryContainer, radius = 16f, layout = hug(gap = 8f, ph = 16f, pv = 16f))
+        // Expanded navigation rail (M3 Expressive): 220 dp, 20 dp side padding; menu button, extended FAB, then 56 dp items
+        val f = frame("Navigation rail", 0f, 0f, 220f, 360f, fill = M3.surface, layout = fixedLay(LayoutDirection.VERTICAL, gap = 4f, ph = 20f, pv = 16f, align = LayoutAlign.START).copy(justify = LayoutAlign.START))
+        iconButton(Icons.Outlined.Menu, f)
+        val fab = frame("Extended FAB", 0f, 0f, 10f, 56f, f, fill = M3.primaryContainer, radius = 16f, layout = hug(gap = 8f, ph = 16f, pv = 16f))
         icon(Icons.Outlined.Edit, 0f, 0f, fab, M3.onPrimaryContainer)
         text("Label", 0f, 0f, tr("Compose", "Написать"), fab, 16f, 500, M3.onPrimaryContainer)
+        spacerFixed(f, 12f)
         listOf(Icons.Outlined.Home to tr("Home", "Главная"), Icons.Outlined.Star to tr("Saved", "Избранное"), Icons.Outlined.Settings to tr("Settings", "Настройки")).forEachIndexed { i, (ic, l) ->
-            val row = frame("Item", 20f, 144f + i * 60f, 180f, 56f, f, fill = if (i == 0) M3.secondaryContainer else null, radius = 28f)
-            icon(ic, 16f, 16f, row, if (i == 0) M3.onSecondaryContainer else M3.onSurfaceVariant)
-            text("Label", 52f, 18f, l, row, 14f, 500, if (i == 0) M3.onSecondaryContainer else M3.onSurfaceVariant)
+            val sel = i == 0
+            val row = frame("Item", 0f, 0f, 180f, 56f, f, fill = if (sel) M3.secondaryContainer else null, radius = 28f, layout = fixedLay(gap = 12f, ph = 16f)); fill(row)
+            icon(ic, 0f, 0f, row, if (sel) M3.onSecondaryContainer else M3.onSurfaceVariant)
+            fill(text("Label", 0f, 0f, l, row, 14f, 500, if (sel) M3.onSecondaryContainer else M3.onSurfaceVariant, width = 120f))
         }
     },
     item("m3e-loading", LibCategory.EXPRESSIVE, "Loading indicator", "Индикатор загрузки", "Morphing shape in a container", "Меняющаяся фигура в контейнере") {
@@ -780,12 +828,14 @@ private val StaticLibrary: List<LibItem> = listOf(
         }
     },
     item("m3e-search-app-bar", LibCategory.EXPRESSIVE, "Search app bar", "Панель с поиском", "Search front and centre", "Поиск в центре") {
-        val f = frame("Search app bar", 0f, 0f, 412f, 72f, fill = M3.surface)
-        icon(Icons.Outlined.Menu, 16f, 24f, f, M3.onSurface)
-        val bar = frame("Search", 56f, 12f, 300f, 48f, f, fill = M3.surfaceHigh, radius = 24f)
-        icon(Icons.Outlined.Search, 16f, 12f, bar, M3.onSurfaceVariant)
-        text("Hint", 52f, 13f, tr("Search", "Поиск"), bar, 16f, 400, M3.onSurfaceVariant)
-        dot("Avatar", 364f, 20f, 32f, f, M3.tertiaryContainer)
+        // Search app bar (M3 Expressive): 64 dp; the 56 dp search field (full radius, surface container high) fills the middle
+        val f = frame("Search app bar", 0f, 0f, 412f, 72f, fill = M3.surface, layout = fixedLay(gap = 4f, ph = 4f))
+        iconButton(Icons.Outlined.Menu, f, M3.onSurface)
+        val bar = frame("Search", 0f, 0f, 300f, 56f, f, fill = M3.surfaceHigh, radius = 28f, layout = fixedLay(gap = 12f, ph = 16f)); fill(bar)
+        icon(Icons.Outlined.Search, 0f, 0f, bar, M3.onSurfaceVariant)
+        fill(text("Hint", 0f, 0f, tr("Search", "Поиск"), bar, 16f, 400, M3.onSurfaceVariant, width = 200f))
+        val av = frame("Avatar", 0f, 0f, 48f, 48f, f, layout = fixedLay())
+        dot("Avatar", 0f, 0f, 32f, av, M3.tertiaryContainer)
     },
     // ---------------------------------------------------------------- Pickers & menus
     item("menu", LibCategory.PICKERS, "Menu", "Меню", "List of actions", "Список действий") {
@@ -835,36 +885,53 @@ private val StaticLibrary: List<LibItem> = listOf(
         path("Hand", 0f, 0f, dial, hand, stroke = StrokeStyle(M3.primary, 2f))
     },
     item("drawer", LibCategory.PICKERS, "Navigation drawer", "Навигационное меню", "Side panel with destinations", "Боковая панель разделов") {
-        val f = frame("Navigation drawer", 0f, 0f, 300f, 360f, fill = M3.surfaceLow, effects = elevation(1))
+        // Modal navigation drawer: 360 dp max, surface container low, 16 dp trailing corners; 12 dp padding,
+        // 56 dp items (full radius), 24 dp icon, Label large 14, active item secondary container
+        val f = frame("Navigation drawer", 0f, 0f, 300f, 360f, fill = M3.surfaceLow, effects = elevation(1), layout = fixedLay(LayoutDirection.VERTICAL, ph = 12f, pv = 12f, align = LayoutAlign.START).copy(justify = LayoutAlign.START))
         nodes[nodes.lastIndex] = nodes.last().copy(cornerRadii = listOf(0f, 16f, 16f, 0f))
-        text("Title", 28f, 24f, "Noderaft", f, 14f, 500, M3.onSurfaceVariant)
+        val h = frame("Header", 0f, 0f, 276f, 56f, f, layout = fixedLay(ph = 16f, align = LayoutAlign.CENTER).copy(direction = LayoutDirection.HORIZONTAL)); fill(h)
+        fill(text("Title", 0f, 0f, "Noderaft", h, 14f, 500, M3.onSurfaceVariant, width = 240f))
         listOf(Icons.Outlined.Home to tr("Home", "Главная"), Icons.Outlined.Star to tr("Starred", "Избранное"), Icons.Outlined.Notifications to tr("Updates", "Обновления"), Icons.Outlined.Settings to tr("Settings", "Настройки")).forEachIndexed { i, (ic, l) ->
-            val r = frame("Item", 12f, 60f + i * 56f, 276f, 56f, f, fill = if (i == 0) M3.secondaryContainer else null, radius = 28f)
-            icon(ic, 16f, 16f, r, if (i == 0) M3.onSecondaryContainer else M3.onSurfaceVariant)
-            text("Label", 56f, 18f, l, r, 14f, 500, if (i == 0) M3.onSecondaryContainer else M3.onSurfaceVariant)
+            val sel = i == 0
+            val r = frame("Item", 0f, 0f, 276f, 56f, f, fill = if (sel) M3.secondaryContainer else null, radius = 28f, layout = fixedLay(gap = 12f, ph = 16f).copy(paddingH = 16f)); fill(r)
+            icon(ic, 0f, 0f, r, if (sel) M3.onSecondaryContainer else M3.onSurfaceVariant)
+            fill(text("Label", 0f, 0f, l, r, 14f, if (sel) 600 else 500, if (sel) M3.onSecondaryContainer else M3.onSurfaceVariant, width = 200f))
         }
     },
     item("side-sheet", LibCategory.PICKERS, "Side sheet", "Боковой лист", "Extra content at the side", "Доп. содержимое сбоку") {
-        val f = frame("Side sheet", 0f, 0f, 320f, 360f, fill = M3.surfaceLow, effects = elevation(1))
+        // Modal side sheet: surface container low, 16 dp leading corners; header 24 dp padding (Title large) with a close button,
+        // content rows, actions at the bottom
+        val f = frame("Side sheet", 0f, 0f, 320f, 360f, fill = M3.surfaceLow, effects = elevation(1), layout = fixedLay(LayoutDirection.VERTICAL, gap = 0f, align = LayoutAlign.START).copy(justify = LayoutAlign.START))
         nodes[nodes.lastIndex] = nodes.last().copy(cornerRadii = listOf(16f, 0f, 0f, 16f))
-        text("Title", 24f, 24f, tr("Filters", "Фильтры"), f, 22f, 400, M3.onSurfaceVariant)
-        icon(Icons.Outlined.Close, 280f, 26f, f, M3.onSurfaceVariant)
+        val head = frame("Header", 0f, 0f, 320f, 72f, f, layout = fixedLay(gap = 8f, ph = 12f).copy(paddingH = 12f)); fill(head)
+        nodes[nodes.lastIndex] = nodes.last().copy(layout = nodes.last().layout!!.copy(paddingH = 0f))
+        spacerFixed(head, 24f)
+        fill(text("Title", 0f, 0f, tr("Filters", "Фильтры"), head, 22f, 400, M3.onSurfaceVariant, width = 200f))
+        iconButton(Icons.Outlined.Close, head)
+        spacerFixed(head, 12f)
         listOf(tr("Price", "Цена"), tr("Rating", "Рейтинг"), tr("Distance", "Расстояние")).forEachIndexed { i, l ->
-            text("Option", 24f, 84f + i * 48f, l, f, 16f, 400, M3.onSurface)
-            val sw = frame("Switch", 252f, 80f + i * 48f, 52f, 32f, f, fill = if (i == 0) M3.primary else M3.surfaceHighest, radius = 16f, stroke = if (i == 0) null else StrokeStyle(M3.outline, 2f, align = 1))
-            dot("Handle", if (i == 0) 24f else 8f, if (i == 0) 4f else 8f, if (i == 0) 24f else 16f, sw, if (i == 0) M3.onPrimary else M3.outline)
+            val on = i == 0
+            val row = frame("Row", 0f, 0f, 320f, 56f, f, layout = fixedLay(gap = 16f, ph = 24f)); fill(row)
+            fill(text("Option", 0f, 0f, l, row, 16f, 400, M3.onSurface, width = 200f))
+            val sw = frame("Switch", 0f, 0f, 52f, 32f, row, fill = if (on) M3.primary else M3.surfaceHighest, radius = 16f, stroke = if (on) null else StrokeStyle(M3.outline, 2f, align = 1))
+            dot("Handle", if (on) 24f else 8f, if (on) 4f else 8f, if (on) 24f else 16f, sw, if (on) M3.onPrimary else M3.outline)
         }
-        val b = frame("Button", 24f, 296f, 10f, 40f, f, fill = M3.primary, radius = 20f, layout = hug(ph = 24f, pv = 10f))
-        text("Label", 0f, 0f, tr("Apply", "Применить"), b, 14f, 500, M3.onPrimary)
+        fill(spacer(f), w = true, h = true)
+        val a = frame("Actions", 0f, 0f, 320f, 88f, f, layout = fixedLay(gap = 8f, ph = 24f, align = LayoutAlign.CENTER)); fill(a)
+        filledButton(tr("Apply", "Применить"), a)
     },
     item("tf-error", LibCategory.INPUTS, "Text field with error", "Поле с ошибкой", "Supporting text in red", "Подсказка красным") {
-        val f = frame("Text field · error", 0f, 0f, 280f, 84f)
-        rect("Outline", 0f, 8f, 280f, 56f, f, 0x00FFFFFFL, 4f, StrokeStyle(M3.error, 2f, align = 1))
-        rect("Label background", 12f, 0f, 76f, 16f, f, M3.surface)
-        text("Label", 16f, 0f, tr("Password", "Пароль"), f, 12f, 400, M3.error)
-        text("Value", 16f, 26f, "••••••", f, 16f, 400, M3.onSurface)
-        icon(Icons.Outlined.Info, 244f, 24f, f, M3.error)
-        text("Supporting", 16f, 68f, tr("At least 8 characters", "Минимум 8 символов"), f, 12f, 400, M3.error)
+        // Outlined field in error: 2 dp error outline, trailing error icon (24 dp), supporting text 4 dp below (Body small)
+        val col = frame("Text field · error", 0f, 0f, 280f, 84f, clip = false, layout = fixedW(gap = 4f))
+        val f = frame("Field", 0f, 0f, 280f, 56f, col, radius = 4f, stroke = StrokeStyle(M3.error, 2f, align = 1), clip = false,
+            layout = AutoLayout(LayoutDirection.HORIZONTAL, 12f, 16f, 0f, LayoutAlign.CENTER, hug = false).copy(paddingH = 16f)); fill(f)
+        nodes[nodes.lastIndex] = nodes.last().copy(fillW = true)
+        fill(text("Value", 0f, 0f, "••••••", f, 16f, 400, M3.onSurface, width = 200f))
+        icon(Icons.Outlined.Info, 0f, 0f, f, M3.error)
+        absolute(rect("Label background", 12f, -8f, 68f, 16f, f, M3.surface))
+        absolute(text("Label", 16f, -9f, tr("Password", "Пароль"), f, 12f, 400, M3.error))
+        val sup = frame("Supporting", 0f, 0f, 280f, 16f, col, layout = fixedW(ph = 16f)); fill(sup)
+        fill(text("Supporting", 0f, 0f, tr("At least 8 characters", "Минимум 8 символов"), sup, 12f, 400, M3.error, width = 248f))
     },
 )
 

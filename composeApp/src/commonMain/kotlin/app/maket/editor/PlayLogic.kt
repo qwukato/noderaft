@@ -142,7 +142,7 @@ private fun Node.isControlIn(root: Node): Boolean = when {
     type == NodeType.TEXT -> isTextButton()
     type == NodeType.FRAME || type == NodeType.RECT || type == NodeType.ELLIPSE ->
         hasShape() && w >= 16f && h >= 16f && h <= 100f && w * h < root.w * root.h * 0.6f && (cornerRadius > 0f || cornerRadii.any { it > 0f } || type == NodeType.ELLIPSE) &&
-            name !in setOf("Handle", "Badge", "Dot", "Outline", "Active indicator", "Drag handle", "Selector", "Centre", "Today", "Selected", "Media", "Plain tooltip", "Dial", "Indicator")
+            name !in setOf("Handle", "Badge", "Dot", "Outline", "Active indicator", "Drag handle", "Selector", "Centre", "Today", "Selected", "Media", "Plain tooltip", "Dial", "Indicator", "Spacer", "Gap", "Label background")
     else -> false
 }
 
@@ -820,7 +820,7 @@ fun tapStatic(nodes: List<Node>, hit: PlayHit): TapOutcome {
             val textNode = subtree(nodes, root!!).filter { it.type == NodeType.TEXT }.maxByOrNull { it.fontSize * 1000 + it.w }
             if (textNode != null) return TapOutcome(nodes, edit = textNode.id, consumed = true)
         }
-        "topbar", "topbar-large" -> if (root != null && unit.type == NodeType.PATH && unit.x - root.x < 64f && unit.name.contains("Arrow")) return TapOutcome(nodes, back = true, consumed = true)
+        "topbar", "topbar-large" -> if (root != null && unit.x - root.x < 64f && (listOf(unit) + subtree(nodes, unit)).any { it.type == NodeType.PATH && it.name.contains("Arrow") }) return TapOutcome(nodes, back = true, consumed = true)
     }
     // Any group of alike items that shows one as selected (tabs, segments, menus built by hand…)
     if (hit.items.size >= 2) {
