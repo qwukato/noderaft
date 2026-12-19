@@ -504,6 +504,7 @@ object M3ShapeDefs {
                 centerX = center.x,
                 centerY = center.y,
             )
+        }
 }
 
 /** The polygon as a path in its (normalized) 0..1 box. */
