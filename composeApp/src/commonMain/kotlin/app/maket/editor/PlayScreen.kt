@@ -667,7 +667,12 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         val n = nodes.firstOrNull { it.id == id } ?: return
         nodes = if (editingComponent) {
             val comp = componentFor(n.libKey) ?: return
-            nodes.withComponentProps(id, comp.defaults + n.libProps + ("value" to text) + ("state" to if (focused) "focused" else "default"), ::fit)
+            run {
+                // An error stays an error (M3: the error colours win over focus); otherwise focus shows in primary
+                val base = n.libProps["_rest"] ?: n.libProps["state"]?.takeIf { it != "focused" } ?: "default"
+                val state = if (base == "error") "error" else if (focused) "focused" else base
+                nodes.withComponentProps(id, comp.defaults + n.libProps + ("value" to text) + ("state" to state) + ("_rest" to base), ::fit)
+            }
         } else fit(nodes.map { if (it.id == id) it.copy(text = text) else it }).normalizedAround(id)
     }
     fun stopEditing() {
@@ -687,6 +692,13 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         // A search bar's hint gives way to what's typed; a field keeps its value to edit
         typed = if (editingComponent) editingOriginal else ""
         editing = id
+        // M3 text field focus: the outline / indicator turns primary and thickens, the label follows (150 ms effects)
+        if (editingComponent && n.libKey == "p-text-field") {
+            val before = settled()
+            setText(id, typed, focused = true)
+            compFrom = before
+            scope.launch { cProg.snapTo(0f); cProg.animateTo(1f, tween(150, easing = Emphasized)); compFrom = null }
+        }
     }
 
     // ------------------------------------------------ interactions

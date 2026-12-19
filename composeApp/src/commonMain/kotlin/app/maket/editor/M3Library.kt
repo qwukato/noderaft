@@ -847,41 +847,45 @@ private val StaticLibrary: List<LibItem> = listOf(
         }
     },
     item("date-picker", LibCategory.PICKERS, "Date picker", "Выбор даты", "Month grid", "Сетка месяца") {
-        val f = frame("Date picker", 0f, 0f, 328f, 396f, fill = M3.surfaceHigh, radius = 28f, effects = elevation(3))
-        text("Label", 24f, 16f, tr("Select date", "Выберите дату"), f, 12f, 500, M3.onSurfaceVariant)
-        text("Headline", 24f, 36f, tr("Mon, Aug 17", "Пн, 17 авг."), f, 28f, 400, M3.onSurface)
-        rect("Divider", 0f, 84f, 328f, 1f, f, M3.outlineVariant)
-        text("Month", 24f, 98f, tr("August 2026", "Август 2026"), f, 14f, 500, M3.onSurfaceVariant)
+        // Modal date picker (material3 tokens): 360 dp wide, surface container high, 28 dp corners; 120 dp header —
+        // supporting text Label large, headline Headline large; weekdays and dates Body large in 48 dp cells, 40 dp circles
+        val f = frame("Date picker", 0f, 0f, 360f, 456f, fill = M3.surfaceHigh, radius = 28f, effects = elevation(3))
+        text("Label", 24f, 16f, tr("Select date", "Выберите дату"), f, 14f, 500, M3.onSurfaceVariant)
+        text("Headline", 24f, 60f, tr("Mon, Aug 17", "Пн, 17 авг."), f, 32f, 400, M3.onSurfaceVariant)
+        rect("Divider", 0f, 120f, 360f, 1f, f, M3.outlineVariant)
+        text("Month", 24f, 136f, tr("August 2026", "Август 2026"), f, 14f, 500, M3.onSurfaceVariant)
         val days = if (app.maket.ui.I18n.language == app.maket.ui.AppLanguage.RU) listOf("П", "В", "С", "Ч", "П", "С", "В") else listOf("S", "M", "T", "W", "T", "F", "S")
-        days.forEachIndexed { i, d -> text("Day", 12f + i * 44f, 132f, d, f, 13f, 400, M3.onSurface, width = 40f, align = TextAlignment.CENTER) }
+        days.forEachIndexed { i, d -> text("Day", 12f + i * 48f, 172f, d, f, 16f, 400, M3.onSurface, width = 48f, align = TextAlignment.CENTER) }
         for (k in 0 until 31) {
             val col = (k + 5) % 7
             val row = (k + 5) / 7
-            val x = 12f + col * 44f
-            val y = 160f + row * 36f
-            if (k == 16) dot("Selected", x, y - 4f, 40f, f, M3.primary)
-            if (k == 3) ring("Today", x, y - 4f, 40f, f, StrokeStyle(M3.primary, 1f, align = 1))
-            text("Date", x, y + 6f, "${k + 1}", f, 13f, if (k == 16) 500 else 400, if (k == 16) M3.onPrimary else if (k == 3) M3.primary else M3.onSurface, width = 40f, align = TextAlignment.CENTER)
+            val x = 16f + col * 48f
+            val y = 208f + row * 48f
+            if (k == 16) dot("Selected", x, y, 40f, f, M3.primary)
+            if (k == 3) ring("Today", x, y, 40f, f, StrokeStyle(M3.primary, 1f, align = 1))
+            text("Date", x, y + 9f, "${k + 1}", f, 16f, 400, if (k == 16) M3.onPrimary else if (k == 3) M3.primary else M3.onSurface, width = 40f, align = TextAlignment.CENTER)
         }
     },
     item("time-picker", LibCategory.PICKERS, "Time picker", "Выбор времени", "Dial", "Циферблат") {
-        val f = frame("Time picker", 0f, 0f, 328f, 420f, fill = M3.surfaceHigh, radius = 28f, effects = elevation(3))
-        text("Label", 24f, 20f, tr("Select time", "Выберите время"), f, 12f, 500, M3.onSurfaceVariant)
-        val h = frame("Hours", 24f, 52f, 96f, 80f, f, fill = M3.primaryContainer, radius = 8f)
-        text("Value", 0f, 14f, "07", h, 48f, 400, M3.onPrimaryContainer, width = 96f, align = TextAlignment.CENTER)
-        text("Colon", 124f, 64f, ":", f, 48f, 400, M3.onSurface, width = 24f, align = TextAlignment.CENTER)
-        val m = frame("Minutes", 152f, 52f, 96f, 80f, f, fill = M3.surfaceHighest, radius = 8f)
-        text("Value", 0f, 14f, "30", m, 48f, 400, M3.onSurface, width = 96f, align = TextAlignment.CENTER)
-        val dial = frame("Dial", 40f, 156f, 248f, 248f, f, fill = M3.surfaceHighest, radius = 124f)
+        // Time picker (material3 tokens): surface container high, 28 dp corners; headline Label medium; time selectors
+        // 96 × 80 (corner small, Display large 57), the dial 256 dp with a 48 dp selector, 2 dp track, 8 dp centre
+        val f = frame("Time picker", 0f, 0f, 328f, 440f, fill = M3.surfaceHigh, radius = 28f, effects = elevation(3))
+        text("Label", 24f, 24f, tr("Select time", "Выберите время"), f, 12f, 500, M3.onSurfaceVariant)
+        val h = frame("Hours", 24f, 56f, 96f, 80f, f, fill = M3.primaryContainer, radius = 8f)
+        text("Value", 0f, 8f, "07", h, 57f, 400, M3.onPrimaryContainer, width = 96f, align = TextAlignment.CENTER)
+        text("Colon", 120f, 64f, ":", f, 57f, 400, M3.onSurface, width = 24f, align = TextAlignment.CENTER)
+        val m = frame("Minutes", 144f, 56f, 96f, 80f, f, fill = M3.surfaceHighest, radius = 8f)
+        text("Value", 0f, 8f, "30", m, 57f, 400, M3.onSurface, width = 96f, align = TextAlignment.CENTER)
+        val dial = frame("Dial", 36f, 160f, 256f, 256f, f, fill = M3.surfaceHighest, radius = 128f)
         for (k in 1..12) {
             val a = -kotlin.math.PI / 2 + k * kotlin.math.PI / 6
-            val cx = 124f + 96f * kotlin.math.cos(a).toFloat()
-            val cy = 124f + 96f * kotlin.math.sin(a).toFloat()
+            val cx = 128f + 100f * kotlin.math.cos(a).toFloat()
+            val cy = 128f + 100f * kotlin.math.sin(a).toFloat()
             if (k == 7) dot("Selector", cx - 24f, cy - 24f, 48f, dial, M3.primary)
-            text("Hour", cx - 20f, cy - 10f, "$k", dial, 16f, 400, if (k == 7) M3.onPrimary else M3.onSurface, width = 40f, align = TextAlignment.CENTER)
+            text("Hour", cx - 20f, cy - 11f, "$k", dial, 16f, 400, if (k == 7) M3.onPrimary else M3.onSurface, width = 40f, align = TextAlignment.CENTER)
         }
-        dot("Centre", 120f, 120f, 8f, dial, M3.primary)
-        val hand = Path().apply { moveTo(124f, 124f); lineTo(124f + 72f * kotlin.math.cos(-kotlin.math.PI / 2 + 7 * kotlin.math.PI / 6).toFloat(), 124f + 72f * kotlin.math.sin(-kotlin.math.PI / 2 + 7 * kotlin.math.PI / 6).toFloat()) }
+        dot("Centre", 124f, 124f, 8f, dial, M3.primary)
+        val hand = Path().apply { moveTo(128f, 128f); lineTo(128f + 76f * kotlin.math.cos(-kotlin.math.PI / 2 + 7 * kotlin.math.PI / 6).toFloat(), 128f + 76f * kotlin.math.sin(-kotlin.math.PI / 2 + 7 * kotlin.math.PI / 6).toFloat()) }
         path("Hand", 0f, 0f, dial, hand, stroke = StrokeStyle(M3.primary, 2f))
     },
     item("drawer", LibCategory.PICKERS, "Navigation drawer", "Навигационное меню", "Side panel with destinations", "Боковая панель разделов") {
@@ -1283,7 +1287,7 @@ val ParamToolbar = ParamComponent(
     val vertical = !docked && v["orientation"] == "v"
     val dir = if (vertical) LayoutDirection.VERTICAL else LayoutDirection.HORIZONTAL
     val outer = frame(tr("Toolbar", "Панель инструментов"), 0f, 0f, 10f, 10f, layout = hug(dir, gap = 8f, ph = 0f, pv = 0f))
-    val bar = if (docked) frame("Bar", 0f, 0f, 412f, 64f, outer, fill = bg)
+    val bar = if (docked) frame("Bar", 0f, 0f, 412f, 64f, outer, fill = bg, layout = fixedLay(ph = 16f).copy(spaceBetween = true)).also { fill(it, w = true, h = true) }
     else frame("Bar", 0f, 0f, 10f, 64f, outer, fill = bg, radius = 32f, layout = hug(dir, gap = 4f, ph = 8f, pv = 8f), effects = elevation(3))
     for (k in 0 until n) {
         val on = k + 1 == sel
@@ -1339,25 +1343,31 @@ val ParamNavbar = ParamComponent(
     val w = v.num("width", 412f)
     val flexible = v["style"] == "flexible"
     val labels = v.on("labels")
-    val h = if (flexible) 64f else if (labels) 80f else 64f
-    val f = frame(tr("Navigation bar", "Панель навигации"), 0f, 0f, w, h, fill = M3.surfaceContainer)
+    val h = if (flexible || !labels) 64f else 80f
+    // Auto layout like the Figma kit: destinations share the width equally (Fill), the bar stretches, icons stay 24 dp
+    val f = frame(tr("Navigation bar", "Панель навигации"), 0f, 0f, w, h, fill = M3.surfaceContainer, layout = fixedLay(gap = 0f, ph = 0f))
     val cw = w / n
     for (i in 0 until n) {
         val (ic, l) = all[i]
         val on = i == sel
-        val cx = cw * i + cw / 2f
         val fg = if (on) M3.onSecondaryContainer else M3.onSurfaceVariant
         if (flexible) {
-            val pill = frame("Item", cx - (cw - 16f) / 2f, 12f, cw - 16f, 40f, f, fill = if (on) M3.secondaryContainer else null, radius = 20f, layout = hug(gap = 4f, ph = 12f, pv = 8f))
-            icon(ic, 0f, 0f, pill, fg)
-            if (labels) text("Label", 0f, 0f, l, pill, 12f, 500, fg)
+            // Horizontal item: a 40 dp pill, 16 dp padding, label beside the icon
+            val slot = frame("Destination", 0f, 0f, cw, h, f, layout = fixedLay()); fill(slot, w = true, h = true)
+            val pill = frame("Item", 0f, 0f, 10f, 40f, slot, fill = if (on) M3.secondaryContainer else null, radius = 20f, layout = hug(gap = 4f, ph = 16f, pv = 8f))
+            val ib = frame("Icon", 0f, 0f, 24f, 24f, pill, layout = fixedLay())
+            icon(ic, 0f, 0f, ib, fg)
+            if (v.on("badge") && i == 1) absolute(dot("Badge", 18f, 0f, 6f, ib, M3.error))
+            if (labels) text("Label", 0f, 0f, l, pill, 12f, 500, if (on) M3.secondary else M3.onSurfaceVariant)
         } else {
-            val top = if (labels) 12f else 16f
-            if (on) rect("Active indicator", cx - 32f, top, 64f, 32f, f, M3.secondaryContainer, 16f)
-            icon(ic, cx - 12f, top + 4f, f, fg)
-            if (labels) text("Label", cx - cw / 2f, 52f, l, f, 12f, if (on) 700 else 500, if (on) M3.onSurface else M3.onSurfaceVariant, width = cw, align = TextAlignment.CENTER)
+            // Vertical item: 64 × 32 indicator, 4 dp to the label (Label medium)
+            val slot = frame("Destination", 0f, 0f, cw, h, f, layout = fixedLay(LayoutDirection.VERTICAL, gap = 4f, pv = if (labels) 12f else 16f).copy(justify = LayoutAlign.START))
+            fill(slot, w = true, h = true)
+            val ind = frame("Active indicator", 0f, 0f, 64f, 32f, slot, fill = if (on) M3.secondaryContainer else null, radius = 16f, layout = fixedLay())
+            icon(ic, 0f, 0f, ind, fg)
+            if (v.on("badge") && i == 1) absolute(dot("Badge", 38f, 4f, 6f, ind, M3.error))
+            if (labels) text("Label", 0f, 0f, l, slot, 12f, if (on) 700 else 500, if (on) M3.onSurface else M3.onSurfaceVariant)
         }
-        if (v.on("badge") && i == 1) dot("Badge", cx + 6f, if (flexible) 14f else 14f, 8f, f, M3.error)
     }
 }
 
@@ -1462,26 +1472,41 @@ val ParamTextField = ParamComponent(
 ) { v ->
     val w = v.num("width", 280f)
     val st = v["state"]
+    val filled = v["style"] == "filled"
     val accent = when (st) { "error" -> M3.error; "focused" -> M3.primary; else -> M3.onSurfaceVariant }
     val sup = v["supporting"].orEmpty()
-    val f = frame(tr("Text field", "Поле ввода"), 0f, 0f, w, if (sup.isNotBlank()) 84f else 64f)
-    val lx = if (v.on("leading")) 52f else 16f
-    if (v["style"] == "filled") {
-        rect("Container", 0f, 8f, w, 56f, f, M3.surfaceHighest)
-        nodes[nodes.lastIndex] = nodes.last().copy(cornerRadii = listOf(4f, 4f, 0f, 0f))
-        rect("Indicator", 0f, if (st == "default") 63f else 62f, w, if (st == "default") 1f else 2f, f, accent)
-        text("Label", lx, 16f, v["label"].orEmpty(), f, 12f, 400, accent)
-        text("Value", lx, 34f, v["value"].orEmpty(), f, 16f, 400, M3.onSurface)
-    } else {
-        rect("Outline", 0f, 8f, w, 56f, f, 0x00FFFFFFL, 4f, StrokeStyle(if (st == "default") M3.outline else accent, if (st == "default") 1f else 2f, align = 1))
-        val label = v["label"].orEmpty()
-        rect("Label background", lx - 4f, 0f, label.length * 7f + 8f, 16f, f, M3.surface)
-        text("Label", lx, 1f, label, f, 12f, 400, accent)
-        text("Value", lx, 28f, v["value"].orEmpty(), f, 16f, 400, M3.onSurface)
+    val label = v["label"].orEmpty()
+    // The field is a column: the 56 dp box (fills the width) and the supporting text under it, 4 dp apart
+    val col = frame(tr("Text field", "Поле ввода"), 0f, 0f, w, 56f, clip = false, layout = fixedW(gap = 4f))
+    val boxLay = fixedLay(LayoutDirection.VERTICAL, align = LayoutAlign.START)
+    val box = if (filled) frame("Container", 0f, 0f, w, 56f, col, fill = M3.surfaceHighest, layout = boxLay)
+    else frame("Container", 0f, 0f, w, 56f, col, radius = 4f, clip = false, layout = boxLay,
+        stroke = StrokeStyle(if (st == "default") M3.outline else accent, if (st == "default") 1f else 2f, align = 1))
+    if (filled) nodes[nodes.lastIndex] = nodes.last().copy(cornerRadii = listOf(4f, 4f, 0f, 0f))
+    fill(box)
+    // Icons 12 dp from the edges, 16 dp to the text; with no icon the text sits 16 dp in
+    val row = frame("Row", 0f, 0f, w, 55f, box, layout = fixedLay(gap = 16f, ph = 0f)); fill(row, w = true, h = true)
+    spacerFixed(row, if (v.on("leading")) 12f else 0f).also { if (!v.on("leading")) nodes[nodes.lastIndex] = nodes.last().copy(w = 0.01f) }
+    if (v.on("leading")) icon(Icons.Outlined.Search, 0f, 0f, row, M3.onSurfaceVariant)
+    val content = frame("Content", 0f, 0f, 200f, 48f, row, layout = AutoLayout(LayoutDirection.VERTICAL, 0f, 0f, 0f, LayoutAlign.START, hug = false, justify = LayoutAlign.CENTER))
+    fill(content, w = true, h = true)
+    if (filled) fill(text("Label", 0f, 0f, label, content, 12f, 400, accent, width = 200f))
+    fill(text("Value", 0f, 0f, v["value"].orEmpty(), content, 16f, 400, M3.onSurface, width = 200f))
+    if (v.on("trailing")) icon(if (st == "error") Icons.Outlined.Info else Icons.Outlined.Close, 0f, 0f, row, if (st == "error") M3.error else M3.onSurfaceVariant)
+    spacerFixed(row, if (v.on("trailing")) 12f else 0f).also { if (!v.on("trailing")) nodes[nodes.lastIndex] = nodes.last().copy(w = 0.01f) }
+    if (filled) {
+        // Active indicator: 1 dp, 2 dp when focused or in error; stretches with the field
+        fill(rect("Indicator", 0f, 0f, w, if (st == "default") 1f else 2f, box, accent))
+    } else if (label.isNotEmpty()) {
+        // The label sits in the outline's notch (Body small), pinned to the left like the kit
+        val lx = if (v.on("leading")) 52f else 16f
+        absolute(rect("Label background", lx - 4f, -8f, label.length * 6.6f + 8f, 16f, box, M3.surface))
+        absolute(text("Label", lx, -9f, label, box, 12f, 400, accent))
     }
-    if (v.on("leading")) icon(Icons.Outlined.Search, 16f, 24f, f, M3.onSurfaceVariant)
-    if (v.on("trailing")) icon(if (st == "error") Icons.Outlined.Info else Icons.Outlined.Close, w - 40f, 24f, f, if (st == "error") M3.error else M3.onSurfaceVariant)
-    if (sup.isNotBlank()) text("Supporting", 16f, 68f, sup, f, 12f, 400, if (st == "error") M3.error else M3.onSurfaceVariant)
+    if (sup.isNotBlank()) {
+        val s = frame("Supporting", 0f, 0f, w, 16f, col, layout = fixedW(ph = 16f)); fill(s)
+        fill(text("Supporting", 0f, 0f, sup, s, 12f, 400, if (st == "error") M3.error else M3.onSurfaceVariant, width = w - 32f))
+    }
 }
 
 val ParamTopBar = ParamComponent(
@@ -1500,22 +1525,32 @@ val ParamTopBar = ParamComponent(
     val size = v["size"]
     val sub = v["subtitle"].orEmpty()
     val h = when (size) { "medium" -> 112f; "large" -> 152f; else -> 64f }
-    val f = frame(tr("Top app bar", "Верхняя панель"), 0f, 0f, w, h, fill = M3.surface)
+    val f = frame(tr("Top app bar", "Верхняя панель"), 0f, 0f, w, h, fill = M3.surface, layout = fixedLay(LayoutDirection.VERTICAL, align = LayoutAlign.START).copy(justify = LayoutAlign.START))
     val navIcon = when (v["nav"]) { "menu" -> Icons.Outlined.Menu; "none" -> null; else -> Icons.AutoMirrored.Outlined.ArrowBack }
-    if (navIcon != null) icon(navIcon, 16f, 20f, f, M3.onSurface)
     val acts = listOf(Icons.Outlined.Search, Icons.Outlined.MoreVert, Icons.Outlined.Notifications)
     val na = v.num("actions", 2f).toInt().coerceIn(0, 3)
-    for (k in 0 until na) icon(acts[na - 1 - k], w - 40f - k * 48f, 20f, f, M3.onSurfaceVariant)
     val title = v["title"].orEmpty()
-    when (size) {
-        "medium" -> { text("Title", 16f, 64f, title, f, 24f, 400, M3.onSurface); if (sub.isNotBlank()) text("Subtitle", 16f, 92f, sub, f, 14f, 400, M3.onSurfaceVariant) }
-        "large" -> { text("Title", 16f, 96f, title, f, 32f, 400, M3.onSurface); if (sub.isNotBlank()) text("Subtitle", 16f, 132f, sub, f, 16f, 400, M3.onSurfaceVariant) }
-        "center" -> { text("Title", 0f, if (sub.isNotBlank()) 10f else 18f, title, f, 22f, 400, M3.onSurface, width = w, align = TextAlignment.CENTER); if (sub.isNotBlank()) text("Subtitle", 0f, 40f, sub, f, 12f, 400, M3.onSurfaceVariant, width = w, align = TextAlignment.CENTER) }
-        else -> {
-            val x = if (navIcon != null) 56f else 16f
-            text("Title", x, if (sub.isNotBlank()) 10f else 18f, title, f, 22f, 400, M3.onSurface)
-            if (sub.isNotBlank()) text("Subtitle", x, 40f, sub, f, 12f, 400, M3.onSurfaceVariant)
-        }
+    // The 64 dp row: 4 dp padding, 48 dp icon buttons (24 dp icons), the title fills what's left (Title large)
+    val row = frame("Row", 0f, 0f, w, 64f, f, layout = fixedLay(gap = 4f, ph = 4f)); fill(row)
+    val centred = size == "center"
+    val side = maxOf(48f, na * 48f + (na - 1).coerceAtLeast(0) * 4f)
+    val lead = frame("Leading", 0f, 0f, if (centred) side else 48f, 48f, row, layout = fixedLay().copy(justify = LayoutAlign.START))
+    if (navIcon != null) iconButton(navIcon, lead, M3.onSurface) else nodes[nodes.indexOfLast { it.id == lead }] = nodes.last { it.id == lead }.copy(w = 12f)
+    if (size == "small" || centred) {
+        val t = frame("Titles", 0f, 0f, 200f, 48f, row, layout = AutoLayout(LayoutDirection.VERTICAL, 0f, 0f, 0f, if (centred) LayoutAlign.CENTER else LayoutAlign.START, hug = false, justify = LayoutAlign.CENTER))
+        fill(t, w = true, h = true)
+        fill(text("Title", 0f, 0f, title, t, 22f, 400, M3.onSurface, width = 200f, align = if (centred) TextAlignment.CENTER else TextAlignment.LEFT))
+        if (sub.isNotBlank()) fill(text("Subtitle", 0f, 0f, sub, t, 12f, 400, M3.onSurfaceVariant, width = 200f, align = if (centred) TextAlignment.CENTER else TextAlignment.LEFT))
+    } else spacer(row)
+    val trail = frame("Trailing", 0f, 0f, if (centred) side else 10f, 48f, row, layout = if (centred) fixedLay(gap = 4f).copy(justify = LayoutAlign.END) else hug(gap = 4f, ph = 0f, pv = 0f))
+    for (k in 0 until na) iconButton(acts[k], trail)
+    if (size == "medium" || size == "large") {
+        // Headline at the bottom: 16 dp in, 24 / 28 dp above the bottom edge (Headline small / medium)
+        val hb = frame("Headline", 0f, 0f, w, h - 64f, f, layout = AutoLayout(LayoutDirection.VERTICAL, 0f, 16f, 0f, LayoutAlign.START, hug = false, justify = LayoutAlign.END))
+        fill(hb, w = true, h = true)
+        fill(text("Title", 0f, 0f, title, hb, if (size == "large") 28f else 24f, 400, M3.onSurface, width = w - 32f))
+        if (sub.isNotBlank()) fill(text("Subtitle", 0f, 0f, sub, hb, if (size == "large") 16f else 14f, 400, M3.onSurfaceVariant, width = w - 32f))
+        frame("Gap", 0f, 0f, 1f, if (size == "large") 28f else 24f, hb)
     }
 }
 

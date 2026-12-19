@@ -873,7 +873,9 @@ private fun tapDate(nodes: List<Node>, root: Node, unit: Node): List<Node> {
     val cc = unit.box().center
     val head = nodes.firstOrNull { it.parentId == root.id && it.name == "Headline" }
     // The weekday follows from the one shown now: as many days on as the columns moved
-    fun col(n: Node) = ((n.x - root.x - 12f) / 44f).let { kotlin.math.round(it).toInt() }
+    // Columns counted from the grid's own left edge (the picker may have been stretched around it)
+    val gridLeft = dates.minOfOrNull { it.box().center.x } ?: (root.x + 12f)
+    fun col(n: Node) = ((n.box().center.x - gridLeft) / 48f).let { kotlin.math.round(it).toInt() }
     val ru = head?.text?.contains("авг") == true
     val names = if (ru) listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс") else listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
     val wd0 = names.indexOfFirst { head?.text?.startsWith(it) == true }.coerceAtLeast(0)

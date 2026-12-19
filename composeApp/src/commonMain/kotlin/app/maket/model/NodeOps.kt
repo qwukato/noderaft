@@ -770,6 +770,8 @@ fun List<Node>.resizeComponent(rootId: String, newBox: Rect): List<Node> {
             n.id !in inside -> n
             // Auto layout re-places everything; just keep the parts with the root for now
             lay != null -> n.copy(x = n.x + newBox.left - old.left, y = n.y + newBox.top - old.top)
+            // Pickers are a fixed grid (days, a dial): the grid stays whole and centred, the surface stretches around it
+            root0.libKey == "date-picker" || root0.libKey == "time-picker" -> n.pinnedInto(old, newBox, centred = true)
             else -> n.pinnedInto(old, newBox)
         }
     }
@@ -783,7 +785,7 @@ fun List<Node>.resizeComponent(rootId: String, newBox: Rect): List<Node> {
  * pinned to that edge, one in the middle stays centred. Icons, dots, handles and texts never change size —
  * an icon in a stretched bar stays 24 dp, exactly like in the Material 3 Figma kit.
  */
-private fun Node.pinnedInto(old: Rect, new: Rect): Node {
+private fun Node.pinnedInto(old: Rect, new: Rect, centred: Boolean = false): Node {
     val dw = new.width - old.width
     val dh = new.height - old.height
     val fixed = type == NodeType.TEXT || name.startsWith("Icon") || keepsShape() ||
@@ -795,6 +797,7 @@ private fun Node.pinnedInto(old: Rect, new: Rect): Node {
         if (canStretch && size >= oSize * 0.6f) return pos to (size + delta).coerceAtLeast(1f)
         val c = (rel + size / 2f) / oSize
         val shift = when {
+            centred -> delta / 2f
             proportional -> delta * c
             c < 0.34f -> 0f
             c > 0.66f -> delta
@@ -803,8 +806,11 @@ private fun Node.pinnedInto(old: Rect, new: Rect): Node {
         return pos + shift to size
     }
     // A slider's handle and stops keep their place along the track (its value), not an edge
-    val (nx, nw) = axis(x, w, old.left, old.width, dw, !fixed, name == "Handle" || name == "Stop")
-    val (ny, nh) = axis(y, h, old.top, old.height, dh, !fixed, false)
+    // In a picker the grid and the dial stay whole; only bars (the divider) stretch, the header stays on the left
+    val canStretch = !fixed && !(centred && (type == NodeType.FRAME || type == NodeType.ELLIPSE))
+    val pinLeft = centred && name in setOf("Label", "Headline", "Month")
+    val (nx, nw) = if (pinLeft) x to w else axis(x, w, old.left, old.width, dw, canStretch, name == "Handle" || name == "Stop")
+    val (ny, nh) = if (pinLeft) y to h else axis(y, h, old.top, old.height, dh, canStretch, false)
     val moved = copy(x = nx + (new.left - old.left), y = ny + (new.top - old.top))
     if (nw == w && nh == h) return moved
     // Stretch along with its points (paths) by the box change
