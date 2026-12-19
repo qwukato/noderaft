@@ -56,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
@@ -197,7 +198,7 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
             )
             // Libraries. Material 3: a grouped list. Expressive: four cards, two by two — each a tonal icon
             // container over its name and a short line, the most used things first and largest on the sheet
-            if (e) {
+            if (false) {
                 val libs = listOf(
                     LibCard(MaketIcons.Components, tr("Components", "Компоненты"), tr("Material 3 and iOS 26", "Material 3 и iOS 26"), 0) { Haptics.play(Haptic.CLICK); openLibrary(0) },
                     LibCard(MaketIcons.Icons, tr("Icons", "Иконки"), tr("Material Symbols, iOS-style", "Material Symbols и iOS"), 1) { Haptics.play(Haptic.CLICK); openLibrary(2) },
@@ -240,9 +241,18 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
             Section(tr("Frames", "Фреймы"), divider = !e)
             var group by remember { mutableStateOf(app.maket.model.PresetGroup.PHONE) }
             val groups = app.maket.model.PresetGroup.entries
+            // The chip row runs to the sheet's edges (out of the 16 dp page margin) and starts 16 dp in, so chips
+            // scroll out at the edge of the sheet instead of being cut at the margin
             LazyRow(
-                modifier = Modifier.fadingEdges(horizontal = true, start = 12.dp, end = 28.dp),
+                modifier = Modifier
+                    .layout { m, c ->
+                        val extra = 16.dp.roundToPx()
+                        val p = m.measure(c.copy(minWidth = 0, maxWidth = c.maxWidth + extra * 2))
+                        layout(c.maxWidth, p.height) { p.place(-extra, 0) }
+                    }
+                    .fadingEdges(horizontal = true, start = 12.dp, end = 28.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
             ) {
                 items(groups, key = { it.name }) { g ->
                     app.maket.ui.components.TonalChip(group == g, { group = g; Haptics.play(Haptic.TICK) }, label = { Text(g.title()) })
