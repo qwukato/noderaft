@@ -662,10 +662,10 @@ private fun FloatingTopBar(
     ) {
         Box(Modifier.weight(1f)) {
             FloatingPill(Modifier.align(Alignment.CenterStart)) {
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 val backInteraction = remember { MutableInteractionSource() }
                 Box(
-                    Modifier.size(48.dp).pressScale(backInteraction, 0.9f).clip(CircleShape).background(colors.surfaceContainerHighest)
+                    Modifier.size(44.dp).pressScale(backInteraction, 0.9f).clip(CircleShape).background(colors.surfaceContainerHighest)
                         .clickable(interactionSource = backInteraction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); onBack() })
                         .semantics { contentDescription = tr("Back to files", "К файлам") },
                     contentAlignment = Alignment.Center,
@@ -688,7 +688,7 @@ private fun FloatingTopBar(
         }
         FloatingPill {
             // Same 6 dp inset on every side, so the group's round ends sit concentric with the pill
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
             // Undo / redo as one connected pair
             app.maket.ui.components.ConnectedIcons(
                 listOfNotNull(
@@ -696,14 +696,14 @@ private fun FloatingTopBar(
                     app.maket.ui.components.ConnectedIcon(Icons.AutoMirrored.Outlined.Redo, tr("Redo", "Повторить"), enabled = state.canRedo, onClick = { state.redo() }),
                     if (expanded) app.maket.ui.components.ConnectedIcon(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), onClick = { state.play() }) else null,
                 ),
-                height = 48.dp, fill = false, itemWidth = 48.dp,
+                height = 44.dp, fill = false, itemWidth = 48.dp,
             )
             Spacer(Modifier.width(2.dp))
             Box {
                 val moreInteraction = remember { MutableInteractionSource() }
                 val slide = app.maket.ui.components.rememberDragMenuState()
                 Box(
-                    Modifier.size(48.dp).slideToMenu(slide, open = { more = true }, close = { more = false }).pressScale(moreInteraction, 0.9f).clip(CircleShape)
+                    Modifier.size(44.dp).slideToMenu(slide, open = { more = true }, close = { more = false }).pressScale(moreInteraction, 0.9f).clip(CircleShape)
                         .background(if (more) colors.secondaryContainer else Color.Transparent)
                         .clickable(interactionSource = moreInteraction, indication = ripple(), onClick = { Haptics.play(Haptic.CLICK); more = true })
                         .semantics { contentDescription = tr("More", "Ещё") },
@@ -782,7 +782,7 @@ private fun FloatingTopBar(
                     }
                 }
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
         }
     }
 }
@@ -790,8 +790,8 @@ private fun FloatingTopBar(
 @Composable
 private fun FloatingPill(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     // Same tone and lift as the floating toolbar at the bottom, so top and bottom read as one set over the canvas
-    // M3 Expressive floating toolbar: 64 dp, full round, surface container, level-3 shadow
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 6.dp, modifier = modifier.height(64.dp)) {
+    // Floating toolbar surface (surface container, level-3 shadow), 56 dp so the file name keeps its room
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 6.dp, modifier = modifier.height(56.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, content = content)
     }
 }
