@@ -300,6 +300,7 @@ sealed interface ColorTarget {
  */
 @Composable
 fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
     // While the dock slides away after the selection is cleared, it keeps showing what it showed
     val sel = app.maket.ui.components.lingering(state.selectedNodes.takeIf { it.isNotEmpty() }) ?: return
     val n = sel.firstOrNull() ?: return
@@ -382,14 +383,18 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                         if (sel.size == 1) Icon(Icons.Outlined.Edit, tr("Rename", "Переименовать"), Modifier.padding(start = 6.dp).size(16.dp), tint = colors.onSurfaceVariant)
                     }
                     val b = state.selectionBounds
-                    Text(
-                        (if (sel.size == 1) n.type.displayName() else tr("Mixed", "Разные")) +
-                            (b?.let { " · ${fmt(if (sel.size == 1) n.w else it.width)}\u00A0×\u00A0${fmt(if (sel.size == 1) n.h else it.height)}" } ?: ""),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        // Wraps (kind, then size) rather than cutting the size off on a narrow phone
-                        maxLines = 2,
-                    )
+                    // Kind, then the size whose digits roll as it changes; the size moves to a second line on a narrow phone
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow {
+                        Text(
+                            (if (sel.size == 1) n.type.displayName() else tr("Mixed", "Разные")) + (if (b != null) " · " else ""),
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                        )
+                        if (b != null) app.maket.ui.components.AnimatedCount(
+                            "${fmt(if (sel.size == 1) n.w else b.width)} × ${fmt(if (sel.size == 1) n.h else b.height)}",
+                            MaterialTheme.typography.bodySmall, colors.onSurfaceVariant,
+                        )
+                    }
                 }
                 if (expressiveUi) {
                     // Actions as one connected group of tonal squircles, the close button set apart
@@ -448,10 +453,16 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                 AnimatedContent(
                     targetState = active,
                     transitionSpec = {
+                        // M3 shared axis X (the transition for tabs): the old page slides 30 dp away and fades out in
+                        // the first 90 ms, the new one slides in from 30 dp the other side and fades in after it;
+                        // 300 ms on the emphasized curves, the sheet's height following on the same curve
                         val dir = if (sections.indexOf(targetState) >= sections.indexOf(initialState)) 1 else -1
-                        (slideInHorizontally(Motion.intOffsetSmooth) { it / 8 * dir } + fadeIn(Motion.effects()))
-                            .togetherWith(slideOutHorizontally(Motion.intOffsetSmooth) { -it / 8 * dir } + fadeOut(Motion.effects()))
-                            .using(SizeTransform(clip = true) { _, _ -> Motion.intSizeSmooth })
+                        val d30 = with(density) { 30.dp.roundToPx() }
+                        val inE = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+                        val outE = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+                        (slideInHorizontally(androidx.compose.animation.core.tween(300, easing = inE)) { d30 * dir } + fadeIn(androidx.compose.animation.core.tween(210, delayMillis = 90, easing = androidx.compose.animation.core.LinearOutSlowInEasing)))
+                            .togetherWith(slideOutHorizontally(androidx.compose.animation.core.tween(300, easing = outE)) { -d30 * dir } + fadeOut(androidx.compose.animation.core.tween(90, easing = androidx.compose.animation.core.FastOutLinearInEasing)))
+                            .using(SizeTransform(clip = true) { _, _ -> androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)) })
                     },
                     label = "dock",
                 ) { sec ->
@@ -968,7 +979,6 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
         Hint(tr("Lines and open paths have no fill. Use Stroke to color them.", "У линий и открытых контуров нет заливки — цвет задаётся в «Обводке»."))
         return
     }
-    if (n.type == NodeType.FRAME && state.document.varModes.isNotEmpty()) FrameModeRow(state, n)
     if (n.type == NodeType.PATH && n.isIconLike()) Row(Modifier.padding(horizontal = H, vertical = 2.dp)) {
         androidx.compose.material3.FilledTonalButton(onClick = { Haptics.play(Haptic.CLICK); state.swapIcon(n.id) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp), modifier = Modifier.height(36.dp)) {
             Icon(Icons.Outlined.SwapHoriz, null, Modifier.size(18.dp))
@@ -1042,6 +1052,8 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
             }
         }
     }
+    // Variable modes for the frame come after its paints
+    if (n.type == NodeType.FRAME && state.document.varModes.isNotEmpty()) FrameModeRow(state, n)
 }
 
 @Composable

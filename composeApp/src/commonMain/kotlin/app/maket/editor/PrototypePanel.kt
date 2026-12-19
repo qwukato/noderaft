@@ -475,6 +475,8 @@ fun ModeTabs(state: EditorState, modifier: Modifier = Modifier) {
         return
     }
     // Material 3 Expressive: a connected button group (no sliding track)
+    // Prototype is a mode of its own: when it's on, the group shows it in the tertiary accent
+    androidx.compose.runtime.CompositionLocalProvider(app.maket.ui.components.LocalSegmentAccent provides state.prototypeMode) {
     app.maket.ui.components.ConnectedToggle(
         listOf(tr("Design", "Дизайн"), tr("Prototype", "Прототип")),
         if (state.prototypeMode) 1 else 0,
@@ -483,6 +485,7 @@ fun ModeTabs(state: EditorState, modifier: Modifier = Modifier) {
         icons = listOf(Icons.Outlined.Tune, Icons.Outlined.TouchApp),
         height = 40.dp,
     )
+    }
 }
 
 /** Switches between designing and prototyping. */
@@ -1424,7 +1427,8 @@ fun PrototypeBar(state: EditorState, modifier: Modifier = Modifier) {
         return
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(shape = app.maket.ui.theme.floatingBarShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 4.dp, modifier = Modifier.weight(1f, fill = false).height(64.dp)) {
+        // Expressive: prototyping gets its own vibrant toolbar (tertiary container), so the mode reads at a glance
+        Surface(shape = app.maket.ui.theme.floatingBarShape(), color = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer, shadowElevation = 6.dp, modifier = Modifier.weight(1f, fill = false).height(64.dp)) {
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 app.maket.ui.components.TipIconButton(Icons.Outlined.Close, tr("Back to design", "Вернуться к дизайну"), { Haptics.play(Haptic.CLICK); state.setPrototypeMode(false) })
                 Column(
@@ -1443,16 +1447,17 @@ fun PrototypeBar(state: EditorState, modifier: Modifier = Modifier) {
                             count == 0 -> tr("Drag ⊕ onto a frame", "Тяните ⊕ на фрейм")
                             else -> tr("$count interaction" + (if (count == 1) "" else "s"), "Взаимодействий: $count")
                         },
-                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall, color = colors.onTertiaryContainer.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 val on = state.dockOpen
                 Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(if (on) colors.secondaryContainer else Color.Transparent)
+                    // On a vibrant toolbar the chosen button is a surface-container circle
+                    Modifier.size(48.dp).clip(CircleShape).background(if (on) colors.surfaceContainer else Color.Transparent)
                         .clickable { Haptics.play(Haptic.CLICK); state.dockOpen = !on }
                         .semantics { contentDescription = tr("Interactions", "Взаимодействия") },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Outlined.Tune, null, tint = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant) }
+                ) { Icon(Icons.Outlined.Tune, null, tint = if (on) colors.onSurface else colors.onTertiaryContainer) }
             }
         }
         val fab = remember { MutableInteractionSource() }

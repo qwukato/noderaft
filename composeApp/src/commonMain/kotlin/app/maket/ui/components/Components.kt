@@ -868,7 +868,7 @@ fun TipBox(
 
 /**
  * A number that changes in place: only the digits that change roll — up when the value grows, down when it
- * shrinks — moving a third of the line on the fast spatial spring while they cross-fade on fast effects (M3
+ * shrinks — moving a quarter of the line, critically damped (no bounce), while they cross-fade on fast effects (M3
  * shared-axis Y in miniature). Characters keep their slots, so the text never jumps sideways.
  */
 @androidx.compose.runtime.Composable
@@ -884,8 +884,8 @@ fun AnimatedCount(text: String, style: androidx.compose.ui.text.TextStyle, color
                 ch,
                 transitionSpec = {
                     val d = if (up) 1 else -1
-                    (androidx.compose.animation.slideInVertically(app.maket.ui.Motion.intOffsetSpatial) { h -> d * h / 3 } + androidx.compose.animation.fadeIn(app.maket.ui.Motion.fastEffects()))
-                        .let { enter -> androidx.compose.animation.ContentTransform(enter, androidx.compose.animation.slideOutVertically(app.maket.ui.Motion.intOffsetSpatial) { h -> -d * h / 3 } + androidx.compose.animation.fadeOut(app.maket.ui.Motion.fastEffects()), sizeTransform = androidx.compose.animation.SizeTransform(clip = false)) }
+                    (androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 1400f, visibilityThreshold = androidx.compose.ui.unit.IntOffset(1, 1))) { h -> d * h / 4 } + androidx.compose.animation.fadeIn(app.maket.ui.Motion.fastEffects()))
+                        .let { enter -> androidx.compose.animation.ContentTransform(enter, androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 1400f, visibilityThreshold = androidx.compose.ui.unit.IntOffset(1, 1))) { h -> -d * h / 4 } + androidx.compose.animation.fadeOut(app.maket.ui.Motion.fastEffects()), sizeTransform = androidx.compose.animation.SizeTransform(clip = false)) }
                 },
                 label = "digit$i",
             ) { c -> if (c != ' ') androidx.compose.material3.Text(c.toString(), style = style, color = color) }

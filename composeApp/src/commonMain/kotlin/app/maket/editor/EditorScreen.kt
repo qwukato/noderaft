@@ -1232,7 +1232,9 @@ private fun PointEditBar(state: EditorState) {
     val n = app.maket.ui.components.lingering(state.editingPathId)?.let { state.nodeMap[it] } ?: return
     val i = state.editingPoint?.takeIf { it in n.points.indices }
     val pen = state.tool == Tool.PEN
-    Surface(shape = app.maket.ui.theme.floatingCardShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 4.dp) {
+    // Expressive: editing points is its own mode — a vibrant toolbar in secondary container
+    val pe = app.maket.ui.theme.isExpressive
+    Surface(shape = app.maket.ui.theme.floatingCardShape(), color = if (pe) MaterialTheme.colorScheme.secondaryContainer else app.maket.ui.theme.chromeColor(), contentColor = if (pe) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface, shadowElevation = if (pe) 6.dp else 4.dp) {
         Column(
             Modifier.widthIn(max = 520.dp).animateContentSize(Motion.intSizeSmooth).padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

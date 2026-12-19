@@ -357,8 +357,10 @@ private fun ExpressiveSegment(i: Int, count: Int, label: String, icon: ImageVect
     val innerR by animateDpAsState(if (on || pressed) full else 8.dp, app.maket.ui.Motion.fastSpatial(), label = "r")
     // Button-group press: the pressed button swells, its neighbours give way
     val grow by animateDpAsState(if (pressed) 10.dp else 0.dp, app.maket.ui.Motion.fastSpatial(), label = "grow")
-    val bg by animateColorAsState(if (on) colors.primary else colors.surfaceContainerHighest, app.maket.ui.Motion.effects(), label = "bg")
-    val fg by animateColorAsState(if (on) colors.onPrimary else colors.onSurfaceVariant, app.maket.ui.Motion.effects(), label = "fg")
+    // The chosen button: primary, or the tertiary accent where a group switches modes
+    val accent = LocalSegmentAccent.current
+    val bg by animateColorAsState(if (on) (if (accent) colors.tertiary else colors.primary) else colors.surfaceContainerHighest, app.maket.ui.Motion.effects(), label = "bg")
+    val fg by animateColorAsState(if (on) (if (accent) colors.onTertiary else colors.onPrimary) else colors.onSurfaceVariant, app.maket.ui.Motion.effects(), label = "fg")
     val first = i == 0
     val last = i == count - 1
     val shape = RoundedCornerShape(
@@ -604,6 +606,9 @@ fun AppSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier:
     }
 }
 
+/** Expressive: the chosen button of a connected group takes the tertiary accent (mode switches). */
+val LocalSegmentAccent = androidx.compose.runtime.compositionLocalOf { false }
+
 /**
  * Tabs for switching views inside a sheet or panel.
  *
@@ -745,7 +750,7 @@ fun SheetTabs(
                                         androidx.compose.material3.Badge(
                                             containerColor = if (e && on) colors.onPrimary else colors.primary,
                                             contentColor = if (e && on) colors.primary else colors.onPrimary,
-                                        ) { Text("$b") }
+                                        ) { AnimatedCount("$b", MaterialTheme.typography.labelSmall, if (e && on) colors.primary else colors.onPrimary) }
                                     }
                                 }
                             }

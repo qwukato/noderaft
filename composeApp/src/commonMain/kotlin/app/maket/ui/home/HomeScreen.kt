@@ -88,6 +88,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -323,13 +324,15 @@ fun HomeScreen(
                 if (loaded && docs.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { EmptyRecents(onExample = onOpenExample) }
                 }
-                itemsIndexed(sorted, key = { _, m -> m.id }) { _, meta ->
+                itemsIndexed(sorted, key = { _, m -> m.id }) { idx, meta ->
                     LaunchedEffect(meta.id, meta.updatedAt) { thumbs[meta.id] = Repository.load(meta.id) }
                     Box(Modifier.animateItem()) {
                         DocCard(
                             meta = meta,
                             doc = thumbs[meta.id],
                             loading = opening == meta.id,
+                            // Expressive: the most recent file is the hero, in primary container
+                            hero = idx == 0 && app.maket.ui.theme.isExpressive && sort == SortMode.RECENT,
                             onOpen = { Haptics.play(Haptic.CLICK); onOpen(meta.id) },
                             onRename = { renaming = meta },
                             onDuplicate = { onDuplicate(meta.id) },
@@ -356,11 +359,11 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     app.maket.ui.components.Tip(tr("Done", "Готово")) { IconButton(onClick = { endSelect() }) { Icon(Icons.Outlined.Close, tr("Done", "Готово")) } }
-                    androidx.compose.animation.AnimatedContent(picked.size, label = "picked") { n ->
-                        Text(
-                            if (n == 0) tr("Select files", "Выберите файлы") else tr("$n selected", "Выбрано: $n"),
-                            style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp),
-                        )
+                    // The count rolls digit by digit as files are picked
+                    if (picked.isEmpty()) Text(tr("Select files", "Выберите файлы"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp))
+                    else Row(Modifier.padding(start = 8.dp)) {
+                        Text(tr("Selected: ", "Выбрано: "), style = MaterialTheme.typography.titleLarge)
+                        app.maket.ui.components.AnimatedCount("${picked.size}", MaterialTheme.typography.titleLarge, LocalContentColor.current)
                     }
                     Spacer(Modifier.weight(1f))
                     val all = picked.size == docs.size && docs.isNotEmpty()
@@ -732,18 +735,19 @@ private fun DocCard(
     meta: DocumentMeta, doc: Document?, onOpen: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit,
     selecting: Boolean = false, picked: Boolean = false, onToggle: () -> Unit = {}, onStartSelect: () -> Unit = {},
     loading: Boolean = false,
+    hero: Boolean = false,
 ) {
     var menu by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val colors = MaterialTheme.colorScheme
     // Picked: the preview shrinks a little inside a tinted card, like the system gallery
     val inset by androidx.compose.animation.core.animateDpAsState(if (picked) 10.dp else 0.dp, Motion.smooth(), label = "pick")
-    val cardBg by androidx.compose.animation.animateColorAsState(if (picked) colors.secondaryContainer else colors.surfaceBright, label = "pickbg")
+    val cardBg by androidx.compose.animation.animateColorAsState(if (picked) colors.secondaryContainer else if (hero) colors.primaryContainer else colors.surfaceBright, label = "pickbg")
     Column(
         Modifier
             .fillMaxWidth()
             .pressScale(interaction, 0.97f)
-            .card(RoundedCornerShape(24.dp), colors.surfaceBright, color = if (picked) cardBg else null)
+            .card(RoundedCornerShape(24.dp), colors.surfaceBright, color = if (picked || hero) cardBg else null)
             .then(Modifier.shimmer(loading))
             .onRightClick { if (!selecting) menu = true }
             .combinedClickable(
@@ -779,8 +783,8 @@ private fun DocCard(
         }
         Row(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(meta.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(ago(meta.updatedAt), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1)
+                Text(meta.name, style = MaterialTheme.typography.titleSmall, color = if (hero) colors.onPrimaryContainer else colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(ago(meta.updatedAt), style = MaterialTheme.typography.bodySmall, color = if (hero) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant, maxLines = 1)
             }
             if (!selecting) Box {
                 IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) {

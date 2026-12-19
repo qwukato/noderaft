@@ -138,6 +138,9 @@ fun Tool.hint(): String = when (this) {
     Tool.PENCIL -> if (app.maket.platform.isDesktopPlatform) tr("Draw freely, holding the mouse button", "Рисуйте, удерживая кнопку мыши") else tr("Draw freely with your finger", "Рисуйте пальцем")
 }
 
+/** Developer mode is on: Expressive tints chosen tools and the FAB with tertiary. */
+val LocalDevAccent = androidx.compose.runtime.compositionLocalOf { false }
+
 /** Round M3 tool button. The selected tool gets a filled circle that pops in with a spring. */
 @Composable
 fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit, size: Dp = 48.dp) {
@@ -148,8 +151,10 @@ fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () 
 
     // As in the M3 Expressive floating toolbar: the chosen tool sits in a 48 dp secondary-container circle (the full
     // height of the toolbar's content) with its icon filled
-    val bg by animateColorAsState(if (selected) colors.secondaryContainer else Color.Transparent, Motion.fastEffects(), label = "tbb")
-    val fg by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, Motion.fastEffects(), label = "tbf")
+    // The selection takes the colour of the mode: secondary while designing, tertiary in developer mode
+    val dev = LocalDevAccent.current
+    val bg by animateColorAsState(if (!selected) Color.Transparent else if (dev) colors.tertiaryContainer else colors.secondaryContainer, Motion.fastEffects(), label = "tbb")
+    val fg by animateColorAsState(if (!selected) colors.onSurfaceVariant else if (dev) colors.onTertiaryContainer else colors.onSecondaryContainer, Motion.fastEffects(), label = "tbf")
     // The selected container grows out of the icon on the fast spatial spring
     val grow by androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0.6f, Motion.fastSpatial(), label = "tbg")
     TooltipBox(
@@ -310,7 +315,7 @@ fun BottomBar(
     moreMenu: @Composable androidx.compose.foundation.layout.ColumnScope.(dismiss: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     edgeSwipe: SideDrawerState? = null,
-) {
+) { androidx.compose.runtime.CompositionLocalProvider(LocalDevAccent provides (app.maket.ui.theme.isExpressive && state.devMode)) {
     val colors = MaterialTheme.colorScheme
     // Both rows' scroll positions live here, so the drawer pull knows whether the visible row is at its start
     val toolsList = rememberLazyListState()
@@ -366,10 +371,10 @@ fun BottomBar(
                     else -> onInsert()
                 }
             },
-            // Expressive pairs the standard toolbar with a FAB in the tertiary accent (M3 Expressive colour roles);
-            // "Done" switches it to primary
-            containerColor = if (done || menuMode) colors.primary else if (!docked) colors.tertiaryContainer else colors.primaryContainer,
-            contentColor = if (done || menuMode) colors.onPrimary else if (!docked) colors.onTertiaryContainer else colors.onPrimaryContainer,
+            // Primary container while designing; Expressive tints it tertiary in developer mode (the colour of the
+            // mode you're in); "Done" is primary
+            containerColor = animateColorAsState(if (done || menuMode) colors.primary else if (!docked && state.devMode) colors.tertiaryContainer else colors.primaryContainer, Motion.effects(), label = "fabc").value,
+            contentColor = animateColorAsState(if (done || menuMode) colors.onPrimary else if (!docked && state.devMode) colors.onTertiaryContainer else colors.onPrimaryContainer, Motion.effects(), label = "fabf").value,
             interactionSource = fabInteraction,
             // M3 Expressive FAB beside a floating toolbar: the standard 56 dp FAB with 16 dp corners, level-3 lift;
             // with its menu open it rounds into the circular close button
@@ -424,7 +429,7 @@ fun BottomBar(
             }
         }
     }
-}
+} }
 
 /** Point editing tools in the bottom bar: step through points, delete, open / close, smooth everything. */
 @Composable
