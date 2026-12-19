@@ -1,0 +1,13 @@
+shader: ok
+glass layer: returned=true centre=ffff0000
+picture drawn: ffff0000 ops=1
+picture shader: 0
+pic none: ffff0000, ffff0000, ffff0000, 0
+pic tile: 0, 0, 0, 0
+pic matrix: 0, ffff0000, ffff0000, ffff0000
+pic clamp: ffff0000, ffff0000, ffff0000, ffff0000
+pic repeat nearest: ffff0000, ffff0000, ffff0000, ffff0000
+image: 0, ffff0000, ffff0000, ffff0000
+runtime(picture): 0
+runtime(color): ff00ff00
+glass_all: 94 ms / frame (CPU raster)
