@@ -411,7 +411,7 @@ fun BottomBar(
                 fab(true)
             }
         }
-        return
+        return@CompositionLocalProvider
     }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints {
