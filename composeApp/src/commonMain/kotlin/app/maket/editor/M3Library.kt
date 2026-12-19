@@ -230,7 +230,7 @@ private fun item(key: String, cat: LibCategory, en: String, ru: String, noteEn: 
 
 /** Fixed-size auto layout row/column (Figma "Fixed" on both axes), children centred across. */
 private fun fixedLay(dir: LayoutDirection = LayoutDirection.HORIZONTAL, gap: Float = 0f, ph: Float = 0f, pv: Float = 0f, align: LayoutAlign = LayoutAlign.CENTER) =
-    AutoLayout(direction = dir, gap = gap, paddingH = ph, paddingV = pv, align = align, hug = false)
+    AutoLayout(direction = dir, gap = gap, paddingH = ph, paddingV = pv, align = align, hug = false, justify = LayoutAlign.CENTER)
 
 /** Width fixed, height hugging the content (a card, a dialog, a banner). */
 private fun fixedW(dir: LayoutDirection = LayoutDirection.VERTICAL, gap: Float = 0f, ph: Float = 0f, pv: Float = 0f, align: LayoutAlign = LayoutAlign.START) =
