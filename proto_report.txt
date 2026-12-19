@@ -1,0 +1,11 @@
+legacy: Reaction(trigger=TAP, action=NAVIGATE, target=f2, url=, anim=SLIDE_IN, duration=300, dir=LEFT, easing=EASE_OUT, bezier=[], spring=[], delay=800, key=, smartMatch=false)
+round trip: 13829 chars, flows=[Main flow, Menu flow]
+spring GENTLE: 774 ms, peak 1.028, motionMillis 775
+spring QUICK: 566 ms, peak 1.108, motionMillis 567
+spring BOUNCY: 833 ms, peak 1.364, motionMillis 833
+spring SLOW: 1212 ms, peak 1.000, motionMillis 1213
+feed range: Offset(0.0, 1015.0)
+chain at the label: [Button, Home]
+noodles: [Home#0 → Profile, Avatar#0 → Menu, Search bar#0 → Link, Button#0 → Profile, FAB#0 → Feed, FAB#1 → Profile, Cover#0 → Back, Close#0 → Close]
+card interactions: [TAP NAVIGATE PUSH UP BOUNCY, DRAG NAVIGATE PUSH UP BOUNCY]
+flows: [Main flow, Menu flow, Flow 3]
