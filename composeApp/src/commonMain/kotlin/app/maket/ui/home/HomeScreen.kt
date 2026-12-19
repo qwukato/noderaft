@@ -372,7 +372,7 @@ fun HomeScreen(
                         onClose = { onSettingsChange(settings.copy(dismissedUpdate = app.maket.data.Updates.latest?.version ?: "")) },
                     )
                 }
-                val m3 = !app.maket.ui.theme.isExpressive
+                val m3 = !expressiveNow
                 if (m3 && homeView == 1) {
                     // Templates view: every template as a card in the grid
                     items(DocTemplates.size, key = { "tpl$it" }) { i ->
