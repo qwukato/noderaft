@@ -314,10 +314,16 @@ class ScreenshotTest {
                 var rowH = 0f
                 app.maket.editor.M3Library.forEachIndexed { i, item ->
                     if (i % 6 == 0 && i > 0) { x = 0f; y += rowH + 60f; rowH = 0f }
-                    val built = app.maket.editor.fitTextNodes(item.build(androidx.compose.ui.geometry.Offset(x, y)), m).normalized()
+                    val o = androidx.compose.ui.geometry.Offset(x, y)
+                    val built = app.maket.editor.fitTextNodes(item.build(o), m).normalized()
                     val root = built.first { r -> built.none { it.id == r.parentId } }
-                    val box = androidx.compose.ui.geometry.Rect(root.x, root.y, root.x + root.w * 1.5f + 40f, root.y + root.h * 1.3f + 16f)
-                    val fitted = app.maket.editor.fitTextNodes(built.resizeComponent(root.id, box), m).normalized()
+                    val nw = root.w * 1.5f + 40f
+                    val box = androidx.compose.ui.geometry.Rect(root.x, root.y, root.x + nw, root.y + root.h * 1.3f + 16f)
+                    // As the editor does: a component with a length setting redraws at the new width
+                    val lp = item.param?.let { p -> p.props.firstOrNull { it is app.maket.editor.NumberProp && it.key == "width" }?.let { p } }
+                    val start = if (lp != null) app.maket.editor.fitTextNodes(lp.build(o, item.startProps() + ("width" to "${nw.toInt()}")), m).normalized() else built
+                    val r2 = start.first { r -> start.none { it.id == r.parentId } }
+                    val fitted = app.maket.editor.fitTextNodes(start.resizeComponent(r2.id, androidx.compose.ui.geometry.Rect(r2.x, r2.y, r2.x + r2.w, r2.y + box.height)), m).normalized()
                     val b = app.maket.model.unionBounds(fitted.filter { r -> fitted.none { it.id == r.parentId } })!!
                     nodes += fitted
                     x += b.width + 60f
