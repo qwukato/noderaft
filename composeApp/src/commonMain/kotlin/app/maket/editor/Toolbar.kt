@@ -141,8 +141,6 @@ fun Tool.hint(): String = when (this) {
 fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit, size: Dp = 48.dp) {
     val colors = MaterialTheme.colorScheme
     if (!app.maket.ui.theme.isExpressive) { M3ToolButton(icon, label, selected, onClick, size); return }
-    // M3 Expressive toolbar icon button: 48 dp target, 40 dp round container filled with secondary container when
-    // selected (the colour fades on the fast effects spring); a press shows the ripple
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
 
@@ -182,7 +180,7 @@ private fun M3ToolButton(icon: ImageVector, label: String, selected: Boolean, on
     ) {
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(corner)).background(bg)
+                Modifier.size(40.dp).clip(CircleShape).background(bg)
                     .clickable { Haptics.play(Haptic.TICK); onClick() },
                 contentAlignment = Alignment.Center,
             ) { Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(24.dp)) }
