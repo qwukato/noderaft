@@ -66,6 +66,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.automirrored.outlined.MenuOpen
 import androidx.compose.material.icons.outlined.Menu
@@ -280,39 +283,20 @@ fun HomeScreen(
         Scaffold(
             // Expressive: the big title collapses; Material 3: the search bar hides on scroll (its own behaviour —
             // the collapsing-title one, with no bar to collapse, used to swallow the first scroll)
-            modifier = Modifier.nestedScroll(fabScroll).nestedScroll(if (app.maket.ui.theme.isExpressive) scroll.nestedScrollConnection else searchScroll.nestedScrollConnection),
+            modifier = Modifier.nestedScroll(fabScroll).nestedScroll(scroll.nestedScrollConnection),
             containerColor = app.maket.ui.theme.pageColor(),
             // Same Pixel header as Settings: the big title slides up into the bar as you scroll
             topBar = {
                 // Material 3: a search app bar on top (the M3 search bar, 56 dp pill on surface container high,
                 // as current Google apps open) with the overflow beside it; Expressive keeps the big collapsing title
-                if (!app.maket.ui.theme.isExpressive) {
+                // Material 3: the same large collapsing app bar as Settings (title "Noderaft", actions), with the
+                // Files / Templates tabs pinned under it; Expressive: the big title alone
+                if (!app.maket.ui.theme.isExpressive) Column(Modifier.background(app.maket.ui.theme.pageColor())) {
                     var overflow by remember { mutableStateOf(false) }
-                    val density = androidx.compose.ui.platform.LocalDensity.current
-                    Column(
-                        Modifier.fillMaxWidth().background(app.maket.ui.theme.pageColor()).statusBarsPadding()
-                            // Enter-always: the bar's height shrinks by the scroll offset (and grows back on scroll up)
-                            .layout { m, c ->
-                                val p = m.measure(c)
-                                searchScroll.state.heightOffsetLimit = -p.height.toFloat()
-                                val h = (p.height + searchScroll.state.heightOffset).roundToInt().coerceAtLeast(0)
-                                layout(p.width, h) { p.place(0, h - p.height) }
-                            }
-                            .clipToBounds(),
-                    ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            Modifier.weight(1f).height(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .clickable { Haptics.play(Haptic.TICK); searching = true }.padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Outlined.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.width(16.dp))
-                            Text(tr("Search in Noderaft", "Поиск в Noderaft"), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { Haptics.play(Haptic.TICK); nearby = true }) { Icon(Icons.Outlined.Devices, tr("Phone ⇄ Computer", "Телефон ⇄ Компьютер"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    app.maket.ui.components.PixelTopBar("Noderaft", null, scroll) {
+                        app.maket.ui.components.Tip(tr("Search files", "Поиск файлов")) { IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, tr("Search files", "Поиск файлов")) } }
+                        app.maket.ui.components.Tip(tr("Phone ⇄ Computer", "Телефон ⇄ Компьютер")) {
+                            IconButton(onClick = { Haptics.play(Haptic.TICK); nearby = true }) { Icon(Icons.Outlined.Devices, tr("Phone ⇄ Computer", "Телефон ⇄ Компьютер")) }
                         }
                         Box {
                             IconButton(onClick = { overflow = true }) { Icon(Icons.Outlined.MoreVert, tr("More", "Ещё")) }
@@ -328,7 +312,6 @@ fun HomeScreen(
                             }
                         }
                     }
-                    // M3 primary tabs: your files / templates
                     androidx.compose.material3.PrimaryTabRow(selectedTabIndex = homeView, containerColor = app.maket.ui.theme.pageColor()) {
                         listOf(tr("My files", "Мои файлы"), tr("Templates", "Шаблоны")).forEachIndexed { i, label ->
                             androidx.compose.material3.Tab(
@@ -339,7 +322,6 @@ fun HomeScreen(
                                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    }
                     }
                 } else
                 app.maket.ui.components.PixelTopBar("Noderaft", null, scroll) {
@@ -907,14 +889,21 @@ private fun DocCard(
                     Icon(Icons.Outlined.MoreVert, tr("File actions", "Действия с файлом"), Modifier.size(20.dp))
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.large) {
-                    listOf(
-                        tr("Open", "Открыть") to onOpen, tr("Rename", "Переименовать") to onRename,
-                        tr("Duplicate", "Дублировать") to onDuplicate, tr("Share file", "Поделиться файлом") to { shareDocFile(meta.id) },
-                        tr("Select", "Выбрать") to onStartSelect,
-                        tr("Delete", "Удалить") to onDelete,
-                    ).forEach { (label, go) ->
-                        DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; go() })
-                    }
+                    // M3 menu in groups: open/edit, share, then the destructive action apart, in the error colour
+                    @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, danger: Boolean = false, go: () -> Unit) =
+                        DropdownMenuItem(
+                            text = { Text(label, color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) },
+                            leadingIcon = { Icon(icon, null, tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
+                            onClick = { menu = false; go() },
+                        )
+                    item(Icons.Outlined.FileOpen, tr("Open", "Открыть"), go = onOpen)
+                    item(Icons.Outlined.Edit, tr("Rename", "Переименовать"), go = onRename)
+                    item(Icons.Outlined.ContentCopy, tr("Duplicate", "Дублировать"), go = onDuplicate)
+                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    item(Icons.Outlined.Share, tr("Share file", "Поделиться файлом")) { shareDocFile(meta.id) }
+                    item(Icons.Outlined.Checklist, tr("Select", "Выбрать"), go = onStartSelect)
+                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    item(Icons.Outlined.Delete, tr("Delete", "Удалить"), danger = true, go = onDelete)
                 }
             } else Spacer(Modifier.size(40.dp))
         }
