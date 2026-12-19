@@ -8,6 +8,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
@@ -66,3 +69,16 @@ fun Modifier.pressScale(interaction: MutableInteractionSource, pressedScale: Flo
         scaleY = s
     }
 }
+
+/**
+ * Room for shadows during enter/exit animations. A fade draws its content into an offscreen layer the size of the
+ * content, which cuts its shadow off while it animates; put [bleed] on the animated container and [bleedPad] on its
+ * content: the layer grows by [d] on every side while the layout keeps its size.
+ */
+fun Modifier.bleed(d: androidx.compose.ui.unit.Dp = 12.dp): Modifier = this.layout { m, c ->
+    val e = d.roundToPx()
+    val p = m.measure(c.copy(maxWidth = if (c.hasBoundedWidth) c.maxWidth + 2 * e else c.maxWidth, maxHeight = if (c.hasBoundedHeight) c.maxHeight + 2 * e else c.maxHeight, minWidth = 0, minHeight = 0))
+    layout((p.width - 2 * e).coerceAtLeast(0), (p.height - 2 * e).coerceAtLeast(0)) { p.place(-e, -e) }
+}
+
+fun Modifier.bleedPad(d: androidx.compose.ui.unit.Dp = 12.dp): Modifier = this.padding(d)

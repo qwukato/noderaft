@@ -865,3 +865,30 @@ fun TipBox(
     if (LocalInMenu.current) androidx.compose.foundation.layout.Box(modifier) { content() }
     else androidx.compose.material3.TooltipBox(positionProvider = positionProvider, tooltip = tooltip, state = state, modifier = modifier, content = content)
 }
+
+/**
+ * A number that changes in place: only the digits that change roll — up when the value grows, down when it
+ * shrinks — moving a third of the line on the fast spatial spring while they cross-fade on fast effects (M3
+ * shared-axis Y in miniature). Characters keep their slots, so the text never jumps sideways.
+ */
+@androidx.compose.runtime.Composable
+fun AnimatedCount(text: String, style: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    var last by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(text) }
+    val up = (text.filter { it.isDigit() }.toLongOrNull() ?: 0L) >= (last.filter { it.isDigit() }.toLongOrNull() ?: 0L)
+    androidx.compose.runtime.SideEffect { last = text }
+    androidx.compose.foundation.layout.Row(modifier) {
+        // Align from the end so units digits stay put when the number gains a digit
+        val padded = text.padStart(maxOf(text.length, last.length))
+        padded.forEachIndexed { i, ch ->
+            androidx.compose.animation.AnimatedContent(
+                ch,
+                transitionSpec = {
+                    val d = if (up) 1 else -1
+                    (androidx.compose.animation.slideInVertically(app.maket.ui.Motion.intOffsetSpatial) { h -> d * h / 3 } + androidx.compose.animation.fadeIn(app.maket.ui.Motion.fastEffects()))
+                        .let { enter -> androidx.compose.animation.ContentTransform(enter, androidx.compose.animation.slideOutVertically(app.maket.ui.Motion.intOffsetSpatial) { h -> -d * h / 3 } + androidx.compose.animation.fadeOut(app.maket.ui.Motion.fastEffects()), sizeTransform = androidx.compose.animation.SizeTransform(clip = false)) }
+                },
+                label = "digit$i",
+            ) { c -> if (c != ' ') androidx.compose.material3.Text(c.toString(), style = style, color = color) }
+        }
+    }
+}

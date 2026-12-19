@@ -86,6 +86,8 @@ import androidx.compose.ui.platform.LocalDensity
 import app.maket.ui.Haptic
 import app.maket.ui.Haptics
 import app.maket.ui.pressScale
+import app.maket.ui.bleed
+import app.maket.ui.bleedPad
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -441,11 +443,12 @@ fun EditorScreen(
                                 enter = fadeIn(Motion.effects()),
                                 exit = fadeOut(Motion.effects()),
                             ) {
-                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.inverseSurface) {
+                                val ee = app.maket.ui.theme.isExpressive
+                                Surface(shape = CircleShape, color = if (ee) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.inverseSurface) {
                                     Text(
                                         state.tool.hint(),
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                                        color = if (ee) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.inverseOnSurface,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                                     )
                                 }
@@ -494,26 +497,30 @@ fun EditorScreen(
                         // Fixed-height slot: layers + zoom, or shape variants — swapping never moves the bar below
                         Box(Modifier.fillMaxWidth().then(if (expressiveUi) Modifier else Modifier.padding(horizontal = 16.dp)).height(52.dp)) {
                             val variants = !(hasSelection && !expanded) && (state.tool in ShapeTools || state.tool in DrawTools || (state.tool == Tool.SELECT && state.cursorVariants))
+                            // Swapping controls ↔ tool variants: a quick cross-fade in place (no scaling, so nothing jumps),
+                            // with room around them so their shadows aren't cut while they fade
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = !variants,
-                                enter = fadeIn(Motion.effects()),
-                                exit = fadeOut(Motion.effects()),
-                                modifier = Modifier.align(Alignment.CenterStart),
+                                enter = fadeIn(Motion.fastEffects()),
+                                exit = fadeOut(Motion.fastEffects()),
+                                modifier = Modifier.align(Alignment.CenterStart).bleed(),
                             ) {
+                              Box(Modifier.bleedPad()) {
                                 CanvasControls(
                                     state,
                                     onLayers = { if (expanded) showLayersPanel = !showLayersPanel else scope.launch { drawer.open() } },
                                     layersOn = expanded && showLayersPanel,
                                     compact = !expanded,
                                 )
+                              }
                             }
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = variants,
-                                enter = fadeIn(Motion.effects()) + scaleIn(Motion.smooth(), initialScale = 0.92f),
-                                exit = fadeOut(Motion.effects()) + scaleOut(Motion.smooth(), targetScale = 0.92f),
-                                modifier = Modifier.align(Alignment.Center),
+                                enter = fadeIn(Motion.fastEffects()),
+                                exit = fadeOut(Motion.fastEffects()),
+                                modifier = Modifier.align(Alignment.Center).bleed(),
                             ) {
-                                ToolVariantsBar(state)
+                                Box(Modifier.bleedPad()) { ToolVariantsBar(state) }
                             }
                         }
                         // Prototyping on a phone: its own bar (leave · interactions · play) instead of the tools
@@ -524,8 +531,9 @@ fun EditorScreen(
                                     .togetherWith(fadeOut(Motion.effects()) + scaleOut(Motion.smooth(), targetScale = 0.94f))
                             },
                             label = "protoBar",
-                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                            modifier = Modifier.align(Alignment.CenterHorizontally).bleed(),
                         ) { proto ->
+                          Box(Modifier.bleedPad()) {
                             if (proto) PrototypeBar(state)
                             else BottomBar(
                                 state = state,
@@ -537,6 +545,7 @@ fun EditorScreen(
                                 // Swipe right on the tools (already at the start) pulls the layers drawer out under the finger
                                 edgeSwipe = if (expanded) null else drawer,
                             )
+                          }
                         }
                     }
 
@@ -1342,7 +1351,7 @@ internal fun ZoomChip(state: EditorState, modifier: Modifier) {
     Box(modifier) {
         Surface(onClick = { open = true }, shape = app.maket.ui.theme.floatingBarShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp, modifier = Modifier.height(48.dp)) {
             Box(Modifier.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
-                Text("${(state.scale * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
+                app.maket.ui.components.AnimatedCount("${(state.scale * 100).roundToInt()}%", MaterialTheme.typography.labelLarge, androidx.compose.material3.LocalContentColor.current)
             }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = MaterialTheme.shapes.large) {
@@ -1621,10 +1630,12 @@ fun ActionSheet(state: EditorState, onDismiss: () -> Unit, onInsertImage: () -> 
 private fun CompactSnackbar(data: androidx.compose.material3.SnackbarData) {
     val colors = MaterialTheme.colorScheme
     val action = data.visuals.actionLabel
+    // Material 3: the inverse-surface snackbar. Expressive: in the theme's own colour (primary container)
+    val e = app.maket.ui.theme.isExpressive
     Surface(
         shape = app.maket.ui.theme.rounded(24.dp, 4.dp),
-        color = colors.inverseSurface,
-        contentColor = colors.inverseOnSurface,
+        color = if (e) colors.primaryContainer else colors.inverseSurface,
+        contentColor = if (e) colors.onPrimaryContainer else colors.inverseOnSurface,
         shadowElevation = 3.dp,
         modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 420.dp),
     ) {
@@ -1637,13 +1648,13 @@ private fun CompactSnackbar(data: androidx.compose.material3.SnackbarData) {
                 Spacer(Modifier.width(12.dp))
                 Row(
                     // Material 3 snackbar action: a text button in inverse primary; Expressive gives it a soft pill
-                    Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(colors.inversePrimary.copy(alpha = if (app.maket.ui.theme.isExpressive) 0.18f else 0f))
+                    Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(if (e) colors.primary else Color.Transparent)
                         .clickable { data.performAction() }.padding(start = 10.dp, end = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.AutoMirrored.Outlined.Undo, null, Modifier.size(18.dp), tint = colors.inversePrimary)
+                    Icon(Icons.AutoMirrored.Outlined.Undo, null, Modifier.size(18.dp), tint = if (e) colors.onPrimary else colors.inversePrimary)
                     Spacer(Modifier.width(6.dp))
-                    Text(action, style = MaterialTheme.typography.labelLarge, color = colors.inversePrimary)
+                    Text(action, style = MaterialTheme.typography.labelLarge, color = if (e) colors.onPrimary else colors.inversePrimary)
                 }
             }
         }
@@ -1693,7 +1704,7 @@ private fun CanvasControls(state: EditorState, onLayers: () -> Unit, layersOn: B
                     modifier = Modifier.height(40.dp).widthIn(min = 64.dp).slideToMenu(zoomSlide, open = { zoomMenu = true }, close = { zoomMenu = false }),
                 ) {
                     Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                        Text("${(state.scale * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+                        app.maket.ui.components.AnimatedCount("${(state.scale * 100).roundToInt()}%", MaterialTheme.typography.labelLarge, colors.onSurface)
                     }
                 }
                 DropdownMenu(expanded = zoomMenu, onDismissRequest = { zoomMenu = false }) {
@@ -1728,7 +1739,7 @@ private fun CanvasControls(state: EditorState, onLayers: () -> Unit, layersOn: B
                         .clickable { Haptics.play(Haptic.TICK); zoomMenu = true }.padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("${(state.scale * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+                    app.maket.ui.components.AnimatedCount("${(state.scale * 100).roundToInt()}%", MaterialTheme.typography.labelLarge, colors.onSurface)
                 }
                 DropdownMenu(expanded = zoomMenu, onDismissRequest = { zoomMenu = false }, shape = RoundedCornerShape(20.dp), containerColor = colors.surfaceContainerHigh) {
                   app.maket.ui.components.DragMenuScope(zoomSlide) { Column {
@@ -1766,7 +1777,7 @@ private fun ZoomBadge(state: EditorState) {
     }
     androidx.compose.animation.AnimatedVisibility(shown, enter = fadeIn(Motion.effects()), exit = fadeOut(Motion.effects())) {
         Surface(shape = MaterialTheme.shapes.extraSmall, color = colors.inverseSurface, contentColor = colors.inverseOnSurface) {
-            Text("$pct%", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+            app.maket.ui.components.AnimatedCount("$pct%", MaterialTheme.typography.labelLarge, colors.inverseOnSurface, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         }
     }
 }

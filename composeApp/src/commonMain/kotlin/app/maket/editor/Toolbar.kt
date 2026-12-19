@@ -146,8 +146,8 @@ fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () 
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
 
-    // As in the M3 Expressive floating toolbar: the chosen tool sits in a 40 dp secondary-container circle with its
-    // icon filled
+    // As in the M3 Expressive floating toolbar: the chosen tool sits in a 48 dp secondary-container circle (the full
+    // height of the toolbar's content) with its icon filled
     val bg by animateColorAsState(if (selected) colors.secondaryContainer else Color.Transparent, Motion.fastEffects(), label = "tbb")
     val fg by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, Motion.fastEffects(), label = "tbf")
     // The selected container grows out of the icon on the fast spatial spring
@@ -159,7 +159,7 @@ fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () 
     ) {
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(40.dp).drawBehind { drawCircle(bg, radius = this.size.minDimension / 2f * grow) }.clip(CircleShape)
+                Modifier.size(48.dp).drawBehind { drawCircle(bg, radius = this.size.minDimension / 2f * grow) }.clip(CircleShape)
                     .clickable(interactionSource = interaction, indication = ripple()) { Haptics.play(Haptic.TICK); onClick() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -221,22 +221,12 @@ private fun toolItems(expanded: Boolean): List<ToolItem> = listOfNotNull(
     ToolItem.Image,
 )
 
-/** Small corner mark telling that a tool button holds a group of tools. */
+/** A tool button that holds a group of tools (its variants show above the bar when it is chosen). */
 @Composable
 private fun GroupToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Box {
         ToolButton(icon, label, selected, onClick)
-        val tint by animateColorAsState(
-            if (!selected) colors.onSurfaceVariant else if (app.maket.ui.theme.isExpressive) colors.onPrimary else colors.onSecondaryContainer,
-            Motion.effects(), label = "mark",
-        )
-        Canvas(Modifier.align(Alignment.BottomEnd).padding(end = 9.dp, bottom = 9.dp).size(6.dp)) {
-            val p = androidx.compose.ui.graphics.Path().apply {
-                moveTo(size.width, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close()
-            }
-            drawPath(p, tint)
-        }
     }
 }
 
@@ -244,7 +234,7 @@ private fun GroupToolButton(icon: ImageVector, label: String, selected: Boolean,
 @Composable
 fun ToolVariantsBar(state: EditorState) {
     if (state.tool == Tool.SELECT) {
-        Surface(shape = app.maket.ui.theme.floatingBarShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp) {
+        Surface(shape = app.maket.ui.theme.floatingBarShape(), color = if (app.maket.ui.theme.isExpressive) MaterialTheme.colorScheme.surfaceContainer else app.maket.ui.theme.chromeColor(), shadowElevation = if (app.maket.ui.theme.isExpressive) 6.dp else 3.dp) {
             Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 SelectMode.entries.forEach { m ->
                     ToolButton(m.icon(), m.label, state.selectMode == m, {
@@ -268,7 +258,7 @@ fun ToolVariantsBar(state: EditorState) {
 
 @Composable
 private fun SubToolbar(tools: List<Tool>, state: EditorState, onPick: (Tool) -> Unit) {
-    Surface(shape = app.maket.ui.theme.floatingBarShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp) {
+    Surface(shape = app.maket.ui.theme.floatingBarShape(), color = if (app.maket.ui.theme.isExpressive) MaterialTheme.colorScheme.surfaceContainer else app.maket.ui.theme.chromeColor(), shadowElevation = if (app.maket.ui.theme.isExpressive) 6.dp else 3.dp) {
         Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
             tools.forEach { t -> ToolButton(t.icon(), t.tooltip(), state.tool == t, { onPick(t) }, size = 44.dp) }
         }
@@ -376,8 +366,10 @@ fun BottomBar(
                     else -> onInsert()
                 }
             },
-            containerColor = if (done || menuMode) colors.primary else colors.primaryContainer,
-            contentColor = if (done || menuMode) colors.onPrimary else colors.onPrimaryContainer,
+            // Expressive pairs the standard toolbar with a FAB in the tertiary accent (M3 Expressive colour roles);
+            // "Done" switches it to primary
+            containerColor = if (done || menuMode) colors.primary else if (!docked) colors.tertiaryContainer else colors.primaryContainer,
+            contentColor = if (done || menuMode) colors.onPrimary else if (!docked) colors.onTertiaryContainer else colors.onPrimaryContainer,
             interactionSource = fabInteraction,
             // M3 Expressive FAB beside a floating toolbar: the standard 56 dp FAB with 16 dp corners, level-3 lift;
             // with its menu open it rounds into the circular close button
