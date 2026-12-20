@@ -2806,16 +2806,16 @@ private fun ExportBody(state: EditorState) {
     if (one != null) {
         val clip = androidx.compose.ui.platform.LocalClipboardManager.current
         GroupLabel(tr("As code", "Как код"))
-        Row(Modifier.padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            fun save(name: String, code: String, mime: String) {
-                clip.setText(androidx.compose.ui.text.AnnotatedString(code))
-                Haptics.play(Haptic.CONFIRM)
-                scope.launch {
-                    val loc = withContext(ioDispatcher) { exportFile(name, code.encodeToByteArray(), mime) }
-                    state.notice = Notice(tr("Copied and saved · $name", "Скопировано и сохранено · $name"), loc ?: "", openable = loc != null)
-                }
+        fun save(name: String, code: String, mime: String) {
+            clip.setText(androidx.compose.ui.text.AnnotatedString(code))
+            Haptics.play(Haptic.CONFIRM)
+            scope.launch {
+                val loc = withContext(ioDispatcher) { exportFile(name, code.encodeToByteArray(), mime) }
+                state.notice = Notice(tr("Copied and saved · $name", "Скопировано и сохранено · $name"), loc ?: "", openable = loc != null)
             }
-            val base = composeName(one.name)
+        }
+        val base = composeName(one.name)
+        Row(Modifier.padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = { save("$base.kt", state.composeFor(one.id), "text/x-kotlin") }, modifier = Modifier.weight(1f)) {
                 Text("Jetpack Compose", maxLines = 1)
             }

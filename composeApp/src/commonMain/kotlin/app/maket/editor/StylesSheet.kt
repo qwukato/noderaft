@@ -1,5 +1,6 @@
 package app.maket.editor
 
+import androidx.compose.foundation.horizontalScroll
 import app.maket.ui.components.onRightClick
 
 import androidx.compose.foundation.Canvas
@@ -293,7 +294,7 @@ fun StylesSheet(state: EditorState, onDismiss: () -> Unit) {
                 Column {
                     SheetLabel(tr("Ready-made", "Готовые"))
                     // Categories: Material surfaces, gradients, glass, shadows, effects, photo looks, type
-                    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth().then(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StyleCat.entries.forEach { c ->
                             app.maket.ui.components.TonalChip(c == cat, { Haptics.play(Haptic.TICK); cat = c }, label = { Text(c.title(), maxLines = 1, softWrap = false) })
                         }
