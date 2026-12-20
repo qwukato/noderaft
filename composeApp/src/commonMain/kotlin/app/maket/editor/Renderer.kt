@@ -1075,7 +1075,7 @@ private fun DrawScope.drawFilter(e: app.maket.model.Effect, area: Rect, c0: Offs
     fun gray(a: Float) = drawRect(Color(0.5f, 0.5f, 0.5f), area.topLeft, area.size, alpha = a, blendMode = bm.Saturation)
     when (e.mode) {
         Filters.VIGNETTE -> vignette(k)
-        Filters.BRIGHTEN -> drawRect(Color.White, area.topLeft, area.size, alpha = k * 0.45f, blendMode = bm.SoftLight).also { drawRect(Color.White, area.topLeft, area.size, alpha = k * 0.18f, blendMode = bm.Screen) }
+        Filters.BRIGHTEN -> drawRect(Color.White, area.topLeft, area.size, alpha = k * 0.45f, blendMode = bm.Softlight).also { drawRect(Color.White, area.topLeft, area.size, alpha = k * 0.18f, blendMode = bm.Screen) }
         Filters.DARKEN -> drawRect(Color(0xFF202020), area.topLeft, area.size, alpha = k * 0.5f, blendMode = bm.Multiply)
         Filters.WARM -> drawRect(Color(0xFFFF9E40), area.topLeft, area.size, alpha = k * 0.35f, blendMode = bm.Overlay)
         Filters.COOL -> drawRect(Color(0xFF3D8BFF), area.topLeft, area.size, alpha = k * 0.35f, blendMode = bm.Overlay)
@@ -1108,7 +1108,7 @@ private fun DrawScope.drawFilter(e: app.maket.model.Effect, area: Rect, c0: Offs
         }
         Filters.CONTRAST -> {
             drawRect(Color.Black, area.topLeft, area.size, alpha = k * 0.25f, blendMode = bm.Overlay)
-            drawRect(Color.White, area.topLeft, area.size, alpha = k * 0.12f, blendMode = bm.SoftLight)
+            drawRect(Color.White, area.topLeft, area.size, alpha = k * 0.12f, blendMode = bm.Softlight)
         }
         Filters.NIGHT -> {
             gray(k * 0.5f)
@@ -1118,7 +1118,7 @@ private fun DrawScope.drawFilter(e: app.maket.model.Effect, area: Rect, c0: Offs
         else -> {
             // Dream: a soft pastel haze
             drawRect(Brush.linearGradient(listOf(Color(0xFFFFB3E6), Color(0xFFB3E5FF)), Offset(node.x, node.y), Offset(node.x + node.w, node.y + node.h)), area.topLeft, area.size, alpha = k * 0.4f, blendMode = bm.Screen)
-            drawRect(Color.White, area.topLeft, area.size, alpha = k * 0.15f, blendMode = bm.SoftLight)
+            drawRect(Color.White, area.topLeft, area.size, alpha = k * 0.15f, blendMode = bm.Softlight)
         }
     }
 }
