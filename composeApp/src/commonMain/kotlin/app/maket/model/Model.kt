@@ -75,6 +75,8 @@ enum class EffectType {
     TINT,
     /** Directional light: lit from [Effect.angle], shaded on the far side. */
     LIGHT,
+    /** Photo-style filters (vignette, brighten, warm, matte, gloss, scanlines, duotone, vintage…) chosen by [Effect.mode]. */
+    FILTER,
 }
 
 /** One entry of a layer's effect stack (Figma-style). Blur-only types use [blur] as the radius. */

@@ -1013,7 +1013,9 @@ private fun DrawScope.drawRecoloured(node: Node, area: Rect, looks: List<app.mak
             val reach = (abs(wd.x) * node.w + abs(wd.y) * node.h) / 2f
             val from = c0 + wd * reach
             val to = c0 - wd * reach
-            if (e.type == app.maket.model.EffectType.TINT && e.mode >= 4) {
+            if (e.type == app.maket.model.EffectType.FILTER) {
+                drawFilter(e, area, c0, node, strength)
+            } else if (e.type == app.maket.model.EffectType.TINT && e.mode >= 4) {
                 // Adjustments: invert (difference with white), black & white (no saturation), sepia (B&W, then a warm tone)
                 when (e.mode) {
                     4 -> drawRect(Color.White, area.topLeft, area.size, alpha = strength, blendMode = androidx.compose.ui.graphics.BlendMode.Difference)
@@ -1058,6 +1060,94 @@ private fun DrawScope.drawRecoloured(node: Node, area: Rect, looks: List<app.mak
     }
 }
 
+/** Filter modes, in the order the editor lists them. */
+object Filters {
+    const val VIGNETTE = 0; const val BRIGHTEN = 1; const val DARKEN = 2; const val WARM = 3; const val COOL = 4
+    const val MATTE = 5; const val GLOSS = 6; const val SCANLINES = 7; const val DUOTONE = 8; const val VINTAGE = 9
+    const val CONTRAST = 10; const val NIGHT = 11; const val DREAM = 12; const val STRIPES = 13
+}
+
+/** One filter over the layer's pixels (the caller keeps it inside them). */
+private fun DrawScope.drawFilter(e: app.maket.model.Effect, area: Rect, c0: Offset, node: Node, k: Float) {
+    val bm = androidx.compose.ui.graphics.BlendMode
+    val r = kotlin.math.hypot(node.w, node.h) / 2f
+    fun vignette(a: Float) = drawRect(Brush.radialGradient(0f to Color.Transparent, 0.55f to Color.Transparent, 1f to Color.Black, center = c0, radius = r.coerceAtLeast(1f)), area.topLeft, area.size, alpha = a, blendMode = bm.Multiply)
+    fun gray(a: Float) = drawRect(Color(0.5f, 0.5f, 0.5f), area.topLeft, area.size, alpha = a, blendMode = bm.Saturation)
+    when (e.mode) {
+        Filters.VIGNETTE -> vignette(k)
+        Filters.BRIGHTEN -> drawRect(Color.White, area.topLeft, area.size, alpha = k * 0.45f, blendMode = bm.SoftLight).also { drawRect(Color.White, area.topLeft, area.size, alpha = k * 0.18f, blendMode = bm.Screen) }
+        Filters.DARKEN -> drawRect(Color(0xFF202020), area.topLeft, area.size, alpha = k * 0.5f, blendMode = bm.Multiply)
+        Filters.WARM -> drawRect(Color(0xFFFF9E40), area.topLeft, area.size, alpha = k * 0.35f, blendMode = bm.Overlay)
+        Filters.COOL -> drawRect(Color(0xFF3D8BFF), area.topLeft, area.size, alpha = k * 0.35f, blendMode = bm.Overlay)
+        Filters.MATTE -> drawRect(Color(0xFF3A3640), area.topLeft, area.size, alpha = k * 0.8f, blendMode = bm.Lighten)
+        Filters.GLOSS -> {
+            // A soft shine on the top half, like a glossy sticker
+            val top = Offset(c0.x, node.y); val mid = Offset(c0.x, node.y + node.h * 0.55f)
+            drawRect(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.7f), Color.White.copy(alpha = 0.08f), Color.Transparent), top, mid), area.topLeft, area.size, alpha = k, blendMode = bm.Screen)
+        }
+        Filters.SCANLINES, Filters.STRIPES -> {
+            val step = if (e.mode == Filters.SCANLINES) 3f else 8f
+            var y = area.top
+            while (y < area.bottom) {
+                drawRect(Color.Black, Offset(area.left, y), androidx.compose.ui.geometry.Size(area.width, step / 3f), alpha = k * 0.35f, blendMode = bm.Multiply)
+                y += step
+            }
+        }
+        Filters.DUOTONE -> {
+            gray(1f * k)
+            val dark = e.color.toColor().copy(alpha = 1f)
+            val light = (if ((e.color2 ushr 24) == 0L) 0xFFFFE082 else e.color2).toColor().copy(alpha = 1f)
+            drawRect(light, area.topLeft, area.size, alpha = k, blendMode = bm.Multiply)
+            drawRect(dark, area.topLeft, area.size, alpha = k, blendMode = bm.Screen)
+        }
+        Filters.VINTAGE -> {
+            gray(k * 0.6f)
+            drawRect(Color(0xFFB07A3C), area.topLeft, area.size, alpha = k * 0.45f, blendMode = bm.Color)
+            drawRect(Color(0xFF2A2018), area.topLeft, area.size, alpha = k * 0.6f, blendMode = bm.Lighten)
+            vignette(k * 0.6f)
+        }
+        Filters.CONTRAST -> {
+            drawRect(Color.Black, area.topLeft, area.size, alpha = k * 0.25f, blendMode = bm.Overlay)
+            drawRect(Color.White, area.topLeft, area.size, alpha = k * 0.12f, blendMode = bm.SoftLight)
+        }
+        Filters.NIGHT -> {
+            gray(k * 0.5f)
+            drawRect(Color(0xFF1B2A6B), area.topLeft, area.size, alpha = k * 0.55f, blendMode = bm.Multiply)
+            drawRect(Color(0xFF7FA8FF), area.topLeft, area.size, alpha = k * 0.15f, blendMode = bm.Screen)
+        }
+        else -> {
+            // Dream: a soft pastel haze
+            drawRect(Brush.linearGradient(listOf(Color(0xFFFFB3E6), Color(0xFFB3E5FF)), Offset(node.x, node.y), Offset(node.x + node.w, node.y + node.h)), area.topLeft, area.size, alpha = k * 0.4f, blendMode = bm.Screen)
+            drawRect(Color.White, area.topLeft, area.size, alpha = k * 0.15f, blendMode = bm.SoftLight)
+        }
+    }
+}
+
+/**
+ * A stroke that follows the alpha of what [body] draws: the shape is stamped around a circle of the stroke's
+ * reach (outside: its width, centre: half), tinted with the stroke colour, then the shape goes on top
+ * (inside strokes are drawn over the shape's edge instead).
+ */
+private fun DrawScope.drawSilhouetteStrokes(area: Rect, strokes: List<app.maket.model.StrokeStyle>, alpha: Float, body: DrawScope.() -> Unit) {
+    drawIntoCanvas { c ->
+        for (s in strokes) {
+            // Outside: the full width beyond the edge; centre and inside show half of it around the edge
+            val reach = if (s.align == 2) s.width else s.width / 2f
+            c.saveLayer(area, Paint())
+            val steps = (12 + reach * 2f).toInt().coerceIn(12, 48)
+            for (k in 0 until steps) {
+                val a = k * 2f * PI.toFloat() / steps
+                translate(cos(a) * reach, sin(a) * reach) { body() }
+            }
+            // Fill the ring's inside too, so thick strokes have no holes
+            body()
+            drawRect(s.color.toColor(), area.topLeft, area.size, alpha = alpha, blendMode = androidx.compose.ui.graphics.BlendMode.SrcIn)
+            c.restore()
+        }
+        body()
+    }
+}
+
 fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEnv, parentAlpha: Float = 1f, scaled: Boolean = false) {
     if (!node.visible) return
     if (!scaled) env.scales[node.id]?.takeIf { it != 1f }?.let { k ->
@@ -1081,8 +1171,13 @@ fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEn
             if (!ok) drawNodeBody(node, fx, tree, env, alpha)
         } else drawNodeBody(node, fx, tree, env, alpha)
     }
-    val looks = fx.filter { it.visible && (it.type == app.maket.model.EffectType.TINT || it.type == app.maket.model.EffectType.LIGHT) }
-    val painted: DrawScope.() -> Unit = if (looks.isEmpty()) body else ({ drawRecoloured(node, subtreeBounds(node, tree).inflate(2f), looks, alpha, body) })
+    val looks = fx.filter { it.visible && (it.type == app.maket.model.EffectType.TINT || it.type == app.maket.model.EffectType.LIGHT || it.type == app.maket.model.EffectType.FILTER) }
+    val recoloured: DrawScope.() -> Unit = if (looks.isEmpty()) body else ({ drawRecoloured(node, subtreeBounds(node, tree).inflate(2f), looks, alpha, body) })
+    // Photos, PNGs and groups (an imported icon): the stroke traces their own outline, like Figma's stroke on vectors
+    val outlines = if (node.type == NodeType.IMAGE || node.type == NodeType.GROUP) node.strokes.filter { it.visible && it.width > 0f } else emptyList()
+    val painted: DrawScope.() -> Unit = if (outlines.isEmpty()) recoloured else ({
+        drawSilhouetteStrokes(subtreeBounds(node, tree).inflate(outlines.maxOf { it.width } * 2f + 2f), outlines, alpha, recoloured)
+    })
     if (node.blend != app.maket.model.LayerBlend.NORMAL) {
         drawIntoCanvas { c ->
             val p = Paint().apply { blendMode = node.blend.toBlendMode() }
@@ -1195,7 +1290,7 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
                 drawImageNode(node, env, alpha)
                 drawNoise(path, fx, alpha)
                 drawInnerShadows(node, path, fx, alpha)
-                node.strokes.forEach { s -> drawStrokeStyled(path, s, alpha, open = false, node = node) }
+                // The stroke follows the picture's own shape (a PNG's cut-out), drawn in drawNode
             }
         }
         else -> {

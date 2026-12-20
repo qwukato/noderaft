@@ -2126,7 +2126,7 @@ class EditorState(initial: Document) {
         if (selection.isEmpty()) return
         // A photo look (recolour / light only): added on top, everything else the layer wears stays
         val lookOnly = s.fills.isEmpty() && s.strokes.isEmpty() && s.effects.isNotEmpty() &&
-            s.effects.all { it.type == app.maket.model.EffectType.TINT || it.type == app.maket.model.EffectType.LIGHT }
+            s.effects.all { it.type == app.maket.model.EffectType.TINT || it.type == app.maket.model.EffectType.LIGHT || it.type == app.maket.model.EffectType.FILTER }
         if (lookOnly) {
             updateSelected { n -> n.copy(shadow = null, effects = n.allEffects().filter { e -> s.effects.none { it.type == e.type } } + s.effects) }
             Haptics.play(Haptic.CONFIRM)

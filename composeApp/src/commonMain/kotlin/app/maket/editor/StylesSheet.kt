@@ -171,6 +171,40 @@ val BuiltInStyles: List<StyleLook> = listOf(
     st("photo-duo", "Duotone", "Дуотон", StyleCat.PHOTO, look(effects = listOf(Effect(EffectType.TINT, color = 0xFF6750A4, color2 = 0xFFFF8A65, light = 100f, angle = 135f, mode = 0)), r = 16f)),
     st("photo-warm", "Warm light", "Тёплый свет", StyleCat.PHOTO, look(effects = listOf(Effect(EffectType.LIGHT, color = 0xFFFFC37A, color2 = 0xFF1A0E00, light = 55f, angle = -45f, spread = 80f)), r = 16f)),
     st("photo-paint", "Paint white", "Окрасить в белый", StyleCat.PHOTO, look(effects = listOf(Effect(EffectType.TINT, color = 0xFFFFFFFF, light = 100f, mode = 3)), r = 16f)),
+    st("photo-vignette", "Vignette", "Виньетка", StyleCat.PHOTO, look(effects = listOf(Effect(EffectType.FILTER, light = 80f, mode = 0)), r = 16f)),
+    st("photo-vintage", "Vintage", "Винтаж", StyleCat.PHOTO, look(effects = listOf(Effect(EffectType.FILTER, light = 90f, mode = 9)), r = 16f)),
+    st("photo-matte", "Matte", "Матовое", StyleCat.PHOTO, look(effects = listOf(Effect(EffectType.FILTER, light = 80f, mode = 5)), r = 16f)),
+    st("photo-warmf", "Warm", "Тёплое", StyleCat.PHOTO, look(effects = listOf(Effect(EffectType.FILTER, light = 70f, mode = 3)), r = 16f)),
+    st("photo-coolf", "Cool", "Холодное", StyleCat.PHOTO, look(effects = listOf(Effect(EffectType.FILTER, light = 70f, mode = 4)), r = 16f)),
+    st("photo-night", "Night", "Ночь", StyleCat.PHOTO, look(effects = listOf(Effect(EffectType.FILTER, light = 85f, mode = 11)), r = 16f)),
+    st("photo-dream", "Dream", "Мечта", StyleCat.PHOTO, look(effects = listOf(Effect(EffectType.FILTER, light = 80f, mode = 12)), r = 16f)),
+    st("photo-contrast", "Punchy", "Сочное", StyleCat.PHOTO, look(effects = listOf(Effect(EffectType.FILTER, light = 80f, mode = 10)), r = 16f)),
+    st("photo-duo-purple", "Purple duotone", "Фиолетовый дуотон", StyleCat.PHOTO, look(effects = listOf(Effect(EffectType.FILTER, color = 0xFF2A1B6B, color2 = 0xFFFFC2A8, light = 100f, mode = 8)), r = 16f)),
+    st("photo-duo-teal", "Teal duotone", "Бирюзовый дуотон", StyleCat.PHOTO, look(effects = listOf(Effect(EffectType.FILTER, color = 0xFF003840, color2 = 0xFFB9FFE5, light = 100f, mode = 8)), r = 16f)),
+    st("photo-retro-tv", "Retro screen", "Ретро-экран", StyleCat.PHOTO, look(effects = listOf(Effect(EffectType.FILTER, light = 80f, mode = 7), Effect(EffectType.FILTER, light = 50f, mode = 0)), r = 16f)),
+    st("photo-gloss", "Glossy", "Глянцевое", StyleCat.PHOTO, look(effects = listOf(Effect(EffectType.FILTER, light = 80f, mode = 6)), r = 16f)),
+    // More surfaces and effects
+    st("card-dark", "Dark card", "Тёмная карточка", StyleCat.SURFACE, look(listOf(Fill(0xFF2B2930)), r = 12f, effects = elev(1))),
+    st("pill-tag", "Tag", "Метка", StyleCat.SURFACE, look(listOf(Fill(0xFFFFD8E4)), r = 999f)),
+    st("error", "Error container", "Контейнер ошибки", StyleCat.SURFACE, look(listOf(Fill(0xFFF9DEDC)), r = 12f)),
+    st("snackbar", "Snackbar", "Снекбар", StyleCat.SURFACE, look(listOf(Fill(0xFF322F35)), r = 4f, effects = elev(3))),
+    st("tooltip", "Tooltip", "Подсказка", StyleCat.SURFACE, look(listOf(Fill(0xFF322F35)), r = 4f)),
+    st("bubble", "Chat bubble", "Пузырь чата", StyleCat.SURFACE, look(listOf(Fill(0xFF6750A4)), r = 20f)),
+    st("rainbow", "Rainbow", "Радуга", StyleCat.GRADIENT, look(listOf(grad(0xFFFF5F6D, 0xFFFFC371, 0xFF7CF29C, 0xFF4FC3F7, 0xFFB388FF, angle = 0f)), r = 28f)),
+    st("mesh-pastel", "Pastel mesh", "Пастель", StyleCat.GRADIENT, look(listOf(grad(0xFFFFE0F0, 0xFFE0F0FF, 0xFFE8FFE0, type = FillType.RADIAL)), r = 28f)),
+    st("cosmic", "Cosmic", "Космос", StyleCat.GRADIENT, look(listOf(grad(0xFF0F0C29, 0xFF302B63, 0xFF24243E, angle = 160f)), effects = listOf(Effect(EffectType.NOISE, color = 0x26FFFFFF, size = 1f, density = 0.3f)), r = 28f)),
+    st("lime", "Lime", "Лайм", StyleCat.GRADIENT, look(listOf(grad(0xFFF9F871, 0xFF7BE495, angle = 120f)), r = 28f)),
+    st("berry", "Berry", "Ягода", StyleCat.GRADIENT, look(listOf(grad(0xFF8E2DE2, 0xFFFF0080, angle = 135f)), r = 28f)),
+    st("bronze", "Bronze", "Бронза", StyleCat.GRADIENT, look(listOf(grad(0xFFE3A869, 0xFF8C5A2B, 0xFFF2C79B, 0xFF6E4420, angle = 90f)), r = 20f)),
+    st("glass-tinted", "Tinted glass", "Цветное стекло", StyleCat.GLASS, look(listOf(Fill(0x406750A4)), listOf(StrokeStyle(0x66FFFFFF, 1f, align = 1)), listOf(Effect(EffectType.BACKGROUND_BLUR, blur = 24f)), r = 24f)),
+    st("glass-pill", "Glass pill", "Стеклянная таблетка", StyleCat.GLASS, look(listOf(Fill(0x33FFFFFF)), effects = listOf(Effect(EffectType.GLASS, blur = 8f), Effect(color = 0x26000000, y = 8f, blur = 24f)), r = 999f)),
+    st("shadow-color", "Coloured shadow", "Цветная тень", StyleCat.SHADOW, look(listOf(Fill(0xFFFF6E7F)), effects = listOf(Effect(color = 0x80FF6E7F, y = 14f, blur = 30f, spread = -6f)), r = 20f)),
+    st("shadow-long", "Long shadow", "Длинная тень", StyleCat.SHADOW, look(listOf(Fill(0xFFFFFFFF)), effects = listOf(Effect(color = 0x1F000000, x = 16f, y = 16f, blur = 0f), Effect(color = 0x14000000, x = 32f, y = 32f, blur = 0f)), r = 16f)),
+    st("shadow-ring", "Focus ring", "Кольцо фокуса", StyleCat.SHADOW, look(listOf(Fill(0xFFFFFFFF)), effects = listOf(Effect(color = 0xFF6750A4, y = 0f, blur = 0f, spread = 3f)), r = 12f)),
+    st("sticker", "Sticker", "Стикер", StyleCat.FX, look(listOf(Fill(0xFFFFF59A)), listOf(StrokeStyle(0xFFFFFFFF, 6f, align = 2)), listOf(Effect(color = 0x40000000, y = 4f, blur = 10f)), r = 16f)),
+    st("retro", "Retro", "Ретро", StyleCat.FX, look(listOf(Fill(0xFFFFE6B3)), listOf(StrokeStyle(0xFF3E2723, 3f, align = 1)), listOf(Effect(color = 0xFFFF7043, x = 8f, y = 8f, blur = 0f)), r = 0f)),
+    st("gloss-btn", "Glossy button", "Глянцевая кнопка", StyleCat.FX, look(listOf(grad(0xFF7C4DFF, 0xFF4A2BCC, angle = 90f)), effects = listOf(Effect(EffectType.FILTER, light = 70f, mode = 6), Effect(color = 0x664A2BCC, y = 6f, blur = 14f)), r = 999f)),
+    st("crt", "CRT", "Кинескоп", StyleCat.FX, look(listOf(Fill(0xFF0B2B12)), effects = listOf(Effect(EffectType.FILTER, light = 90f, mode = 7), Effect(EffectType.INNER_SHADOW, color = 0x9939FF7A, y = 0f, blur = 20f)), r = 20f)),
     // Type: the M3 type scale and display looks
     st("display", "Display large", "Display large", StyleCat.TEXT, look(listOf(Fill(0xFF1D1B20)), text = true, size = 57f, weight = 400, spacing = -0.25f, lh = 64f)),
     st("display-bold", "Display bold", "Крупный жирный", StyleCat.TEXT, look(listOf(Fill(0xFF1D1B20)), text = true, size = 57f, weight = 800, spacing = -1f)),
@@ -182,6 +216,13 @@ val BuiltInStyles: List<StyleLook> = listOf(
     st("label", "Label large", "Label large", StyleCat.TEXT, look(listOf(Fill(0xFF6750A4)), text = true, size = 14f, weight = 500, spacing = 0.1f, lh = 20f)),
     st("label-caps", "Label caps", "Подпись капсом", StyleCat.TEXT, look(listOf(Fill(0xFF6750A4)), text = true, size = 12f, weight = 700, spacing = 1.5f, case = 1)),
     st("gradient-text", "Gradient type", "Градиентный текст", StyleCat.TEXT, look(listOf(grad(0xFFFF6E7F, 0xFFB15CFF, angle = 0f)), text = true, size = 40f, weight = 800)),
+    st("headline-small", "Headline small", "Headline small", StyleCat.TEXT, look(listOf(Fill(0xFF1D1B20)), text = true, size = 24f, weight = 400, lh = 32f)),
+    st("body-small", "Body small", "Body small", StyleCat.TEXT, look(listOf(Fill(0xFF49454F)), text = true, size = 12f, weight = 400, spacing = 0.4f, lh = 16f)),
+    st("label-small", "Label small", "Label small", StyleCat.TEXT, look(listOf(Fill(0xFF49454F)), text = true, size = 11f, weight = 500, spacing = 0.5f, lh = 16f)),
+    st("hero", "Hero", "Герой", StyleCat.TEXT, look(listOf(Fill(0xFF1D1B20)), text = true, size = 72f, weight = 900, spacing = -2f)),
+    st("muted", "Muted note", "Приглушённая заметка", StyleCat.TEXT, look(listOf(Fill(0x991D1B20)), text = true, size = 13f, weight = 400)),
+    st("sunset-text", "Sunset type", "Закатный текст", StyleCat.TEXT, look(listOf(grad(0xFFFFB86B, 0xFFFF6E7F, angle = 0f)), text = true, size = 40f, weight = 800)),
+    st("outline-text", "Outlined type", "Контурный текст", StyleCat.TEXT, look(strokes = listOf(StrokeStyle(0xFF1D1B20, 1.5f)), text = true, size = 48f, weight = 900)),
     st("neon-text", "Neon type", "Неоновый текст", StyleCat.TEXT, look(listOf(Fill(0xFFFFE6FA)), text = true, size = 40f, weight = 700, effects = listOf(Effect(color = 0xFFFF4FD8, y = 0f, blur = 16f)))),
 )
 
@@ -341,7 +382,7 @@ internal fun StyleTile(title: String, look: Node, enabled: Boolean, onLongClick:
     val nodes = remember(look) {
         val sample = if (look.type == NodeType.TEXT) {
             look.copy(id = "s", x = 8f, y = 22f, w = 76f, h = 48f, text = "Aa", fontSize = 36f, textAlign = app.maket.model.TextAlignment.CENTER, autoWidth = false)
-        } else (if (look.fills.isEmpty() && look.strokes.isEmpty() && look.effects.any { it.type == EffectType.TINT || it.type == EffectType.LIGHT })
+        } else (if (look.fills.isEmpty() && look.strokes.isEmpty() && look.effects.any { it.type == EffectType.TINT || it.type == EffectType.LIGHT || it.type == EffectType.FILTER })
             // Photo looks: shown on a colourful sample so the change can be seen
             look.copy(fills = listOf(Fill(0xFFFF8A65, type = FillType.LINEAR, angle = 45f, stops = listOf(GradientStop(0f, 0xFFFFC857), GradientStop(0.5f, 0xFFFF6E7F), GradientStop(1f, 0xFF3D7BFF)))))
         else look).copy(id = "s", x = 18f, y = 18f, w = 56f, h = 56f, cornerRadius = look.cornerRadius.coerceAtMost(28f).let { if (look.cornerRadius >= 999f) 28f else it * 0.8f })

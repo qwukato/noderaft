@@ -214,7 +214,8 @@ fun sectionsFor(sel: List<Node>, inMain: Boolean = false): List<Section> {
     if (n.type == NodeType.TEXT) out += Section.TEXT
     if (n.type == NodeType.IMAGE) out += Section.IMAGE
     if (n.type != NodeType.GROUP && n.type != NodeType.IMAGE) out += Section.FILL
-    if (n.type != NodeType.GROUP) out += Section.STROKE
+    // Groups too: their stroke traces what's inside (an imported icon), like a PNG's
+    out += Section.STROKE
     out += Section.LAYOUT
     out += Section.ARRANGE
     val roundable = n.type == NodeType.RECT || n.type == NodeType.FRAME || n.type == NodeType.IMAGE ||
@@ -2239,6 +2240,7 @@ fun EffectType.title(): String = when (this) {
     EffectType.GLASS -> tr("Glass", "Стекло")
     EffectType.TINT -> tr("Colour overlay", "Перекраска")
     EffectType.LIGHT -> tr("Directional light", "Направленный свет")
+    EffectType.FILTER -> tr("Filter", "Фильтр")
 }
 
 fun EffectType.shortTitle(): String = when (this) {
@@ -2250,6 +2252,7 @@ fun EffectType.shortTitle(): String = when (this) {
     EffectType.GLASS -> tr("Glass", "Стекло")
     EffectType.TINT -> tr("Colour", "Цвет")
     EffectType.LIGHT -> tr("Light", "Свет")
+    EffectType.FILTER -> tr("Filter", "Фильтр")
 }
 
 fun EffectType.icon(): ImageVector = when (this) {
@@ -2261,6 +2264,7 @@ fun EffectType.icon(): ImageVector = when (this) {
     EffectType.GLASS -> MaketIcons.FxGlass
     EffectType.TINT -> MaketIcons.FxTint
     EffectType.LIGHT -> MaketIcons.FxLight
+    EffectType.FILTER -> MaketIcons.FxTint
 }
 
 private fun EffectType.defaultEffect(): Effect = when (this) {
@@ -2272,6 +2276,7 @@ private fun EffectType.defaultEffect(): Effect = when (this) {
     EffectType.GLASS -> Effect(EffectType.GLASS, blur = 4f)
     EffectType.TINT -> Effect(EffectType.TINT, color = 0xFF6750A4, color2 = 0x00000000, light = 100f, angle = 90f, mode = 0)
     EffectType.LIGHT -> Effect(EffectType.LIGHT, color = 0xFFFFF4E0, color2 = 0xFF000000, light = 60f, angle = -45f, spread = 70f, mode = 0)
+    EffectType.FILTER -> Effect(EffectType.FILTER, color = 0xFF2A1B6B, color2 = 0xFFFFC2A8, light = 70f, mode = 0)
 }
 
 private fun EffectType.allowedFor(n: Node): Boolean = when (this) {
@@ -2279,7 +2284,7 @@ private fun EffectType.allowedFor(n: Node): Boolean = when (this) {
     EffectType.DROP_SHADOW -> n.type != NodeType.GROUP
     EffectType.LAYER_BLUR -> true
     EffectType.GLASS -> n.type != NodeType.GROUP && n.type != NodeType.LINE
-    EffectType.TINT, EffectType.LIGHT -> true
+    EffectType.TINT, EffectType.LIGHT, EffectType.FILTER -> true
 }
 
 private fun Effect.summary(): String = when (type) {
@@ -2289,7 +2294,14 @@ private fun Effect.summary(): String = when (type) {
     EffectType.GLASS -> tr("Refraction", "Преломление") + " ${refraction.roundToInt()} · " + tr("depth", "глубина") + " ${fmt(depth)}"
     EffectType.TINT -> (if ((color2 ushr 24) == 0L) tr("Solid", "Цвет") else tr("Gradient", "Градиент")) + " · ${light.roundToInt()}%"
     EffectType.LIGHT -> "${angle.roundToInt()}° · ${light.roundToInt()}%"
+    EffectType.FILTER -> (FilterNames.getOrNull(mode)?.invoke() ?: "") + " · ${light.roundToInt()}%"
 }
+
+val FilterNames: List<() -> String> = listOf(
+    { tr("Vignette", "Виньетка") }, { tr("Brighten", "Светлее") }, { tr("Darken", "Темнее") }, { tr("Warm", "Тёплый") }, { tr("Cool", "Холодный") },
+    { tr("Matte", "Матовый") }, { tr("Gloss", "Глянец") }, { tr("Scanlines", "Развёртка") }, { tr("Duotone", "Дуотон") }, { tr("Vintage", "Винтаж") },
+    { tr("Contrast", "Контраст") }, { tr("Night", "Ночь") }, { tr("Dream", "Мечта") }, { tr("Stripes", "Полосы") },
+)
 
 /** Figma-style effect stack: add any number of shadows, blurs and noise, each in its own collapsible card. */
 @Composable
@@ -2431,6 +2443,21 @@ private fun EffectEditor(state: EditorState, e: Effect, i: Int, upd: (String?, (
         }
         EffectType.GLASS -> GlassEditor(state, e, i, upd)
         EffectType.TINT -> {}
+        EffectType.FILTER -> {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterNames.forEachIndexed { k, name ->
+                    app.maket.ui.components.TonalChip(k == e.mode, { Haptics.play(Haptic.TICK); upd(null) { it.copy(mode = k) } }, label = { Text(name(), maxLines = 1, softWrap = false) })
+                }
+            }
+            SliderRow(tr("Strength", "Сила"), e.light, 0f..100f, "%") { v -> upd("fx$i-li") { it.copy(light = v.roundToInt().toFloat()) } }
+            if (e.mode == Filters.DUOTONE) {
+                GroupLabel(tr("Shadows", "Тени"))
+                PaintEditor(state, e.color, e.visible, "fx$i", onColor = { c, key -> upd(key) { it.copy(color = c) } }, onToggle = {}, onRemove = {}, onCustom = { pick(ColorTarget.EffectColor(i)) }, controls = false)
+                GroupLabel(tr("Highlights", "Света"))
+                PaintEditor(state, e.color2, e.visible, "fx$i-2", onColor = { c, key -> upd(key) { it.copy(color2 = c or 0xFF000000L) } }, onToggle = {}, onRemove = {}, onCustom = { pick(ColorTarget.EffectColor2(i)) }, controls = false)
+            }
+        }
         EffectType.LIGHT -> {
             ChipRow(listOf(0 to tr("Soft", "Мягкий"), 1 to tr("Hard", "Жёсткий"), 2 to tr("Glow", "Свечение")), e.mode) { m -> upd(null) { it.copy(mode = m) } }
             SliderRow(tr("Direction", "Направление"), e.angle, -180f..180f, "°") { v -> upd("fx$i-ang") { it.copy(angle = v.roundToInt().toFloat()) } }
