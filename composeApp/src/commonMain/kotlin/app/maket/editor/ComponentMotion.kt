@@ -20,11 +20,24 @@ data class CompMotion(
     val press: Boolean = true,
     /** A tap changes the component's state (selects a tab, flips a switch, opens a menu). */
     val select: Boolean = true,
+    /** How deep a press squishes: 0 none … 1 the guidelines … 2 twice as deep. */
+    val depth: Float = 1f,
 ) {
+    /** Timed (no spring): a plain emphasized curve of [durationMs]. */
+    val timed get() = style == "tween"
+    val durationMs: Int get() = when (speed) { "fast" -> 200; "slow" -> 500; else -> 300 }
     val none get() = style == "none"
 
     /** Spatial spring (damping, stiffness): MotionScheme.expressive() / standard() — fast, default and slow. */
-    fun spatial(): Pair<Float, Float> = if (style == "standard") when (speed) {
+    fun spatial(): Pair<Float, Float> = if (style == "bouncy") when (speed) {
+        "fast" -> 0.45f to 700f
+        "slow" -> 0.5f to 180f
+        else -> 0.5f to 350f
+    } else if (style == "gentle") when (speed) {
+        "fast" -> 1f to 900f
+        "slow" -> 1f to 150f
+        else -> 1f to 300f
+    } else if (style == "standard") when (speed) {
         "fast" -> 0.9f to 1400f
         "slow" -> 0.9f to 300f
         else -> 0.9f to 700f
@@ -64,14 +77,24 @@ fun motionOf(root: Node?): CompMotion {
         ripple = p["_ripple"] != "false",
         press = p["_press"] != "false",
         select = p["_select"] != "false",
+        depth = when (p["_depth"]) { "none" -> 0f; "light" -> 0.5f; "deep" -> 2f; else -> 1f },
     )
 }
 
 /** Titles for the settings (Properties → Component → Animation). */
-val MotionStyles: List<Pair<String, () -> String>> = listOf(
-    "expressive" to { tr("Expressive", "Expressive") },
-    "standard" to { tr("Standard", "Стандартная") },
-    "none" to { tr("None", "Без анимации") },
+class MotionStyle(val key: String, val title: () -> String, val note: () -> String)
+
+val MotionStyles: List<MotionStyle> = listOf(
+    MotionStyle("expressive", { tr("Expressive", "Expressive") }, { tr("M3 Expressive springs, a light bounce", "Пружины M3 Expressive, лёгкий отскок") }),
+    MotionStyle("standard", { tr("Standard", "Стандарт") }, { tr("M3 standard springs, calm", "Пружины M3, спокойно") }),
+    MotionStyle("bouncy", { tr("Bouncy", "Упругая") }, { tr("Springy, playful", "Пружинит, игриво") }),
+    MotionStyle("gentle", { tr("Smooth", "Плавная") }, { tr("Glides, no bounce", "Скользит без отскока") }),
+    MotionStyle("tween", { tr("Timed", "По времени") }, { tr("Emphasized curve, fixed time", "Кривая Emphasized, точное время") }),
+    MotionStyle("none", { tr("None", "Без анимации") }, { tr("Changes at once", "Сразу, без движения") }),
+)
+
+val PressDepths: List<Pair<String, () -> String>> = listOf(
+    "none" to { tr("None", "Нет") }, "light" to { tr("Light", "Слабое") }, "normal" to { tr("Guidelines", "По гайдлайнам") }, "deep" to { tr("Deep", "Сильное") },
 )
 
 val MotionSpeeds: List<Pair<String, () -> String>> = listOf(

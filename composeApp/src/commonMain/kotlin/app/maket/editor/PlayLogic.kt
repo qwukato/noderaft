@@ -1011,7 +1011,7 @@ fun List<Node>.withComponentProps(rootId: String, props: Map<String, String>, fi
 
 /** The component as its settings alone make it, laid out, at [root]'s place, upright, each part named by its key. */
 private fun pristineBuild(root: Node, comp: ParamComponent, props: Map<String, String>, fit: (List<Node>) -> List<Node>): List<Node> {
-    val built = comp.build(Offset(root.x, root.y), props.buildProps(comp)).themed()
+    val built = comp.build(Offset(root.x, root.y), props.buildProps(comp)).themed().let { if (props["_dark"] == "true") it.m3Appearance(true) else it }
     if (built.isEmpty()) return built
     val rootNew = built.first { r -> built.none { it.id == r.parentId } }
     var adjusted = built.map {

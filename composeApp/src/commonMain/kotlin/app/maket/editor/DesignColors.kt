@@ -57,3 +57,39 @@ fun List<Node>.themed(): List<Node> {
         )
     }
 }
+
+/** Material 3 baseline dark scheme: each light role → the same role in dark (material-theme-builder baseline). */
+val M3Dark: Map<Long, Long> = mapOf(
+    M3.primary to 0xFFD0BCFF, M3.onPrimary to 0xFF381E72, M3.primaryContainer to 0xFF4F378B, M3.onPrimaryContainer to 0xFFEADDFF,
+    0xFF625B71 to 0xFFCCC2DC, M3.secondaryContainer to 0xFF4A4458, M3.onSecondaryContainer to 0xFFE8DEF8,
+    0xFF7D5260 to 0xFFEFB8C8, M3.tertiaryContainer to 0xFF633B48, M3.onTertiaryContainer to 0xFFFFD8E4,
+    M3.surface to 0xFF141218, M3.surfaceLow to 0xFF1D1B20, M3.surfaceContainer to 0xFF211F26, M3.surfaceHigh to 0xFF2B2930, M3.surfaceHighest to 0xFF36343B,
+    M3.onSurface to 0xFFE6E0E9, M3.onSurfaceVariant to 0xFFCAC4D0, M3.outline to 0xFF938F99, M3.outlineVariant to 0xFF49454F,
+    M3.error to 0xFFF2B8B5, 0xFFF9DEDC to 0xFF8C1D18, M3.inverseSurface to 0xFFE6E0E9, M3.inverseOnSurface to 0xFF322F35, M3.inversePrimary to 0xFF6750A4,
+)
+
+/**
+ * A Material component in its dark (or back in its light) appearance: every role colour swaps for the same role in
+ * the other scheme, in one pass (so a colour is never mapped twice). Works on the baseline colours and on the ones
+ * the current scheme (wallpaper / accent) gave them.
+ */
+fun List<Node>.m3Appearance(dark: Boolean): List<Node> {
+    val roles = DesignColors.roles
+    val m = HashMap<Long, Long>()
+    if (dark) {
+        for ((light, d) in M3Dark) { m[light] = d; roles[light]?.let { m[it] = d } }
+    } else {
+        for ((light, d) in M3Dark) m[d] = roles[light] ?: light
+    }
+    fun c(x: Long): Long {
+        val a = x and 0xFF000000L
+        val o = m[x or 0xFF000000L] ?: return x
+        return (o and 0xFFFFFF) or a
+    }
+    return map { n ->
+        n.copy(
+            fills = n.fills.map { f -> f.copy(color = c(f.color), stops = f.stops.map { s -> s.copy(color = c(s.color)) }) },
+            strokes = n.strokes.map { s -> s.copy(color = c(s.color)) },
+        )
+    }
+}

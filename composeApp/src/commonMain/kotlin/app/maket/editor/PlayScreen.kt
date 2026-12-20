@@ -519,6 +519,9 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             if (fade > 0) {
                 launch { eProg.animateTo(1f, tween(fade, easing = Emphasized)) }
                 cProg.animateTo(1f, tween(fade, easing = Emphasized))
+            } else if (m.timed) {
+                launch { eProg.animateTo(1f, tween((m.durationMs * 0.6f).toInt(), easing = Emphasized)) }
+                cProg.animateTo(1f, tween(m.durationMs, easing = Emphasized))
             } else {
                 // Space on the component's spatial spring (fast for small controls, default for bars, slow for
                 // big surfaces), colour on the matching effects spring — MotionScheme in androidx material3
@@ -1569,7 +1572,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                 val (base, ph) = shown()
                 val tree = buildTree(base)
                 val sq0 = ph?.takeIf { motionOf(it.root).press }?.let { squishOf(base, it) }
-                val sq = sq0?.let { (id, k) -> id to (1f - (1f - k) * pressProg.value) }
+                val depthK = ph?.let { motionOf(it.root).depth } ?: 1f
+                val sq = sq0?.let { (id, k) -> id to (1f - (1f - k) * depthK * pressProg.value) }
                 val allScales = if (sq != null && sq.second != 1f) blendScales + sq else blendScales.toMap()
                 val env = RenderEnv(measurer, state.document.images, state.imageCache, scales = allScales)
                 val plain = RenderEnv(measurer, state.document.images, state.imageCache)

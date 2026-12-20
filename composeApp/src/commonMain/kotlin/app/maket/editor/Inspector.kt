@@ -1,5 +1,6 @@
 package app.maket.editor
 
+import androidx.compose.material.icons.outlined.Gradient
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Link
@@ -749,7 +750,10 @@ fun SectionBody(section: Section, state: EditorState, compact: Boolean, onPickCo
         Section.CODE -> DevCodeBody(state, n)
         Section.COMPONENT -> {
             ComponentBody(state, n)
-            if (n.libKey != null && !n.isComponent && n.mainId == null) MotionBody(state, n)
+            if (n.libKey != null && !n.isComponent && n.mainId == null) {
+                if (n.libKey?.startsWith("ios-") != true) AppearanceBody(state, n)
+                MotionBody(state, n)
+            }
         }
         Section.TEXT -> TextBody(state, n)
         Section.IMAGE -> ImageBody(state, n)
@@ -1058,6 +1062,7 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
     }
     // Variable modes for the frame come after its paints
     if (n.type == NodeType.FRAME && state.document.varModes.isNotEmpty()) FrameModeRow(state, n)
+    if (n.type != NodeType.GROUP) RecolourBlock(state, n, pick)
 }
 
 @Composable
@@ -1312,14 +1317,31 @@ private fun ParamBody(state: EditorState, n: Node, comp: ParamComponent) {
 private fun MotionBody(state: EditorState, n: Node) {
     val m = motionOf(n)
     val p = n.libProps
+    val colors = MaterialTheme.colorScheme
+    val ios = n.libKey?.startsWith("ios-") == true
     fun set(k: String, v: String) = state.updateSelected("motion-$k") { it.copy(libProps = it.libProps + (k to v)) }
     GroupLabel(tr("Animation in Play", "Анимация в режиме запуска"))
-    val ios = n.libKey?.startsWith("ios-") == true
-    if (!ios) {
-        val styleI = MotionStyles.indexOfFirst { it.first == m.style }.coerceAtLeast(0)
-        app.maket.ui.components.ConnectedToggle(MotionStyles.map { it.second() }, styleI, { set("_motion", MotionStyles[it].first) }, Modifier.padding(horizontal = H), height = 40.dp)
+    // Styles as tiles, three to a row: the name and what it feels like (no truncation, wraps to two lines)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        MotionStyles.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { st ->
+                    val on = st.key == m.style
+                    Column(
+                        Modifier.weight(1f).clip(MaterialTheme.shapes.large)
+                            .background(if (on) colors.secondaryContainer else colors.surfaceContainerHigh)
+                            .clickable { Haptics.play(Haptic.TICK); set("_motion", st.key) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Text(st.title(), style = MaterialTheme.typography.labelLarge, color = if (on) colors.onSecondaryContainer else colors.onSurface, maxLines = 1)
+                        Text(st.note(), style = MaterialTheme.typography.bodySmall, color = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant, minLines = 2, maxLines = 3)
+                    }
+                }
+            }
+        }
     }
     if (!m.none) {
+        Text(tr("Speed", "Скорость"), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = H))
         val sp = p["_speed"]?.takeIf { it.isNotEmpty() } ?: "auto"
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MotionSpeeds.forEach { (k, label) ->
@@ -1329,16 +1351,84 @@ private fun MotionBody(state: EditorState, n: Node) {
         }
     }
     if (!ios) {
-        SwitchRow(tr("Press highlight and ripple", "Подсветка и волна при нажатии"), m.ripple) { set("_ripple", it.toString()) }
-        SwitchRow(tr("Squish and shape morph on press", "Сжатие и смена формы при нажатии"), m.press) { set("_press", it.toString()) }
+        Text(tr("Press", "Нажатие"), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = H))
+        val d = p["_depth"]?.takeIf { it.isNotEmpty() } ?: "normal"
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PressDepths.forEach { (k, label) ->
+                app.maket.ui.components.TonalChip(selected = k == d, onClick = { set("_depth", k); set("_press", (k != "none").toString()) }, label = { Text(label(), maxLines = 1, softWrap = false) },
+                    leadingIcon = if (k == d) ({ Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)) }) else null)
+            }
+        }
+        SwitchRow(tr("Highlight and ripple", "Подсветка и волна"), m.ripple) { set("_ripple", it.toString()) }
     }
-    SwitchRow(tr("Tap changes it (selects, toggles, opens)", "Нажатие меняет его (выбор, переключение, открытие)"), m.select) { set("_select", it.toString()) }
-    val (d, s) = m.spatial()
+    SwitchRow(tr("Tap changes it", "Нажатие меняет его"), m.select) { set("_select", it.toString()) }
     Hint(
         if (m.none) tr("Changes show at once.", "Изменения показываются сразу.")
-        else tr("Space: spring ${fmt(d)} / ${s.roundToInt()}; colour: spring 1 / ${m.effects().second.roundToInt()} — Material 3 motion tokens.",
-            "Движение: пружина ${fmt(d)} / ${s.roundToInt()}; цвет: пружина 1 / ${m.effects().second.roundToInt()} — токены движения Material 3."),
+        else if (m.timed) tr("${m.durationMs} ms on the Emphasized curve.", "${m.durationMs} мс по кривой Emphasized.")
+        else { val (dd, s) = m.spatial(); tr("Spring ${fmt(dd)} / ${s.roundToInt()}, colour 1 / ${m.effects().second.roundToInt()}.", "Пружина ${fmt(dd)} / ${s.roundToInt()}, цвет 1 / ${m.effects().second.roundToInt()}.") },
     )
+}
+
+/** Light / dark appearance of a Material component (like the iOS kit's): every role colour swaps scheme. */
+@Composable
+private fun AppearanceBody(state: EditorState, n: Node) {
+    val dark = n.libProps["_dark"] == "true"
+    GroupLabel(tr("Appearance", "Оформление"))
+    app.maket.ui.components.ConnectedToggle(listOf(tr("Light", "Светлое"), tr("Dark", "Тёмное")), if (dark) 1 else 0, { i ->
+        val want = i == 1
+        if (want == dark) return@ConnectedToggle
+        Haptics.play(Haptic.CLICK)
+        val comp = componentFor(n.libKey)
+        if (comp != null) state.setComponentProps(n.id, comp, comp.defaults + n.libProps + ("_dark" to want.toString()), null)
+        else {
+            val ids = state.nodes.descendantIds(n.id).toSet() + n.id
+            val inside = state.nodes.filter { it.id in ids }.m3Appearance(want).associateBy { it.id }
+            state.checkpoint()
+            state.commit(state.nodes.map { x -> (inside[x.id] ?: x).let { if (it.id == n.id) it.copy(libProps = it.libProps + ("_dark" to want.toString())) else it } }, record = false)
+        }
+    }, Modifier.padding(horizontal = H), height = 40.dp)
+}
+
+/**
+ * Fill → Recolour: a colour or a gradient laid over the layer (photos too) inside its own pixels — kept with the fill
+ * where it's looked for, stored as a colour-overlay effect.
+ */
+@Composable
+private fun RecolourBlock(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
+    val all = n.allEffects()
+    val i = all.indexOfFirst { it.type == EffectType.TINT }
+    GroupLabel(tr("Recolour", "Перекраска"))
+    if (i < 0) {
+        Row(Modifier.padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(false to tr("Colour", "Цветом"), true to tr("Gradient", "Градиентом")).forEach { (g, l) ->
+                androidx.compose.material3.FilledTonalButton(onClick = {
+                    Haptics.play(Haptic.CLICK)
+                    state.updateSelected { nn -> nn.copy(shadow = null, effects = nn.allEffects() + EffectType.TINT.defaultEffect().copy(color2 = if (g) 0xFFFFB4AB else 0x00000000)) }
+                }) {
+                    Icon(if (g) Icons.Outlined.Gradient else MaketIcons.FxTint, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(l)
+                }
+            }
+        }
+        if (n.type == NodeType.IMAGE) Hint(tr("Tints the photo but keeps its light and shade.", "Перекрашивает фото, сохраняя светотень."))
+        return
+    }
+    val e = all[i]
+    fun upd(key: String?, f: (Effect) -> Effect) {
+        val u: (Node) -> Node = { nn -> nn.copy(shadow = null, effects = nn.allEffects().mapIndexed { j, x -> if (j == i) f(x) else x }) }
+        if (key != null) state.updateSelected(key, u) else state.updateSelected(f = u)
+    }
+    ChipRow(listOf(0 to tr("Recolour", "Перекрасить"), 1 to tr("Multiply", "Умножение"), 2 to tr("Overlay", "Перекрытие"), 3 to tr("Solid", "Сплошной")), e.mode) { m -> upd(null) { it.copy(mode = m) } }
+    PaintEditor(state, e.color, e.visible, "tint", onColor = { c, key -> upd(key) { it.copy(color = c) } }, onToggle = { upd(null) { it.copy(visible = !it.visible) } },
+        onRemove = { state.updateSelected { nn -> nn.copy(shadow = null, effects = nn.allEffects().filterIndexed { j, _ -> j != i }) } }, onCustom = { pick(ColorTarget.EffectColor(i)) })
+    val grad = (e.color2 ushr 24) != 0L
+    ChipRow(listOf(false to tr("One colour", "Один цвет"), true to tr("Gradient", "Градиент")), grad) { g -> upd(null) { it.copy(color2 = if (g) 0xFFFFB4AB else 0x00000000) } }
+    if (grad) {
+        PaintEditor(state, e.color2, e.visible, "tint-2", onColor = { c, key -> upd(key) { it.copy(color2 = c or 0xFF000000L) } }, onToggle = {}, onRemove = {}, onCustom = { pick(ColorTarget.EffectColor2(i)) }, controls = false)
+        SliderRow(tr("Direction", "Направление"), e.angle, -180f..180f, "°") { v -> upd("tint-ang") { it.copy(angle = v.roundToInt().toFloat()) } }
+    }
+    SliderRow(tr("Strength", "Сила"), e.light, 0f..100f, "%") { v -> upd("tint-li") { it.copy(light = v.roundToInt().toFloat()) } }
 }
 
 /** Library components: switch variant, edit texts and swap icons without digging into layers. */
@@ -2143,7 +2233,7 @@ fun EffectType.title(): String = when (this) {
 
 fun EffectType.shortTitle(): String = when (this) {
     EffectType.DROP_SHADOW -> tr("Shadow", "Тень")
-    EffectType.INNER_SHADOW -> tr("Inner", "Внутренняя")
+    EffectType.INNER_SHADOW -> tr("Inner shadow", "Внутр. тень")
     EffectType.LAYER_BLUR -> tr("Blur", "Размытие")
     EffectType.BACKGROUND_BLUR -> tr("Backdrop", "Фон")
     EffectType.NOISE -> tr("Noise", "Шум")
@@ -2214,19 +2304,38 @@ private fun EffectsBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit
     n.appliedPresets().takeIf { it.isNotEmpty() }?.let { AppliedLooksBar(state, it, Modifier.padding(horizontal = 16.dp)) }
     if (libraryOpen) EffectLibrarySheet(state) { libraryOpen = false }
     GroupLabel(tr("Add effect", "Добавить эффект"))
-    val types = EffectType.entries.filter { it.allowedFor(n) }
-    ConnectedActions(types.map { t ->
-        Triple(t.icon(), t.shortTitle()) {
-            update(null) { it + t.defaultEffect() }
-            open = list.size
+    // A grid of tonal tiles, four to a row: the icon in a 40 dp circle, the whole name under it (two lines if it needs)
+    val types = EffectType.entries.filter { it.allowedFor(n) && it != EffectType.TINT }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        types.chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { t ->
+                    val colors = MaterialTheme.colorScheme
+                    Column(
+                        Modifier.weight(1f).clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHigh)
+                            .clickable { Haptics.play(Haptic.CLICK); update(null) { it + t.defaultEffect() }; open = list.size }
+                            .padding(vertical = 12.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
+                            Icon(t.icon(), null, Modifier.size(22.dp), tint = colors.onSecondaryContainer)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(t.shortTitle(), style = MaterialTheme.typography.labelMedium, color = colors.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, minLines = 2)
+                    }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
         }
-    })
+    }
     if (list.isEmpty()) {
         Hint(tr("Effects stack on top of each other, like in Figma. Tap one above to add it.", "Эффекты складываются друг с другом, как в Figma. Нажмите на любой выше, чтобы добавить."))
         StylesShortcut(state)
         return
     }
     list.forEachIndexed { i, e ->
+        // Colour overlays live in Fill → Recolour
+        if (e.type == EffectType.TINT) return@forEachIndexed
         val expanded = open == i
         val colors = MaterialTheme.colorScheme
         Surface(
@@ -2319,22 +2428,7 @@ private fun EffectEditor(state: EditorState, e: Effect, i: Int, upd: (String?, (
             }
         }
         EffectType.GLASS -> GlassEditor(state, e, i, upd)
-        EffectType.TINT -> {
-            // Recolour a layer or a photo: one colour, or a gradient between two
-            ChipRow(listOf(0 to tr("Recolour", "Перекрасить"), 1 to tr("Multiply", "Умножение"), 2 to tr("Overlay", "Перекрытие"), 3 to tr("Solid", "Сплошной")), e.mode) { m -> upd(null) { it.copy(mode = m) } }
-            GroupLabel(tr("Colour", "Цвет"))
-            PaintEditor(state, e.color, e.visible, "fx$i", onColor = { c, key -> upd(key) { it.copy(color = c) } }, onToggle = {}, onRemove = {}, onCustom = { pick(ColorTarget.EffectColor(i)) }, controls = false)
-            val grad = (e.color2 ushr 24) != 0L
-            ChipRow(listOf(false to tr("One colour", "Один цвет"), true to tr("Gradient", "Градиент")), grad) { g ->
-                upd(null) { it.copy(color2 = if (g) 0xFFFFB4AB else 0x00000000) }
-            }
-            if (grad) {
-                GroupLabel(tr("Gradient to", "Градиент до"))
-                PaintEditor(state, e.color2, e.visible, "fx$i-2", onColor = { c, key -> upd(key) { it.copy(color2 = c or 0xFF000000L) } }, onToggle = {}, onRemove = {}, onCustom = { pick(ColorTarget.EffectColor2(i)) }, controls = false)
-                SliderRow(tr("Direction", "Направление"), e.angle, -180f..180f, "°") { v -> upd("fx$i-ang") { it.copy(angle = v.roundToInt().toFloat()) } }
-            }
-            SliderRow(tr("Strength", "Сила"), e.light, 0f..100f, "%") { v -> upd("fx$i-li") { it.copy(light = v.roundToInt().toFloat()) } }
-        }
+        EffectType.TINT -> {}
         EffectType.LIGHT -> {
             ChipRow(listOf(0 to tr("Soft", "Мягкий"), 1 to tr("Hard", "Жёсткий"), 2 to tr("Glow", "Свечение")), e.mode) { m -> upd(null) { it.copy(mode = m) } }
             SliderRow(tr("Direction", "Направление"), e.angle, -180f..180f, "°") { v -> upd("fx$i-ang") { it.copy(angle = v.roundToInt().toFloat()) } }
@@ -2380,7 +2474,6 @@ private fun GlassEditor(state: EditorState, e: Effect, i: Int, upd: (String?, (E
     SliderRow(tr("Angle", "Угол"), e.angle, -180f..180f, "°") { v -> upd("fx$i-ang") { it.copy(angle = v.roundToInt().toFloat()) } }
     SliderRow(tr("Intensity", "Яркость"), e.light, 0f..100f, "%") { v -> upd("fx$i-li") { it.copy(light = v.roundToInt().toFloat()) } }
     // The rim's highlight: the bright line (Figma's "Highlight"), how thick it is, and the soft glow under it
-    SliderRow(tr("Highlight", "Блик"), e.highlight, 0f..200f, "%") { v -> upd("fx$i-hl") { it.copy(highlight = v.roundToInt().toFloat()) } }
     SliderRow(tr("Rim width", "Толщина обводки"), e.rimWidth, 0.25f..8f, " px") { v -> upd("fx$i-rw") { it.copy(rimWidth = (v * 4f).roundToInt() / 4f) } }
     SliderRow(tr("Glow", "Свечение"), e.glow, 0f..200f, "%") { v -> upd("fx$i-gl") { it.copy(glow = v.roundToInt().toFloat()) } }
     GroupLabel(tr("Glass", "Стекло"))
