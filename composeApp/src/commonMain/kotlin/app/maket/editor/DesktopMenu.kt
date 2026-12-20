@@ -101,6 +101,10 @@ internal fun DesktopContextMenu(state: EditorState, at: Offset?, maxHeight: Dp, 
                 clip.setText(androidx.compose.ui.text.AnnotatedString(state.composeFor(single.id)))
                 state.toast(tr("Compose code copied", "Код Compose скопирован"))
             })
+            if (single != null) Item(tr("Copy as Android XML", "Копировать как Android XML"), indent = true, onClick = act {
+                clip.setText(androidx.compose.ui.text.AnnotatedString(state.xmlLayoutFor(single.id)))
+                state.toast(tr("XML layout copied", "XML-разметка скопирована"))
+            })
             Item(tr("Copy properties", "Копировать свойства"), "Ctrl+Alt+C", indent = true, onClick = act { state.copyStyle() })
             Item(tr("Paste properties", "Вставить свойства"), "Ctrl+Alt+V", indent = true, enabled = state.styleSource != null, onClick = act { state.pasteStyle() })
             Item(tr("Paste in place", "Вставить на то же место"), "Ctrl+Shift+V", indent = true, onClick = act { state.pasteInPlace() })

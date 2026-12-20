@@ -268,8 +268,9 @@ internal fun blend(
         // An active indicator that lights up (a navigation bar's or rail's pill, a tab's line) grows out from its
         // centre as it fills in — the M3 navigation indicator motion; the one that goes dark only fades
         val grows = o != null && o.fills.none { it.visible && (it.color ushr 24) > 8L } && n.fills.any { it.visible && (it.color ushr 24) > 8L } &&
-            n.type != NodeType.TEXT && n.type != NodeType.PATH && n.h > 4f && (n.name.contains("indicator", true) || n.name == "Item" || n.name == "Indicator")
-        val gx = if (grows) lerp(0.25f, 1f, t.coerceAtLeast(0f)) else 1f
+            n.type != NodeType.TEXT && n.type != NodeType.PATH && n.h > 4f && n.w <= 96f && n.name.contains("indicator", true)
+        // Never narrower than it is tall, so a pill stays a pill (its corners never look lost) while it grows
+        val gx = if (grows) lerp(n.h / n.w.coerceAtLeast(1f), 1f, t.coerceAtLeast(0f)).coerceAtMost(1.2f) else 1f
         out += if (o == null) n.copy(opacity = n.opacity * te) else n.copy(
             x = if (grows) n.x + n.w * (1f - gx) / 2f else lerp(o.x + shift.x, n.x, t), y = lerp(o.y + shift.y, n.y, t),
             w = if (grows) n.w * gx else lerp(o.w, n.w, t).coerceAtLeast(0f), h = lerp(o.h, n.h, t).coerceAtLeast(0f),
@@ -1012,7 +1013,10 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         var list = scrolledOf(settled())
         if (hasLoading) list = liveMotion(list, clock)
         val ph = pressNow(list)
-        if (ph != null && motionOf(ph.root).press) list = pressedLook(list, ph, pressProg.value.coerceIn(0f, 1f))
+        if (ph != null) motionOf(ph.root).let { m ->
+            // The shape morph on press belongs to M3 Expressive (and the bouncy style); the others keep their corners
+            if (m.press) list = pressedLook(list, ph, (pressProg.value * m.depth).coerceIn(0f, 1f), morph = m.style == "expressive" || m.style == "bouncy")
+        }
         iosT?.let { t -> list = iosLook(list, t, iosPress.value, iosPull.value, iosPos.value, ::fit, speed = iosSpeed.value, sx = iosSX.value, sy = iosSY.value) }
         return list to ph
     }
@@ -1181,6 +1185,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                     delay(110)
                                 }
                             } else null
+                            // The component's motion (iOS ones too) for everything this touch changes
+                            if (hit != null) motion = motionOf(hit.root)
                             // Press: squish + morph in, ripple from the finger
                             var pressJob: Job? = null
                             if (hit != null && ios == null) {

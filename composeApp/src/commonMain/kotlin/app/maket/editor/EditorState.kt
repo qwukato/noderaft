@@ -1,5 +1,6 @@
 package app.maket.editor
 
+import app.maket.model.allEffects
 import app.maket.model.seesBackdrop
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -345,7 +346,9 @@ class EditorState(initial: Document) {
         }
         val side = 24f * density
         val pad = insetTop + 24f * density
-        val bottomPad = insetBottom + 24f * density
+        // The property sheet, when it's up, covers the bottom too: aim above it (the selection never lands under it)
+        val dock = if (selection.isNotEmpty() && dockOpen && dockHeight > 0f) dockHeight + 16f * density else 0f
+        val bottomPad = max(insetBottom, dock) + 24f * density
         val aw = max(1f, canvasSize.width - side * 2)
         val ah = max(1f, canvasSize.height - pad - bottomPad)
         val s = min(aw / max(rect.width, 1f), ah / max(rect.height, 1f)).coerceIn(MIN_SCALE, maxScale)
@@ -2121,6 +2124,14 @@ class EditorState(initial: Document) {
     /** Puts a saved look on the selection: paint, strokes, effects, corners and, between texts, the type. */
     fun applyLook(s: Node) {
         if (selection.isEmpty()) return
+        // A photo look (recolour / light only): added on top, everything else the layer wears stays
+        val lookOnly = s.fills.isEmpty() && s.strokes.isEmpty() && s.effects.isNotEmpty() &&
+            s.effects.all { it.type == app.maket.model.EffectType.TINT || it.type == app.maket.model.EffectType.LIGHT }
+        if (lookOnly) {
+            updateSelected { n -> n.copy(shadow = null, effects = n.allEffects().filter { e -> s.effects.none { it.type == e.type } } + s.effects) }
+            Haptics.play(Haptic.CONFIRM)
+            return
+        }
         updateSelected { n ->
             var r = n.copy(
                 fills = if (n.type == NodeType.GROUP) n.fills else s.fills,

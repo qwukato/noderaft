@@ -1013,7 +1013,17 @@ private fun DrawScope.drawRecoloured(node: Node, area: Rect, looks: List<app.mak
             val reach = (abs(wd.x) * node.w + abs(wd.y) * node.h) / 2f
             val from = c0 + wd * reach
             val to = c0 - wd * reach
-            if (e.type == app.maket.model.EffectType.TINT) {
+            if (e.type == app.maket.model.EffectType.TINT && e.mode >= 4) {
+                // Adjustments: invert (difference with white), black & white (no saturation), sepia (B&W, then a warm tone)
+                when (e.mode) {
+                    4 -> drawRect(Color.White, area.topLeft, area.size, alpha = strength, blendMode = androidx.compose.ui.graphics.BlendMode.Difference)
+                    5 -> drawRect(Color(0.5f, 0.5f, 0.5f), area.topLeft, area.size, alpha = strength, blendMode = androidx.compose.ui.graphics.BlendMode.Saturation)
+                    else -> {
+                        drawRect(Color(0.5f, 0.5f, 0.5f), area.topLeft, area.size, alpha = strength, blendMode = androidx.compose.ui.graphics.BlendMode.Saturation)
+                        drawRect(Color(0xFFA0723C), area.topLeft, area.size, alpha = strength * 0.85f, blendMode = androidx.compose.ui.graphics.BlendMode.Color)
+                    }
+                }
+            } else if (e.type == app.maket.model.EffectType.TINT) {
                 val col = e.color.toColor()
                 val col2 = if ((e.color2 ushr 24) == 0L) col else e.color2.toColor()
                 val brush = Brush.linearGradient(listOf(col, col2), from, to)

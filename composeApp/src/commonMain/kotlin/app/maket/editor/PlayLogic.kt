@@ -509,13 +509,13 @@ private fun stateLayerUpright(nodes: List<Node>, hit: PlayHit): StateLayer? {
  * shape and inner corners of joined buttons round off (M3 Expressive), a pressed button in a standard
  * button group widens while its neighbours give way, a switch's thumb grows, a slider's handle narrows.
  */
-fun pressedLook(nodes: List<Node>, hit: PlayHit, p: Float): List<Node> {
+fun pressedLook(nodes: List<Node>, hit: PlayHit, p: Float, morph: Boolean = true): List<Node> {
     if (p <= 0.001f || !hit.feedback) return nodes
-    val sp = hit.space ?: return pressedLookUpright(nodes, hit, p)
-    return sp.toWorld(pressedLookUpright(sp.toLocal(nodes), hit, p))
+    val sp = hit.space ?: return pressedLookUpright(nodes, hit, p, morph)
+    return sp.toWorld(pressedLookUpright(sp.toLocal(nodes), hit, p, morph))
 }
 
-private fun pressedLookUpright(nodes: List<Node>, hit: PlayHit, p: Float): List<Node> {
+private fun pressedLookUpright(nodes: List<Node>, hit: PlayHit, p: Float, morph: Boolean = true): List<Node> {
     if (p <= 0.001f || !hit.feedback) return nodes
     val c = hit.container
     val tree = buildTree(nodes)
@@ -555,7 +555,7 @@ private fun pressedLookUpright(nodes: List<Node>, hit: PlayHit, p: Float): List<
                 m.copy(x = m.x + (m.w - d) / 2f, y = m.y + (m.h - d) / 2f, w = d, h = d, cornerRadius = d / 2f)
             }
             m.id == handleId -> { val nw = m.w - 2f * p; m.copy(x = m.x + (m.w - nw) / 2f, w = nw) }
-            c != null && m.id == c.id && thumbId == null && m.type != NodeType.ELLIPSE && min(m.w, m.h) > 26f && m.w <= 240f && m.h <= 160f -> {
+            morph && c != null && m.id == c.id && thumbId == null && m.type != NodeType.ELLIPSE && min(m.w, m.h) > 26f && m.w <= 240f && m.h <= 160f -> {
                 val full = min(m.w, m.h) / 2f
                 val pillT = max(min(m.w, m.h) * 0.26f, 8f)
                 if (m.cornerRadii.size == 4 && m.cornerRadii.distinct().size > 1) {

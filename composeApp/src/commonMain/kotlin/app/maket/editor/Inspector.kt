@@ -756,7 +756,7 @@ fun SectionBody(section: Section, state: EditorState, compact: Boolean, onPickCo
             }
         }
         Section.TEXT -> TextBody(state, n)
-        Section.IMAGE -> ImageBody(state, n)
+        Section.IMAGE -> { ImageBody(state, n); RecolourBlock(state, n, onPickColor) }
         Section.VECTOR -> VectorBody(state, n)
         Section.SHAPE -> ShapeBody(state, n)
         Section.FILL -> FillBody(state, n, onPickColor)
@@ -1323,7 +1323,7 @@ private fun MotionBody(state: EditorState, n: Node) {
     GroupLabel(tr("Animation in Play", "Анимация в режиме запуска"))
     // Styles as tiles, three to a row: the name and what it feels like (no truncation, wraps to two lines)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        MotionStyles.chunked(3).forEach { row ->
+        (if (ios) IosMotionStyles else MotionStyles).chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { st ->
                     val on = st.key == m.style
@@ -1345,7 +1345,8 @@ private fun MotionBody(state: EditorState, n: Node) {
         val sp = p["_speed"]?.takeIf { it.isNotEmpty() } ?: "auto"
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MotionSpeeds.forEach { (k, label) ->
-                app.maket.ui.components.TonalChip(selected = k == sp, onClick = { set("_speed", k) }, label = { Text(label(), maxLines = 1, softWrap = false) },
+                val l = if (k == "auto" && ios) tr("Like iOS", "Как в iOS") else label()
+                app.maket.ui.components.TonalChip(selected = k == sp, onClick = { set("_speed", k) }, label = { Text(l, maxLines = 1, softWrap = false) },
                     leadingIcon = if (k == sp) ({ Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)) }) else null)
             }
         }
@@ -1364,7 +1365,7 @@ private fun MotionBody(state: EditorState, n: Node) {
     SwitchRow(tr("Tap changes it", "Нажатие меняет его"), m.select) { set("_select", it.toString()) }
     Hint(
         if (m.none) tr("Changes show at once.", "Изменения показываются сразу.")
-        else if (m.timed) tr("${m.durationMs} ms on the Emphasized curve.", "${m.durationMs} мс по кривой Emphasized.")
+        else if (m.timed) (if (ios) tr("${m.durationMs} ms, ease in-out.", "${m.durationMs} мс, плавный разгон и торможение.") else tr("${m.durationMs} ms on the Emphasized curve.", "${m.durationMs} мс по кривой Emphasized."))
         else { val (dd, s) = m.spatial(); tr("Spring ${fmt(dd)} / ${s.roundToInt()}, colour 1 / ${m.effects().second.roundToInt()}.", "Пружина ${fmt(dd)} / ${s.roundToInt()}, цвет 1 / ${m.effects().second.roundToInt()}.") },
     )
 }
@@ -1399,16 +1400,17 @@ private fun RecolourBlock(state: EditorState, n: Node, pick: (ColorTarget) -> Un
     val i = all.indexOfFirst { it.type == EffectType.TINT }
     GroupLabel(tr("Recolour", "Перекраска"))
     if (i < 0) {
-        Row(Modifier.padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(false to tr("Colour", "Цветом"), true to tr("Gradient", "Градиентом")).forEach { (g, l) ->
-                androidx.compose.material3.FilledTonalButton(onClick = {
+        // One tap to start: paint it whole (a PNG icon, a logo), keep the shading, a gradient, or an adjustment
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                Triple(3, false, tr("Paint whole", "Окрасить целиком")), Triple(0, false, tr("Recolour", "Перекрасить")), Triple(0, true, tr("Gradient", "Градиентом")),
+                Triple(4, false, tr("Invert", "Инверсия")), Triple(5, false, tr("Black & white", "Ч/Б")), Triple(6, false, tr("Sepia", "Сепия")),
+            ).forEach { (mode, g, l) ->
+                app.maket.ui.components.TonalChip(false, {
                     Haptics.play(Haptic.CLICK)
-                    state.updateSelected { nn -> nn.copy(shadow = null, effects = nn.allEffects() + EffectType.TINT.defaultEffect().copy(color2 = if (g) 0xFFFFB4AB else 0x00000000)) }
-                }) {
-                    Icon(if (g) Icons.Outlined.Gradient else MaketIcons.FxTint, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(l)
-                }
+                    state.updateSelected { nn -> nn.copy(shadow = null, effects = nn.allEffects() + EffectType.TINT.defaultEffect().copy(mode = mode, color2 = if (g) 0xFFFFB4AB else 0x00000000)) }
+                }, label = { Text(l, maxLines = 1, softWrap = false) }, leadingIcon = { Icon(if (g) Icons.Outlined.Gradient else MaketIcons.FxTint, null, Modifier.size(18.dp)) })
             }
         }
         if (n.type == NodeType.IMAGE) Hint(tr("Tints the photo but keeps its light and shade.", "Перекрашивает фото, сохраняя светотень."))
@@ -1419,7 +1421,15 @@ private fun RecolourBlock(state: EditorState, n: Node, pick: (ColorTarget) -> Un
         val u: (Node) -> Node = { nn -> nn.copy(shadow = null, effects = nn.allEffects().mapIndexed { j, x -> if (j == i) f(x) else x }) }
         if (key != null) state.updateSelected(key, u) else state.updateSelected(f = u)
     }
-    ChipRow(listOf(0 to tr("Recolour", "Перекрасить"), 1 to tr("Multiply", "Умножение"), 2 to tr("Overlay", "Перекрытие"), 3 to tr("Solid", "Сплошной")), e.mode) { m -> upd(null) { it.copy(mode = m) } }
+    ChipRow(listOf(3 to tr("Paint whole", "Целиком"), 0 to tr("Recolour", "Перекрасить"), 1 to tr("Multiply", "Умножение"), 2 to tr("Overlay", "Перекрытие"),
+        4 to tr("Invert", "Инверсия"), 5 to tr("B&W", "Ч/Б"), 6 to tr("Sepia", "Сепия")), e.mode) { m -> upd(null) { it.copy(mode = m) } }
+    if (e.mode >= 4) {
+        SliderRow(tr("Strength", "Сила"), e.light, 0f..100f, "%") { v -> upd("tint-li") { it.copy(light = v.roundToInt().toFloat()) } }
+        Row(Modifier.padding(horizontal = 8.dp)) {
+            TextButton(onClick = { state.updateSelected { nn -> nn.copy(shadow = null, effects = nn.allEffects().filterIndexed { j, _ -> j != i }) } }) { Text(tr("Remove", "Убрать")) }
+        }
+        return
+    }
     PaintEditor(state, e.color, e.visible, "tint", onColor = { c, key -> upd(key) { it.copy(color = c) } }, onToggle = { upd(null) { it.copy(visible = !it.visible) } },
         onRemove = { state.updateSelected { nn -> nn.copy(shadow = null, effects = nn.allEffects().filterIndexed { j, _ -> j != i }) } }, onCustom = { pick(ColorTarget.EffectColor(i)) })
     val grad = (e.color2 ushr 24) != 0L
@@ -2304,28 +2314,20 @@ private fun EffectsBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit
     n.appliedPresets().takeIf { it.isNotEmpty() }?.let { AppliedLooksBar(state, it, Modifier.padding(horizontal = 16.dp)) }
     if (libraryOpen) EffectLibrarySheet(state) { libraryOpen = false }
     GroupLabel(tr("Add effect", "Добавить эффект"))
-    // A grid of tonal tiles, four to a row: the icon in a 40 dp circle, the whole name under it (two lines if it needs)
+    // Compact M3 chips that wrap onto as many lines as they need — the whole name, an 18 dp icon, nothing cut
     val types = EffectType.entries.filter { it.allowedFor(n) && it != EffectType.TINT }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        types.chunked(4).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { t ->
-                    val colors = MaterialTheme.colorScheme
-                    Column(
-                        Modifier.weight(1f).clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHigh)
-                            .clickable { Haptics.play(Haptic.CLICK); update(null) { it + t.defaultEffect() }; open = list.size }
-                            .padding(vertical = 12.dp, horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
-                            Icon(t.icon(), null, Modifier.size(22.dp), tint = colors.onSecondaryContainer)
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(t.shortTitle(), style = MaterialTheme.typography.labelMedium, color = colors.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, minLines = 2)
-                    }
-                }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-            }
+    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = H),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        types.forEach { t ->
+            app.maket.ui.components.TonalChip(
+                selected = false,
+                onClick = { Haptics.play(Haptic.CLICK); update(null) { it + t.defaultEffect() }; open = list.size },
+                label = { Text(t.shortTitle(), maxLines = 1, softWrap = false) },
+                leadingIcon = { Icon(t.icon(), null, Modifier.size(18.dp)) },
+            )
         }
     }
     if (list.isEmpty()) {
@@ -2819,6 +2821,11 @@ private fun ExportBody(state: EditorState) {
             }
             FilledTonalButton(onClick = { save("$base.html", state.pageHtml(one.id), "text/html") }, modifier = Modifier.weight(1f)) {
                 Text(tr("Web (HTML)", "Веб (HTML)"), maxLines = 1)
+            }
+        }
+        Row(Modifier.padding(horizontal = H)) {
+            FilledTonalButton(onClick = { save("${base.lowercase()}.xml", state.xmlLayoutFor(one.id), "text/xml") }, modifier = Modifier.fillMaxWidth()) {
+                Text(tr("Android XML layout", "Разметка Android XML"), maxLines = 1)
             }
         }
     }

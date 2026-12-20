@@ -29,7 +29,12 @@ data class CompMotion(
     val none get() = style == "none"
 
     /** Spatial spring (damping, stiffness): MotionScheme.expressive() / standard() — fast, default and slow. */
-    fun spatial(): Pair<Float, Float> = if (style == "bouncy") when (speed) {
+    fun spatial(): Pair<Float, Float> = if (style == "ios") when (speed) {
+        // SwiftUI's springs: .snappy, .smooth (response 0.55, damping 0.825), and a slower .smooth
+        "fast" -> 0.85f to 500f
+        "slow" -> 0.9f to 130f
+        else -> 0.83f to 260f
+    } else if (style == "bouncy") when (speed) {
         "fast" -> 0.45f to 700f
         "slow" -> 0.5f to 180f
         else -> 0.5f to 350f
@@ -70,7 +75,8 @@ fun motionOf(root: Node?): CompMotion {
     val p = root?.libProps.orEmpty()
     val speed = p["_speed"].takeIf { !it.isNullOrEmpty() && it != "auto" } ?: guidelineSpeed(root?.libKey)
     // Material 3 Expressive is the current guideline (MaterialExpressiveTheme's motion); Standard is a setting
-    val style = p["_motion"]?.takeIf { it.isNotEmpty() } ?: "expressive"
+    val ios = root?.libKey?.startsWith("ios-") == true
+    val style = p["_motion"]?.takeIf { it.isNotEmpty() && (!ios || it in IosMotionStyles.map { s -> s.key }) } ?: if (ios) "ios" else "expressive"
     return CompMotion(
         style = style,
         speed = speed,
@@ -90,6 +96,15 @@ val MotionStyles: List<MotionStyle> = listOf(
     MotionStyle("bouncy", { tr("Bouncy", "Упругая") }, { tr("Springy, playful", "Пружинит, игриво") }),
     MotionStyle("gentle", { tr("Smooth", "Плавная") }, { tr("Glides, no bounce", "Скользит без отскока") }),
     MotionStyle("tween", { tr("Timed", "По времени") }, { tr("Emphasized curve, fixed time", "Кривая Emphasized, точное время") }),
+    MotionStyle("none", { tr("None", "Без анимации") }, { tr("Changes at once", "Сразу, без движения") }),
+)
+
+/** iOS components move like iOS: no Material names here. */
+val IosMotionStyles: List<MotionStyle> = listOf(
+    MotionStyle("ios", { tr("Like iOS", "Как в iOS") }, { tr("Apple's smooth spring", "Мягкая пружина Apple") }),
+    MotionStyle("bouncy", { tr("Bouncy", "Упругая") }, { tr("Springy, playful", "Пружинит, игриво") }),
+    MotionStyle("gentle", { tr("Smooth", "Плавная") }, { tr("Glides, no bounce", "Скользит без отскока") }),
+    MotionStyle("tween", { tr("Timed", "По времени") }, { tr("Ease in-out, fixed time", "Плавный разгон, точное время") }),
     MotionStyle("none", { tr("None", "Без анимации") }, { tr("Changes at once", "Сразу, без движения") }),
 )
 

@@ -1,5 +1,8 @@
 package app.maket.editor
 
+import androidx.compose.material.icons.outlined.DataObject
+import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.zIndex
@@ -1079,6 +1082,24 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
             val canUngroup = sel.any { it.type == NodeType.GROUP || (it.type == NodeType.FRAME && state.nodes.any { c -> c.parentId == it.id }) }
             if (canUngroup && sel.size == 1) MenuRow(Icons.Outlined.LayersClear, tr("Ungroup", "Разгруппировать"), onClick = act { state.ungroup() }) { Shortcut("Ctrl+⇧+G") }
             else MenuRow(MaketIcons.Group, tr("Group", "Сгруппировать"), onClick = act { state.group() }) { Shortcut("Ctrl+G") }
+            // Quick wraps: into a frame, or into auto layout (Figma's ⌥⌘G and ⇧A)
+            MenuRow(Icons.Outlined.CropFree, tr("Wrap in frame", "Обернуть во фрейм"), onClick = act { state.wrapInFrame() }) { Shortcut("Ctrl+Alt+G") }
+            if (single?.layout == null || single.layout.direction == app.maket.model.LayoutDirection.NONE)
+                MenuRow(Icons.Outlined.ViewAgenda, tr("Add auto layout", "Добавить автолейаут"), onClick = act { state.addAutoLayout() }) { Shortcut("Shift+A") }
+            if (single != null) {
+                val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+                MenuRow(Icons.Outlined.Code, tr("Copy as code", "Копировать как код"), onClick = act {
+                    clip.setText(androidx.compose.ui.text.AnnotatedString(state.composeFor(single.id)))
+                    state.toast(tr("Jetpack Compose copied", "Код Jetpack Compose скопирован"))
+                }) {
+                    app.maket.ui.components.ConnectedIcons(listOf(
+                        app.maket.ui.components.ConnectedIcon(Icons.Outlined.DataObject, "XML", onClick = act {
+                            clip.setText(androidx.compose.ui.text.AnnotatedString(state.xmlLayoutFor(single.id)))
+                            state.toast(tr("Android XML copied", "Android XML скопирован"))
+                        }),
+                    ), height = 36.dp, fill = false, itemWidth = 42.dp)
+                }
+            }
             if (single != null && single.libKey == null) {
                 val multi = single.type == NodeType.PATH && single.segs.isNotEmpty() && single.segs.contours().size > 1
                 if (multi) MenuRow(Icons.Outlined.CallSplit, tr("Split contours", "Разделить контуры"), onClick = act { state.splitContours() })
