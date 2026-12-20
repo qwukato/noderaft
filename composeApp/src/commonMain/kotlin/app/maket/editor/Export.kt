@@ -19,6 +19,7 @@ import app.maket.model.NodeType
 import app.maket.model.TextAlignment
 import app.maket.model.center
 import app.maket.model.unionBounds
+import app.maket.model.bounds
 import app.maket.platform.encodePng
 import kotlin.math.PI
 import kotlin.math.abs
@@ -34,19 +35,39 @@ enum class ExportFormat(val ext: String, val mime: String, val label: String) {
     SVG("svg", "image/svg+xml", "SVG"),
 }
 
+/** How far this layer itself paints past its box: drop shadows, layer blur and strokes that reach outside. */
 private fun Node.effectMargin(): Float {
-    val s = shadow?.takeIf { it.visible }
-    val shadowM = if (s != null) s.blur * 1.5f + max(abs(s.x), abs(s.y)) else 0f
-    val strokeM = strokes.filter { it.visible }.maxOfOrNull { it.width } ?: 0f
-    return shadowM + strokeM
+    var m = 0f
+    for (e in allEffects()) {
+        if (!e.visible) continue
+        when (e.type) {
+            app.maket.model.EffectType.DROP_SHADOW -> m = max(m, e.blur * 1.5f + max(e.spread, 0f) + max(abs(e.x), abs(e.y)))
+            app.maket.model.EffectType.LAYER_BLUR -> m = max(m, e.blur * 1.5f)
+            else -> {}
+        }
+    }
+    for (st in strokes) if (st.visible) m = max(m, when (st.align) { 1 -> 0f; 2 -> st.width; else -> st.width / 2f })
+    return m
 }
 
+/**
+ * The exported area: the targets' boxes, grown only by what really spills out of them — their own shadows and
+ * outer strokes, and their children's when they don't clip. No more empty (black-looking) border around a frame
+ * because some other layer on the page has a shadow.
+ */
 fun exportBounds(targets: List<Node>, all: List<Node>): Rect? {
     val b = unionBounds(targets) ?: return null
-    // frames clip their content, everything else may spill shadows/strokes
-    val margin = all.maxOfOrNull { it.effectMargin() } ?: 0f
-    val frameOnly = targets.all { it.type == NodeType.FRAME && it.clip && it.allEffects().none { e -> e.visible } && it.strokes.none { s -> s.visible } }
-    return if (frameOnly) b else b.inflate(margin)
+    val tree = all.groupBy { it.parentId }
+    var out = b
+    fun spill(n: Node) {
+        val m = n.effectMargin()
+        if (m > 0f) { val nb = n.bounds().inflate(m); out = Rect(min(out.left, nb.left), min(out.top, nb.top), max(out.right, nb.right), max(out.bottom, nb.bottom)) }
+        val clips = n.type == NodeType.FRAME && n.clip
+        if (!clips) tree[n.id].orEmpty().filter { it.visible }.forEach(::spill)
+    }
+    targets.forEach(::spill)
+    // Whole pixels, so the edge never lands on a half-covered (dark-fringed) pixel
+    return Rect(kotlin.math.floor(out.left), kotlin.math.floor(out.top), kotlin.math.ceil(out.right), kotlin.math.ceil(out.bottom))
 }
 
 /** Renders [targets] (with their subtrees) to a PNG. */

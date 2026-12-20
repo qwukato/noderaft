@@ -2,6 +2,10 @@
 
 A short list of what changed in each version. The newest version is at the top.
 
+## 1.13.1
+
+- Fixed a dark border around PNG exports
+
 ## 1.13.0
 
 - **Material 3 kit rebuilt:** auto layout like the Figma kit, resizing like Figma (icons never stretch), light / dark versions, Google's exact 35 Expressive shapes
