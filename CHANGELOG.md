@@ -2,6 +2,16 @@
 
 A short list of what changed in each version. The newest version is at the top.
 
+## 1.13.0
+
+- **Material 3 kit rebuilt:** auto layout like the Figma kit, resizing like Figma (icons never stretch), light / dark versions, Google's exact 35 Expressive shapes
+- **Animations in Play mode** on M3 motion tokens, adjustable per component (style, speed, press, ripple) — iOS too
+- **All Material Symbols** sorted into Google's categories
+- **Recolour photos and PNGs**, 14 filters, directional light, strokes that follow a PNG's outline
+- **Import Android XML** (vectors and layouts), export to Android XML
+- **Magnets like Figma:** no more 0.5 px, work on rotated layers
+- ~95 ready-made styles, glass rim controls, fixes and more
+
 ## 1.12.0
 
 - **Variations:** one layout in several themes (light, dark…): shared layout, each with its own colours, corners and effects
