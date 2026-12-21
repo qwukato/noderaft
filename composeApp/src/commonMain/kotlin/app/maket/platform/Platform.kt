@@ -210,4 +210,7 @@ object WindowKeys {
 expect val resizeHorizontalPointer: androidx.compose.ui.input.pointer.PointerIcon
 
 /** Reads pixels of [bitmap] as ARGB, also from a GPU-only bitmap (which Android can't read directly). */
+/** A new bitmap from ARGB pixels (row by row). */
+expect fun imageFromArgb(width: Int, height: Int, pixels: IntArray): ImageBitmap?
+
 expect fun readPixelsArgb(bitmap: androidx.compose.ui.graphics.ImageBitmap, out: IntArray, x: Int, y: Int, w: Int, h: Int)

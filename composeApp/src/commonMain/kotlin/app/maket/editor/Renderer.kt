@@ -151,6 +151,58 @@ class ImageCache {
     /** Images decoded so far (a picture that just loaded changes what's behind a glass). */
     var loaded = 0
         private set
+    private val keyed = HashMap<String, ImageBitmap?>()
+
+    /**
+     * The picture with a colour keyed out (chroma key), cached per setting: pixels near [key] go transparent with a
+     * soft edge, and the key's tint is taken out of the half-transparent edge (no green fringe).
+     */
+    fun getKeyed(id: String?, images: Map<String, String>, key: Long, tol: Float, soft: Float): ImageBitmap? {
+        val src = get(id, images) ?: return null
+        if (key == 0L) return src
+        val k = "$id|$key|$tol|$soft"
+        if (keyed.containsKey(k)) return keyed[k]
+        if (keyed.size > 12) keyed.clear()
+        val w = src.width
+        val h = src.height
+        val px = IntArray(w * h)
+        val out = runCatching {
+            app.maket.platform.readPixelsArgb(src, px, 0, 0, w, h)
+            val kr = ((key shr 16) and 0xFF) / 255f
+            val kg = ((key shr 8) and 0xFF) / 255f
+            val kb = (key and 0xFF) / 255f
+            // Compare in chroma (Cb, Cr) mostly, a little in brightness: shadows on a green screen still key out
+            fun cb(r: Float, g: Float, b: Float) = -0.1687f * r - 0.3313f * g + 0.5f * b
+            fun cr(r: Float, g: Float, b: Float) = 0.5f * r - 0.4187f * g - 0.0813f * b
+            fun y(r: Float, g: Float, b: Float) = 0.299f * r + 0.587f * g + 0.114f * b
+            val kcb = cb(kr, kg, kb); val kcr = cr(kr, kg, kb); val ky = y(kr, kg, kb)
+            val t = tol.coerceIn(0.01f, 0.9f)
+            val s = soft.coerceIn(0.001f, 0.6f)
+            for (i in px.indices) {
+                val p = px[i]
+                val a0 = (p ushr 24) and 0xFF
+                if (a0 == 0) continue
+                val r = ((p shr 16) and 0xFF) / 255f
+                val g = ((p shr 8) and 0xFF) / 255f
+                val b = (p and 0xFF) / 255f
+                val dc = kotlin.math.hypot(cb(r, g, b) - kcb, cr(r, g, b) - kcr)
+                val d = dc * 1.6f + kotlin.math.abs(y(r, g, b) - ky) * 0.35f
+                val a = ((d - t) / s).coerceIn(0f, 1f)
+                if (a >= 1f) continue
+                if (a <= 0f) { px[i] = 0; continue }
+                // Edge: un-mix the key colour from the pixel (foreground estimate)
+                val fr = ((r - (1 - a) * kr) / a).coerceIn(0f, 1f)
+                val fg = ((g - (1 - a) * kg) / a).coerceIn(0f, 1f)
+                val fb = ((b - (1 - a) * kb) / a).coerceIn(0f, 1f)
+                val na = (a * a0).toInt().coerceIn(0, 255)
+                px[i] = (na shl 24) or ((fr * 255).toInt() shl 16) or ((fg * 255).toInt() shl 8) or (fb * 255).toInt()
+            }
+            app.maket.platform.imageFromArgb(w, h, px)
+        }.getOrNull() ?: src
+        keyed[k] = out
+        return out
+    }
+
     fun get(id: String?, images: Map<String, String>): ImageBitmap? {
         if (id == null) return null
         if (cache.containsKey(id)) return cache[id]
@@ -937,7 +989,8 @@ private fun DrawScope.drawFillsAndStrokes(node: Node, path: Path, alpha: Float, 
 }
 
 fun DrawScope.drawImageNode(node: Node, env: RenderEnv, alpha: Float) {
-    val bmp = env.imageCache.get(node.imageId, env.images)
+    val bmp = if (node.chromaKey != 0L) env.imageCache.getKeyed(node.imageId, env.images, node.chromaKey, node.chromaTol, node.chromaSoft)
+    else env.imageCache.get(node.imageId, env.images)
     val path = node.outline()
     val filter = node.imageColorFilter()
     clipPath(path) {

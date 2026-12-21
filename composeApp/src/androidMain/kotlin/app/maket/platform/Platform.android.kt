@@ -702,6 +702,10 @@ actual fun wifiLink(on: Boolean) {
 
 actual val resizeHorizontalPointer: androidx.compose.ui.input.pointer.PointerIcon = androidx.compose.ui.input.pointer.PointerIcon.Default
 
+actual fun imageFromArgb(width: Int, height: Int, pixels: IntArray): ImageBitmap? = runCatching {
+    Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
+}.getOrNull()
+
 actual fun readPixelsArgb(bitmap: ImageBitmap, out: IntArray, x: Int, y: Int, w: Int, h: Int) {
     var b = bitmap.asAndroidBitmap()
     if (android.os.Build.VERSION.SDK_INT >= 26 && b.config == Bitmap.Config.HARDWARE) b = b.copy(Bitmap.Config.ARGB_8888, false)

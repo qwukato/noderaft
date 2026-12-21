@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.outlined.Gradient
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.TouchApp
@@ -762,7 +763,7 @@ fun SectionBody(section: Section, state: EditorState, compact: Boolean, onPickCo
             }
         }
         Section.TEXT -> TextBody(state, n)
-        Section.IMAGE -> { ImageBody(state, n); RecolourBlock(state, n, onPickColor) }
+        Section.IMAGE -> { ImageBody(state, n); RecolourBlock(state, n, onPickColor); ChromaKeyBlock(state, n) }
         Section.VECTOR -> VectorBody(state, n)
         Section.SHAPE -> ShapeBody(state, n)
         Section.FILL -> FillBody(state, n, onPickColor)
@@ -1447,6 +1448,62 @@ private fun RecolourBlock(state: EditorState, n: Node, pick: (ColorTarget) -> Un
         SliderRow(tr("Direction", "Направление"), e.angle, -180f..180f, "°") { v -> upd("tint-ang") { it.copy(angle = v.roundToInt().toFloat()) } }
     }
     SliderRow(tr("Strength", "Сила"), e.light, 0f..100f, "%") { v -> upd("tint-li") { it.copy(light = v.roundToInt().toFloat()) } }
+}
+
+/**
+ * Chroma key: tap the photo preview with the eyedropper to pick the background colour; it goes transparent with a
+ * soft edge (green / blue screen, a plain white or black backdrop). Live — the photo itself is kept.
+ */
+@Composable
+private fun ChromaKeyBlock(state: EditorState, n: Node) {
+    val colors = MaterialTheme.colorScheme
+    val bmp = remember(n.imageId, state.document.images[n.imageId]?.length) { state.imageCache.get(n.imageId, state.document.images) } ?: return
+    GroupLabel(tr("Remove background by colour", "Убрать фон по цвету"))
+    var picking by remember(n.id) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        app.maket.ui.components.TonalChip(picking, { picking = !picking; Haptics.play(Haptic.TICK) },
+            label = { Text(tr("Eyedropper", "Пипетка"), maxLines = 1) }, leadingIcon = { Icon(Icons.Outlined.Colorize, null, Modifier.size(18.dp)) })
+        listOf(0xFF00B140 to tr("Green", "Зелёный"), 0xFF0047BB to tr("Blue", "Синий"), 0xFFFFFFFF to tr("White", "Белый"), 0xFF000000 to tr("Black", "Чёрный")).forEach { (c, l) ->
+            app.maket.ui.components.TonalChip(n.chromaKey == c, { state.updateSelected { it.copy(chromaKey = c) } }, label = { Text(l, maxLines = 1) },
+                leadingIcon = { Box(Modifier.size(14.dp).clip(CircleShape).background(c.toColor()).border(1.dp, colors.outlineVariant, CircleShape)) })
+        }
+    }
+    if (picking) {
+        // The photo: tap the colour to remove
+        Box(
+            Modifier.padding(horizontal = H, vertical = 8.dp).fillMaxWidth().height(180.dp).clip(MaterialTheme.shapes.large)
+                .background(colors.surfaceContainerHighest)
+                .pointerInput(bmp) {
+                    detectTapGestures { p ->
+                        val bw = bmp.width.toFloat(); val bh = bmp.height.toFloat()
+                        val k = min(size.width / bw, size.height / bh)
+                        val ox = (size.width - bw * k) / 2f; val oy = (size.height - bh * k) / 2f
+                        val x = ((p.x - ox) / k).toInt(); val y = ((p.y - oy) / k).toInt()
+                        if (x in 0 until bmp.width && y in 0 until bmp.height) {
+                            val px = IntArray(1)
+                            app.maket.platform.readPixelsArgb(bmp, px, x, y, 1, 1)
+                            val c = (px[0].toLong() and 0xFFFFFFL) or 0xFF000000L
+                            Haptics.play(Haptic.CONFIRM)
+                            state.updateSelected { it.copy(chromaKey = c) }
+                            picking = false
+                        }
+                    }
+                },
+        ) {
+            androidx.compose.foundation.Image(bmp, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+        }
+        Hint(tr("Tap the colour to remove.", "Нажмите на цвет, который нужно убрать."))
+    }
+    if (n.chromaKey != 0L) {
+        Row(Modifier.padding(horizontal = H), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(28.dp).clip(MaterialTheme.shapes.small).background(n.chromaKey.toColor()).border(1.dp, colors.outlineVariant, MaterialTheme.shapes.small))
+            Spacer(Modifier.width(12.dp))
+            Text("#" + n.chromaKey.toColor().toHex(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            TextButton(onClick = { state.updateSelected { it.copy(chromaKey = 0L) } }) { Text(tr("Off", "Выключить")) }
+        }
+        SliderRow(tr("Range", "Захват"), n.chromaTol * 100f, 1f..80f, "%") { v -> state.updateSelected("chroma-tol") { it.copy(chromaTol = v / 100f) } }
+        SliderRow(tr("Soft edge", "Мягкий край"), n.chromaSoft * 100f, 1f..50f, "%") { v -> state.updateSelected("chroma-soft") { it.copy(chromaSoft = v / 100f) } }
+    }
 }
 
 /** Library components: switch variant, edit texts and swap icons without digging into layers. */

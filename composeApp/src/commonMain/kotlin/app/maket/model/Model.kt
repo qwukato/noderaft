@@ -350,6 +350,10 @@ data class Node(
      * distance (0 = flat projection, no perspective), and the thickness of the object pushed back ([depth], px) with
      * its sides shaded ([depthShade] 0..1) in their own colour or the layer's ([depthColor] 0 = the layer's own).
      */
+    /** Chroma key (photos): this colour turns transparent ([chromaTol] how close counts, [chromaSoft] the soft edge). */
+    val chromaKey: Long = 0L,
+    val chromaTol: Float = 0.18f,
+    val chromaSoft: Float = 0.12f,
     val tiltX: Float = 0f,
     val tiltY: Float = 0f,
     val camera: Float = 800f,
