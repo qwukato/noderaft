@@ -15,7 +15,7 @@ AppPublisher=Noderaft
 AppPublisherURL=https://t.me/noderaft
 AppSupportURL=https://github.com/qwukato/noderaft/issues
 AppUpdatesURL=https://github.com/qwukato/noderaft/releases
-AppCopyright=Noderaft · @qwukato
+AppCopyright=Copyright (C) 2026 qwukato · GPL-3.0
 VersionInfoVersion={#AppVer}
 VersionInfoDescription=Noderaft setup
 DefaultDirName={autopf}\Noderaft
@@ -31,6 +31,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\out
 OutputBaseFilename=noderaft-setup
+LicenseFile=..\LICENSE
 SetupIconFile=..\composeApp\icons\noderaft.ico
 UninstallDisplayIcon={app}\Noderaft.exe
 UninstallDisplayName=Noderaft
@@ -105,6 +106,9 @@ Root: HKA; Subkey: "Software\Classes\Noderaft.Design\shell\open\command"; ValueT
 
 [Files]
 Source: "..\composeApp\build\compose\binaries\main\app\Noderaft\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\NOTICE.md"; DestDir: "{app}"; DestName: "NOTICE.txt"; Flags: ignoreversion
+Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; DestName: "THIRD_PARTY_NOTICES.txt"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Noderaft"; Filename: "{app}\Noderaft.exe"

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only AND Apache-2.0
+// Modifications Copyright (C) 2026 qwukato and the Noderaft contributors (GPL-3.0-only).
+// Based on androidx.compose.material3 MaterialShapes, Copyright The Android Open Source Project (Apache-2.0).
 /*
  * Copyright 2024 The Android Open Source Project
  *

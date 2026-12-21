@@ -1,5 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.ui.settings
 
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -183,9 +187,31 @@ fun AboutScreen(onBack: () -> Unit) {
                     item { SegmentedItem("Material 3", supporting = tr("Components, motion and Material Symbols icons", "Компоненты, анимации и иконки Material Symbols"), icon = Icons.Outlined.Palette) }
                     item { SegmentedItem("Google Fonts", supporting = tr("Fonts you can download in Resources", "Шрифты, которые можно скачать в «Ресурсах»"), icon = Icons.Outlined.FontDownload, onClick = { open("https://fonts.google.com") }) }
                 }
+                SegmentedGroup(title = tr("License", "Лицензия"), color = colors.surfaceBright) {
+                    item {
+                        SegmentedItem(
+                            "GNU GPL v3.0", supporting = tr("Free and open source. Forks must stay open under GPL-3.0, keep the authors and use their own name.",
+                                "Свободное ПО с открытым кодом. Форки обязаны оставаться открытыми под GPL-3.0, сохранять авторов и брать своё название."),
+                            icon = Icons.Outlined.Gavel, onClick = { open("$repo/blob/main/LICENSE") }, trailing = { link() },
+                        )
+                    }
+                    item {
+                        SegmentedItem(
+                            tr("Notice and additional terms", "Условия и дополнения"), supporting = tr("Attribution, the Noderaft name and logo", "Авторство, название и логотип Noderaft"),
+                            icon = Icons.Outlined.Description, onClick = { open("$repo/blob/main/NOTICE.md") }, trailing = { link() },
+                        )
+                    }
+                    item {
+                        SegmentedItem(
+                            tr("Third-party licenses", "Сторонние лицензии"), supporting = "Material Symbols, Framework7 Icons, AndroidLiquidGlass…",
+                            icon = Icons.Outlined.Widgets, onClick = { open("$repo/blob/main/THIRD_PARTY_NOTICES.md") }, trailing = { link() },
+                        )
+                    }
+                }
                 // A compact footer: name, version, what it is
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 40.dp)) {
                     Text("${AppInfo.NAME} ${AppInfo.VERSION}", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                    Text("© 2026 qwukato · GPL-3.0", style = MaterialTheme.typography.labelSmall, color = colors.outline)
                     Text(
                         tr("Free · no account · works offline · files stay on your device", "Бесплатно · без аккаунта · без сети · файлы остаются на устройстве"),
                         style = MaterialTheme.typography.labelSmall, color = colors.outline, textAlign = TextAlign.Center,

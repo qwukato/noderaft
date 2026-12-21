@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 plugins {
     id("com.android.application") version "8.7.3" apply false
     kotlin("multiplatform") version "2.1.21" apply false

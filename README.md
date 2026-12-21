@@ -111,3 +111,16 @@ You need JDK 17 and the Android SDK (API 35).
 <br>
 <sub>noderaft · made with Kotlin and Material 3</sub>
 </div>
+
+## License
+
+Noderaft is free software under the **GNU General Public License v3.0 only** (`GPL-3.0-only`) with additional
+terms under section 7 — see [`LICENSE`](LICENSE) and [`NOTICE.md`](NOTICE.md).
+
+- Any distributed fork or app that uses this code must publish its **full source code under GPL-3.0** — no
+  closed-source copies.
+- Keep the copyright notices and the line *"Based on Noderaft by qwukato"* in the About screen.
+- The name **Noderaft** and its logo are not licensed: forks must use their own name and logo.
+
+Copyright (C) 2026 qwukato and the Noderaft contributors. Third-party parts: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+

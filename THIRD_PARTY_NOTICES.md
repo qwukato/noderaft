@@ -31,3 +31,15 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ## Kyant0/AndroidLiquidGlass
 
 The glass lens profile and dispersion follow ideas from [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) (Copyright 2025 Kyant, Apache License 2.0). The interactive glass motion in Play mode (press scale on two springs, speed squash, tanh drag offset, finger highlight, the tab bar drop) is adapted from the formulas of its catalog app (LiquidButton, LiquidBottomTabs, LiquidToggle, LiquidSlider, DampedDragAnimation, InteractiveHighlight), rewritten for Noderaft's renderer. License: http://www.apache.org/licenses/LICENSE-2.0
+
+## Google: Material 3, Material Symbols, graphics-shapes
+
+- The 35 Material 3 Expressive shapes (`editor/M3ShapeDefs.kt`) are ported from `androidx.compose.material3`
+  `MaterialShapes`, and are drawn with `androidx.graphics:graphics-shapes`. Copyright The Android Open Source
+  Project, Apache License 2.0.
+- Material 3 motion and component tokens follow `androidx.compose.material3` 1.5.0 (Apache License 2.0).
+- Material Symbols icons and their categories (fonts.google.com icon metadata): Copyright Google LLC, Apache
+  License 2.0.
+
+Apache License 2.0: http://www.apache.org/licenses/LICENSE-2.0 — compatible with GPL-3.0; these parts keep
+their Apache-2.0 notices.
