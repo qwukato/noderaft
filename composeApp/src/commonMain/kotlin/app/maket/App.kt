@@ -76,8 +76,11 @@ fun App() {
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides scaled) {
     // New layers and library pieces follow the wallpaper / Windows accent when dynamic colour is on
     val designScheme = app.maket.ui.theme.designScheme(settings.dynamicColor)
-    LaunchedEffect(designScheme) {
-        app.maket.editor.DesignColors.update(designScheme, if (settings.dynamicColor) app.maket.platform.dynamicColorScheme(true) else null)
+    // The wallpaper's schemes are read here (a composable call); files that pick "Wallpaper" use them
+    val monetLight = app.maket.platform.dynamicColorScheme(false)
+    val monetDark = app.maket.platform.dynamicColorScheme(true)
+    LaunchedEffect(designScheme, monetLight, monetDark) {
+        app.maket.editor.DesignColors.update(designScheme, if (settings.dynamicColor) monetDark else null, monetLight, monetDark)
     }
     app.maket.ui.ThemeSwitchHost(switcher) {
     MaketTheme(mode = settings.theme, dynamic = settings.dynamicColor, expressive = settings.expressiveUi) {

@@ -47,11 +47,15 @@ object DesignColors {
     }
 
     /** The app's own schemes (wallpaper / accent when dynamic colour is on, lavender otherwise). */
-    fun update(light: ColorScheme, dark: ColorScheme? = null) {
+    fun update(light: ColorScheme, dark: ColorScheme? = null, monetL: ColorScheme? = null, monetD: ColorScheme? = null) {
         appLight = light
         appDark = dark
+        monetLight = monetL
+        monetDark = monetD
         recompute()
     }
+    private var monetLight: ColorScheme? = null
+    private var monetDark: ColorScheme? = null
 
     /** The open file's choice (Document.colorScheme / colorSeed). */
     fun useDocument(source: String, seed: Long) {
@@ -69,8 +73,8 @@ object DesignColors {
         }
         SCHEME_BASELINE -> emptyMap<Long, Long>() to M3Dark
         SCHEME_MONET -> {
-            val l = app.maket.platform.dynamicColorScheme(false)?.let { fromScheme(it) }
-            val d = app.maket.platform.dynamicColorScheme(true)?.let { fromScheme(it) }
+            val l = monetLight?.let { fromScheme(it) }
+            val d = monetDark?.let { fromScheme(it) }
             if (l != null) l.filter { (k, v) -> k != v } to (d ?: schemeRoles(SeedPalettes(l[M3.primary] ?: M3.primary), true))
             else emptyMap<Long, Long>() to M3Dark
         }
