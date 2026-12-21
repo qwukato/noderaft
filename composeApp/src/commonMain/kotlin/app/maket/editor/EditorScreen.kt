@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
+import androidx.compose.material.icons.outlined.Css
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.ViewAgenda
@@ -878,36 +879,36 @@ private fun M3EditorTopBar(
                         MenuPages(page, Modifier.width(280.dp)) { p ->
                             when (p) {
                                 0 -> {
-                                    MenuRow(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), onClick = act { state.play() }) { Shortcut("Ctrl+Alt+↵") }
-                                    MenuRow(
-                                        Icons.Outlined.TouchApp,
-                                        if (state.prototypeMode) tr("Back to design", "Вернуться к дизайну") else tr("Prototype", "Прототип"),
-                                        onClick = act { state.setPrototypeMode(!state.prototypeMode) },
-                                    ) { Shortcut(if (state.prototypeMode) "Alt+8" else "Alt+9") }
-                                    MenuDivider()
-                                    if (!expanded) {
-                                        MenuRow(MaketIcons.Layers, tr("Layers & pages", "Слои и страницы"), onClick = act { onPages() })
-                                        MenuRow(MaketIcons.Components, tr("Components", "Компоненты"), onClick = act { state.libraryOpen = true; state.dockOpen = false })
+                                    // The things used all the time as one row of buttons (hold one to see its name)
+                                    app.maket.ui.components.ConnectedIcons(buildList {
+                                        add(app.maket.ui.components.ConnectedIcon(Icons.Outlined.PlayArrow, tr("Play  Ctrl+Alt+↵", "Запустить  Ctrl+Alt+↵"), onClick = act { state.play() }))
+                                        add(app.maket.ui.components.ConnectedIcon(Icons.Outlined.TouchApp,
+                                            if (state.prototypeMode) tr("Back to design", "Вернуться к дизайну") else tr("Prototype", "Прототип"),
+                                            onClick = act { state.setPrototypeMode(!state.prototypeMode) }))
+                                        if (!expanded) {
+                                            add(app.maket.ui.components.ConnectedIcon(MaketIcons.Layers, tr("Layers & pages", "Слои и страницы"), onClick = act { onPages() }))
+                                            add(app.maket.ui.components.ConnectedIcon(MaketIcons.Components, tr("Components", "Компоненты"), onClick = act { state.libraryOpen = true; state.dockOpen = false }))
+                                        }
+                                        add(app.maket.ui.components.ConnectedIcon(Icons.Outlined.Contrast, tr("Variations", "Вариации"), onClick = act { state.variationsOpen = true }))
+                                    }, Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), height = 48.dp)
+                                    // Zoom in one row: the level, then − + 100% and fit
+                                    MenuRow(Icons.Outlined.ZoomIn, "${(state.scale * 100).roundToInt()}%") {
+                                        app.maket.ui.components.ConnectedIcons(listOf(
+                                            app.maket.ui.components.ConnectedIcon(Icons.Outlined.Remove, tr("Zoom out", "Уменьшить"), onClick = { state.zoomByAnimated(1 / 1.5f) }),
+                                            app.maket.ui.components.ConnectedIcon(Icons.Outlined.Add, tr("Zoom in", "Увеличить"), onClick = { state.zoomByAnimated(1.5f) }),
+                                            app.maket.ui.components.ConnectedIcon(Icons.Outlined.FitScreen, "100%", onClick = act { state.zoomTo100() }),
+                                            app.maket.ui.components.ConnectedIcon(MaketIcons.Size, tr("Zoom to fit", "Показать всё"), onClick = act { state.zoomToFit() }),
+                                        ), height = 36.dp, fill = false, itemWidth = 38.dp)
                                     }
-                                    SubmenuRow(Icons.Outlined.ZoomIn, tr("Zoom", "Масштаб"), "${(state.scale * 100).roundToInt()}%") { page = 1 }
-                                    MenuDivider()
                                     SubmenuRow(Icons.Outlined.Description, tr("File", "Файл")) { page = 2 }
                                     SubmenuRow(Icons.Outlined.Settings, tr("Canvas settings", "Настройки холста")) { page = 3 }
-                                }
-                                1 -> {
-                                    SubmenuBack(tr("Zoom", "Масштаб")) { page = 0 }
-                                    MenuRow(Icons.Outlined.Add, tr("Zoom in", "Увеличить"), onClick = { state.zoomByAnimated(1.5f) })
-                                    MenuRow(Icons.Outlined.Remove, tr("Zoom out", "Уменьшить"), onClick = { state.zoomByAnimated(1 / 1.5f) })
-                                    MenuRow(MaketIcons.Size, tr("Zoom to fit", "Показать всё"), onClick = act { state.zoomToFit() })
-                                    MenuRow(Icons.Outlined.CenterFocusStrong, tr("Zoom to selection", "К выделенному"), onClick = act { state.zoomToSelection() })
-                                    MenuRow(Icons.Outlined.FitScreen, "100%", onClick = act { state.zoomTo100() })
                                 }
                                 2 -> {
                                     SubmenuBack(tr("File", "Файл")) { page = 0 }
                                     MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { onRename() })
                                     MenuRow(MaketIcons.Image, tr("Place image", "Картинка"), onClick = act { onInsertImage() })
                                     MenuRow(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() })
-                                    MenuRow(Icons.Outlined.Contrast, tr("Variations", "Вариации"), onClick = act { state.variationsOpen = true })
+                                    if (state.selection.isNotEmpty()) MenuRow(Icons.Outlined.CenterFocusStrong, tr("Zoom to selection", "К выделенному"), onClick = act { state.zoomToSelection() })
                                     MenuRow(Icons.Outlined.History, tr("Version history", "История версий"), onClick = act { state.versionsOpen = true })
                                     if (isDesktopPlatform) MenuRow(Icons.Outlined.Keyboard, tr("Keyboard shortcuts", "Горячие клавиши"), onClick = act { onShortcuts() })
                                 }
@@ -1085,17 +1086,23 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
                 app.maket.ui.components.ConnectedIcon(if (hidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, if (hidden) tr("Show", "Показать") else tr("Hide", "Скрыть"), onClick = act { state.toggleVisible() }),
                 app.maket.ui.components.ConnectedIcon(Icons.Outlined.Delete, tr("Delete", "Удалить"), danger = true, onClick = act { state.deleteSelection() }),
             ), Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), height = 48.dp)
-            if (compact) MenuRow(Icons.Outlined.Tune, tr("Properties", "Свойства"), onClick = act { state.openDock() })
+            // Structure in one more row of buttons: group, frame, auto layout, out of the parent, component
             val canUngroup = sel.any { it.type == NodeType.GROUP || (it.type == NodeType.FRAME && state.nodes.any { c -> c.parentId == it.id }) }
-            if (canUngroup && sel.size == 1) MenuRow(Icons.Outlined.LayersClear, tr("Ungroup", "Разгруппировать"), onClick = act { state.ungroup() }) { Shortcut("Ctrl+⇧+G") }
-            else MenuRow(MaketIcons.Group, tr("Group", "Сгруппировать"), onClick = act { state.group() }) { Shortcut("Ctrl+G") }
-            // Out of the frame / group / component it sits in, one level up, staying in place
-            if (sel.any { it.parentId != null }) MenuRow(Icons.Outlined.Logout, tr("Move out of frame", "Вынести из фрейма"), onClick = act { state.moveOutOfParent() })
-            // Quick wraps: into a frame, or into auto layout (Figma's ⌥⌘G and ⇧A)
-            MenuRow(Icons.Outlined.CropFree, tr("Wrap in frame", "Обернуть во фрейм"), onClick = act { state.wrapInFrame() }) { Shortcut("Ctrl+Alt+G") }
-            if (single?.layout == null || single.layout.direction == app.maket.model.LayoutDirection.NONE)
-                MenuRow(Icons.Outlined.ViewAgenda, tr("Add auto layout", "Добавить автолейаут"), onClick = act { state.addAutoLayout() }) { Shortcut("Shift+A") }
-            if (single != null) {
+            val ungroup = canUngroup && sel.size == 1
+            app.maket.ui.components.ConnectedIcons(buildList {
+                add(app.maket.ui.components.ConnectedIcon(if (ungroup) Icons.Outlined.LayersClear else MaketIcons.Group,
+                    if (ungroup) tr("Ungroup  Ctrl+⇧+G", "Разгруппировать  Ctrl+⇧+G") else tr("Group  Ctrl+G", "Сгруппировать  Ctrl+G"),
+                    onClick = act { if (ungroup) state.ungroup() else state.group() }))
+                add(app.maket.ui.components.ConnectedIcon(Icons.Outlined.CropFree, tr("Wrap in frame  Ctrl+Alt+G", "Обернуть во фрейм  Ctrl+Alt+G"), onClick = act { state.wrapInFrame() }))
+                if (single?.layout == null || single.layout.direction == app.maket.model.LayoutDirection.NONE)
+                    add(app.maket.ui.components.ConnectedIcon(Icons.Outlined.ViewAgenda, tr("Add auto layout  ⇧A", "Добавить автолейаут  ⇧A"), onClick = act { state.addAutoLayout() }))
+                if (sel.any { it.parentId != null })
+                    add(app.maket.ui.components.ConnectedIcon(Icons.Outlined.Logout, tr("Move out of frame", "Вынести из фрейма"), onClick = act { state.moveOutOfParent() }))
+                add(app.maket.ui.components.ConnectedIcon(MaketIcons.Components, tr("Create component", "Создать компонент"), onClick = act { state.createComponent() }))
+            }, Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 6.dp), height = 44.dp)
+            if (compact) MenuRow(Icons.Outlined.Tune, tr("Properties", "Свойства"), onClick = act { state.openDock() })
+            // Code is for developers: shown in developer mode only
+            if (single != null && state.devMode) {
                 val clip = androidx.compose.ui.platform.LocalClipboardManager.current
                 MenuRow(Icons.Outlined.Code, tr("Copy as code", "Копировать как код"), onClick = act {
                     clip.setText(androidx.compose.ui.text.AnnotatedString(state.composeFor(single.id)))
@@ -1105,6 +1112,10 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
                         app.maket.ui.components.ConnectedIcon(Icons.Outlined.DataObject, "XML", onClick = act {
                             clip.setText(androidx.compose.ui.text.AnnotatedString(state.xmlLayoutFor(single.id)))
                             state.toast(tr("Android XML copied", "Android XML скопирован"))
+                        }),
+                        app.maket.ui.components.ConnectedIcon(Icons.Outlined.Css, "CSS", onClick = act {
+                            clip.setText(androidx.compose.ui.text.AnnotatedString(single.cssSnippet()))
+                            state.toast(tr("CSS copied", "CSS скопирован"))
                         }),
                     ), height = 36.dp, fill = false, itemWidth = 42.dp)
                 }
@@ -1143,7 +1154,12 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
                 }
             }
             val shapes = sel.any { it.type != NodeType.GROUP && it.type != NodeType.IMAGE } || sel.any { it.isContainer }
-            if (shapes) MenuRow(MaketIcons.Vector, tr("Flatten", "Сделать вектором"), onClick = act { state.flatten() }) { Shortcut("Ctrl+E") }
+            // Flatten, with Mask beside it (the bottom layer clips the ones above)
+            if (shapes) MenuRow(MaketIcons.Vector, tr("Flatten", "Сделать вектором"), onClick = act { state.flatten() }) {
+                app.maket.ui.components.ConnectedIcons(listOf(
+                    app.maket.ui.components.ConnectedIcon(MaketIcons.Mask, tr("Use as mask  Ctrl+Alt+M", "Использовать как маску  Ctrl+Alt+M"), onClick = act { state.useAsMask() }),
+                ), height = 36.dp, fill = false, itemWidth = 42.dp)
+            }
             if (sel.any { n -> n.strokes.any { it.visible && it.width > 0f } }) {
                 MenuRow(Icons.Outlined.BorderOuter, tr("Outline stroke", "Обводку в контур"), onClick = act { state.outlineStroke() })
             }
@@ -1163,14 +1179,6 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
                 MenuRow(MaketIcons.Image, tr("Fill with photo", "Заливка фото"), onClick = act { state.requestImageFill(single.id) })
             }
             if (single != null) MenuRow(Icons.Outlined.AutoAwesomeMotion, tr("Select matching", "Выделить похожие"), onClick = act { state.selectMatching() })
-            if (single != null) {
-                val cb = androidx.compose.ui.platform.LocalClipboardManager.current
-                MenuRow(Icons.Outlined.Code, tr("Copy as CSS", "Копировать CSS"), onClick = act {
-                    cb.setText(androidx.compose.ui.text.AnnotatedString(single.cssSnippet()))
-                    state.toast(tr("CSS copied", "CSS скопирован"))
-                })
-            }
-            MenuRow(MaketIcons.Components, tr("Create component", "Создать компонент"), onClick = act { state.createComponent() })
         }
         }
         }
