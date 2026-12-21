@@ -214,6 +214,11 @@ fun EditorScreen(
     initialProtoPick: String? = null,
 ) {
     val state = remember(initial.id) { EditorState(initial).apply { selection = initialSelection; prototypeMode = initialPrototype; protoOpen = initialProtoOpen; protoPick = initialProtoPick; dockOpen = initialDockOpen } }
+    // The file's Material colours (its colors.xml) for the library while it's open; back to the app's on leaving
+    androidx.compose.runtime.LaunchedEffect(state.document.colorScheme, state.document.colorSeed) {
+        DesignColors.useDocument(state.document.colorScheme, state.document.colorSeed)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { DesignColors.useDocument("", 0xFF6750A4) } }
     state.settings = settings
     app.maket.ui.Tips.enabled = settings.showHints
     state.canvasIsDark = canvasBackground(state).luminanceApprox() < 0.5f

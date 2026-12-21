@@ -256,10 +256,13 @@ fun HomeScreen(
         floatingActionButton = {
             val expressiveUi = app.maket.ui.theme.isExpressive
             HomeFab(
-                tab == 0 && !wide && !selecting, fabExpanded, menuOpen = fabMenu && expressiveUi,
+                tab == 0 && !wide && !selecting, fabExpanded, menuOpen = false,
                 onPick = { fabMenu = false; onCreate(it) },
                 onMore = { fabMenu = false; creating = true },
-            ) { Haptics.play(Haptic.CLICK); if (expressiveUi) fabMenu = !fabMenu else creating = true }
+            ) {
+                // One tap opens the new-design sheet in both designs (the popup menu swallowed taps in M3 Expressive)
+                Haptics.play(Haptic.CLICK); fabMenu = false; creating = true
+            }
         },
     ) { outer ->
     androidx.compose.animation.AnimatedContent(

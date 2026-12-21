@@ -87,6 +87,7 @@ fun EditorState.createVariation(name: String, start: VariationStart, modeId: Str
         protoDevice = src.protoDevice,
         variantOf = baseId,
         theme = label,
+        flipped = flip != (src.flipped && src.id != baseId),
     )
     // The main page gets a name in the set too, the first time (Light or Dark, by what it looks like)
     val baseTheme = basePage.theme.ifBlank {

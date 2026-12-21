@@ -471,6 +471,8 @@ data class Page(
     val variantOf: String? = null,
     /** Its name within the set of variations ("Light", "Dark"…); empty = the page's name. */
     val theme: String = "",
+    /** Made as the other theme (a dark copy of a light page…): layers added later get flipped too. */
+    val flipped: Boolean = false,
 )
 
 /**
@@ -531,6 +533,14 @@ data class Document(
     val colorVars: List<ColorVar> = emptyList(),
     /** Dev mode: frame id → its page's HTML as edited by hand in the code editor. */
     val devCode: Map<String, String> = emptyMap(),
+    /**
+     * Colours of the Material library in this file (like Android Studio's colors.xml): "" follows the app,
+     * "baseline", "monet" (wallpaper), a preset accent ("blue", "green", "ios"…) or "custom" with [colorSeed].
+     */
+    val colorScheme: String = "",
+    val colorSeed: Long = 0xFF6750A4,
+    /** Seeds the user saved as their own schemes. */
+    val schemeSeeds: List<Long> = emptyList(),
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
     val version: Int = 1,

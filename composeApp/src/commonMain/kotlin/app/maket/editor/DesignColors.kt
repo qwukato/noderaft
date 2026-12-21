@@ -16,14 +16,22 @@ object DesignColors {
     /** Fill of a freshly drawn shape: the accent, dark enough to stand out on light frames and the canvas. */
     var shapeFill by mutableStateOf(M3.primary)
         private set
-    /** Baseline M3 role colour → the same role in the current scheme (empty for plain lavender). */
+    /** Baseline M3 role colour → the same role in the current light scheme (empty for the plain baseline). */
     var roles: Map<Long, Long> by mutableStateOf(emptyMap())
         private set
+    /** Baseline M3 role colour → the same role in the current dark scheme (same accent, dark tones). */
+    var darkRoles: Map<Long, Long> by mutableStateOf(M3Dark)
+        private set
 
-    fun update(s: ColorScheme) {
+    private var appLight: ColorScheme? = null
+    private var appDark: ColorScheme? = null
+    /** The open file's colour source ("" = follow the app: wallpaper when dynamic colour is on). */
+    private var docSource: String = ""
+    private var docSeed: Long = M3.primary
+
+    private fun fromScheme(s: ColorScheme): Map<Long, Long> {
         fun c(x: androidx.compose.ui.graphics.Color) = x.toArgbLong()
-        shapeFill = c(s.primary)
-        val m = mapOf(
+        return mapOf(
             M3.primary to c(s.primary), M3.onPrimary to c(s.onPrimary),
             M3.primaryContainer to c(s.primaryContainer), M3.onPrimaryContainer to c(s.onPrimaryContainer),
             M3.secondaryContainer to c(s.secondaryContainer), M3.onSecondaryContainer to c(s.onSecondaryContainer),
@@ -34,8 +42,88 @@ object DesignColors {
             M3.outline to c(s.outline), M3.outlineVariant to c(s.outlineVariant),
             M3.inverseSurface to c(s.inverseSurface), M3.inverseOnSurface to c(s.inverseOnSurface), M3.inversePrimary to c(s.inversePrimary),
             0xFF625B71 to c(s.secondary), 0xFF7D5260 to c(s.tertiary), 0xFFD0BCFF to c(s.inversePrimary),
-        ).filter { (k, v) -> k != v }
-        roles = m
+            M3.error to c(s.error), 0xFFF9DEDC to c(s.errorContainer),
+        )
+    }
+
+    /** The app's own schemes (wallpaper / accent when dynamic colour is on, lavender otherwise). */
+    fun update(light: ColorScheme, dark: ColorScheme? = null) {
+        appLight = light
+        appDark = dark
+        recompute()
+    }
+
+    /** The open file's choice (Document.colorScheme / colorSeed). */
+    fun useDocument(source: String, seed: Long) {
+        docSource = source
+        docSeed = seed
+        recompute()
+    }
+
+    /** The light and dark role maps a source gives (what [useDocument] would set), without switching to it. */
+    fun mapsFor(source: String, seed: Long): Pair<Map<Long, Long>, Map<Long, Long>> = when (source) {
+        "" -> {
+            val l = appLight?.let { fromScheme(it) }.orEmpty().filter { (k, v) -> k != v }
+            val d = appDark?.let { fromScheme(it) } ?: if (l.isEmpty()) M3Dark else schemeRoles(SeedPalettes(l[M3.primary] ?: M3.primary), true)
+            l to d
+        }
+        SCHEME_BASELINE -> emptyMap<Long, Long>() to M3Dark
+        SCHEME_MONET -> {
+            val l = app.maket.platform.dynamicColorScheme(false)?.let { fromScheme(it) }
+            val d = app.maket.platform.dynamicColorScheme(true)?.let { fromScheme(it) }
+            if (l != null) l.filter { (k, v) -> k != v } to (d ?: schemeRoles(SeedPalettes(l[M3.primary] ?: M3.primary), true))
+            else emptyMap<Long, Long>() to M3Dark
+        }
+        else -> {
+            val mono = source == "mono"
+            val sd = SchemePresets.firstOrNull { it.key == source }?.seed ?: seed
+            val p = SeedPalettes(sd, mono)
+            schemeRoles(p, false) to schemeRoles(p, true)
+        }
+    }
+
+    private fun recompute() {
+        val (l, d) = mapsFor(docSource, docSeed)
+        roles = l
+        darkRoles = d
+        shapeFill = l[M3.primary] ?: M3.primary
+        // Variations flip colours with the same pairs (light role ↔ dark role)
+        val pairs = HashMap<Long, Long>()
+        for ((k, dv) in d) {
+            val lv = l[k] ?: k
+            pairs[lv] = dv
+            pairs.putIfAbsent(dv, lv)
+        }
+        app.maket.model.ThemeFlip.pairs = pairs
+    }
+}
+
+/**
+ * Recolours [nodes] from one scheme to another: every colour that is a role of the old light / dark scheme becomes
+ * the same role of the new one (alpha kept). Colours that aren't roles stay.
+ */
+fun recolourScheme(nodes: List<Node>, from: Pair<Map<Long, Long>, Map<Long, Long>>, to: Pair<Map<Long, Long>, Map<Long, Long>>): List<Node> {
+    val m = HashMap<Long, Long>()
+    val keys = M3Dark.keys
+    for (k in keys) {
+        val oldL = from.first[k] ?: k
+        val newL = to.first[k] ?: k
+        val oldD = from.second[k] ?: M3Dark[k] ?: continue
+        val newD = to.second[k] ?: M3Dark[k] ?: continue
+        if (oldL != newL) m.putIfAbsent(oldL, newL)
+        if (oldD != newD) m.putIfAbsent(oldD, newD)
+    }
+    if (m.isEmpty()) return nodes
+    fun c(x: Long): Long {
+        val o = m[x or 0xFF000000L] ?: return x
+        return (o and 0xFFFFFF) or (x and 0xFF000000L)
+    }
+    return nodes.map { n ->
+        if (n.libKey?.startsWith("ios-") == true) n
+        else n.copy(
+            fills = n.fills.map { f -> f.copy(color = c(f.color), stops = f.stops.map { s -> s.copy(color = c(s.color)) }) },
+            strokes = n.strokes.map { s -> s.copy(color = c(s.color)) },
+        )
     }
 }
 
@@ -76,12 +164,14 @@ val M3Dark: Map<Long, Long> = mapOf(
  * the current scheme (wallpaper / accent) gave them.
  */
 fun List<Node>.m3Appearance(dark: Boolean): List<Node> {
+    // The same accent in both: the file's own light and dark schemes (not the baseline lavender)
     val roles = DesignColors.roles
+    val darks = DesignColors.darkRoles
     val m = HashMap<Long, Long>()
-    if (dark) {
-        for ((light, d) in M3Dark) { m[light] = d; roles[light]?.let { m[it] = d } }
-    } else {
-        for ((light, d) in M3Dark) m[d] = roles[light] ?: light
+    for (k in M3Dark.keys) {
+        val d = darks[k] ?: M3Dark.getValue(k)
+        val l = roles[k] ?: k
+        if (dark) { m.putIfAbsent(l, d); m.putIfAbsent(k, d) } else { m.putIfAbsent(d, l); m.putIfAbsent(M3Dark.getValue(k), l) }
     }
     fun c(x: Long): Long {
         val a = x and 0xFF000000L

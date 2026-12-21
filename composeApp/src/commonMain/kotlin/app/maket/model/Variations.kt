@@ -92,7 +92,7 @@ fun Node.retargeted(map: Map<String, String>): Node {
  * look it had on the variation (new layers come with the main page's look). Layers whose main layer is the same
  * object as in [oldBase] are kept as they are, so a drag on the main page touches only what moved.
  */
-fun syncFromBase(base: List<Node>, oldBase: Map<String, Node>?, variant: List<Node>): List<Node> {
+fun syncFromBase(base: List<Node>, oldBase: Map<String, Node>?, variant: List<Node>, flip: Boolean = false): List<Node> {
     val byTwin = HashMap<String, Node>(variant.size * 2)
     for (v in variant) v.twin?.let { byTwin.putIfAbsent(it, v) }
     val idOf = HashMap<String, String>(base.size * 2)
@@ -108,7 +108,8 @@ fun syncFromBase(base: List<Node>, oldBase: Map<String, Node>?, variant: List<No
                 // The main page's components live there: here they are plain copies (no second library entry)
                 isComponent = false, isComponentSet = false, componentProps = emptyList(),
             ).retargeted(idOf)
-            if (v != null) c.withLook(mergeLook(v.look(), oldBase?.get(b.id)?.look(), b.look())) else c
+            // A layer new to this variation: in its theme (a dark variation's new frame comes dark too)
+            if (v != null) c.withLook(mergeLook(v.look(), oldBase?.get(b.id)?.look(), b.look())) else if (flip) c.flippedTheme() else c
         }
         if (same && variant[i] !== n) same = false
         n
@@ -122,7 +123,7 @@ fun syncFromBase(base: List<Node>, oldBase: Map<String, Node>?, variant: List<No
  * variation's layers with every new layer tied to its new twin. Layers of the main page the variation didn't know
  * about yet are kept.
  */
-fun toBase(variant: List<Node>, oldVariant: Map<String, Node>, oldBase: List<Node>): Pair<List<Node>, List<Node>> {
+fun toBase(variant: List<Node>, oldVariant: Map<String, Node>, oldBase: List<Node>, flip: Boolean = false): Pair<List<Node>, List<Node>> {
     val baseById = oldBase.associateBy { it.id }
     val used = HashSet<String>()
     val known = HashSet<String>()
@@ -144,7 +145,7 @@ fun toBase(variant: List<Node>, oldVariant: Map<String, Node>, oldBase: List<Nod
             isComponent = b0?.isComponent ?: false,
             isComponentSet = b0?.isComponentSet ?: false,
             componentProps = b0?.componentProps ?: emptyList(),
-        ).retargeted(back).withLook(b0?.look() ?: v.look())
+        ).retargeted(back).let { c -> if (b0 != null) c.withLook(b0.look()) else if (flip) c.flippedTheme() else c }
     }
     // Layers the variation never had (added to the main page some other way): kept, inside what is still there
     val ids = out.mapTo(HashSet()) { it.id }
@@ -169,7 +170,7 @@ fun List<Page>.withVariationsSynced(edited: String, before: List<Page>, modes: L
     var base = out.first { it.id == baseId }.nodes
     if (e.id != baseId) {
         val oldV = before.firstOrNull { it.id == e.id }?.nodes?.associateBy { it.id } ?: emptyMap()
-        val (nb, nv) = toBase(e.nodes, oldV, base)
+        val (nb, nv) = toBase(e.nodes, oldV, base, e.flipped)
         base = nb.withVariables(modes, vars)
         out.replaceAll { p ->
             when (p.id) {
@@ -182,7 +183,7 @@ fun List<Page>.withVariationsSynced(edited: String, before: List<Page>, modes: L
     out.replaceAll { p ->
         if (p.variantOf != baseId || p.id == e.id) p
         else {
-            val synced = syncFromBase(base, oldBase, p.nodes)
+            val synced = syncFromBase(base, oldBase, p.nodes, p.flipped)
             if (synced === p.nodes) p else p.copy(nodes = synced.withVariables(modes, vars))
         }
     }
@@ -199,8 +200,14 @@ fun mirrorIds(ids: Collection<String>, from: List<Node>, to: List<Node>): Set<St
 
 // ------------------------------------------------------------------ themes
 
+/** Light role ↔ dark role of the file's colour scheme (set by the editor): these flip exactly, keeping the accent. */
+object ThemeFlip {
+    var pairs: Map<Long, Long> = emptyMap()
+}
+
 /** A colour for the other theme: greys swap light and dark; colours keep their hue and take a tone that reads there. */
 fun flipTone(argb: Long): Long {
+    ThemeFlip.pairs[argb or 0xFF000000L]?.let { return (it and 0xFFFFFF) or (argb and 0xFF000000L) }
     val a = (argb ushr 24) and 0xFF
     val r = ((argb shr 16) and 0xFF) / 255f
     val g = ((argb shr 8) and 0xFF) / 255f

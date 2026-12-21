@@ -293,6 +293,8 @@ sealed interface ColorTarget {
     data class EffectColor(val index: Int) : ColorTarget
     data class EffectColor2(val index: Int) : ColorTarget
     data object PageBackground : ColorTarget
+    /** The file's own seed colour for its Material scheme. */
+    data object SchemeSeed : ColorTarget
     /** Swaps one colour everywhere in the selection; [from] follows the edits. */
     class Replace(var from: Long) : ColorTarget
 }
@@ -2879,6 +2881,15 @@ private fun PageSection(state: EditorState, pick: (ColorTarget) -> Unit) {
     Spacer(Modifier.height(8.dp))
     SwatchStrip(state, state.page.background.takeIf { it != 0L }, onPick = { c -> state.updatePage("page-bg") { it.copy(background = c) } }, onCustom = { pick(ColorTarget.PageBackground) })
     HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    Text(tr("Material colours", "Цвета Material"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = H))
+    Text(
+        tr("Like colors.xml in Android Studio: every Material component of this file uses this scheme, in light and dark.",
+            "Как colors.xml в Android Studio: все компоненты Material в этом файле берут эту схему — в светлой и тёмной теме."),
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = H, vertical = 4.dp),
+    )
+    SchemePicker(state, onCustom = { pick(ColorTarget.SchemeSeed) }, Modifier.padding(horizontal = H, vertical = 8.dp))
+    HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
     Text(tr("Add a frame", "Добавить фрейм"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = H))
     Text(
         tr("Pick a screen size — the frame appears next to the others.", "Выберите размер экрана — фрейм появится рядом с остальными."),
@@ -2913,6 +2924,7 @@ fun ColorPickerFor(state: EditorState, target: ColorTarget?, compact: Boolean, o
         is ColorTarget.EffectColor -> n?.allEffects()?.getOrNull(target.index)?.color?.toColor()
         is ColorTarget.EffectColor2 -> n?.allEffects()?.getOrNull(target.index)?.color2?.toColor()
         ColorTarget.PageBackground -> canvasBackground(state)
+        ColorTarget.SchemeSeed -> state.document.colorSeed.toColor()
         is ColorTarget.Replace -> target.from.toColor()
     } ?: Color.Black
     ColorPickerHost(
@@ -2924,6 +2936,7 @@ fun ColorPickerFor(state: EditorState, target: ColorTarget?, compact: Boolean, o
             is ColorTarget.EffectColor -> tr("Effect color", "Цвет эффекта")
             is ColorTarget.EffectColor2 -> tr("Gradient end", "Конец градиента")
             ColorTarget.PageBackground -> tr("Page background", "Фон страницы")
+            ColorTarget.SchemeSeed -> tr("Scheme colour", "Цвет схемы")
             is ColorTarget.Replace -> tr("Selection color", "Цвет выделения")
         },
         initial = initial,
@@ -2956,10 +2969,15 @@ fun ColorPickerFor(state: EditorState, target: ColorTarget?, compact: Boolean, o
                     nn.copy(shadow = null, effects = nn.allEffects().mapIndexed { i, e -> if (i == target.index) e.copy(color2 = v or 0xFF000000L) else e })
                 }
                 ColorTarget.PageBackground -> state.updatePage("page-bg") { it.copy(background = v) }
+                ColorTarget.SchemeSeed -> state.setColorScheme(SCHEME_CUSTOM, v or 0xFF000000L, record = state.document.colorScheme != SCHEME_CUSTOM)
                 is ColorTarget.Replace -> { state.replaceSelectionColor(target.from, v); target.from = v }
             }
         },
-        onDismiss = onDismiss,
+        onDismiss = {
+            // Your own colour stays among the file's schemes
+            if (target == ColorTarget.SchemeSeed && state.document.colorScheme == SCHEME_CUSTOM) state.saveSchemeSeed(state.document.colorSeed)
+            onDismiss()
+        },
     )
 }
 

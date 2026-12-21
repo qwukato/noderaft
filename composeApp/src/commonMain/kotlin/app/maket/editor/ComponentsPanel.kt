@@ -258,6 +258,8 @@ private fun LibraryGrid(
     val ios = state.libraryIos
     // iOS parts are set in SF Pro: make sure something close to it is here before they are placed
     androidx.compose.runtime.LaunchedEffect(ios) { if (ios) runCatching { IosFonts.ensure() } }
+    var pickSeed by remember { mutableStateOf(false) }
+    ColorPickerFor(state, if (pickSeed) ColorTarget.SchemeSeed else null, compact = true) { pickSeed = false }
     Column {
         Spacer(Modifier.height(4.dp))
         // Category filter
@@ -296,6 +298,13 @@ private fun LibraryGrid(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
+            // The file's Material colours (its colors.xml): one row of schemes above the components
+            if (!ios && query.isBlank()) item(key = "scheme", span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.padding(top = 4.dp)) {
+                    Text(tr("Colours of this file", "Цвета этого файла"), style = MaterialTheme.typography.titleSmall, color = colors.primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+                    SchemePicker(state, onCustom = { pickSeed = true })
+                }
+            }
             grouped.forEach { (cat, list) ->
                 if (category == null) {
                     item(key = "h-${cat.name}", span = { GridItemSpan(maxLineSpan) }) {
