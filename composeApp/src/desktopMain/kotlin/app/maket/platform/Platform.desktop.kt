@@ -628,12 +628,12 @@ actual fun wifiLink(on: Boolean) {}
 actual val resizeHorizontalPointer: androidx.compose.ui.input.pointer.PointerIcon =
     androidx.compose.ui.input.pointer.PointerIcon(java.awt.Cursor(java.awt.Cursor.E_RESIZE_CURSOR))
 
-actual fun imageFromArgb(width: Int, height: Int, pixels: IntArray): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+actual fun imageFromArgb(width: Int, height: Int, pixels: IntArray): androidx.compose.ui.graphics.ImageBitmap? = runCatching<androidx.compose.ui.graphics.ImageBitmap> {
     val bytes = java.nio.ByteBuffer.allocate(pixels.size * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
     for (p in pixels) bytes.putInt(p)
     val info = org.jetbrains.skia.ImageInfo(width, height, org.jetbrains.skia.ColorType.BGRA_8888, org.jetbrains.skia.ColorAlphaType.UNPREMUL)
     val img = org.jetbrains.skia.Image.makeRaster(info, bytes.array(), width * 4)
-    androidx.compose.ui.graphics.asComposeImageBitmap(org.jetbrains.skia.Bitmap.makeFromImage(img))
+    img.toComposeImageBitmap()
 }.getOrNull()
 
 actual fun readPixelsArgb(bitmap: androidx.compose.ui.graphics.ImageBitmap, out: IntArray, x: Int, y: Int, w: Int, h: Int) {
