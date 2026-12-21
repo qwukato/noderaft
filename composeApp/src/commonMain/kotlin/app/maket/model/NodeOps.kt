@@ -404,7 +404,15 @@ fun List<Node>.applyAutoLayout(): List<Node> {
 private fun List<Node>.applyAutoLayoutFast(): List<Node> {
     // Children that fill their frame change size, which can change the frames inside them: a second pass settles it
     val once = applyAutoLayoutPass()
-    return if (once.any { it.fillW || it.fillH }) once.applyAutoLayoutPass() else once
+    if (once.none { it.fillW || it.fillH }) return once
+    // Fill frames inside fill frames settle one level per pass: go on until nothing moves (a few passes at most)
+    var cur = once
+    repeat(4) {
+        val next = cur.applyAutoLayoutPass()
+        if (next == cur) return next
+        cur = next
+    }
+    return cur
 }
 
 private fun List<Node>.applyAutoLayoutPass(): List<Node> {
@@ -441,8 +449,13 @@ private fun List<Node>.applyAutoLayoutPass(): List<Node> {
         val lay = f.layout ?: continue
         val kids = kidsOf[f.id].orEmpty().filter { arr[it].visible && !arr[it].absolute }
         val horizontal = lay.direction == LayoutDirection.HORIZONTAL
-        val hugMain = if (horizontal) lay.hugsW else lay.hugsH
-        val hugCross = if (horizontal) lay.hugsH else lay.hugsW
+        // Figma: a frame set to Fill inside an auto layout frame that can give it room fills — its own "Hug" on that
+        // side no longer applies (before, the hug took the width back and Fill seemed to do nothing)
+        val pl = f.parentId?.let { index[it] }?.let { arr[it].layout }?.takeIf { it.direction != LayoutDirection.NONE && !f.absolute }
+        val hugsW = lay.hugsW && !(f.fillW && pl != null && !pl.hugsW)
+        val hugsH = lay.hugsH && !(f.fillH && pl != null && !pl.hugsH)
+        val hugMain = if (horizontal) hugsW else hugsH
+        val hugCross = if (horizontal) hugsH else hugsW
         fun mainFill(n: Node) = if (horizontal) n.fillW else n.fillH
         fun crossFill(n: Node) = if (horizontal) n.fillH else n.fillW
         // Fill container: along the frame, the fillers share what the others leave; across it, they take it all
@@ -473,11 +486,11 @@ private fun List<Node>.applyAutoLayoutPass(): List<Node> {
         var fw = f.w
         var fh = f.h
         if (horizontal) {
-            if (lay.hugsW) fw = max(contentMain + lay.paddingH * 2, 1f)
-            if (lay.hugsH) fh = max(contentCross + lay.paddingV * 2, 1f)
+            if (hugsW) fw = max(contentMain + lay.paddingH * 2, 1f)
+            if (hugsH) fh = max(contentCross + lay.paddingV * 2, 1f)
         } else {
-            if (lay.hugsW) fw = max(contentCross + lay.paddingH * 2, 1f)
-            if (lay.hugsH) fh = max(contentMain + lay.paddingV * 2, 1f)
+            if (hugsW) fw = max(contentCross + lay.paddingH * 2, 1f)
+            if (hugsH) fh = max(contentMain + lay.paddingV * 2, 1f)
         }
         val innerMainNow = if (horizontal) fw - lay.paddingH * 2 else fh - lay.paddingV * 2
         // "Auto" spacing spreads the children edge to edge

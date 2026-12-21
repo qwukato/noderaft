@@ -2593,25 +2593,43 @@ fun LayerBlend.title(): String = when (this) {
 
 @Composable
 private fun AutoLayoutBody(state: EditorState, n: Node, count: Int) {
-    val lay = n.layout
-    // A layer inside an auto layout frame: how it sizes there (Figma's Fixed / Fill container) or ignores it
+    val lay = n.layout?.takeIf { it.direction != LayoutDirection.NONE }
     val parentLay = n.parentId?.let { state.nodeMap[it] }?.layout?.takeIf { it.direction != LayoutDirection.NONE }
-    if (count == 1 && parentLay != null) {
-        GroupLabel(tr("In its auto layout frame", "Внутри автолэйаута"))
-        if (!n.absolute) {
-            FieldRow {
-                SizingChoice(tr("Width", "Ширина"), if (n.fillW) 1 else 0, listOf(tr("Fixed", "Своя"), tr("Fill", "Заполнить")), Modifier.weight(1f)) { k ->
-                    state.updateSelected("fillW") { it.copy(fillW = k == 1) }
-                }
-                SizingChoice(tr("Height", "Высота"), if (n.fillH) 1 else 0, listOf(tr("Fixed", "Своя"), tr("Fill", "Заполнить")), Modifier.weight(1f)) { k ->
-                    state.updateSelected("fillH") { it.copy(fillH = k == 1) }
-                }
+    // Figma's resizing, one row per side: Hug (fits its content) · Fixed · Fill (takes the room its auto layout frame gives)
+    if (count == 1 && (lay != null || (parentLay != null && !n.absolute))) {
+        GroupLabel(tr("Resizing", "Размер"))
+        val canHug = lay != null || n.type == NodeType.TEXT
+        fun options(): List<Pair<Int, String>> = buildList {
+            if (canHug) add(0 to tr("Hug", "По содерж."))
+            add(1 to tr("Fixed", "Фикс."))
+            if (parentLay != null && !n.absolute) add(2 to tr("Fill", "Заполнить"))
+        }
+        fun current(w: Boolean): Int = when {
+            (if (w) n.fillW else n.fillH) && parentLay != null -> 2
+            lay != null && (if (w) lay.hugsW else lay.hugsH) -> 0
+            n.type == NodeType.TEXT && w && n.autoWidth -> 0
+            n.type == NodeType.TEXT && !w -> 0
+            else -> 1
+        }
+        fun set(w: Boolean, k: Int) = state.updateSelected(if (w) "size-w" else "size-h") { x ->
+            var r = if (w) x.copy(fillW = k == 2) else x.copy(fillH = k == 2)
+            val l = r.layout?.takeIf { it.direction != LayoutDirection.NONE }
+            if (l != null) r = r.copy(layout = if (w) l.copy(hugW = k == 0, hugH = l.hugsH) else l.copy(hugH = k == 0, hugW = l.hugsW))
+            if (r.type == NodeType.TEXT && w) r = r.copy(autoWidth = k == 0)
+            r
+        }
+        FieldRow {
+            listOf(true, false).forEach { w ->
+                val opts = options().let { o -> if (!w && n.type == NodeType.TEXT) o.filter { it.first != 1 || lay != null } else o }
+                SizingChoice(if (w) tr("Width", "Ширина") else tr("Height", "Высота"), opts.indexOfFirst { it.first == current(w) }.coerceAtLeast(0),
+                    opts.map { it.second }, Modifier.weight(1f)) { k -> set(w, opts[k].first) }
             }
         }
+    }
+    if (count == 1 && parentLay != null) {
         SwitchRow(tr("Ignore auto layout (absolute position)", "Игнорировать автолэйаут (абсолютная позиция)"), n.absolute) { v ->
-            state.updateSelected("absolute") { it.copy(absolute = v) }
+            state.updateSelected("absolute") { it.copy(absolute = v, fillW = if (v) false else it.fillW, fillH = if (v) false else it.fillH) }
         }
-        if (n.type != NodeType.FRAME || lay == null) Spacer(Modifier.height(8.dp))
     }
     if (n.type != NodeType.FRAME || count > 1 || lay == null) {
         Hint(
@@ -2624,36 +2642,67 @@ private fun AutoLayoutBody(state: EditorState, n: Node, count: Int) {
         return
     }
     fun upd(key: String, f: (AutoLayout) -> AutoLayout) = state.updateSelected(key) { it.copy(layout = f(it.layout ?: AutoLayout())) }
+    GroupLabel(tr("Direction", "Направление"))
     app.maket.ui.components.ConnectedToggle(
         listOf(tr("Vertical", "Колонка"), tr("Horizontal", "Ряд")),
         if (lay.direction == LayoutDirection.VERTICAL) 0 else 1,
         { k -> upd("dir") { it.copy(direction = if (k == 0) LayoutDirection.VERTICAL else LayoutDirection.HORIZONTAL) } },
         Modifier.padding(horizontal = H), icons = listOf(Icons.Outlined.ArrowDownward, Icons.AutoMirrored.Outlined.ArrowForward), height = 40.dp,
     )
-    SliderRow(tr("Gap between items", "Промежуток"), lay.gap, 0f..96f) { v -> upd("gap") { it.copy(gap = v) } }
-    FieldRow {
-        NumberField(tr("Pad X", "Поля X"), lay.paddingH, { v -> upd("padH") { it.copy(paddingH = v) } }, Modifier.weight(1f), min = 0f)
-        NumberField(tr("Pad Y", "Поля Y"), lay.paddingV, { v -> upd("padV") { it.copy(paddingV = v) } }, Modifier.weight(1f), min = 0f)
-    }
-    run {
-        val opts = listOf(LayoutAlign.START to tr("Start", "Начало"), LayoutAlign.CENTER to tr("Center", "Центр"), LayoutAlign.END to tr("End", "Конец"))
-        app.maket.ui.components.ConnectedToggle(
-            opts.map { it.second }, opts.indexOfFirst { it.first == lay.align },
-            { k -> upd("align") { it.copy(align = opts[k].first) } }, Modifier.padding(horizontal = H), height = 40.dp,
-        )
-    }
-    SwitchRow(tr("Auto spacing (space between)", "Авто-промежуток (поровну)"), lay.spaceBetween) { v -> upd("between") { it.copy(spaceBetween = v) } }
-    // Hug / Fixed per side, as in Figma
-    FieldRow {
-        SizingChoice(tr("Width", "Ширина"), if (lay.hugsW) 0 else 1, listOf(tr("Hug", "По содерж."), tr("Fixed", "Своя")), Modifier.weight(1f)) { k ->
-            upd("hugW") { it.copy(hugW = k == 0, hugH = it.hugsH) }
-        }
-        SizingChoice(tr("Height", "Высота"), if (lay.hugsH) 0 else 1, listOf(tr("Hug", "По содерж."), tr("Fixed", "Своя")), Modifier.weight(1f)) { k ->
-            upd("hugH") { it.copy(hugH = k == 0, hugW = it.hugsW) }
+    // Figma's alignment box: 3 × 3 spots; a tap sets where the children sit on both axes at once
+    GroupLabel(tr("Alignment", "Выравнивание"))
+    Row(Modifier.padding(horizontal = H), verticalAlignment = Alignment.CenterVertically) {
+        AlignmentBox(lay) { main, cross -> upd("align9") { it.copy(justify = main, align = cross) } }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            app.maket.ui.components.ConnectedToggle(
+                listOf(tr("Packed", "Вместе"), tr("Space between", "Поровну")), if (lay.spaceBetween) 1 else 0,
+                { k -> upd("between") { it.copy(spaceBetween = k == 1) } }, height = 36.dp,
+            )
+            if (!lay.spaceBetween) NumberField(tr("Gap", "Промежуток"), lay.gap, { v -> upd("gap") { it.copy(gap = v) } }, Modifier.fillMaxWidth())
+            else Text(tr("Gap: auto", "Промежуток: авто"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    GroupLabel(tr("Padding", "Внутренние отступы"))
+    FieldRow {
+        NumberField(tr("Left & right", "Слева и справа"), lay.paddingH, { v -> upd("padH") { it.copy(paddingH = v) } }, Modifier.weight(1f), min = 0f)
+        NumberField(tr("Top & bottom", "Сверху и снизу"), lay.paddingV, { v -> upd("padV") { it.copy(paddingV = v) } }, Modifier.weight(1f), min = 0f)
+    }
+    SwitchRow(tr("Clip content", "Обрезать содержимое"), n.clip) { v -> state.updateSelected("clip") { it.copy(clip = v) } }
     Row(Modifier.padding(horizontal = 8.dp)) {
         TextButton(onClick = { state.setAutoLayout(false) }) { Text(tr("Remove auto layout", "Убрать автолэйаут")) }
+    }
+}
+
+/**
+ * Figma's alignment box: nine spots; the chosen one is a bar along the stacking direction. With "Space between"
+ * the main axis is spread, so only the cross position is chosen (the whole line lights up).
+ */
+@Composable
+private fun AlignmentBox(lay: AutoLayout, onPick: (main: LayoutAlign, cross: LayoutAlign) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val vertical = lay.direction == LayoutDirection.VERTICAL
+    val aligns = listOf(LayoutAlign.START, LayoutAlign.CENTER, LayoutAlign.END)
+    Column(
+        Modifier.size(104.dp).clip(MaterialTheme.shapes.medium).background(c.surfaceContainerHighest).padding(6.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        aligns.forEach { rowA ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                aligns.forEach { colA ->
+                    val main = if (vertical) rowA else colA
+                    val cross = if (vertical) colA else rowA
+                    val on = cross == lay.align && (lay.spaceBetween || main == lay.justify)
+                    Box(
+                        Modifier.size(28.dp).clip(MaterialTheme.shapes.small).clickable { Haptics.play(Haptic.TICK); onPick(main, cross) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (on) Box(Modifier.size(if (vertical) 16.dp else 6.dp, if (vertical) 6.dp else 16.dp).clip(CircleShape).background(c.primary))
+                        else Box(Modifier.size(4.dp).clip(CircleShape).background(c.onSurfaceVariant.copy(alpha = 0.5f)))
+                    }
+                }
+            }
+        }
     }
 }
 
