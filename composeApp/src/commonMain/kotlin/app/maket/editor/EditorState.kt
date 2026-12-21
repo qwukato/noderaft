@@ -2903,6 +2903,49 @@ class EditorState(initial: Document) {
         notice = Notice(tr("Image added", "Изображение добавлено"), "${bmp.width} × ${bmp.height} px")
     }
 
+    /**
+     * Several pictures at once, like Figma: laid out in a tidy grid (a row for a few) with 24 between them, each
+     * scaled to a common height, centred in the view — in the frame there if there is one. One undo step.
+     */
+    fun insertImages(all: List<ByteArray>) {
+        val decoded = all.mapNotNull { b -> decodeImage(b)?.let { b to it } }
+        if (decoded.isEmpty()) { toast(tr("Couldn’t open these images", "Не удалось открыть изображения")); return }
+        val cols = kotlin.math.ceil(kotlin.math.sqrt(decoded.size.toDouble()) * 1.4).toInt().coerceIn(1, decoded.size)
+        val rows = (decoded.size + cols - 1) / cols
+        val gap = 24f
+        val cellH = min(canvasSize.height / scale * 0.7f / rows, 480f).coerceAtLeast(40f)
+        val sized = decoded.map { (b, bmp) -> Triple(b, bmp, (bmp.width.toFloat() / bmp.height.coerceAtLeast(1) * cellH).roundToInt().toFloat().coerceAtLeast(1f)) }
+        val rowWidths = sized.chunked(cols).map { r -> r.sumOf { it.third.toDouble() }.toFloat() + gap * (r.size - 1) }
+        val totalW = rowWidths.max()
+        val totalH = rows * cellH + gap * (rows - 1)
+        val center = toWorld(canvasCenter())
+        val parent = frameAt(center, emptySet())
+        var images = document.images
+        val added = mutableListOf<Node>()
+        var y = pixel(center.y - totalH / 2f)
+        sized.chunked(cols).forEachIndexed { ri, r ->
+            var x = pixel(center.x - totalW / 2f + (totalW - rowWidths[ri]) / 2f)
+            for ((b, _, w) in r) {
+                val imgId = newId()
+                images = images + (imgId to Base64.Default.encode(b))
+                added += Node(
+                    id = newId(), type = NodeType.IMAGE, name = tr("Image", "Изображение") + " ${countOf(NodeType.IMAGE) + added.size + 1}",
+                    parentId = parent?.id, x = x, y = y, w = w, h = cellH.roundToInt().toFloat(), imageId = imgId,
+                )
+                x += w + gap
+            }
+            y += cellH + gap
+        }
+        checkpoint()
+        document = document.copy(images = images)
+        commit(nodes + added, record = false)
+        selection = added.map { it.id }.toSet()
+        tool = Tool.SELECT
+        if (totalW * scale > canvasSize.width * 0.95f || totalH * scale > canvasSize.height * 0.95f) zoomToSelection()
+        Haptics.play(Haptic.CONFIRM)
+        notice = Notice(tr("${added.size} images added", "Добавлено изображений: ${added.size}"), tr("In a grid, 24 apart", "Сеткой, через 24"))
+    }
+
     fun insertPresetFrame(w: Float, h: Float, name: String) {
         val existing = nodes.filter { it.parentId == null }
         val b = unionBounds(existing)

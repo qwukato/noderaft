@@ -45,6 +45,7 @@ object AndroidBridge {
     var launchDocPicker: ((List<String>, CompletableDeferred<Uri?>) -> Unit)? = null
 
     var launchDocsPicker: ((List<String>, CompletableDeferred<List<Uri>>) -> Unit)? = null
+    var launchMultiPicker: ((CompletableDeferred<List<Uri>>) -> Unit)? = null
 
     private fun read(uri: Uri): Pair<String, ByteArray>? = runCatching {
         val resolver = appContext.contentResolver
@@ -169,34 +170,45 @@ actual fun encodePng(bitmap: ImageBitmap): ByteArray {
     return out.toByteArray()
 }
 
+/** A picked picture, no bigger than 2048 px on its long side (re-encoded only when it has to be). */
+private fun shrinkPicked(raw: ByteArray): ByteArray? = try {
+    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(raw, 0, raw.size, opts)
+    val maxSide = maxOf(opts.outWidth, opts.outHeight)
+    if (maxSide <= 2048 && raw.size < 3_000_000) raw
+    else {
+        var sample = 1
+        while (maxSide / (sample * 2) >= 2048) sample *= 2
+        val decoded = BitmapFactory.decodeByteArray(raw, 0, raw.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        if (decoded == null) null else {
+            val scale = minOf(1f, 2048f / maxOf(decoded.width, decoded.height))
+            val bmp = if (scale < 1f) Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt(), (decoded.height * scale).toInt(), true) else decoded
+            val out = ByteArrayOutputStream()
+            if (bmp.hasAlpha()) bmp.compress(Bitmap.CompressFormat.PNG, 100, out) else bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            out.toByteArray()
+        }
+    }
+} catch (e: Throwable) {
+    null
+}
+
 actual suspend fun pickImageBytes(): ByteArray? {
     val launcher = AndroidBridge.launchPicker ?: return null
     val deferred = CompletableDeferred<Uri?>()
     withContext(Dispatchers.Main) { launcher(deferred) }
     val uri = deferred.await() ?: return null
     return withContext(Dispatchers.IO) {
-        try {
-            val resolver = AndroidBridge.appContext.contentResolver
-            val raw = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return@withContext null
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(raw, 0, raw.size, opts)
-            val maxSide = maxOf(opts.outWidth, opts.outHeight)
-            if (maxSide <= 2048 && raw.size < 3_000_000) return@withContext raw
-            var sample = 1
-            while (maxSide / (sample * 2) >= 2048) sample *= 2
-            val decoded = BitmapFactory.decodeByteArray(raw, 0, raw.size, BitmapFactory.Options().apply { inSampleSize = sample })
-                ?: return@withContext null
-            val scale = minOf(1f, 2048f / maxOf(decoded.width, decoded.height))
-            val bmp = if (scale < 1f) {
-                Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt(), (decoded.height * scale).toInt(), true)
-            } else decoded
-            val out = ByteArrayOutputStream()
-            if (bmp.hasAlpha()) bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-            else bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
-            out.toByteArray()
-        } catch (e: Throwable) {
-            null
-        }
+        runCatching { AndroidBridge.appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()?.let { shrinkPicked(it) }
+    }
+}
+
+actual suspend fun pickImagesBytes(): List<ByteArray> {
+    val launcher = AndroidBridge.launchMultiPicker ?: return emptyList()
+    val deferred = CompletableDeferred<List<Uri>>()
+    withContext(Dispatchers.Main) { launcher(deferred) }
+    val uris = deferred.await()
+    return withContext(Dispatchers.IO) {
+        uris.mapNotNull { u -> runCatching { AndroidBridge.appContext.contentResolver.openInputStream(u)?.use { it.readBytes() } }.getOrNull()?.let { shrinkPicked(it) } }
     }
 }
 

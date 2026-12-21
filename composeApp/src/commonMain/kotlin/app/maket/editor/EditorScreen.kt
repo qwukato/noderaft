@@ -272,8 +272,14 @@ fun EditorScreen(
 
     fun insertImage() {
         scope.launch {
-            val bytes = pickImageBytes()
-            if (bytes != null) state.insertImage(bytes) else { state.imageFillTarget = null; state.imageReplaceTarget = null }
+            // One picture fills / replaces when asked to; otherwise several can come at once (Figma's Place image)
+            if (state.imageFillTarget != null || state.imageReplaceTarget != null) {
+                val bytes = pickImageBytes()
+                if (bytes != null) state.insertImage(bytes) else { state.imageFillTarget = null; state.imageReplaceTarget = null }
+            } else {
+                val all = app.maket.platform.pickImagesBytes()
+                if (all.size == 1) state.insertImage(all[0]) else if (all.isNotEmpty()) state.insertImages(all)
+            }
         }
     }
     SideEffect { state.pickImage = ::insertImage }

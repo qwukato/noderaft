@@ -92,6 +92,20 @@ actual fun encodePng(bitmap: ImageBitmap): ByteArray {
     return image.encodeToData(EncodedImageFormat.PNG)?.bytes ?: ByteArray(0)
 }
 
+actual suspend fun pickImagesBytes(): List<ByteArray> {
+    val files = withContext(Dispatchers.Main) {
+        val dialog = FileDialog(null as Frame?, "Выберите изображения", FileDialog.LOAD)
+        dialog.isMultipleMode = true
+        dialog.setFilenameFilter { _, name ->
+            val n = name.lowercase()
+            n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".webp") || n.endsWith(".gif") || n.endsWith(".bmp")
+        }
+        dialog.isVisible = true
+        dialog.files.orEmpty().toList()
+    }
+    return withContext(Dispatchers.IO) { files.filter { it.length() <= 25_000_000 }.mapNotNull { runCatching { it.readBytes() }.getOrNull() } }
+}
+
 actual suspend fun pickImageBytes(): ByteArray? {
     val path = withContext(Dispatchers.Main) {
         val dialog = FileDialog(null as Frame?, "Выберите изображение", FileDialog.LOAD)

@@ -44,6 +44,9 @@ expect fun renderAccelerated(width: Int, height: Int, draw: (androidx.compose.ui
 /** Lets the user choose an image. Returns encoded image bytes, already downscaled if needed. */
 expect suspend fun pickImageBytes(): ByteArray?
 
+/** Several pictures at once (Figma's "Place image" with many files); empty when cancelled. */
+expect suspend fun pickImagesBytes(): List<ByteArray>
+
 /** Saves an exported file somewhere the user can find it. Returns a human readable location or null on failure. */
 expect fun exportFile(fileName: String, bytes: ByteArray, mime: String): String?
 

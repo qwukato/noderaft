@@ -32,6 +32,12 @@ class MainActivity : ComponentActivity() {
         pendingDoc = null
     }
 
+    private var pendingMulti: CompletableDeferred<List<Uri>>? = null
+    private val multiPicker = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { uris ->
+        pendingMulti?.complete(uris)
+        pendingMulti = null
+    }
+
     private var pendingDocs: CompletableDeferred<List<Uri>>? = null
     private val docsPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         pendingDocs?.complete(uris)
@@ -61,6 +67,16 @@ class MainActivity : ComponentActivity() {
             } catch (e: Exception) {
                 deferred.complete(null)
                 pendingDoc = null
+            }
+        }
+        AndroidBridge.launchMultiPicker = { deferred ->
+            pendingMulti?.complete(emptyList())
+            pendingMulti = deferred
+            try {
+                multiPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            } catch (e: Exception) {
+                deferred.complete(emptyList())
+                pendingMulti = null
             }
         }
         AndroidBridge.launchDocsPicker = { types, deferred ->
