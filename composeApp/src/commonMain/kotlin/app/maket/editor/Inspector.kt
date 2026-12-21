@@ -1234,10 +1234,12 @@ private fun StylesShortcut(state: EditorState) {
 }
 
 private fun paintTypes() = listOf(
+    // Short names so all five fit one row without cutting
     FillType.SOLID to tr("Solid", "Цвет"),
-    FillType.LINEAR to tr("Linear", "Линейный"),
-    FillType.RADIAL to tr("Radial", "Радиальный"),
-    FillType.ANGULAR to tr("Angular", "Угловой"),
+    FillType.LINEAR to tr("Linear", "Линия"),
+    FillType.RADIAL to tr("Radial", "Круг"),
+    FillType.ANGULAR to tr("Angular", "Угол"),
+    FillType.STAR to tr("Star", "Звезда"),
 )
 
 /** Settings of a configurable component, laid out like Pixel settings: groups, toggles, switches. */
@@ -1641,6 +1643,38 @@ private fun GradientEditor(state: EditorState, f: Fill, key: String, onCustom: (
             onCustom(sel)
         },
     )
+    if (f.type == FillType.STAR) {
+        // Shape presets, then the fine controls
+        val presets = listOf(
+            Triple(tr("Diamond", "Ромб"), 4, 0.7071f), Triple(tr("Star", "Звезда"), 5, 0.45f), Triple(tr("Burst", "Взрыв"), 12, 0.6f),
+            Triple(tr("Hexagon", "Шестиугольник"), 6, 1f), Triple(tr("Sparkle", "Искра"), 4, 0.25f), Triple(tr("Flower", "Цветок"), 8, 0.7f),
+        )
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            presets.forEach { (label, p, inr) ->
+                val on = f.points == p && kotlin.math.abs(f.inner - inr) < 0.01f
+                app.maket.ui.components.TonalChip(on, { update(null) { it.copy(points = p, inner = inr, roundness = if (label == tr("Flower", "Цветок")) 0.8f else it.roundness) } },
+                    label = { Text(label, maxLines = 1, softWrap = false) })
+            }
+        }
+        SliderRow(tr("Points", "Лучи"), f.points.toFloat(), 3f..24f) { v -> update("$key-pts") { it.copy(points = v.roundToInt()) } }
+        SliderRow(tr("Depth", "Глубина лучей"), (1f - f.inner) * 100f, 0f..95f, "%") { v -> update("$key-inner") { it.copy(inner = 1f - v / 100f) } }
+        SliderRow(tr("Roundness", "Скругление"), f.roundness * 100f, 0f..100f, "%") { v -> update("$key-round") { it.copy(roundness = v / 100f) } }
+        SliderRow(tr("Turn", "Поворот"), f.angle, 0f..360f, "°") { v ->
+            update("$key-turn") { ff ->
+                val c = ff.from ?: app.maket.model.Pt(0.5f, 0.5f)
+                val len = ff.to?.let { kotlin.math.hypot(it.x - c.x, it.y - c.y) } ?: 0.5f
+                val a = v * kotlin.math.PI.toFloat() / 180f
+                ff.copy(angle = v, from = c, to = app.maket.model.Pt(c.x + kotlin.math.cos(a) * len, c.y + kotlin.math.sin(a) * len))
+            }
+        }
+        SliderRow(tr("Size", "Размер"), ((f.from?.let { fr -> f.to?.let { kotlin.math.hypot(it.x - fr.x, it.y - fr.y) } } ?: 0.5f) * 100f), 5f..150f, "%") { v ->
+            update("$key-size") { ff ->
+                val c = ff.from ?: app.maket.model.Pt(0.5f, 0.5f)
+                val a = ff.angle * kotlin.math.PI.toFloat() / 180f
+                ff.copy(from = c, to = app.maket.model.Pt(c.x + kotlin.math.cos(a) * v / 100f, c.y + kotlin.math.sin(a) * v / 100f))
+            }
+        }
+    }
     if (f.type == FillType.LINEAR) {
         SliderRow(tr("Angle", "Угол"), f.angle, 0f..360f, "°") { v -> update("$key-angle") { it.copy(angle = v, from = null, to = null) } }
         ChipRow(listOf(0f, 45f, 90f, 135f, 180f).map { it to "${it.toInt()}°" }, f.angle) { v -> update(null) { it.copy(angle = v, from = null, to = null) } }

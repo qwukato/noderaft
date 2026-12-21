@@ -83,6 +83,7 @@ private fun cssPaint(f: Fill): String = when (f.type) {
     FillType.RADIAL -> "radial-gradient(circle at ${fmt((f.from?.x ?: 0.5f) * 100f)}% ${fmt((f.from?.y ?: 0.5f) * 100f)}%, ${f.stops.joinToString(", ") { "${cssColor(it.color)} ${fmt(it.pos * 100f)}%" }})"
     FillType.ANGULAR -> "conic-gradient(from 90deg at ${fmt((f.from?.x ?: 0.5f) * 100f)}% ${fmt((f.from?.y ?: 0.5f) * 100f)}%, ${f.stops.joinToString(", ") { "${cssColor(it.color)} ${fmt(it.pos * 100f)}%" }})"
     FillType.IMAGE -> cssColor(0xFFD9D9D9)
+    FillType.STAR -> "radial-gradient(circle at ${fmt((f.from?.x ?: 0.5f) * 100f)}% ${fmt((f.from?.y ?: 0.5f) * 100f)}%, ${f.stops.joinToString(", ") { "${cssColor(it.color)} ${fmt(it.pos * 100f)}%" }}) /* star gradient */"
 }
 
 private fun fontStack(n: Node): String {

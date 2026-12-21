@@ -22,7 +22,11 @@ enum class TextAlignment { LEFT, CENTER, RIGHT }
 enum class FontKind { SANS, SERIF, MONO, CURSIVE, ROBOTO }
 
 @Serializable
-enum class FillType { SOLID, LINEAR, RADIAL, ANGULAR, IMAGE }
+enum class FillType {
+    SOLID, LINEAR, RADIAL, ANGULAR, IMAGE,
+    /** Shaped gradient: colour rings in the shape of a star / polygon (4 points, 0.71 inner = Figma's diamond). */
+    STAR,
+}
 
 @Serializable
 data class GradientStop(val pos: Float, val color: Long)
@@ -43,6 +47,10 @@ data class Fill(
     /** Image fill (Figma): the picture, and how it covers the layer — 0 fill (cover), 1 fit, 2 stretch, 3 tile. */
     val imageId: String? = null,
     val imageMode: Int = 0,
+    /** Shaped (star) gradient: points, inner radius (1 = polygon), how round its tips are (0..1). */
+    val points: Int = 5,
+    val inner: Float = 0.5f,
+    val roundness: Float = 0f,
 )
 
 @Serializable

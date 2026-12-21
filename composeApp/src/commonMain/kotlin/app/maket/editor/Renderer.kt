@@ -417,7 +417,7 @@ fun app.maket.model.Fill.handles(node: Node): Pair<Offset, Offset> {
     val tt = to
     if (f != null && tt != null) return Offset(node.x + f.x * node.w, node.y + f.y * node.h) to Offset(node.x + tt.x * node.w, node.y + tt.y * node.h)
     val c = node.center()
-    if (type == app.maket.model.FillType.RADIAL || type == app.maket.model.FillType.ANGULAR) return c to Offset(c.x + max(node.w, node.h) / 2f, c.y)
+    if (type == app.maket.model.FillType.RADIAL || type == app.maket.model.FillType.ANGULAR || type == app.maket.model.FillType.STAR) return c to Offset(c.x + max(node.w, node.h) / 2f, c.y)
     val a = angle * PI.toFloat() / 180f
     val dx = cos(a)
     val dy = sin(a)
@@ -432,7 +432,7 @@ fun app.maket.model.Fill.brush(node: Node): Brush? {
     val stopsList = raw.sortedBy { it.pos }.map { it.pos.coerceIn(0f, 1f) to it.color.toColor() }.toTypedArray()
     val (a, b) = handles(node)
     return when (type) {
-        app.maket.model.FillType.RADIAL -> Brush.radialGradient(*stopsList, center = a, radius = max(1f, (b - a).getDistance()), tileMode = TileMode.Clamp)
+        app.maket.model.FillType.RADIAL, app.maket.model.FillType.STAR -> Brush.radialGradient(*stopsList, center = a, radius = max(1f, (b - a).getDistance()), tileMode = TileMode.Clamp)
         app.maket.model.FillType.ANGULAR -> Brush.sweepGradient(*stopsList, center = a)
         else -> {
             val end = if ((b - a).getDistance() < 0.5f) a + Offset(0f, 1f) else b
@@ -447,8 +447,74 @@ fun DrawScope.drawFill(path: Path, f: app.maket.model.Fill, node: Node, alpha: F
         drawImageFill(path, bmp, node, f.imageMode, alpha)
         return
     }
+    if (f.type == app.maket.model.FillType.STAR) { drawStarGradient(path, f, node, alpha); return }
     val b = f.brush(node)
     if (b != null) drawPath(path, b, alpha = alpha) else drawPath(path, f.color.toColor(), alpha = alpha)
+}
+
+/** The colour at [t] (0..1) along sorted gradient stops. */
+private fun stopColor(stops: List<Pair<Float, Color>>, t: Float): Color {
+    if (t <= stops.first().first) return stops.first().second
+    for (i in 1 until stops.size) {
+        val (p1, c1) = stops[i]
+        val (p0, c0) = stops[i - 1]
+        if (t <= p1) return androidx.compose.ui.graphics.lerp(c0, c1, if (p1 - p0 < 1e-4f) 1f else (t - p0) / (p1 - p0))
+    }
+    return stops.last().second
+}
+
+/**
+ * A shaped gradient: colour bands shaped like a star (or polygon / diamond), from the centre handle out to the
+ * edge handle (whose direction turns it). Drawn as nested stars, outermost first, cut to the layer.
+ */
+fun DrawScope.drawStarGradient(path: Path, f: app.maket.model.Fill, node: Node, alpha: Float) {
+    val raw = if (f.stops.size >= 2) f.stops else listOf(app.maket.model.GradientStop(0f, f.color), app.maket.model.GradientStop(1f, f.color and 0x00FFFFFF))
+    val stops = raw.sortedBy { it.pos }.map { it.pos.coerceIn(0f, 1f) to it.color.toColor() }
+    val (c, e) = f.handles(node)
+    val r = max(1f, (e - c).getDistance())
+    val rot = kotlin.math.atan2(e.y - c.y, e.x - c.x)
+    val pts = f.points.coerceIn(3, 24)
+    val inner = f.inner.coerceIn(0.05f, 1f)
+    val round = f.roundness.coerceIn(0f, 1f)
+    // Far enough out to cover the whole layer whatever the shape
+    val cover = (listOf(Offset(node.x, node.y), Offset(node.x + node.w, node.y), Offset(node.x, node.y + node.h), Offset(node.x + node.w, node.y + node.h))
+        .maxOf { (it - c).getDistance() } / (r * inner)).coerceAtLeast(1f)
+    fun star(scale: Float): Path = Path().apply {
+        val n = pts * 2
+        val vs = (0 until n).map { k ->
+            val rr = r * scale * (if (k % 2 == 0) 1f else inner)
+            val a = rot + k * PI.toFloat() / pts
+            Offset(c.x + cos(a) * rr, c.y + sin(a) * rr)
+        }
+        if (round <= 0.001f) {
+            moveTo(vs[0].x, vs[0].y); for (k in 1 until n) lineTo(vs[k].x, vs[k].y); close()
+        } else {
+            // Round tips: each corner becomes a curve through the midpoints of its sides
+            fun mid(a: Offset, b: Offset, t: Float) = Offset(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+            val t = 0.5f * round
+            val start = mid(vs[0], vs[1], t)
+            moveTo(start.x, start.y)
+            for (k in 1..n) {
+                val p = vs[k % n]
+                val a0 = mid(p, vs[(k - 1) % n], t)
+                val a1 = mid(p, vs[(k + 1) % n], t)
+                lineTo(a0.x, a0.y)
+                quadraticTo(p.x, p.y, a1.x, a1.y)
+            }
+            close()
+        }
+    }
+    clipPath(path) {
+        // Beyond the edge: the last colour
+        drawRect(stops.last().second, Offset(node.x - 2f, node.y - 2f), androidx.compose.ui.geometry.Size(node.w + 4f, node.h + 4f), alpha = alpha)
+        val steps = 96
+        val outer = minOf(cover, 6f)
+        for (i in 0..steps) {
+            val s = outer * (1f - i / steps.toFloat())
+            if (s <= 0.002f) break
+            drawPath(star(s), stopColor(stops, s.coerceAtMost(1f)), alpha = alpha)
+        }
+    }
 }
 
 /** Figma's image fill: the picture laid over the layer's box (cover / fit / stretch / tile), cut to its outline. */
