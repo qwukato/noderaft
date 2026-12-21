@@ -231,7 +231,8 @@ fun sectionsFor(sel: List<Node>, inMain: Boolean = false): List<Section> {
     if (sel.size > 1 || n.isContainer) out += Section.COLORS
     if ((n.type == NodeType.PATH || n.type == NodeType.LINE) && n.libKey == null) out += Section.VECTOR
     // Skew & perspective (the Figma "Skew" plugin, built in)
-    if (sel.none { it.libKey != null } && !(sel.size == 1 && n.type == NodeType.IMAGE)) out += Section.DISTORT
+    // 3D works on anything (photos and components too); skew and points need shapes
+    out += Section.DISTORT
     out += Section.EXPORT
     return out
 }
@@ -252,7 +253,7 @@ fun Section.title(n: Node?): String = when (this) {
     Section.FILL -> if (n?.type == NodeType.TEXT) tr("Color", "Цвет") else tr("Fill", "Заливка")
     Section.COLORS -> tr("Selection colors", "Цвета выделения")
     Section.CODE -> tr("Code", "Код")
-    Section.DISTORT -> tr("Skew", "Наклон")
+    Section.DISTORT -> tr("3D & skew", "3D и наклон")
     Section.STROKE -> tr("Stroke", "Обводка")
     Section.LAYOUT -> tr("Position", "Позиция")
     Section.CORNERS -> tr("Corners", "Углы")
@@ -766,7 +767,7 @@ fun SectionBody(section: Section, state: EditorState, compact: Boolean, onPickCo
         Section.SHAPE -> ShapeBody(state, n)
         Section.FILL -> FillBody(state, n, onPickColor)
         Section.COLORS -> SelectionColorsBody(state, onPickColor)
-        Section.DISTORT -> DistortBody(state)
+        Section.DISTORT -> DistortBody(state, sel)
         Section.STROKE -> StrokeBody(state, n, onPickColor)
         Section.LAYOUT -> LayoutBody(state, n, sel.size)
         Section.CORNERS -> CornersBody(state, n)
@@ -1998,15 +1999,21 @@ private fun ConstraintMenu(axis: String, labels: List<String>, value: Int, onPic
  * so you can go back and forth freely; shapes become vectors (as in the Figma plugin).
  */
 @Composable
-private fun DistortBody(state: EditorState) {
-    val ses = state.distortSession()
-    fun change(f: (DistortSession) -> Unit) { f(ses); state.applyDistort(ses) }
-    var points by remember(ses) { mutableStateOf(ses.quad != null) }
+private fun DistortBody(state: EditorState, sel: List<Node>) {
+    // Three ways to bend a layer: live 3D (turn it in space, give it thickness), skew sliders, or corner points
+    val canSkew = sel.none { it.libKey != null || it.type == NodeType.IMAGE }
+    var mode by remember { mutableStateOf(0) }
+    val ses = if (canSkew && mode > 0) state.distortSession() else null
     app.maket.ui.components.ConnectedToggle(
-        listOf(tr("Sliders", "Ползунки"), tr("By points", "По точкам")), if (points) 1 else 0,
-        { k -> points = k == 1; state.setDistortPoints(points); Haptics.play(Haptic.TICK) },
+        if (canSkew) listOf("3D", tr("Skew", "Наклон"), tr("By points", "По точкам")) else listOf("3D"),
+        if (canSkew) mode else 0,
+        { k -> mode = k; if (k > 0) state.setDistortPoints(k == 2); Haptics.play(Haptic.TICK) },
         Modifier.padding(horizontal = H), height = 40.dp,
     )
+    if (mode == 0 || !canSkew) { ThreeDBody(state, sel); return }
+    ses ?: return
+    fun change(f: (DistortSession) -> Unit) { f(ses); state.applyDistort(ses) }
+    val points = mode == 2
     if (points) {
         Hint(tr("Drag the corners on the canvas anywhere — or a side's middle to move the whole side. They snap to other layers.", "Тяните углы на холсте куда угодно — или середину стороны, чтобы сдвинуть всю сторону. Точки липнут к другим слоям."))
         Row(Modifier.padding(horizontal = 8.dp)) {
@@ -2041,6 +2048,62 @@ private fun DistortBody(state: EditorState) {
             Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(tr("Reset", "Сбросить"))
+        }
+    }
+}
+
+/**
+ * 3D, live: tilt the layer in space with a real camera, give it thickness with shaded sides. Presets for the usual
+ * looks (a card on a table, a coin, a button, isometric), then every value by hand.
+ */
+@Composable
+private fun ThreeDBody(state: EditorState, sel: List<Node>) {
+    val n = sel.first()
+    fun upd(key: String?, f: (Node) -> Node) = if (key != null) state.updateSelected(key, f) else state.updateSelected(f = f)
+    data class P3(val label: String, val tx: Float, val ty: Float, val cam: Float, val depth: Float)
+    val presets = listOf(
+        P3(tr("Flat", "Плоско"), 0f, 0f, 800f, 0f),
+        P3(tr("Card", "Карточка"), 25f, -20f, 900f, 6f),
+        P3(tr("Floor", "На полу"), 60f, 0f, 700f, 0f),
+        P3(tr("Wall", "Стена"), 0f, 45f, 800f, 0f),
+        P3(tr("Button", "Кнопка"), 20f, 0f, 900f, 14f),
+        P3(tr("Coin", "Монета"), 0f, 55f, 900f, 24f),
+        P3(tr("Isometric", "Изометрия"), 35f, -45f, 0f, 30f),
+        P3(tr("Block", "Блок"), 30f, -30f, 1200f, 60f),
+    )
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        presets.forEach { p ->
+            val on = n.tiltX == p.tx && n.tiltY == p.ty && n.depth == p.depth && n.camera == p.cam
+            app.maket.ui.components.TonalChip(on, { Haptics.play(Haptic.TICK); upd(null) { it.copy(tiltX = p.tx, tiltY = p.ty, camera = p.cam, depth = p.depth) } },
+                label = { Text(p.label, maxLines = 1, softWrap = false) })
+        }
+    }
+    GroupLabel(tr("Turn", "Поворот в пространстве"))
+    SliderRow(tr("Tilt back ↕", "Наклон назад ↕"), n.tiltX, -85f..85f, "°") { v -> upd("t3-x") { it.copy(tiltX = v.roundToInt().toFloat()) } }
+    SliderRow(tr("Turn sideways ↔", "Поворот в сторону ↔"), n.tiltY, -85f..85f, "°") { v -> upd("t3-y") { it.copy(tiltY = v.roundToInt().toFloat()) } }
+    SliderRow(tr("Perspective", "Перспектива"), if (n.camera <= 0f) 0f else (3000f - n.camera).coerceIn(0f, 2800f) / 28f, 0f..100f, "%") { v ->
+        upd("t3-cam") { it.copy(camera = if (v <= 0.5f) 0f else 3000f - v * 28f) }
+    }
+    GroupLabel(tr("Thickness", "Толщина"))
+    SliderRow(tr("Depth", "Глубина"), n.depth, 0f..200f, " px") { v -> upd("t3-d") { it.copy(depth = v.roundToInt().toFloat()) } }
+    if (n.depth > 0f) {
+        SliderRow(tr("Side shade", "Тень на боках"), n.depthShade * 100f, 0f..100f, "%") { v -> upd("t3-s") { it.copy(depthShade = v / 100f) } }
+        Text(tr("Side colour", "Цвет боков"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = H))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            app.maket.ui.components.TonalChip(n.depthColor == 0L, { upd(null) { it.copy(depthColor = 0L) } }, label = { Text(tr("Own", "Свой"), maxLines = 1) })
+            listOf(0xFF1D1B20, 0xFF49454F, 0xFF4F378B, 0xFFB3261E, 0xFF8B5000, 0xFF386A20, 0xFF0061A4, 0xFFFFFFFF).forEach { c ->
+                Box(
+                    Modifier.size(32.dp).clip(CircleShape).background(c.toColor())
+                        .border(if (n.depthColor == c) 3.dp else 1.dp, if (n.depthColor == c) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                        .clickable { upd(null) { it.copy(depthColor = c) } },
+                )
+            }
+        }
+    }
+    Hint(tr("Live 3D: the layer stays editable. Text, photos and whole frames turn too.", "Живое 3D: слой остаётся редактируемым. Поворачиваются и текст, и фото, и целые фреймы."))
+    Row(Modifier.padding(horizontal = 8.dp)) {
+        TextButton(onClick = { upd(null) { it.copy(tiltX = 0f, tiltY = 0f, camera = 800f, depth = 0f, depthShade = 0.35f, depthColor = 0L) } }) {
+            Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Reset 3D", "Сбросить 3D"))
         }
     }
 }

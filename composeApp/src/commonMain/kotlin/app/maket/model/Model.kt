@@ -345,6 +345,17 @@ data class Node(
     val arcStart: Float = 0f,
     val arcSweep: Float = 360f,
     val arcRatio: Float = 0f,
+    /**
+     * 3D (live, nothing is flattened): tilt back / forward ([tiltX]) and left / right ([tiltY]) in degrees, the camera
+     * distance (0 = flat projection, no perspective), and the thickness of the object pushed back ([depth], px) with
+     * its sides shaded ([depthShade] 0..1) in their own colour or the layer's ([depthColor] 0 = the layer's own).
+     */
+    val tiltX: Float = 0f,
+    val tiltY: Float = 0f,
+    val camera: Float = 800f,
+    val depth: Float = 0f,
+    val depthShade: Float = 0.35f,
+    val depthColor: Long = 0L,
     // Image
     val imageId: String? = null,
     val imageScale: ImageScale = ImageScale.FILL,

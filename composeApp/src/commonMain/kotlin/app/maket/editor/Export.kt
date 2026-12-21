@@ -49,6 +49,8 @@ private fun Node.effectMargin(): Float {
         }
     }
     for (st in strokes) if (st.visible) m = max(m, when (st.align) { 1 -> 0f; 2 -> st.width; else -> st.width / 2f })
+    // 3D: a turned layer and its thickness reach past its flat box
+    if (tiltX != 0f || tiltY != 0f || depth > 0f) m = max(m, max(w, h) * 0.35f + depth)
     return m
 }
 
