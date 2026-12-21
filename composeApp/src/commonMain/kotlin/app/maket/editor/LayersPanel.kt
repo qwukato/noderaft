@@ -134,7 +134,8 @@ private data class LayerRow(val node: Node, val depth: Int, val hasChildren: Boo
 
 @Composable
 fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen: () -> Unit = {}) {
-    val expanded = remember { mutableStateMapOf<String, Boolean>() }
+    // Which layers are open lives with the editor, so closing and reopening the panel keeps it
+    val expanded = state.layersOpen
     var renaming by remember { mutableStateOf<Node?>(null) }
     var pageMenu by remember { mutableStateOf<String?>(null) }
     var renamingPage by remember { mutableStateOf<String?>(null) }
@@ -406,8 +407,10 @@ private fun LayersList(
         val id = state.selection.firstOrNull() ?: return@LaunchedEffect
         if (dragId != null) return@LaunchedEffect
         // The rows have to include it first (its frames just opened)
-        val idx = androidx.compose.runtime.snapshotFlow { rowsNow.indexOfFirst { it.node.id == id } }.first { it >= 0 || rowsNow.isNotEmpty() }
-        if (idx < 0) return@LaunchedEffect
+        // Its frames open in the same frame as this runs, so wait (briefly) for the rows to include it
+        val idx = kotlinx.coroutines.withTimeoutOrNull(600) {
+            androidx.compose.runtime.snapshotFlow { rowsNow.indexOfFirst { it.node.id == id } }.first { it >= 0 }
+        } ?: return@LaunchedEffect
         val info = listState.layoutInfo
         val vis = info.visibleItemsInfo.firstOrNull { it.index == idx }
         val fully = vis != null && vis.offset >= info.viewportStartOffset && vis.offset + vis.size <= info.viewportEndOffset - info.afterContentPadding

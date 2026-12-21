@@ -200,6 +200,8 @@ class EditorState(initial: Document) {
     var libraryIos by mutableStateOf(false)
     /** The library keeps its place between openings (per kit and tab), and its category. */
     /** The layers list keeps its place between openings. */
+    /** Layers panel: which containers are open (kept while the file is open, panel closed or not). */
+    val layersOpen = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
     val layersList = androidx.compose.foundation.lazy.LazyListState()
     val libraryGrids = HashMap<String, androidx.compose.foundation.lazy.grid.LazyGridState>()
     fun libraryGrid(key: String) = libraryGrids.getOrPut(key) { androidx.compose.foundation.lazy.grid.LazyGridState() }
@@ -816,12 +818,41 @@ class EditorState(initial: Document) {
         return false
     }
 
+    /**
+     * The frame new or moved layers go into at [world]: the deepest visible, unlocked frame there — never one inside a
+     * library component or an instance (their insides are theirs, like in Figma), so nothing lands in a button.
+     */
     fun frameAt(world: Offset, exclude: Set<String>): Node? {
         val map = nodeMap
+        fun sealed(n: Node): Boolean = (listOf(n) + map.ancestors(n)).any { it.libKey != null || it.mainId != null }
         return nodes.filter {
             it.type == NodeType.FRAME && it.id !in exclude && map.isEffectivelyVisible(it) &&
-                !map.isEffectivelyLocked(it) && it.hitSelf(world, 0f)
+                !map.isEffectivelyLocked(it) && it.hitSelf(world, 0f) && !sealed(it)
         }.maxByOrNull { map.depth(it) * 100000 + nodes.indexOf(it) }
+    }
+
+    /**
+     * Takes the selected layers out of the frame or group they are in, one level up (Figma: drag out, or ⇧⌘↑ out of
+     * a component's copy); they stay where they are on the canvas.
+     */
+    fun moveOutOfParent() {
+        val map = nodeMap
+        val sel = selectedNodes.filter { it.parentId != null }
+        if (sel.isEmpty()) return
+        checkpoint()
+        var list = nodes
+        for (n in sel) {
+            val parent = map[n.parentId] ?: continue
+            val up = parent.parentId
+            // Just after its old parent among the new siblings, so it shows on top of it
+            list = list.filterNot { it.id == n.id }
+            val inside = list.descendantIds(parent.id)
+            val at = list.indexOfFirst { it.id == parent.id }.let { if (it < 0) list.size else it + 1 + list.drop(it + 1).takeWhile { x -> x.id in inside }.size }
+            list = list.toMutableList().apply { add(at.coerceIn(0, size), n.copy(parentId = up, fillW = false, fillH = false, absolute = false)) }
+        }
+        commit(list.normalized(), record = false)
+        Haptics.play(Haptic.CONFIRM)
+        toast(tr("Moved out", "Вынесено наружу"))
     }
 
     // ------------------------------------------------------------------ handles
@@ -993,17 +1024,23 @@ class EditorState(initial: Document) {
 
     private fun computeSnap(moving: Rect, xs: List<Float>, ys: List<Float>, cands: List<Rect>, spacing: Boolean = false): SnapResult {
         if (!settings.smartGuides || cands.isEmpty()) return SnapResult(0f, 0f, emptyList())
-        val th = 6f * density / scale
+        // A calmer pull (5 dp on screen), and only from layers nearby: a layer far above or below doesn't tug at
+        // the x of what moves (nor one far to the side at its y) — except the frame around it
+        val th = 5f * density / scale
+        val reach = maxOf(240f * density / scale, maxOf(moving.width, moving.height) * 1.5f)
         var bestDx = 0f
         var bestX = th
         var bestDy = 0f
         var bestY = th
         for (c in cands) {
-            for (cx in floatArrayOf(c.left, c.center.x, c.right)) for (mx in xs) {
+            val around = c.left <= moving.left && c.top <= moving.top && c.right >= moving.right && c.bottom >= moving.bottom
+            val gapY = maxOf(0f, maxOf(c.top - moving.bottom, moving.top - c.bottom))
+            val gapX = maxOf(0f, maxOf(c.left - moving.right, moving.left - c.right))
+            if (around || gapY <= reach) for (cx in floatArrayOf(c.left, c.center.x, c.right)) for (mx in xs) {
                 val d = cx - mx
                 if (abs(d) < bestX) { bestX = abs(d); bestDx = d }
             }
-            for (cy in floatArrayOf(c.top, c.center.y, c.bottom)) for (my in ys) {
+            if (around || gapX <= reach) for (cy in floatArrayOf(c.top, c.center.y, c.bottom)) for (my in ys) {
                 val d = cy - my
                 if (abs(d) < bestY) { bestY = abs(d); bestDy = d }
             }
