@@ -44,6 +44,26 @@ object AndroidBridge {
     var launchPicker: ((CompletableDeferred<Uri?>) -> Unit)? = null
     var launchDocPicker: ((List<String>, CompletableDeferred<Uri?>) -> Unit)? = null
 
+    var launchDocsPicker: ((List<String>, CompletableDeferred<List<Uri>>) -> Unit)? = null
+
+    private fun read(uri: Uri): Pair<String, ByteArray>? = runCatching {
+        val resolver = appContext.contentResolver
+        var name = uri.lastPathSegment?.substringAfterLast('/') ?: "file"
+        resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0)?.let { name = it }
+        }
+        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
+        name to bytes
+    }.getOrNull()
+
+    suspend fun pickDocuments(types: List<String>): List<Pair<String, ByteArray>> {
+        val launcher = launchDocsPicker ?: return emptyList()
+        val deferred = CompletableDeferred<List<Uri>>()
+        withContext(Dispatchers.Main) { launcher(types.ifEmpty { listOf("*/*") }, deferred) }
+        val uris = deferred.await()
+        return withContext(Dispatchers.IO) { uris.mapNotNull { read(it) } }
+    }
+
     suspend fun pickDocument(types: List<String>): Pair<String, ByteArray>? {
         val launcher = launchDocPicker ?: return null
         val deferred = CompletableDeferred<Uri?>()
@@ -419,6 +439,8 @@ actual fun writeBinaryFile(path: String, bytes: ByteArray) {
 }
 
 actual suspend fun pickAnyFile(mimeTypes: List<String>): Pair<String, ByteArray>? = AndroidBridge.pickDocument(mimeTypes)
+
+actual suspend fun pickAnyFiles(mimeTypes: List<String>): List<Pair<String, ByteArray>> = AndroidBridge.pickDocuments(mimeTypes)
 
 actual fun fontFromBytes(key: String, bytes: ByteArray, weight: Int, italic: Boolean): androidx.compose.ui.text.font.Font? = runCatching {
     val ctx = AndroidBridge.appContext

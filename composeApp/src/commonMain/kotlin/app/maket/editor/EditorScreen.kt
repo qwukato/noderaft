@@ -285,8 +285,9 @@ fun EditorScreen(
 
     fun importSvgFile() {
         scope.launch {
-            val f = app.maket.platform.pickAnyFile(listOf("image/svg+xml", "text/xml", "application/xml", "text/plain")) ?: return@launch
-            state.importMarkup(f.second.decodeToString(), f.first)
+            // Several at once; any type, since file managers label .svg / .xml inconsistently (the content decides)
+            val files = app.maket.platform.pickAnyFiles(listOf("*/*"))
+            state.importMarkupFiles(files)
         }
     }
 

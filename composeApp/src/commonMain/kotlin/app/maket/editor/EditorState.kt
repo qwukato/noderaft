@@ -2660,25 +2660,53 @@ class EditorState(initial: Document) {
      * Imports SVG markup (a file or Figma's "Copy as SVG") as a frame with editable layers,
      * centred in view. Returns false when nothing usable was found.
      */
+    /**
+     * Puts imported layers on the page: a screen (an Android layout) next to the other screens; anything else into
+     * the frame in the middle of the view (centred in it, never inside a component), or on the page there.
+     * [slot] / [of]: the place in a row when several files come at once.
+     */
+    private fun placeImported(nodes0: List<Node>, w: Float, h: Float, asScreen: Boolean, slot: Int = 0, of: Int = 1, rowW: Float = w): List<Node> {
+        val roots = nodes0.filter { it.parentId == null }.map { it.id }.toSet()
+        val origin = nodes0.filter { it.id in roots }.let { r -> Offset(r.minOf { it.x }, r.minOf { it.y }) }
+        val top = nodes.filter { it.parentId == null && it.type == NodeType.FRAME }
+        val (x0, y0, parent) = if (asScreen && top.isNotEmpty()) {
+            // A screen goes right of the others, top-aligned with the first one
+            Triple(top.maxOf { it.x + it.w } + 100f, top.minOf { it.y }, null)
+        } else {
+            val c = toWorld(canvasCenter())
+            val f = if (asScreen) null else frameAt(c, emptySet())
+            val total = rowW
+            val startX = (f?.let { it.x + it.w / 2f } ?: c.x) - total / 2f
+            val y = (f?.let { it.y + it.h / 2f } ?: c.y) - h / 2f
+            Triple(startX, y, f?.id)
+        }
+        val dx = pixel(x0 - origin.x) + slot * 0f
+        val dy = pixel(y0 - origin.y)
+        return nodes0.map { n -> n.copy(x = n.x + dx, y = n.y + dy, parentId = if (n.id in roots) parent else n.parentId) }
+    }
+
+    private fun finishImport(moved: List<Node>, zoom: Boolean, title: String, detail: String) {
+        val roots = moved.filter { r -> moved.none { it.id == r.parentId } }
+        selection = roots.map { it.id }.toSet()
+        tool = Tool.SELECT
+        if (zoom) zoomToSelection()
+        Haptics.play(Haptic.CONFIRM)
+        notice = Notice(title, detail)
+    }
+
     fun importSvgText(svg: String, name: String): Boolean {
         val res = importSvg(svg, name.removeSuffix(".svg").removeSuffix(".SVG")) ?: run {
             toast(tr("Couldn’t read this SVG", "Не удалось прочитать SVG"))
             return false
         }
-        val c = toWorld(canvasCenter())
-        val dx = pixel(c.x - res.width / 2f)
-        val dy = pixel(c.y - res.height / 2f)
-        val moved = res.nodes.map { n -> n.copy(x = n.x + dx, y = n.y + dy) }
+        val moved = placeImported(res.nodes, res.width, res.height, asScreen = false)
         checkpoint()
         if (res.images.isNotEmpty()) document = document.copy(images = document.images + res.images)
-        commit(nodes + moved, record = false)
-        val root = moved.first { it.parentId == null }
-        selection = setOf(root.id)
-        tool = Tool.SELECT
+        commit((nodes + moved).normalized(), record = false)
+        val root = moved.first { r -> moved.none { it.id == r.parentId } }
         // Bring it into view only when it doesn't fit; small icons keep the current zoom
-        if (res.width * scale > canvasSize.width * 0.9f || res.height * scale > canvasSize.height * 0.9f) zoomToSelection()
-        Haptics.play(Haptic.CONFIRM)
-        notice = Notice(tr("SVG imported", "SVG импортирован"), tr("${moved.size - 1} layers · ${root.name}", "Слоёв: ${moved.size - 1} · ${root.name}"))
+        finishImport(moved, res.width * scale > canvasSize.width * 0.9f || res.height * scale > canvasSize.height * 0.9f,
+            tr("SVG imported", "SVG импортирован"), tr("${moved.size - 1} layers · ${root.name}", "Слоёв: ${moved.size - 1} · ${root.name}"))
         return true
     }
 
@@ -2690,23 +2718,75 @@ class EditorState(initial: Document) {
         XmlKind.UNKNOWN -> { toast(tr("This isn’t SVG or Android XML", "Это не SVG и не XML-разметка Android")); false }
     }
 
+    /**
+     * Several SVG / vector / layout files at once: icons and pictures in one row (24 between them, in the frame in
+     * the middle of the view), layouts as screens beside the others — one undo step for all.
+     */
+    fun importMarkupFiles(files: List<Pair<String, ByteArray>>) {
+        if (files.isEmpty()) return
+        if (files.size == 1) { importMarkup(files[0].second.decodeToString(), files[0].first); return }
+        val pieces = mutableListOf<Triple<List<Node>, Pair<Float, Float>, Boolean>>()
+        var images = emptyMap<String, String>()
+        var failed = 0
+        for ((name, bytes) in files) {
+            val text = bytes.decodeToString()
+            val base = name.substringBeforeLast('.')
+            when (xmlKind(text)) {
+                XmlKind.SVG, XmlKind.VECTOR -> {
+                    val svg = if (xmlKind(text) == XmlKind.VECTOR) vectorDrawableToSvg(text) else text
+                    val r = svg?.let { importSvg(it, base) }
+                    if (r == null) failed++ else { pieces += Triple(r.nodes, r.width to r.height, false); images = images + r.images }
+                }
+                XmlKind.LAYOUT -> importAndroidLayout(text, base)?.let { pieces += Triple(it.nodes, it.width to it.height, true) } ?: failed++
+                XmlKind.UNKNOWN -> failed++
+            }
+        }
+        if (pieces.isEmpty()) { toast(tr("None of these files could be read", "Ни один файл не удалось прочитать")); return }
+        checkpoint()
+        if (images.isNotEmpty()) document = document.copy(images = document.images + images)
+        val gap = 24f
+        val icons = pieces.filter { !it.third }
+        val rowW = icons.sumOf { it.second.first.toDouble() }.toFloat() + gap * (icons.size - 1).coerceAtLeast(0)
+        val rowH = icons.maxOfOrNull { it.second.second } ?: 0f
+        var list = nodes
+        var x = 0f
+        val all = mutableListOf<Node>()
+        for ((ns, wh, _) in icons) {
+            // Lay the row out first (from 0), then place the whole row like one import
+            val r0 = ns.filter { it.parentId == null }
+            val ox = r0.minOf { it.x }; val oy = r0.minOf { it.y }
+            all += ns.map { it.copy(x = it.x - ox + x, y = it.y - oy + (rowH - wh.second) / 2f) }
+            x += wh.first + gap
+        }
+        val moved = if (all.isNotEmpty()) placeImported(all, rowW, rowH, asScreen = false, rowW = rowW) else emptyList()
+        list = list + moved
+        val screens = mutableListOf<Node>()
+        for ((ns, wh, _) in pieces.filter { it.third }) {
+            val placed = run {
+                val top = (list).filter { it.parentId == null && it.type == NodeType.FRAME }
+                val r0 = ns.filter { it.parentId == null }
+                val ox = r0.minOf { it.x }; val oy = r0.minOf { it.y }
+                val tx = if (top.isEmpty()) toWorld(canvasCenter()).x - wh.first / 2f else top.maxOf { it.x + it.w } + 100f
+                val ty = if (top.isEmpty()) toWorld(canvasCenter()).y - wh.second / 2f else top.minOf { it.y }
+                ns.map { it.copy(x = it.x - ox + pixel(tx), y = it.y - oy + pixel(ty)) }
+            }
+            list = list + placed
+            screens += placed
+        }
+        commit(list.normalized(), record = false)
+        finishImport(moved + screens, true, tr("${pieces.size} files imported", "Импортировано файлов: ${pieces.size}"),
+            if (failed > 0) tr("$failed couldn’t be read", "Не прочитано: $failed") else tr("Each as its own layers", "Каждый — своими слоями"))
+    }
+
     private fun importLayoutXml(xml: String, name: String): Boolean {
         val res = importAndroidLayout(xml, name) ?: run {
             toast(tr("Couldn’t read this layout", "Не удалось прочитать разметку"))
             return false
         }
-        val c = toWorld(canvasCenter())
-        val dx = pixel(c.x - res.width / 2f)
-        val dy = pixel(c.y - res.height / 2f)
-        val moved = res.nodes.map { n -> n.copy(x = n.x + dx, y = n.y + dy) }
+        val moved = placeImported(res.nodes, res.width, res.height, asScreen = true)
         checkpoint()
-        commit(nodes + moved, record = false)
-        val root = moved.first { it.parentId == null }
-        selection = setOf(root.id)
-        tool = Tool.SELECT
-        if (res.width * scale > canvasSize.width * 0.9f || res.height * scale > canvasSize.height * 0.9f) zoomToSelection()
-        Haptics.play(Haptic.CONFIRM)
-        notice = Notice(tr("Layout imported", "Разметка импортирована"), tr("${moved.size - 1} layers · auto layout", "Слоёв: ${moved.size - 1} · автолейаут"))
+        commit((nodes + moved).normalized(), record = false)
+        finishImport(moved, true, tr("Layout imported", "Разметка импортирована"), tr("${moved.size - 1} layers · auto layout", "Слоёв: ${moved.size - 1} · автолейаут"))
         return true
     }
 

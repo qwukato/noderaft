@@ -288,6 +288,13 @@ actual suspend fun pickAnyFile(mimeTypes: List<String>): Pair<String, ByteArray>
     runCatching { f.name to f.readBytes() }.getOrNull()
 }
 
+actual suspend fun pickAnyFiles(mimeTypes: List<String>): List<Pair<String, ByteArray>> = kotlinx.coroutines.withContext(ioDispatcher) {
+    val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Open", java.awt.FileDialog.LOAD)
+    dialog.isMultipleMode = true
+    dialog.isVisible = true
+    dialog.files.orEmpty().mapNotNull { f -> runCatching { f.name to f.readBytes() }.getOrNull() }
+}
+
 actual fun fontFromBytes(key: String, bytes: ByteArray, weight: Int, italic: Boolean): androidx.compose.ui.text.font.Font? = runCatching {
     androidx.compose.ui.text.platform.Font(
         identity = key, data = bytes,

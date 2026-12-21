@@ -118,6 +118,9 @@ expect suspend fun httpGet(url: String): ByteArray?
 /** Reads a file picked by the user (fonts and archives): name + bytes, or null if cancelled. */
 expect suspend fun pickAnyFile(mimeTypes: List<String>): Pair<String, ByteArray>?
 
+/** Several files at once (name and bytes each); empty when cancelled. */
+expect suspend fun pickAnyFiles(mimeTypes: List<String>): List<Pair<String, ByteArray>>
+
 /** Lists the entries of a zip archive as (name, bytes). */
 expect fun unzip(bytes: ByteArray): List<Pair<String, ByteArray>>
 

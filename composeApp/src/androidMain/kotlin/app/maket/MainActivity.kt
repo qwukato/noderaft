@@ -32,6 +32,12 @@ class MainActivity : ComponentActivity() {
         pendingDoc = null
     }
 
+    private var pendingDocs: CompletableDeferred<List<Uri>>? = null
+    private val docsPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        pendingDocs?.complete(uris)
+        pendingDocs = null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -55,6 +61,16 @@ class MainActivity : ComponentActivity() {
             } catch (e: Exception) {
                 deferred.complete(null)
                 pendingDoc = null
+            }
+        }
+        AndroidBridge.launchDocsPicker = { types, deferred ->
+            pendingDocs?.complete(emptyList())
+            pendingDocs = deferred
+            try {
+                docsPicker.launch(types.toTypedArray())
+            } catch (e: Exception) {
+                deferred.complete(emptyList())
+                pendingDocs = null
             }
         }
         setContent { App() }
