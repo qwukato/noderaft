@@ -24,6 +24,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.maket.ui.components.TonalChip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
+import app.maket.model.Node
+import app.maket.model.descendantIds
 import app.maket.ui.tr
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -150,21 +167,83 @@ fun schemeRoles(p: SeedPalettes, dark: Boolean): Map<Long, Long> {
 /** The baseline M3 light role → itself, so "baseline light" maps nothing. */
 fun baselineRoles(dark: Boolean): Map<Long, Long> = if (dark) M3Dark else emptyMap()
 
+/** A Material colour role as Android names it, and its baseline (light) colour that identifies it in the library. */
+data class RoleDef(val name: String, val base: Long)
+
+val RoleDefs: List<RoleDef> = listOf(
+    RoleDef("colorPrimary", M3.primary), RoleDef("colorOnPrimary", M3.onPrimary),
+    RoleDef("colorPrimaryContainer", M3.primaryContainer), RoleDef("colorOnPrimaryContainer", M3.onPrimaryContainer),
+    RoleDef("colorSecondary", 0xFF625B71), RoleDef("colorSecondaryContainer", M3.secondaryContainer), RoleDef("colorOnSecondaryContainer", M3.onSecondaryContainer),
+    RoleDef("colorTertiary", 0xFF7D5260), RoleDef("colorTertiaryContainer", M3.tertiaryContainer), RoleDef("colorOnTertiaryContainer", M3.onTertiaryContainer),
+    RoleDef("colorSurface", M3.surface), RoleDef("colorSurfaceContainerLow", M3.surfaceLow), RoleDef("colorSurfaceContainer", M3.surfaceContainer),
+    RoleDef("colorSurfaceContainerHigh", M3.surfaceHigh), RoleDef("colorSurfaceContainerHighest", M3.surfaceHighest),
+    RoleDef("colorOnSurface", M3.onSurface), RoleDef("colorOnSurfaceVariant", M3.onSurfaceVariant),
+    RoleDef("colorOutline", M3.outline), RoleDef("colorOutlineVariant", M3.outlineVariant),
+    RoleDef("colorSurfaceInverse", M3.inverseSurface), RoleDef("colorOnSurfaceInverse", M3.inverseOnSurface), RoleDef("colorPrimaryInverse", M3.inversePrimary),
+    RoleDef("colorError", M3.error), RoleDef("colorErrorContainer", 0xFFF9DEDC),
+)
+
+/** Makes the open file's choice current (scheme, seed and its colors.xml values). */
+fun EditorState.useFileColors() = DesignColors.useDocument(document.colorScheme, document.colorSeed, document.roleValues)
+
 /**
- * Switches the file's colour scheme: every Material colour already in the file (components, shapes painted with a
- * role colour, their dark versions too) moves to the same role of the new scheme, and new pieces come in it.
+ * The scheme for what you add from now on. Layers already in the file keep their colours — "Apply" recolours them
+ * ([applyFileColors]), like re-theming in Android Studio.
  */
 fun EditorState.setColorScheme(source: String, seed: Long = document.colorSeed, record: Boolean = true) {
-    val from = DesignColors.mapsFor(document.colorScheme, document.colorSeed)
-    val to = DesignColors.mapsFor(source, seed)
     if (record) checkpoint()
-    document = document.copy(
-        colorScheme = source, colorSeed = seed,
-        pages = document.pages.map { p -> p.copy(nodes = recolourScheme(p.nodes, from, to)) },
-        updatedAt = app.maket.platform.nowMillis(),
-    )
-    DesignColors.useDocument(source, seed)
-    if (record) app.maket.ui.Haptics.play(app.maket.ui.Haptic.CONFIRM)
+    document = document.copy(colorScheme = source, colorSeed = seed, updatedAt = app.maket.platform.nowMillis())
+    useFileColors()
+    if (record) app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK)
+}
+
+/** Sets one value of colors.xml (night = colors-night.xml); null removes it (back to the scheme's own colour). */
+fun EditorState.setRoleValue(role: String, night: Boolean, value: String?, record: Boolean = true) {
+    val key = if (night) "$role.night" else role
+    if (record) checkpoint()
+    document = document.copy(roleValues = if (value == null) document.roleValues - key else document.roleValues + (key to value), updatedAt = app.maket.platform.nowMillis())
+    useFileColors()
+}
+
+/**
+ * Recolours Material colours to the file's current colours — the selection's layers (and everything inside them),
+ * or the whole file: any colour that is a role in a scheme the editor knows (another accent, the wallpaper, the
+ * baseline, light or dark) becomes the same role now. Other colours stay. Returns how many layers changed.
+ */
+fun EditorState.applyFileColors(selectionOnly: Boolean): Int {
+    val target = DesignColors.roles to DesignColors.darkRoles
+    // colour → (role, dark?) from every scheme known; the current one last so it wins ties
+    val roleOf = HashMap<Long, Pair<Long, Boolean>>()
+    for ((l, d) in DesignColors.knownMaps(document.schemeSeeds)) {
+        for (k in M3Dark.keys) {
+            roleOf[(l[k] ?: k) or 0xFF000000L] = k to false
+            (d[k] ?: M3Dark[k])?.let { roleOf[it or 0xFF000000L] = k to true }
+        }
+    }
+    fun c(x: Long): Long {
+        val (k, dark) = roleOf[x or 0xFF000000L] ?: return x
+        val now = if (dark) target.second[k] ?: M3Dark[k] ?: return x else target.first[k] ?: k
+        return (now and 0xFFFFFF) or (x and 0xFF000000L)
+    }
+    val ids: Set<String>? = if (selectionOnly) selection.flatMap { nodes.descendantIds(it) + it }.toSet() else null
+    var changed = 0
+    fun recolour(list: List<Node>) = list.map { n ->
+        if ((ids != null && n.id !in ids) || n.libKey?.startsWith("ios-") == true) n
+        else {
+            val r = n.copy(
+                fills = n.fills.map { f -> f.copy(color = c(f.color), stops = f.stops.map { s -> s.copy(color = c(s.color)) }) },
+                strokes = n.strokes.map { s -> s.copy(color = c(s.color)) },
+            )
+            if (r != n) changed++
+            r
+        }
+    }
+    checkpoint()
+    document = if (ids != null) document.copy(pages = document.pages.map { p -> if (p.id == page.id) p.copy(nodes = recolour(p.nodes)) else p })
+    else document.copy(pages = document.pages.map { p -> p.copy(nodes = recolour(p.nodes)) })
+    app.maket.ui.Haptics.play(app.maket.ui.Haptic.CONFIRM)
+    toast(if (changed == 0) tr("Already in these colours", "Уже в этих цветах") else tr("Recoloured: $changed", "Перекрашено слоёв: $changed"))
+    return changed
 }
 
 /** Saves the current custom seed as one of the file's own schemes. */
@@ -173,45 +252,146 @@ fun EditorState.saveSchemeSeed(seed: Long) {
     document = document.copy(schemeSeeds = document.schemeSeeds + seed, updatedAt = app.maket.platform.nowMillis())
 }
 
+/** The current scheme's title. */
+fun schemeTitle(key: String, seed: Long): String = when (key) {
+    "" -> tr("Like the app", "Как в приложении")
+    SCHEME_CUSTOM -> "#" + (seed and 0xFFFFFF).toString(16).padStart(6, '0').uppercase()
+    else -> SchemePresets.firstOrNull { it.key == key }?.title?.invoke() ?: key
+}
+
+@Composable
+private fun Dots(l: Map<Long, Long>, d: Map<Long, Long>, size: Int = 14) {
+    val colors = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
+        listOf(l[M3.primary] ?: M3.primary, l[M3.secondaryContainer] ?: M3.secondaryContainer, l[M3.tertiaryContainer] ?: M3.tertiaryContainer, d[M3.primary] ?: 0xFFD0BCFF).forEach { c ->
+            Box(Modifier.size(size.dp).clip(CircleShape).background(Color(c.toInt())).border(1.dp, colors.surface, CircleShape))
+        }
+    }
+}
+
 /**
- * The file's colours for Material, like Android Studio's colors.xml: the baseline, the wallpaper (Monet), the
- * standard Android accents, iOS blue, or your own seed — light and dark built from the same accent.
+ * One compact line for the file's colours: the scheme at a glance and its name; a tap opens the colours sheet.
+ */
+@Composable
+fun FileColorsRow(state: EditorState, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val doc = state.document
+    Row(
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHigh)
+            .clickable { app.maket.ui.Haptics.play(app.maket.ui.Haptic.CLICK); onOpen() }.padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Dots(DesignColors.roles, DesignColors.darkRoles, 16)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(tr("Colours for new components", "Цвета новых компонентов"), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
+            Text(schemeTitle(doc.colorScheme, doc.colorSeed) + if (doc.roleValues.isNotEmpty()) " · colors.xml" else "",
+                style = MaterialTheme.typography.bodyLarge, color = colors.onSurface, maxLines = 1)
+        }
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
+    }
+}
+
+/**
+ * The file's colours, like Android Studio's res/values: a source (baseline, wallpaper, Android accents, iOS, your
+ * own seed), then colors.xml / colors-night.xml — each role a hex colour or an attribute (the device accent, another
+ * role). New components take them; "Apply" recolours what's already in the file or the selection.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SchemePicker(state: EditorState, onCustom: () -> Unit, modifier: Modifier = Modifier) {
-    val doc = state.document
+fun FileColorsSheet(state: EditorState, onDismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val cur = doc.colorScheme
-    @Composable
-    fun chip(key: String, label: String, seed: Long, selected: Boolean) {
-        val maps = remember(key, seed, DesignColors.roles) { DesignColors.mapsFor(key, seed) }
-        TonalChip(
-            selected, { if (!selected) state.setColorScheme(key, seed) },
-            label = { Text(label, maxLines = 1, softWrap = false) },
-            leadingIcon = {
-                // The scheme at a glance: primary, secondary and tertiary containers, and the dark primary
-                Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
-                    listOf(
-                        maps.first[M3.primary] ?: M3.primary, maps.first[M3.secondaryContainer] ?: M3.secondaryContainer,
-                        maps.first[M3.tertiaryContainer] ?: M3.tertiaryContainer, maps.second[M3.primary] ?: 0xFFD0BCFF,
-                    ).forEach { c ->
-                        Box(Modifier.size(14.dp).clip(CircleShape).background(Color(c.toInt())).border(1.dp, colors.surface, CircleShape))
+    val doc = state.document
+    var night by remember { mutableStateOf(false) }
+    var pickSeed by remember { mutableStateOf(false) }
+    var editRole by remember { mutableStateOf<RoleDef?>(null) }
+    ColorPickerFor(state, if (pickSeed) ColorTarget.SchemeSeed else null, compact = true) { pickSeed = false }
+    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow) {
+        Text(tr("Colours", "Цвета"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 24.dp))
+        Text(tr("For components you add next. Apply to recolour what's already there.", "Для компонентов, которые вы добавите. «Применить» перекрасит уже добавленные."),
+            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp))
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            // Source
+            Text(tr("Scheme", "Схема"), style = MaterialTheme.typography.titleSmall, color = colors.primary, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                @Composable
+                fun chip(key: String, label: String, seed: Long, selected: Boolean) {
+                    val maps = remember(key, seed, DesignColors.roles) { DesignColors.mapsFor(key, seed) }
+                    TonalChip(selected, { if (!selected) state.setColorScheme(key, seed) },
+                        label = { Text(label, maxLines = 1, softWrap = false) }, leadingIcon = { Dots(maps.first, maps.second, 12) })
+                }
+                chip("", tr("Like the app", "Как в приложении"), doc.colorSeed, doc.colorScheme == "")
+                SchemePresets.forEach { p -> chip(p.key, p.title(), p.seed, doc.colorScheme == p.key) }
+                doc.schemeSeeds.forEach { sd -> chip(SCHEME_CUSTOM, schemeTitle(SCHEME_CUSTOM, sd), sd, doc.colorScheme == SCHEME_CUSTOM && doc.colorSeed == sd) }
+                TonalChip(false, { pickSeed = true }, label = { Text(tr("Own colour", "Свой цвет"), maxLines = 1, softWrap = false) },
+                    leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)) })
+            }
+            // colors.xml / colors-night.xml
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("res/values", style = MaterialTheme.typography.titleSmall, color = colors.primary, modifier = Modifier.weight(1f))
+                app.maket.ui.components.ConnectedToggle(listOf("colors.xml", "colors-night.xml"), if (night) 1 else 0, { night = it == 1 }, height = 32.dp)
+            }
+            val l = DesignColors.roles
+            val d = DesignColors.darkRoles
+            RoleDefs.forEach { r ->
+                val key = if (night) r.name + ".night" else r.name
+                val v = doc.roleValues[key]
+                val c = if (night) d[r.base] ?: M3Dark[r.base] ?: r.base else l[r.base] ?: r.base
+                Row(
+                    Modifier.fillMaxWidth().clickable { editRole = r }.padding(horizontal = 24.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(28.dp).clip(MaterialTheme.shapes.small).background(Color(c.toInt())).border(1.dp, colors.outlineVariant, MaterialTheme.shapes.small))
+                    Spacer(Modifier.width(12.dp))
+                    Text(r.name, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), modifier = Modifier.weight(1f), maxLines = 1)
+                    Text(v ?: tr("scheme", "схема"), style = MaterialTheme.typography.labelMedium, color = if (v != null) colors.primary else colors.onSurfaceVariant, maxLines = 1)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        // Apply: never automatic, so nothing already made changes by surprise
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.OutlinedButton(onClick = { state.applyFileColors(true) }, enabled = state.selection.isNotEmpty(), modifier = Modifier.weight(1f)) {
+                Text(tr("To selection", "К выделенному"), maxLines = 1)
+            }
+            androidx.compose.material3.Button(onClick = { state.applyFileColors(false) }, modifier = Modifier.weight(1f)) {
+                Text(tr("To whole file", "Ко всему файлу"), maxLines = 1)
+            }
+        }
+    }
+    editRole?.let { r -> RoleValueDialog(state, r, night) { editRole = null } }
+}
+
+/** One role's value: the scheme's own, a hex colour, or an attribute (the device accent, another role). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RoleValueDialog(state: EditorState, r: RoleDef, night: Boolean, onDismiss: () -> Unit) {
+    val key = if (night) r.name + ".night" else r.name
+    val cur = state.document.roleValues[key]
+    var hex by remember { mutableStateOf(cur?.takeIf { it.startsWith("#") } ?: "") }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(r.name + if (night) " (night)" else "", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                androidx.compose.material3.OutlinedTextField(hex, { hex = it.trim() }, label = { Text(tr("Colour, #RRGGBB", "Цвет, #RRGGBB")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text(tr("Or an attribute", "Или атрибут"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (listOf("?android:attr/colorAccent") + RoleDefs.filter { it != r }.take(10).map { "?attr/" + it.name }).forEach { a ->
+                        TonalChip(cur == a, { state.setRoleValue(r.name, night, a); onDismiss() }, label = { Text(a.removePrefix("?").replace("android:attr/colorAccent", tr("System accent", "Акцент системы")), maxLines = 1, softWrap = false) })
                     }
                 }
-            },
-        )
-    }
-    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        chip("", tr("Like the app", "Как в приложении"), doc.colorSeed, cur == "")
-        SchemePresets.forEach { p -> chip(p.key, p.title(), p.seed, cur == p.key) }
-        doc.schemeSeeds.forEach { sd ->
-            chip(SCHEME_CUSTOM, "#" + (sd and 0xFFFFFF).toString(16).padStart(6, '0').uppercase(), sd, cur == SCHEME_CUSTOM && doc.colorSeed == sd)
-        }
-        TonalChip(
-            false, onCustom,
-            label = { Text(tr("Own colour…", "Свой цвет…"), maxLines = 1, softWrap = false) },
-            leadingIcon = { Icon(Icons.Outlined.Palette, null, Modifier.size(18.dp)) },
-        )
-    }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                val h = hex.removePrefix("#")
+                if (h.length == 6 || h.length == 8) state.setRoleValue(r.name, night, "#" + h.uppercase())
+                onDismiss()
+            }) { Text(tr("Set", "Задать")) }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = { state.setRoleValue(r.name, night, null); onDismiss() }) { Text(tr("From scheme", "Из схемы")) }
+        },
+    )
 }

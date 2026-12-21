@@ -58,10 +58,35 @@ object DesignColors {
     private var monetDark: ColorScheme? = null
 
     /** The open file's choice (Document.colorScheme / colorSeed). */
-    fun useDocument(source: String, seed: Long) {
+    fun useDocument(source: String, seed: Long, values: Map<String, String> = emptyMap()) {
         docSource = source
         docSeed = seed
+        docValues = values
         recompute()
+    }
+    private var docValues: Map<String, String> = emptyMap()
+
+    /** The device accent (Monet primary; the app's primary where there is none) — ?android:attr/colorAccent. */
+    fun systemAccent(dark: Boolean): Long =
+        ((if (dark) monetDark else monetLight) ?: (if (dark) appDark else appLight))?.primary?.toArgbLong() ?: if (dark) 0xFFD0BCFF else M3.primary
+
+    /** Every scheme the editor knows (for recolouring things made in any of them). */
+    fun knownMaps(extraSeeds: List<Long>): List<Pair<Map<Long, Long>, Map<Long, Long>>> =
+        (listOf("" to 0L, SCHEME_BASELINE to 0L, SCHEME_MONET to 0L) + SchemePresets.map { it.key to it.seed } + extraSeeds.map { SCHEME_CUSTOM to it })
+            .distinct().map { (k, sd) -> mapsFor(k, sd) } + listOf(roles to darkRoles)
+
+    /** A role value from colors.xml: hex, or an attribute resolved against [l] / [d] (the scheme before overrides). */
+    fun resolve(v: String, dark: Boolean, base: Map<Long, Long>): Long? {
+        val t = v.trim()
+        if (t.startsWith("#")) {
+            val h = t.substring(1)
+            val n = h.toLongOrNull(16) ?: return null
+            return when (h.length) { 6 -> 0xFF000000L or n; 8 -> n; else -> null }
+        }
+        if (t == "?android:attr/colorAccent" || t == "?android:attr/colorPrimary") return systemAccent(dark)
+        val name = t.substringAfterLast('/')
+        val def = RoleDefs.firstOrNull { it.name == name } ?: return null
+        return base[def.base] ?: if (dark) M3Dark[def.base] else def.base
     }
 
     /** The light and dark role maps a source gives (what [useDocument] would set), without switching to it. */
@@ -87,7 +112,14 @@ object DesignColors {
     }
 
     private fun recompute() {
-        val (l, d) = mapsFor(docSource, docSeed)
+        val (l0, d0) = mapsFor(docSource, docSeed)
+        // colors.xml / colors-night.xml on top of the scheme
+        val l = HashMap(l0)
+        val d = HashMap(d0)
+        for (r in RoleDefs) {
+            docValues[r.name]?.let { v -> resolve(v, false, l0)?.let { l[r.base] = it } }
+            docValues[r.name + ".night"]?.let { v -> resolve(v, true, d0)?.let { d[r.base] = it } }
+        }
         roles = l
         darkRoles = d
         shapeFill = l[M3.primary] ?: M3.primary

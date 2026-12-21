@@ -541,6 +541,11 @@ data class Document(
     val colorSeed: Long = 0xFF6750A4,
     /** Seeds the user saved as their own schemes. */
     val schemeSeeds: List<Long> = emptyList(),
+    /**
+     * The file's colors.xml and colors-night.xml: a role ("colorPrimary", night: "colorPrimary.night") set to a hex
+     * colour ("#FF6750A4") or an attribute ("?android:attr/colorAccent" — the device accent, "?attr/colorSecondary"…).
+     */
+    val roleValues: Map<String, String> = emptyMap(),
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
     val version: Int = 1,

@@ -2930,14 +2930,9 @@ private fun PageSection(state: EditorState, pick: (ColorTarget) -> Unit) {
     Spacer(Modifier.height(8.dp))
     SwatchStrip(state, state.page.background.takeIf { it != 0L }, onPick = { c -> state.updatePage("page-bg") { it.copy(background = c) } }, onCustom = { pick(ColorTarget.PageBackground) })
     HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
-    Text(tr("Material colours", "Цвета Material"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = H))
-    Text(
-        tr("Like colors.xml in Android Studio: every Material component of this file uses this scheme, in light and dark.",
-            "Как colors.xml в Android Studio: все компоненты Material в этом файле берут эту схему — в светлой и тёмной теме."),
-        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = H, vertical = 4.dp),
-    )
-    SchemePicker(state, onCustom = { pick(ColorTarget.SchemeSeed) }, Modifier.padding(horizontal = H, vertical = 8.dp))
+    var colorsSheet by remember { mutableStateOf(false) }
+    if (colorsSheet) FileColorsSheet(state) { colorsSheet = false }
+    FileColorsRow(state, Modifier.padding(horizontal = H, vertical = 8.dp)) { colorsSheet = true }
     HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
     Text(tr("Add a frame", "Добавить фрейм"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = H))
     Text(
