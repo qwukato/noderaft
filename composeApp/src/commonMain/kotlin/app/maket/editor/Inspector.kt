@@ -915,8 +915,22 @@ private fun PaintEditor(
     /** A gradient's stop: the row removes the stop (the eye and the bin of the whole paint are in its header). */
     stop: Boolean = false,
     canRemove: Boolean = true,
+    onVariable: ((String) -> Unit)? = null,
 ) {
     val picking = state.eyedropper != null
+    if (inline) {
+        // The same colour place the sheets open, right in the panel: nothing about colour is anywhere else
+        ColorPickerContent(
+            color.toColor(), { c -> onColor(c.toArgbLong(), "$keyPrefix-colour") }, documentColors(state), state = state, onVariable = onVariable,
+            onEyedropper = {
+                Haptics.play(Haptic.CLICK)
+                state.eyedropperRaw = false
+                state.eyedropper = if (picking) null else { c -> onColor((c and 0x00FFFFFF) or (color and 0xFF000000).let { if (it == 0L) 0xFF000000 else it }, "$keyPrefix-eyedropper") }
+            },
+            embedded = true,
+        )
+        return
+    }
     val ex = app.maket.ui.theme.isExpressive
     val eyedropper: @Composable () -> Unit = {
         // Eyedropper: pick any colour from the canvas
@@ -977,10 +991,8 @@ private fun PaintEditor(
             tail()
         }
     }
-    if (inline) InlineColorPicker(color, onColor, keyPrefix)
     val keepAlpha: (Long) -> Long = { c -> (c and 0x00FFFFFF) or (color and 0xFF000000).let { if (it == 0L) 0xFF000000 else it } }
     SwatchStrip(state, color, onPick = { c -> onColor(keepAlpha(c), "$keyPrefix-swatch") }, onCustom = onCustom)
-    if (inline) Box(Modifier.padding(horizontal = H)) { ColorLibraries(color) { c -> onColor(keepAlpha(c), "$keyPrefix-lib") } }
 }
 
 /**
@@ -1064,10 +1076,10 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
         // Each paint is its own card (M3 property sheet); several are numbered
         PropGroup {
         val many = n.fills.size > 1
-        val header = many || (f.type != FillType.SOLID && f.type != FillType.IMAGE)
+        val header = many || f.type != FillType.IMAGE
         fun removeFill() { state.updateSelected { nn -> nn.copy(fills = nn.fills.filterIndexed { j, _ -> j != i }) }; state.gradientIndex = -1 }
         if (header) PaintHeader(
-            state, i, n.fills.size, if (many) tr("Fill ${i + 1}", "Заливка ${i + 1}") else tr("Gradient", "Градиент"), f, f.visible,
+            state, i, n.fills.size, if (many) tr("Fill ${i + 1}", "Заливка ${i + 1}") else if (f.type == FillType.SOLID) tr("Fill", "Заливка") else tr("Gradient", "Градиент"), f, f.visible,
             onToggle = { updFill(null) { it.copy(visible = !it.visible) } },
             onUp = { state.updateSelected { nn -> nn.copy(fills = nn.fills.swapped(i, i + 1)) }; state.gradientIndex = i + 1 },
             onRemove = { removeFill() },
@@ -1108,6 +1120,7 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
                     onCustom = { pick(ColorTarget.FillAt(i)) },
                     controls = !header,
                     inline = i == 0,
+                    onVariable = { id -> state.bindFillVar(i, id) },
                 )
                 VarBindRow(state, f.varId, f.color) { id -> state.bindFillVar(i, id) }
             } else {
@@ -1147,15 +1160,16 @@ private fun StrokeBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit)
         // Paint: solid or any gradient, exactly like a fill (Figma)
         val paintType = s.paint?.type ?: FillType.SOLID
         val opts = paintTypes()
-        val header = n.strokes.size > 1 || paintType != FillType.SOLID
+        val header = true
         fun removeStroke() { state.updateSelected { nn -> nn.copy(strokes = nn.strokes.filterIndexed { j, _ -> j != i }) }; state.gradientIndex = -1 }
         if (header) PaintHeader(
-            state, i, n.strokes.size, if (n.strokes.size > 1) tr("Stroke ${i + 1}", "Обводка ${i + 1}") else tr("Gradient", "Градиент"),
+            state, i, n.strokes.size, if (n.strokes.size > 1) tr("Stroke ${i + 1}", "Обводка ${i + 1}") else tr("Stroke", "Обводка"),
             (s.paint ?: Fill(s.color)).copy(color = s.color), s.visible,
             onToggle = { updS(null) { it.copy(visible = !it.visible) } },
             onUp = { state.updateSelected { nn -> nn.copy(strokes = nn.strokes.swapped(i, i + 1)) }; state.gradientIndex = i + 1 },
             onRemove = { removeStroke() },
         )
+        SliderRow(tr("Weight", "Толщина"), s.width, 0f..48f, fieldRange = 0f..2000f) { v -> updS("stroke-width$i") { it.copy(width = v) } }
         app.maket.ui.components.ConnectedToggle(
             opts.map { it.second }, opts.indexOfFirst { it.first == paintType }.coerceAtLeast(0),
             { k ->
@@ -1180,6 +1194,7 @@ private fun StrokeBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit)
                 onCustom = { pick(ColorTarget.StrokeAt(i)) },
                 controls = !header,
                 inline = i == 0,
+                onVariable = { id -> state.bindStrokeVar(i, id) },
             )
             VarBindRow(state, s.varId, s.color) { id -> state.bindStrokeVar(i, id) }
         } else {
@@ -1192,7 +1207,6 @@ private fun StrokeBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit)
                 }
             }
         }
-        SliderRow(tr("Weight", "Толщина"), s.width, 0f..48f, fieldRange = 0f..2000f) { v -> updS("stroke-width$i") { it.copy(width = v) } }
         val open = n.type == NodeType.LINE || (n.type == NodeType.PATH && !n.closed)
         val text = n.type == NodeType.TEXT
         if (!open && !text) {

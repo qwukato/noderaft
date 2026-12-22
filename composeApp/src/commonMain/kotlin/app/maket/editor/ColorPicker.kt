@@ -201,8 +201,12 @@ fun ColorPickerContent(
     state: EditorState? = null,
     onVariable: ((String) -> Unit)? = null,
     onEyedropper: (() -> Unit)? = null,
+    /** Inside a property panel: a lower pad, so the canvas and the rest of the panel stay near. */
+    embedded: Boolean = false,
 ) {
     var hsv by remember { mutableStateOf(initial.toHsv()) }
+    // Follows undo, the eyedropper and other layers, without losing the hue of greys
+    LaunchedEffect(initial) { if (hsv.toColor().toArgbLong() != initial.toArgbLong()) hsv = initial.toHsv().let { if (it.s < 0.01f || it.v < 0.01f) it.copy(h = hsv.h) else it } }
     val onChangeLatest by rememberUpdatedState(onChange)
     fun update(n: Hsv) {
         hsv = n
@@ -210,14 +214,14 @@ fun ColorPickerContent(
     }
     val colors = MaterialTheme.colorScheme
     LaunchedEffect(Unit) { PaletteStore.ensure() }
-    Column(modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.padding(start = 16.dp, end = 16.dp, top = if (embedded) 0.dp else 8.dp, bottom = if (embedded) 4.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Saturation / value area
         val hueColor = Color.hsv(hsv.h.coerceIn(0f, 359.99f), 1f, 1f)
         val currentHsv by rememberUpdatedState(hsv)
         Canvas(
             Modifier
                 .fillMaxWidth()
-                .height(152.dp)
+                .height(if (embedded) 120.dp else 152.dp)
                 .clip(MaterialTheme.shapes.large)
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -263,6 +267,24 @@ fun ColorPickerContent(
         )
         // Value entry in one line; its name switches HEX → RGB → HSB
         var mode by remember { mutableStateOf(ColorHub.mode) }
+        val rest: @Composable androidx.compose.foundation.layout.RowScope.(Boolean) -> Unit = { narrow ->
+            NumberField(
+                label = "A",
+                value = (hsv.a * 100f).roundToInt().toFloat(),
+                onValue = { update(currentHsv.copy(a = it / 100f)) },
+                min = 0f, max = 100f, suffix = "%",
+                modifier = if (narrow) Modifier.weight(1f) else Modifier.width(if (mode == 0) 88.dp else 72.dp),
+            )
+            if (onEyedropper != null) app.maket.ui.components.Tip(app.maket.ui.tr("Take from the canvas", "Взять с холста")) {
+                androidx.compose.material3.FilledIconButton(onClick = onEyedropper, modifier = Modifier.size(44.dp)) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Colorize, app.maket.ui.tr("Eyedropper", "Пипетка"), Modifier.size(20.dp))
+                }
+            }
+        }
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // A narrow side panel gives the value its own line, so nothing in it is cut
+        val narrow = maxWidth < 316.dp
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.height(44.dp).width(48.dp).clip(MaterialTheme.shapes.medium).background(colors.secondaryContainer)
@@ -314,18 +336,10 @@ fun ColorPickerContent(
                     NumberField("B", (hsv.v * 100f).roundToInt().toFloat(), { update(currentHsv.copy(v = it / 100f)) }, Modifier.weight(1f), min = 0f, max = 100f)
                 }
             }
-            NumberField(
-                label = "A",
-                value = (hsv.a * 100f).roundToInt().toFloat(),
-                onValue = { update(currentHsv.copy(a = it / 100f)) },
-                min = 0f, max = 100f, suffix = "%",
-                modifier = Modifier.width(if (mode == 0) 88.dp else 72.dp),
-            )
-            if (onEyedropper != null) app.maket.ui.components.Tip(app.maket.ui.tr("Take from the canvas", "Взять с холста")) {
-                androidx.compose.material3.FilledIconButton(onClick = onEyedropper, modifier = Modifier.size(44.dp)) {
-                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Colorize, app.maket.ui.tr("Eyedropper", "Пипетка"), Modifier.size(20.dp))
-                }
-            }
+            if (!narrow) rest(false)
+        }
+        if (narrow) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { rest(true) }
+        }
         }
         // Tones of the current colour: one strip, dark to pale
         val now = hsv.toColor().toArgbLong()

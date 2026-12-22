@@ -1197,7 +1197,7 @@ private fun HomeRail(selected: Int, onSelect: (Int) -> Unit, onCreate: () -> Uni
         androidx.compose.material3.ExtendedFloatingActionButton(
             onClick = onCreate, expanded = open,
             icon = { Icon(Icons.Outlined.Add, null) }, text = { Text(tr("New design", "Новый дизайн"), maxLines = 1) },
-            containerColor = colors.primaryContainer,
+            containerColor = colors.primary, contentColor = colors.onPrimary,
         )
         Spacer(Modifier.height(20.dp))
         HomeDests.forEachIndexed { i, d ->
@@ -1266,8 +1266,8 @@ private fun HomeFab(
             // Expressive FAB menu: opening, it morphs into a round primary close button (shape, colour, icon turn)
             val open by androidx.compose.animation.core.animateFloatAsState(if (menuOpen) 1f else 0f, Motion.fastSpatial(), label = "fabm")
             val fold = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntSize>(dampingRatio = 1f, stiffness = 500f)
-            val bg by androidx.compose.animation.animateColorAsState(if (menuOpen) colors.primary else colors.primaryContainer, Motion.effects(), label = "fabbg")
-            val fg by androidx.compose.animation.animateColorAsState(if (menuOpen) colors.onPrimary else colors.onPrimaryContainer, Motion.effects(), label = "fabfg")
+            val bg by androidx.compose.animation.animateColorAsState(if (menuOpen || e) colors.primary else colors.primaryContainer, Motion.effects(), label = "fabbg")
+            val fg by androidx.compose.animation.animateColorAsState(if (menuOpen || e) colors.onPrimary else colors.onPrimaryContainer, Motion.effects(), label = "fabfg")
             val interaction = remember { MutableInteractionSource() }
             androidx.compose.material3.Surface(
                 onClick = onClick,
