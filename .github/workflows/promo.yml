@@ -18,6 +18,11 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg fonts-roboto
+      - name: Roboto as the system's font, as on Android
+        run: |
+          mkdir -p ~/.config/fontconfig
+          echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><match target="pattern"><edit name="family" mode="prepend" binding="strong"><string>Roboto</string></edit></match></fontconfig>' > ~/.config/fontconfig/fonts.conf
+          fc-cache -f; fc-match sans-serif
       - name: Film the app
         timeout-minutes: 40
         run: |

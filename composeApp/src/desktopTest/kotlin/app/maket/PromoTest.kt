@@ -170,9 +170,9 @@ class PromoTest {
         // Done, then the library
         f.glide(Offset(381f, 905f), 26); f.down(); f.up(); f.rest(24); f.down(); f.up(); f.rest(44)
         File(out, "editor_library.png").writeBytes(f.scene.render(f.t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
-        f.glide(Offset(214f, 840f), 16); f.down(); f.glide(Offset(224f, 560f), 26, down = true); f.up(); f.rest(30)
+        f.glide(Offset(200f, 534f), 20); f.down(); f.up(); f.rest(50)
         File(out, "editor_library2.png").writeBytes(f.scene.render(f.t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
-        f.glide(Offset(120f, 640f), 18); f.down(); f.up(); f.rest(60, hide = true)
+        f.glide(Offset(214f, 800f), 16); f.down(); f.glide(Offset(224f, 380f), 30, down = true); f.up(); f.rest(60, hide = true)
         File(out, "editor_added.png").writeBytes(f.scene.render(f.t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
     }) {
         val m = rememberTextMeasurer(cacheSize = 256)
@@ -288,7 +288,7 @@ class PromoTest {
         }
         val big = 318f * (1f + 0.06f * p)
         out += shape("cookie-9", "main", 270f, 462f, big, 0xFF7357E8)
-            .turn(20f * p * cos(sway * 1.1f).let { 0.6f + 0.4f * it }, 36f * p * sin(sway * 1.75f + 0.5f), 104f * p.coerceAtLeast(0f), 74f * p.coerceIn(0f, 1f), 0.5f * p.coerceIn(0f, 1f), 14f * sin(sway * 0.8f))
+            .turn(20f * p * cos(sway * 1.1f).let { 0.6f + 0.4f * it }, 360f * (1f - spring(t - 0.35f, 1f, 26f)).let { if (t < 0.35f) 0f else it } + 36f * p * sin(sway * 1.75f + 0.5f), 104f * p.coerceAtLeast(0f), 50f * p.coerceIn(0f, 1f), 0.5f * p.coerceIn(0f, 1f), 14f * sin(sway * 0.8f))
             .copy(effects = if (p > 0.02f) listOf(soft) else emptyList())
         out
     }
@@ -374,7 +374,7 @@ class PromoTest {
             Part("d", "p-switch", 440f, 350f, mapOf("checked" to "false", "icons" to "true")),
             Part("e", "p-slider", 40f, 424f, mapOf("size" to "l", "width" to "460", "value" to "30", "showIcon" to "true", "icon" to "WbSunny")),
             Part("f", "p-progress", 40f, 524f, mapOf("wavy" to "true", "thickness" to "8", "width" to "460", "value" to "24")),
-            Part("g", "p-toolbar", 92f, 584f, mapOf("count" to "4", "selected" to "1", "fab" to "true", "icon1" to "Home", "icon2" to "Event", "icon3" to "BarChart", "icon4" to "Settings")),
+            Part("g", "p-toolbar", 92f, 584f, mapOf("color" to "vibrant", "count" to "4", "selected" to "1", "fab" to "true", "icon1" to "Home", "icon2" to "Event", "icon3" to "BarChart", "icon4" to "Settings")),
         ),
         listOf(
             Go(0.75f, "d", 0f, "checked" to to("true")), Go(0.8f, "e", 0.9f, "value" to num(30, 82)), Go(0.7f, "f", 1.6f, "value" to num(24, 88)),
@@ -507,7 +507,7 @@ class PromoTest {
                             }
                         }
                     }
-                    device("pixel10pro", MockFinish.GRAPHITE, 1500f) { d, _ -> drawRect(Color.White, Offset.Zero, Size(d.w, d.h)) }
+                    device("pixel10pro", MockFinish.GRAPHITE, 1700f) { d, k -> one(app, at[2], d, k, Color(0xFFFFD8E4)) }
                     File(out, "phone_body.png").writeBytes(encodePng(DeviceSpec.of("pixel10pro")!!.let { renderMockup(it, MockFinish.GRAPHITE, 1700f / it.mockBounds().height) }))
                     File(out, "laptop_body.png").writeBytes(encodePng(DeviceSpec.of("macbookpro14")!!.let { renderMockup(it, MockFinish.SILVER, 1500f / it.mockBounds().width) }))
                     device("iphone17pro", MockFinish.SAND, 1200f) { d, k -> one(app, at[0], d, k, Color(0xFFFEF7FF)) }
