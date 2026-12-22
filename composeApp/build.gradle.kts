@@ -54,6 +54,7 @@ kotlin {
             baseName = "ComposeApp"
             isStatic = true
             binaryOption("bundleId", "io.github.qwukato.noderaft.kit")
+            if (project.hasProperty("profileLink")) freeCompilerArgs += "-Xprofile-phases"
         }
     }
 

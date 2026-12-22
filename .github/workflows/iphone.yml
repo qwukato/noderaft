@@ -34,9 +34,18 @@ jobs:
 
       - name: Memory for the linker
         run: |
+          # The Kotlin/Native compiler gets a process and most of the memory for itself: inside Gradle on a 7 GB Mac
+          # it spent its time swapping
+          GB=$(( $(sysctl -n hw.memsize) / 1073741824 )); echo "$GB GB, $(sysctl -n hw.ncpu) cores"
+          [ $GB -gt 10 ] && HEAP=9g || HEAP=4500m
           mkdir -p ~/.gradle
-          echo "org.gradle.jvmargs=-Xmx6g -XX:+UseParallelGC -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
-          sysctl -n hw.memsize hw.ncpu
+          cat >> ~/.gradle/gradle.properties <<EOF
+          org.gradle.jvmargs=-Xmx1500m -Dfile.encoding=UTF-8
+          kotlin.native.disableCompilerDaemon=true
+          kotlin.native.jvmArgs=-Xmx$HEAP
+          EOF
+          sed -i '' 's/^ *//' ~/.gradle/gradle.properties; cat ~/.gradle/gradle.properties
+          sudo mdutil -a -i off >/dev/null 2>&1 || true
 
       - uses: actions/cache@v4
         with:
@@ -80,9 +89,9 @@ jobs:
     strategy:
       # GitHub has few Macs and sometimes gives none within its 15 minutes: both kinds are asked, one is enough
       fail-fast: false
-      matrix: { os: [ macos-latest, macos-15 ] }
+      matrix: { os: [ macos-latest, macos-15-intel ] }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
@@ -95,9 +104,18 @@ jobs:
 
       - name: Memory for the linker
         run: |
+          # The Kotlin/Native compiler gets a process and most of the memory for itself: inside Gradle on a 7 GB Mac
+          # it spent its time swapping
+          GB=$(( $(sysctl -n hw.memsize) / 1073741824 )); echo "$GB GB, $(sysctl -n hw.ncpu) cores"
+          [ $GB -gt 10 ] && HEAP=9g || HEAP=4500m
           mkdir -p ~/.gradle
-          echo "org.gradle.jvmargs=-Xmx6g -XX:+UseParallelGC -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
-          sysctl -n hw.memsize hw.ncpu
+          cat >> ~/.gradle/gradle.properties <<EOF
+          org.gradle.jvmargs=-Xmx1500m -Dfile.encoding=UTF-8
+          kotlin.native.disableCompilerDaemon=true
+          kotlin.native.jvmArgs=-Xmx$HEAP
+          EOF
+          sed -i '' 's/^ *//' ~/.gradle/gradle.properties; cat ~/.gradle/gradle.properties
+          sudo mdutil -a -i off >/dev/null 2>&1 || true
 
       - uses: actions/cache@v4
         with:
@@ -111,11 +129,12 @@ jobs:
           xcodebuild -version
 
       - name: .ipa
-        timeout-minutes: 70
+        timeout-minutes: 100
         run: |
           chmod +x gradlew
           VER=$(grep '^appVersion=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
-          (while sleep 60; do date +%T; ps -Ao rss,pcpu,etime,comm | sort -rn | head -3; done) & W=$!
+          export ORG_GRADLE_PROJECT_profileLink=1
+          (while sleep 60; do date +%T; sysctl -n vm.swapusage; ps -Ao rss,pcpu,etime,comm | sort -rn | head -2; done) & W=$!
           time iosApp/package.sh "$VER"; E=$?; kill $W; exit $E
 
       - uses: actions/upload-artifact@v4
