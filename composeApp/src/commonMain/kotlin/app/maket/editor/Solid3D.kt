@@ -1091,25 +1091,32 @@ private class Mesh {
  * so a near hill covers the valley behind it.
  */
 private inline fun SolidView.quads(front: Boolean, bands: Iterable<Int>, f: (r: Int, i: Int) -> Unit) {
+    for (q in paintingOrder(front, bands.toList())) f(q / s.n, q % s.n)
+}
+
+private fun SolidView.paintingOrder(front: Boolean, list: List<Int>): List<Int> {
     val n = s.n
-    val list = bands.toList()
-    if (s.convex) { for (r in list) for (i in 0 until n) if (seen[r][i] == front) f(r, i) }
-    else {
-        fun hill(r: Int) = if (r < s.dome) 0 else if (r >= s.rings - 1 - s.dome) 1 else 2 + r
-        var k = 0
-        while (k < list.size) {
-            var e = k + 1
-            while (e < list.size && hill(list[e]) == hill(list[k])) e++
-            val land = hill(list[k]) < 2
-            val order = ArrayList<Int>()
-            for (b in k until e) for (i in 0 until n) if (seen[list[b]][i] == front) order += list[b] * n + i
-            val key = FloatArray(s.rings * n)
-            for (q in order) { val r = q / n; val i = q % n; val j = s.next[i]; key[q] = if (land) ground(r, i) + ground(r, j) + ground(r + 1, i) + ground(r + 1, j) else z[r][i] + z[r][j] + z[r + 1][i] + z[r + 1][j] }
-            order.sortBy { key[it] }
-            for (q in order) f(q / n, q % n)
-            k = e
+    val out = ArrayList<Int>()
+    fun hill(r: Int) = if (r < s.dome) 0 else if (r >= s.rings - 1 - s.dome) 1 else 2 + r
+    val key = if (s.convex) FloatArray(0) else FloatArray(s.rings * n)
+    var k = 0
+    while (k < list.size) {
+        var e = k + 1
+        while (e < list.size && hill(list[e]) == hill(list[k])) e++
+        val land = hill(list[k]) < 2
+        val part = ArrayList<Int>()
+        for (b in k until e) for (i in 0 until n) if (seen[list[b]][i] == front) part += list[b] * n + i
+        if (!s.convex) {
+            for (q in part) {
+                val r = q / n; val i = q % n; val j = s.next[i]
+                key[q] = if (land) ground(r, i) + ground(r, j) + ground(r + 1, i) + ground(r + 1, j) else z[r][i] + z[r][j] + z[r + 1][i] + z[r + 1][j]
+            }
+            part.sortBy { key[it] }
         }
+        out += part
+        k = e
     }
+    return out
 }
 
 private fun DrawScope.paintMesh(pos: List<Offset>, tex: List<Offset>, col: List<Color>, idx: List<Int>, shader: androidx.compose.ui.graphics.Shader?) = drawIntoCanvas {
