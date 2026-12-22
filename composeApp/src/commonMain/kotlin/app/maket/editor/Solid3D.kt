@@ -871,7 +871,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
                 bads.add(at.a[a]); bads.add(at.a[b]); bads.add(at.a[c]); bads.add(at.a[d])
                 // The grid replaces it, unless it reaches the outline, where the grid has no room: there it stays, under the rest
                 val shallow = min(min(min(ringD[r], limit[i]), min(ringD[r + 1], limit[i])), min(min(ringD[r], limit[j]), min(ringD[r + 1], limit[j])))
-                if (shallow > field.cell * 1.5f) continue
+                if (shallow > field.cell * 2.5f) continue
             }
             quad.add(a); quad.add(b); quad.add(c); quad.add(d); parts.add(part); spare.add(if (bad) 1 else 0)
         }

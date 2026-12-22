@@ -74,6 +74,8 @@ or fonts are included. One UI and Galaxy are trademarks of Samsung Electronics; 
   `MaterialShapes`, and are drawn with `androidx.graphics:graphics-shapes`. Copyright The Android Open Source
   Project, Apache License 2.0.
 - Material 3 motion and component tokens follow `androidx.compose.material3` 1.5.0 (Apache License 2.0).
+- Material icons in `composeApp/src/materialIcons` (from `androidx.compose.material:material-icons-extended`): Copyright
+  The Android Open Source Project, Apache License 2.0, unchanged
 - Material Symbols icons and their categories (fonts.google.com icon metadata): Copyright Google LLC, Apache
   License 2.0.
 

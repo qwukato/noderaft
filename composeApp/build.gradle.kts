@@ -70,7 +70,7 @@ kotlin {
     sourceSets {
         val desktopMain by getting
 
-        commonMain.configure { kotlin.srcDir(generateAppInfo) }
+        commonMain.configure { kotlin.srcDir(generateAppInfo); kotlin.srcDir("src/materialIcons/kotlin") }
         // Code for both JVM targets (Android and desktop), e.g. the Wi-Fi link between phone and computer
         androidMain.configure { kotlin.srcDir("src/jvmShared/kotlin") }
         desktopMain.kotlin.srcDir("src/jvmShared/kotlin")
@@ -87,7 +87,8 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.ui)
             implementation(compose.material3)
-            implementation(compose.materialIconsExtended)
+            // The basic icons; the rest of those the app uses are in src/materialIcons
+            implementation("org.jetbrains.compose.material:material-icons-core:1.7.3")
             // RoundedPolygon: the geometry behind the Material 3 Expressive shapes (Google's own definitions)
             // (1.1.0 for iPhone needs a newer Kotlin; the polygons themselves are the same in 1.0.1)
             implementation("androidx.graphics:graphics-shapes:1.0.1")
