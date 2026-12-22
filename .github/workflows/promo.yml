@@ -1,0 +1,35 @@
+name: Promo pictures
+on:
+  push:
+    branches: [ promo ]
+permissions:
+  contents: write
+concurrency:
+  group: promo
+  cancel-in-progress: true
+jobs:
+  promo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: which ffmpeg || (sudo apt-get update -q && sudo apt-get install -yq ffmpeg)
+      - name: Film the app
+        timeout-minutes: 40
+        run: |
+          chmod +x gradlew
+          ./gradlew :composeApp:desktopTest --tests "app.maket.PromoTest" --no-daemon
+      - name: Publish
+        if: always()
+        run: |
+          if [ -d composeApp/build/promo ]; then
+            cd composeApp/build/promo
+            git init -q -b promo-shots
+            git add -A
+            git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Promo shots for ${{ github.sha }}"
+            git push -fq https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }} promo-shots
+          fi
