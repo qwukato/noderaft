@@ -406,7 +406,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     // "Auto": the device whose screen is the size of the first screen (an iPhone frame plays in an iPhone)
     val device = app.maket.model.PlayDevice.of(state.page.protoDevice) ?: if (state.page.protoDevice == app.maket.model.PlayDevice.AUTO)
         setup.second.firstOrNull { it.id == setup.third }?.let { app.maket.model.PlayDevice.matching(it.w, it.h, it.name) } else null
-    fun viewH(f: Node) = if (device != null && f.parentId == null) f.w * device.aspect else f.h
+    fun viewH(f: Node) = if (device != null && f.parentId == null) f.w * device.h / device.w else f.h
     val flows = remember(state.pageId) { state.liveFlows().filter { f -> setup.second.any { it.id == f.frameId } } }
     var nodes by remember { mutableStateOf(setup.first) }
     val nodesNow = rememberUpdatedState(nodes)

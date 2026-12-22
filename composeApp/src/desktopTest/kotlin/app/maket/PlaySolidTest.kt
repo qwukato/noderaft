@@ -89,6 +89,50 @@ class PlaySolidTest {
         return out
     }
 
+    /** Google's shapes as thick bodies: lobes and valleys, rounded as far as it goes, plain, glossy and of glass. */
+    private fun shapes(glass: Boolean): List<Node> {
+        val out = mutableListOf<Node>()
+        val ids = listOf("cookie-4", "cookie-6", "cookie-9", "cookie-12", "flower", "clover-4", "clover-8", "soft-burst", "sunny", "puffy", "heart", "ghostish", "boom", "arrow", "pixel-circle", "gem")
+        ids.forEachIndexed { k, id ->
+            val x = 50f + (k % 4) * 340f; val y = 50f + (k / 4) * 330f
+            if (glass) out += listOf(
+                Node("a$id", NodeType.RECT, "", null, x - 20f, y + 40f, 280f, 34f, cornerRadius = 17f, fills = listOf(Fill(0xFFFF5252))),
+                Node("b$id", NodeType.RECT, "", null, x - 20f, y + 110f, 280f, 34f, cornerRadius = 17f, fills = listOf(Fill(0xFF448AFF))),
+                Node("c$id", NodeType.RECT, "", null, x + 90f, y - 20f, 34f, 270f, cornerRadius = 17f, fills = listOf(Fill(0xFFFFB300))),
+            )
+            val n = app.maket.editor.ExpressiveShapes.first { it.key == id }.build(230f).copy(id = id, x = x, y = y)
+            val t = if (k % 2 == 0) n.turned(24f, -28f, 80f, 40f, 0.7f) else n.turned(-18f, 34f, 90f, 200f, 0.5f)
+            out += if (glass) t.copy(fills = listOf(Fill(0x14FFFFFF)), effects = listOf(Effect(EffectType.GLASS, blur = 0.5f, refraction = 90f, light = 100f), shadow)) else t.copy(fills = listOf(if (k % 3 == 0) grad(0xFF6750A4, 0xFFFF8A65) else Fill(0xFF8E7CF0)))
+        }
+        return out
+    }
+
+    @Test
+    fun shapesLook() {
+        val dir = File("build/screenshots").apply { mkdirs() }
+        for (glass in listOf(false, true)) {
+            val nodes = shapes(glass)
+            val scene = ImageComposeScene(1400, 1380, Density(1f)) {
+                MaketTheme(mode = ThemeMode.LIGHT) {
+                    val m = rememberTextMeasurer(cacheSize = 64)
+                    val cache = ImageCache()
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawRect(Color(0xFFECE6F0))
+                        val tree = buildTree(nodes)
+                        drawNodes(tree[null].orEmpty(), tree, RenderEnv(m, emptyMap(), cache, pixelScale = 1f, background = Color(0xFFECE6F0)))
+                    }
+                }
+            }
+            try {
+                val began = System.nanoTime()
+                scene.render(0L).close()
+                val first = (System.nanoTime() - began) / 1_000_000f
+                File(dir, "shapes_${if (glass) "glass" else "solid"}.txt").writeText("16 shapes built and drawn: $first ms\n")
+                File(dir, "shapes_${if (glass) "glass" else "solid"}.png").writeBytes(scene.render(16_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            } finally { scene.close() }
+        }
+    }
+
     @Test
     fun solidsLook() {
         val dir = File("build/screenshots").apply { mkdirs() }
