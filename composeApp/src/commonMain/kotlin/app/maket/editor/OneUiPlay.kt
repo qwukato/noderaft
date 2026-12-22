@@ -82,7 +82,7 @@ internal fun ouiLook(nodes: List<Node>, root: Node, t: IosTouch, press: Float, p
     return when (t.kind) {
         IosKind.DIM, IosKind.STEPPER -> {
             val g = target ?: return nodes
-            val k = 1f - (if (g.w > 240f) 0.02f else 0.05f) * press.coerceIn(-0.4f, 1f)
+            val k = 1f - (if (g.w > 240f) 0.015f else 0.03f) * press.coerceIn(-0.4f, 1f)
             nodes.swell(g.id, k, k, k, Offset.Zero).map { if (it.id == g.id && (it.cornerRadius > 0f || it.fills.isNotEmpty())) wash(it) else it }
         }
         IosKind.HIGHLIGHT -> nodes.map { if (it.id == t.target) wash(it) else it }
@@ -94,7 +94,7 @@ internal fun ouiLook(nodes: List<Node>, root: Node, t: IosTouch, press: Float, p
             val knob = target ?: return nodes
             val c = iosProps(root).oui()
             val inset = (root.h - knob.h) / 2f
-            // The knob stretches a touch while held and slides with the finger
+            // The knob stretches to 26 dp while held and slides with the finger
             val w = knob.w + 4f * pin
             val x = root.x + inset + pos.coerceIn(-0.05f, 1.05f) * (root.w - inset * 2f - w)
             nodes.map {
@@ -107,7 +107,7 @@ internal fun ouiLook(nodes: List<Node>, root: Node, t: IosTouch, press: Float, p
         }
         IosKind.SLIDER -> {
             val h = target ?: return nodes
-            val k = 1f + 0.18f * press.coerceIn(-0.2f, 1.2f)
+            val k = 1f + 0.12f * press.coerceIn(-0.2f, 1.2f)
             nodes.swell(h.id, k, k, k, Offset.Zero)
         }
         IosKind.LENS -> {

@@ -60,7 +60,7 @@ fun EditorState.insertLibraryItem(item: LibItem) {
     val p = item.param
     if (p != null) insertNodes(p.build(Offset.Zero, item.startProps()).let { b -> b.withParts(b.first { r -> b.none { it.id == r.parentId } }.id) }, libKey = p.id, libProps = item.startProps())
     // The iPhone screen is a plain frame (it resizes by its constraints), not a component
-    else insertNodes(item.build(Offset.Zero), libKey = item.key.takeUnless { it == "ios-screen" || it == "oui-screen" })
+    else insertNodes(item.build(Offset.Zero), libKey = item.key.takeUnless { it == "ios-screen" || it.startsWith("oui-screen") })
     toast(tr("${item.title()} added", "Добавлено: ${item.title()}"))
 }
 

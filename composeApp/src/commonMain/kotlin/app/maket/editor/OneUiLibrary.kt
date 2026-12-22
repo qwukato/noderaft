@@ -25,33 +25,43 @@ import kotlin.math.roundToInt
 
 // ================================================================================================
 // One UI components (Samsung Galaxy), drawn from scratch for a 412 dp wide phone: rounded focus blocks on a grey page,
-// big reachable titles, floating pill bars at the bottom. The accent colours are the ones Samsung's public One UI
-// design guidelines name (#0381FE, #0072DE, #3E91FF). Not made or endorsed by Samsung; no Samsung artwork is used.
+// big reachable titles, floating pill bars at the bottom. Colours, sizes, corners and text styles follow the values of
+// Samsung's own support library (SESL) as the open-source ports of One UI document them; the bars, quick panel and
+// player follow One UI 9. Icons are the basic pack (Phosphor, MIT). Not made or endorsed by Samsung; none of its
+// artwork, icons or fonts are included.
 // Everything interactive is a configurable component, so Play mode can press, drag and pick in it (OneUiPlay.kt).
 // ================================================================================================
 
+/** The orange of One UI badges. */
+private const val OUI_BADGE = 0xFFEF5E16L
+
 /** One UI colours in light or dark. */
 internal class Oui(val dark: Boolean, accent: String?) {
-    val bg = if (dark) 0xFF010102L else 0xFFF2F2F6L
-    val card = if (dark) 0xFF17171AL else 0xFFFCFCFFL
-    val text = if (dark) 0xFFFAFAFFL else 0xFF010102L
-    val sub = if (dark) 0xFF9A9AA0L else 0xFF7C7C82L
-    val hint = if (dark) 0xFF6C6C72L else 0xFFA3A3A9L
-    val divider = if (dark) 0xFF2E2E33L else 0xFFE4E4E8L
-    val control = if (dark) 0xFF2E2E33L else 0xFFE6E6EBL
-    val controlStrong = if (dark) 0xFF47474DL else 0xFFC9C9CFL
+    val bg = if (dark) 0xFF010101L else 0xFFF6F6F6L
+    val card = if (dark) 0xFF171717L else 0xFFFCFCFCL
+    val text = if (dark) 0xFFFAFAFAL else 0xFF010101L
+    val sub = if (dark) 0xFFA8A9A9L else 0xFF858585L
+    val hint = if (dark) 0xFF6E6E6EL else 0xFFA6A6A6L
+    /** Small headings over a block. */
+    val heading = if (dark) 0xFF999999L else 0xFF8C8C8CL
+    val divider = if (dark) 0x26FFFFFFL else 0x14000000L
+    val control = if (dark) 0xFF2E2E2EL else 0xFFE8E8E8L
+    /** A switch that is off, an empty check. */
+    val controlStrong = if (dark) 0xFF666660L else 0xFF999999L
+    /** The part of a slider still ahead. */
+    val rail = if (dark) 0xFF4F4F4FL else 0xFFCACACAL
     /** Floating bars and buttons over content: nearly solid, a little of what's behind comes through. */
-    val float = if (dark) 0xE6242428L else 0xEBFFFFFFL
-    val pop = if (dark) 0xFF252529L else 0xFFFCFCFFL
-    val selected = if (dark) 0xFF3A3A40L else 0xFFE9E9EEL
-    val white = 0xFFFFFFFFL
-    val error = if (dark) 0xFFFF6B5EL else 0xFFE0382BL
+    val float = if (dark) 0xE6252525L else 0xEBFFFFFFL
+    val pop = if (dark) 0xFF252525L else 0xFFFAFAFAL
+    val selected = if (dark) 0xFF3D3D3DL else 0xFFE9E9E9L
+    val white = 0xFFFAFAFAL
+    val error = if (dark) 0xFFF76F68L else 0xFFDB332AL
 
     /** Sliders, tabs, icons, links. */
     val accent: Long = when (accent) {
-        "green" -> if (dark) 0xFF30C97BL else 0xFF0FAF60L
-        "orange" -> if (dark) 0xFFFF9A4DL else 0xFFF27A1AL
-        "red" -> if (dark) 0xFFFF6B5EL else 0xFFE0382BL
+        "green" -> if (dark) 0xFF5AD69EL else 0xFF14A866L
+        "orange" -> if (dark) 0xFFF6874FL else 0xFFEF5E16L
+        "red" -> if (dark) 0xFFF76F68L else 0xFFDB332AL
         "purple" -> if (dark) 0xFFA48BFFL else 0xFF7A5AF5L
         "mono" -> text
         else -> if (dark) 0xFF3E91FFL else 0xFF0381FEL
@@ -59,8 +69,8 @@ internal class Oui(val dark: Boolean, accent: String?) {
     /** Contained buttons. */
     val button: Long = when (accent) { null, "", "blue" -> if (dark) 0xFF3E91FFL else 0xFF0072DEL; else -> this.accent }
     /** Switches and check marks when on. */
-    val on: Long = when (accent) { null, "", "blue" -> 0xFF3E91FFL; else -> this.accent }
-    val onAccent = if (accent == "mono" && dark) 0xFF010102L else white
+    val on: Long = when (accent) { null, "", "blue" -> if (dark) 0xFF3E91FFL else 0xFF0381FEL; else -> this.accent }
+    val onAccent = if (accent == "mono" && dark) 0xFF010101L else white
 }
 
 internal fun Map<String, String>.oui() = Oui(this["appearance"] == "dark", this["accent"])
@@ -101,7 +111,7 @@ private fun B.oText(
 ), x, y, parent)
 
 private fun B.oIcon(name: String?, parent: String?, color: Long, size: Float = 24f, x: Float = 0f, y: Float = 0f, filled: Boolean = false): String {
-    val v = (BundledIcons.firstOrNull { it.name == name } ?: BundledIcons.first { it.name == "Star" }).vector(if (filled) 1 else 0)
+    val v = basicIconByName(name, filled) ?: basicIconByName("Star", filled)!!
     return icon(v, x, y, parent, color, size)
 }
 
@@ -139,23 +149,23 @@ private fun oui(
 
 // ------------------------------------------------------------------ controls
 
-/** The switch: a 48 × 28 pill with a 22 dp knob. */
+/** The switch: a 46 × 26 track with a 22 dp knob, 2 dp in. */
 private fun B.oSwitch(x: Float, y: Float, parent: String?, on: Boolean, c: Oui, name: String = "Switch"): String {
-    val f = frame(name, x, y, 48f, 28f, parent, fill = if (on) c.on else c.controlStrong, radius = 14f)
+    val f = frame(name, x, y, 46f, 26f, parent, fill = if (on) c.on else c.controlStrong, radius = 13f)
     node(Node(newId(), NodeType.ELLIPSE, "Knob", null, 0f, 0f, 22f, 22f, fills = listOf(Fill(c.white)),
-        effects = listOf(Effect(EffectType.DROP_SHADOW, color = 0x1F000000L, y = 1f, blur = 3f))), if (on) 23f else 3f, 3f, f)
+        effects = listOf(Effect(EffectType.DROP_SHADOW, color = 0x40000000L, y = 1f, blur = 2f))), if (on) 22f else 2f, 2f, f)
     return f
 }
 
 private fun B.oCheck(parent: String?, on: Boolean, c: Oui): String {
-    val f = oCell("Check", 0f, 0f, 22f, 22f, parent, fill = if (on) c.on else null, radius = 11f, stroke = if (on) null else StrokeStyle(c.controlStrong, 2f, align = 1))
-    if (on) oIcon("Check", f, c.white, 16f)
+    val f = oCell("Check", 0f, 0f, 20f, 20f, parent, fill = if (on) c.on else null, radius = 10f, stroke = if (on) null else StrokeStyle(c.controlStrong, 2f, align = 1))
+    if (on) oIcon("Check", f, c.white, 14f)
     return f
 }
 
 private fun B.oRadio(parent: String?, on: Boolean, c: Oui): String {
-    val f = frame("Radio", 0f, 0f, 22f, 22f, parent, radius = 11f, stroke = StrokeStyle(if (on) c.on else c.controlStrong, 2f, align = 1))
-    if (on) dot("Centre", 5f, 5f, 12f, f, c.on)
+    val f = frame("Radio", 0f, 0f, 20f, 20f, parent, radius = 10f, stroke = StrokeStyle(if (on) c.on else c.controlStrong, 2f, align = 1))
+    if (on) dot("Centre", 5f, 5f, 10f, f, c.on)
     return f
 }
 
@@ -171,15 +181,15 @@ val OneButton = oui(
 ) { v ->
     val c = v.oui()
     val size = v["size"]
-    val h = v["_h"]?.toFloatOrNull()?.coerceAtLeast(24f) ?: when (size) { "small" -> 28f; "large" -> 48f; else -> 36f }
+    val h = v["_h"]?.toFloatOrNull()?.coerceAtLeast(24f) ?: when (size) { "small" -> 28f; "large" -> 44f; else -> 36f }
     val fs = when (size) { "small" -> 13f; "large" -> 17f; else -> 15f }
-    val pad = when (size) { "small" -> 12f; "large" -> 28f; else -> 18f }
+    val pad = when (size) { "small" -> 12f; "large" -> 24f; else -> 16.5f }
     val (bg, fg) = when (v["style"]) { "gray" -> c.control to c.text; "flat" -> null to (if (v["accent"] == "mono") c.text else c.accent); else -> c.button to c.onAccent }
     val w = v["_w"]?.toFloatOrNull()
     val f = frame(tr("Button", "Кнопка"), 0f, 0f, w ?: 10f, h, fill = bg, radius = h / 2f,
         layout = oRow(6f, pad, LayoutAlign.CENTER).let { if (w == null) it.copy(hugW = true, hugH = false) else it })
     if (v.obool("showIcon")) oIcon(v["icon"], f, fg, fs + 5f)
-    oText("Label", v["label"].orEmpty().ifBlank { "Button" }, f, fs, 600, fg)
+    oText("Label", v["label"].orEmpty().ifBlank { "Button" }, f, fs, if (size == "large") 700 else 600, fg)
     if (v.obool("disabled")) nodes[0] = nodes[0].copy(opacity = 0.4f)
 }
 
@@ -198,7 +208,7 @@ val OneIconButton = oui(
     val (bg, fg) = when (v["style"]) { "filled" -> c.button to c.onAccent; "plain" -> null to c.text; else -> c.float to c.text }
     val f = oCell(tr("Button", "Кнопка"), 0f, 0f, d, d, null, fill = bg, radius = d / 2f, effects = when (v["style"]) { "plain" -> emptyList(); "filled" -> floatShadow; else -> floatFx })
     oIcon(v["icon"], f, fg, 24f * d / d0)
-    if (v.obool("badge")) { dot("Badge", d * 0.68f, d * 0.2f, 7f, f, 0xFFF25A2AL); absolute(nodes.last().id) }
+    if (v.obool("badge")) { dot("Badge", d * 0.68f, d * 0.2f, 7f, f, OUI_BADGE); absolute(nodes.last().id) }
 }
 
 val OneSwitch = oui(
@@ -231,7 +241,8 @@ val OneSlider = oui(
     val w = v.owide(340f, 80f)
     var k = v.onum("value", 45f).coerceIn(0f, 100f) / 100f
     if (v["style"] == "thick") {
-        val h = 56f
+        // One UI 9: thicker, no outline, the icon rides at the start
+        val h = 60f
         val f = frame(tr("Slider", "Слайдер"), 0f, 0f, w, h, fill = c.control, radius = h / 2f, clip = true)
         val fw = max(h, w * k)
         node(Node(newId(), NodeType.RECT, "Fill", null, 0f, 0f, fw, h, cornerRadius = h / 2f, fills = listOf(Fill(c.accent))), 0f, 0f, f)
@@ -241,13 +252,13 @@ val OneSlider = oui(
         val n = v.oint("steps", 5).coerceIn(2, 10)
         if (v["style"] == "level") k = (k * n).roundToInt() / n.toFloat()
         val f = frame(tr("Slider", "Слайдер"), 0f, 0f, w, 32f)
-        val th = 22f
+        val th = 18f
         val x = k * (w - th)
-        rect("Track", 0f, 13f, w, 6f, f, c.controlStrong, 3f)
-        rect("Fill", 0f, 13f, max(6f, x + th / 2f), 6f, f, c.accent, 3f)
-        if (v["style"] == "level") for (i in 0..n) dot("Tick", th / 2f + (w - th) * i / n - 2f, 14f, 4f, f, if (i <= k * n) c.white else c.sub)
-        node(Node(newId(), NodeType.ELLIPSE, "Handle", null, 0f, 0f, th, th, fills = listOf(Fill(c.accent)), strokes = listOf(StrokeStyle(c.white, 3f, align = 1)),
-            effects = listOf(Effect(EffectType.DROP_SHADOW, color = 0x33000000L, y = 1f, blur = 4f))), x, 5f, f)
+        rect("Track", 0f, 14f, w, 4f, f, c.rail, 2f)
+        rect("Fill", 0f, 14f, max(4f, x + th / 2f), 4f, f, c.accent, 2f)
+        if (v["style"] == "level") for (i in 0..n) dot("Tick", th / 2f + (w - th) * i / n - 3.5f, 12.5f, 7f, f, if (i <= k * n) c.accent else c.rail)
+        node(Node(newId(), NodeType.ELLIPSE, "Handle", null, 0f, 0f, th, th, fills = listOf(Fill(c.accent)),
+            effects = listOf(Effect(EffectType.DROP_SHADOW, color = 0x2E000000L, y = 1f, blur = 3f))), x, 7f, f)
     }
 }
 
@@ -264,13 +275,13 @@ val OneProgress = oui(
     val k = v.onum("value", 60f).coerceIn(0f, 100f) / 100f
     if (v["type"] == "bar") {
         val w = v.owide(340f, 20f)
-        val f = frame(tr("Progress", "Прогресс"), 0f, 0f, w, 6f, fill = c.control, radius = 3f, clip = true)
-        rect("Fill", 0f, 0f, max(6f, w * k), 6f, f, c.accent, 3f)
+        val f = frame(tr("Progress", "Прогресс"), 0f, 0f, w, 4f, fill = c.rail, radius = 2f, clip = true)
+        rect("Fill", 0f, 0f, max(4f, w * k), 4f, f, c.accent, 2f)
     } else {
         val d = v["_w"]?.toFloatOrNull()?.coerceAtLeast(12f) ?: 48f
         val f = frame(tr("Progress", "Прогресс"), 0f, 0f, d, d)
         fun arc(name: String, col: Long, from: Float, sweep: Float) =
-            node(Node(newId(), NodeType.ELLIPSE, name, null, 0f, 0f, d, d, fills = listOf(Fill(col)), arcStart = from, arcSweep = sweep, arcRatio = 0.8f), 0f, 0f, f)
+            node(Node(newId(), NodeType.ELLIPSE, name, null, 0f, 0f, d, d, fills = listOf(Fill(col)), arcStart = from, arcSweep = sweep, arcRatio = 0.84f), 0f, 0f, f)
         arc("Track", c.control, 0f, 360f)
         arc("Arc", c.accent, -90f, if (v["type"] == "spinner") 100f else (360f * k).coerceIn(4f, 360f))
     }
@@ -350,18 +361,18 @@ val OneTabBar = oui(
     items.forEachIndexed { i, s ->
         val on = i == sel
         val col = if (on) (if (v["accent"] == "blue" || v["accent"] == null) c.text else c.accent) else c.sub
-        val tab = frame("Tab", 4f + i * iw, 4f, iw, h - 8f, bar, layout = oCol(2f, align = LayoutAlign.CENTER, justify = LayoutAlign.CENTER))
-        if (v["content"] != "text") oIcon(v["icon${i + 1}"], tab, col, if (both) 22f else 24f, filled = on)
+        val tab = frame("Tab", 4f + i * iw, 4f, iw, h - 8f, bar, layout = oCol(1f, align = LayoutAlign.CENTER, justify = LayoutAlign.CENTER))
+        if (v["content"] != "text") oIcon(v["icon${i + 1}"], tab, col, 24f, filled = on)
         if (v["content"] != "icon") {
-            val fs = if (both) 11f else 14f
-            oText("Label", oFit(s, iw - 8f, fs), tab, fs, if (on) 700 else 500, col, width = iw - 6f, align = TextAlignment.CENTER)
+            val fs = if (both) 12f else 15f
+            oText("Label", oFit(s, iw - 8f, fs), tab, fs, if (on) 700 else 600, col, width = iw - 6f, align = TextAlignment.CENTER)
         }
         val b = badges.getOrNull(i).orEmpty()
         if (b.isNotEmpty()) {
             val dot = b == "•" || b == "."
             val w = if (dot) 8f else max(16f, 8f + b.length * 7f)
-            val bc = oCell("Badge", 4f + i * iw + iw / 2f + 6f, if (dot) 9f else 5f, w, if (dot) 8f else 16f, bar, fill = 0xFFF25A2AL, radius = 8f)
-            if (!dot) oText("Count", b, bc, 11f, 700, c.white)
+            val bc = oCell("Badge", 4f + i * iw + iw / 2f + 6f, if (dot) 9f else 5f, w, if (dot) 8f else 16f, bar, fill = OUI_BADGE, radius = 8f)
+            if (!dot) oText("Count", b, bc, 10f, 700, c.white)
         }
     }
     if (side) {
@@ -414,8 +425,8 @@ val OneAppBar = oui(
     if (big) {
         // The viewing area: the title in the middle of the upper part, out of the thumb's way
         val box = frame("Header", 24f, 0f, sw - 48f, head, f, layout = oCol(6f, align = LayoutAlign.CENTER, justify = LayoutAlign.CENTER))
-        oText("Title", title, box, 36f, 300, c.text, width = sw - 48f, align = TextAlignment.CENTER)
-        if (sub.isNotBlank()) oText("Subtitle", sub, box, 15f, 400, c.sub, width = sw - 48f, align = TextAlignment.CENTER)
+        oText("Title", title, box, 34f, 600, c.text, width = sw - 48f, align = TextAlignment.CENTER)
+        if (sub.isNotBlank()) oText("Subtitle", sub, box, 14f, 400, c.sub, width = sw - 48f, align = TextAlignment.CENTER)
     }
     if (back) {
         val b = oCell("Back", 16f, head + 10f, 44f, 44f, f, fill = c.float, radius = 22f, effects = floatFx)
@@ -431,7 +442,7 @@ val OneAppBar = oui(
         val x = if (back) 72f else 24f
         val tw = (sw - x - 28f - na * 44f).coerceAtLeast(40f)
         val box = frame("Header", x, 0f, tw, 64f, f, layout = oCol(1f, justify = LayoutAlign.CENTER))
-        oText("Title", oFit(title, tw, 21f), box, 21f, 700, c.text, width = tw)
+        oText("Title", oFit(title, tw, 18f), box, 18f, 700, c.text, width = tw)
         if (sub.isNotBlank()) oText("Subtitle", oFit(sub, tw, 13f), box, 13f, 400, c.sub, width = tw)
     }
 }
@@ -455,8 +466,8 @@ val OneBottomBar = oui(
     val bar = frame("Bar", (sw - bw) / 2f, 0f, bw, 60f, f, fill = c.float, radius = 30f, effects = floatFx)
     items.forEachIndexed { i, s ->
         val a = frame("Action", 4f + i * iw, 4f, iw, 52f, bar, radius = 26f, layout = oCol(2f, align = LayoutAlign.CENTER, justify = LayoutAlign.CENTER))
-        oIcon(v["icon${i + 1}"], a, c.text, 22f)
-        if (s.isNotEmpty()) oText("Label", oFit(s, iw - 6f, 11f), a, 11f, 500, c.text, width = iw - 4f, align = TextAlignment.CENTER)
+        oIcon(v["icon${i + 1}"], a, c.text, 24f)
+        if (s.isNotEmpty()) oText("Label", oFit(s, iw - 6f, 12f), a, 12f, 600, c.text, width = iw - 4f, align = TextAlignment.CENTER)
     }
 }
 
@@ -541,14 +552,14 @@ val OneList = oui(
     val w = sw - 20f
     val root = frame(tr("List", "Список"), 0f, 0f, sw, 10f, layout = oCol(0f, 10f, 0f, hugH = true))
     if (v["header"].orEmpty().isNotBlank()) {
-        val hc = oCell("Header", 0f, 0f, w, 36f, root, justify = LayoutAlign.START, padH = 24f)
-        oText("Label", v["header"].orEmpty(), hc, 14f, 700, c.sub, width = w - 48f)
+        val hc = oCell("Header", 0f, 0f, w, 38f, root, justify = LayoutAlign.START, padH = 24f)
+        oText("Label", v["header"].orEmpty(), hc, 13f, 700, c.heading, width = w - 48f)
     }
-    val block = frame("Section", 0f, 0f, w, 10f, root, fill = c.card, radius = 28f, clip = true, layout = oCol(hugH = true))
+    val block = frame("Section", 0f, 0f, w, 10f, root, fill = c.card, radius = 26f, clip = true, layout = oCol(hugH = true))
     items.forEachIndexed { i, s ->
         val d = details.getOrNull(i).orEmpty()
-        val h = if (d.isNotEmpty()) 72f else 60f
-        val row = frame("Row", 0f, 0f, w, h, block, layout = oRow(16f, 20f))
+        val h = if (d.isNotEmpty()) 70f else 56f
+        val row = frame("Row", 0f, 0f, w, h, block, layout = oRow(16f, 24f))
         if (icons) {
             val look = rowLooks[i % rowLooks.size]
             val ic = oCell("Icon", 0f, 0f, 32f, 32f, row, fill = look.color, radius = 11f)
@@ -556,14 +567,14 @@ val OneList = oui(
         }
         if (acc == "radio") oRadio(row, i == sel, c)
         if (acc == "check") oCheck(row, on.getOrElse(i) { false }, c)
-        val tw = w - 40f - (if (icons) 48f else if (lead) 38f else 0f) - (if (acc == "switch") 64f else 0f)
+        val tw = w - 48f - (if (icons) 48f else if (lead) 36f else 0f) - (if (acc == "switch") 62f else 0f)
         val texts = frame("Texts", 0f, 0f, tw, h, row, layout = oCol(2f, justify = LayoutAlign.CENTER))
-        oText("Title", oFit(s, tw, 17f), texts, 17f, if (acc == "radio" && i == sel) 700 else 500, if (acc == "radio" && i == sel) c.accent else c.text, width = tw)
-        if (d.isNotEmpty()) oText("Detail", oFit(d, tw, 13.5f), texts, 13.5f, 400, if (acc == "switch" && on.getOrElse(i) { false }) c.accent else c.sub, width = tw)
+        oText("Title", oFit(s, tw, 17f), texts, 17f, if (acc == "radio" && i == sel) 700 else 400, if (acc == "radio" && i == sel) c.accent else c.text, width = tw)
+        if (d.isNotEmpty()) oText("Detail", oFit(d, tw, 14f), texts, 14f, 400, if (acc == "switch" && on.getOrElse(i) { false }) c.accent else c.sub, width = tw)
         if (acc == "switch") oSwitch(0f, 0f, row, on.getOrElse(i) { false }, c)
         if (i < items.lastIndex) {
-            val sx = if (icons) 68f else if (lead) 58f else 20f
-            absolute(rect("Separator", sx, h - 1f, w - sx - 20f, 1f, row, c.divider))
+            val sx = if (icons) 72f else if (lead) 60f else 24f
+            absolute(rect("Separator", sx, h - 1f, w - sx - 24f, 1f, row, c.divider))
         }
     }
 }
@@ -576,8 +587,8 @@ val OneMasterSwitch = oui(
     val c = v.oui()
     val w = v.owide(392f, 140f)
     val on = v.obool("on")
-    val f = frame(tr("Main switch", "Главный переключатель"), 0f, 0f, w, 56f, fill = if (on) (if (c.dark) 0xFF1D3A63L else 0xFFDCEBFFL) else c.card, radius = 28f, layout = oRow(12f, 20f))
-    oText("Label", if (on) v["label"].orEmpty() else v["title"].orEmpty(), f, 18f, 700, if (on) c.accent else c.text, width = w - 40f - 60f)
+    val f = frame(tr("Main switch", "Главный переключатель"), 0f, 0f, w, 64f, fill = if (on) (if (c.dark) 0xFF1D3A63L else 0xFFDCEBFFL) else c.card, radius = 26f, layout = oRow(12f, 24f))
+    oText("Label", if (on) v["label"].orEmpty() else v["title"].orEmpty(), f, 18f, 700, if (on) c.accent else c.text, width = w - 48f - 58f)
     oSwitch(0f, 0f, f, on, c)
 }
 
@@ -589,8 +600,8 @@ val OneTipCard = oui(
     val c = v.oui()
     val w = v.owide(392f, 180f)
     val close = v.obool("close")
-    val f = frame(tr("Suggestion card", "Карточка-совет"), 0f, 0f, w, 10f, fill = c.card, radius = 28f, layout = oCol(6f, 24f, 20f, hugH = true))
-    oText("Title", v["title"].orEmpty(), f, 17f, 700, c.text, width = w - 48f - if (close) 36f else 0f)
+    val f = frame(tr("Suggestion card", "Карточка-совет"), 0f, 0f, w, 10f, fill = c.card, radius = 26f, layout = oCol(6f, 24f, 20f, hugH = true))
+    oText("Title", v["title"].orEmpty(), f, 19f, 700, c.text, width = w - 48f - if (close) 36f else 0f)
     oText("Body", v["body"].orEmpty(), f, 14f, 400, c.sub, width = w - 48f)
     if (v["label"].orEmpty().isNotBlank()) {
         frame("Gap", 0f, 0f, 1f, 4f, f)
@@ -640,23 +651,28 @@ val OneDialog = oui(
     "oui-dialog", t("One UI dialog", "Диалог One UI"),
     listOf(
         TextProp("title", t("Title", "Заголовок")), TextProp("body", t("Text", "Текст")), TextProp("items", t("Buttons (comma separated, up to 3)", "Кнопки (через запятую, до 3)")),
+        ChoiceProp("style", t("Buttons", "Кнопки"), listOf("text" to t("Text", "Текстом"), "pill" to t("Pills", "Капсулами"))),
         ToggleProp("danger", t("The last button is destructive", "Последняя кнопка удаляет")), widthP(240f),
     ),
-    mapOf("title" to "Delete 3 pictures?", "body" to "They'll stay in the Recycle bin for 30 days.", "items" to "Cancel,Delete", "danger" to "true", "width" to "388"),
+    mapOf("title" to "Delete 3 pictures?", "body" to "They'll stay in the Recycle bin for 30 days.", "items" to "Cancel,Delete", "style" to "text", "danger" to "true", "width" to "388"),
 ) { v ->
     val c = v.oui()
     val w = v.owide(388f, 220f)
     val btns = v.olist("items").filter { it.isNotEmpty() }.take(3).ifEmpty { listOf("OK") }
-    val f = frame(tr("Dialog", "Диалог"), 0f, 0f, w, 10f, fill = c.pop, radius = 32f, effects = popShadow, layout = oCol(10f, 28f, 24f, hugH = true))
-    if (v["title"].orEmpty().isNotBlank()) oText("Title", v["title"].orEmpty(), f, 20f, 700, c.text, width = w - 56f)
-    if (v["body"].orEmpty().isNotBlank()) oText("Body", v["body"].orEmpty(), f, 16f, 400, c.text, width = w - 56f)
-    // Stretched pill buttons side by side at the thumb
-    val row = frame("Buttons", 0f, 0f, w - 56f, 56f, f, layout = null)
-    val bw = (w - 56f - 8f * (btns.size - 1)) / btns.size
+    val pill = v["style"] == "pill"
+    val f = frame(tr("Dialog", "Диалог"), 0f, 0f, w, 10f, fill = c.pop, radius = 28f, effects = popShadow, layout = oCol(14f, 24f, 0f, hugH = true))
+    frame("Top", 0f, 0f, 1f, 10f, f)
+    if (v["title"].orEmpty().isNotBlank()) oText("Title", v["title"].orEmpty(), f, 20f, 700, c.text, width = w - 48f)
+    if (v["body"].orEmpty().isNotBlank()) { oText("Body", v["body"].orEmpty(), f, 16f, 400, c.text, width = w - 48f); nodes[nodes.lastIndex] = nodes.last().copy(lineHeight = 24f) }
+    // The buttons share the width at the thumb, parted by hairlines; or grey pills
+    val row = frame("Buttons", 0f, 0f, w - 48f, if (pill) 64f else 58f, f, layout = null)
+    val gap = if (pill) 8f else 0f
+    val bw = (w - 48f - gap * (btns.size - 1)) / btns.size
     btns.forEachIndexed { i, s ->
         val last = i == btns.lastIndex
-        val b = oCell("Button", i * (bw + 8f), 12f, bw, 44f, row, fill = c.control, radius = 22f)
-        oText("Label", oFit(s, bw - 12f, 16f), b, 16f, 700, if (last && v.obool("danger")) c.error else if (last) c.accent else c.text, width = bw - 8f, align = TextAlignment.CENTER)
+        val b = oCell("Button", i * (bw + gap), if (pill) 0f else 2f, bw, 44f, row, fill = if (pill) c.control else null, radius = 22f)
+        oText("Label", oFit(s, bw - 12f, 16f), b, 16f, if (pill) 700 else 600, if (last && v.obool("danger")) c.error else if (pill && !last) c.text else if (v["accent"] == "mono") c.text else c.button, width = bw - 8f, align = TextAlignment.CENTER)
+        if (!pill && !last) rect("Hairline", (i + 1) * bw - 0.5f, 15f, 1f, 18f, row, c.divider)
     }
 }
 
@@ -672,7 +688,7 @@ val OneSheet = oui(
     val sw = v.owide(412f, 240f)
     val w = sw - 16f
     val items = v.olist("items").filter { it.isNotEmpty() }.take(8)
-    val f = frame(tr("Bottom sheet", "Нижняя панель"), 0f, 0f, w, 10f, fill = c.pop, radius = 36f, effects = popShadow, layout = oCol(12f, 20f, 12f, align = LayoutAlign.CENTER, hugH = true))
+    val f = frame(tr("Bottom sheet", "Нижняя панель"), 0f, 0f, w, 10f, fill = c.pop, radius = 28f, effects = popShadow, layout = oCol(12f, 20f, 12f, align = LayoutAlign.CENTER, hugH = true))
     rect("Handle", 0f, 0f, 36f, 4f, f, c.controlStrong, 2f)
     if (v["title"].orEmpty().isNotBlank()) oText("Title", v["title"].orEmpty(), f, 20f, 700, c.text, width = w - 48f)
     val icons = listOf("Send", "Sms", "Email", "Bluetooth", "Cloud", "Link", "Print", "MoreHoriz")
@@ -686,7 +702,7 @@ val OneSheet = oui(
             val look = rowLooks[i % rowLooks.size]
             val ic = oCell("Icon", 0f, 0f, 48f, 48f, cell, fill = look.color, radius = 17f)
             oIcon(icons[i].let { if (it == "Send") "NearMe" else it }, ic, c.white, 24f, filled = true)
-            oText("Label", oFit(s, cw - 4f, 12f), cell, 12f, 500, c.text, width = cw - 2f, align = TextAlignment.CENTER)
+            oText("Label", oFit(s, cw - 4f, 13f), cell, 13f, 500, c.text, width = cw - 2f, align = TextAlignment.CENTER)
         }
     }
     if (v["label"].orEmpty().isNotBlank()) {
@@ -703,8 +719,8 @@ val OneToast = oui(
     val c = v.oui()
     val act = v["action"].orEmpty()
     if (act.isBlank()) {
-        val f = frame(tr("Toast", "Тост"), 0f, 0f, 10f, 44f, fill = if (c.dark) 0xF2E8E8EDL else 0xF23B3B40L, radius = 22f, effects = floatShadow, layout = oRow(8f, 22f).copy(hugW = true, hugH = false))
-        oText("Message", v["message"].orEmpty(), f, 15f, 400, if (c.dark) 0xFF010102L else c.white)
+        val f = frame(tr("Toast", "Тост"), 0f, 0f, 10f, 44f, fill = 0xE63A3A3AL, radius = 22f, effects = floatShadow, layout = oRow(8f, 20f).copy(hugW = true, hugH = false))
+        oText("Message", v["message"].orEmpty(), f, 16f, 400, c.white)
     } else {
         val w = v.owide(388f, 180f)
         val f = frame(tr("Snackbar", "Снекбар"), 0f, 0f, w, 56f, fill = c.pop, radius = 28f, effects = popShadow)
@@ -848,26 +864,31 @@ val OneNotification = oui(
 
 val OnePlayer = oui(
     "oui-player", t("One UI media player", "Плеер One UI"),
-    listOf(TextProp("title", t("Track", "Трек")), TextProp("subtitle", t("Artist", "Исполнитель")), ToggleProp("playing", t("Playing", "Играет")), NumberProp("value", t("Progress", "Прогресс"), 0f, 100f, "%"), widthP(240f)),
-    mapOf("title" to "Night drive", "subtitle" to "The Riverside", "playing" to "true", "value" to "35", "width" to "392"),
+    listOf(TextProp("title", t("Track", "Трек")), TextProp("subtitle", t("Artist (One UI 9 hides it)", "Исполнитель (в One UI 9 скрыт)")), ToggleProp("playing", t("Playing", "Играет")), NumberProp("value", t("Progress", "Прогресс"), 0f, 100f, "%"), widthP(240f)),
+    mapOf("title" to "Night drive", "subtitle" to "", "playing" to "true", "value" to "35", "width" to "392"),
 ) { v ->
+    // One UI 9: the title in the middle, a thick line to scrub, big round controls
     val c = Oui(true, v["accent"])
     val w = v.owide(392f, 220f)
-    val f = frame(tr("Media player", "Плеер"), 0f, 0f, w, 156f, radius = 32f, clip = true)
-    nodes[0] = nodes[0].copy(fills = listOf(Fill(type = FillType.LINEAR, angle = 30f, stops = listOf(GradientStop(0f, 0xFF33415EL), GradientStop(1f, 0xFF7A4B63L)))))
-    val art = oCell("Cover", 20f, 18f, 48f, 48f, f, fill = 0x33FFFFFFL, radius = 14f)
-    oIcon("MusicNote", art, c.white, 26f)
-    val tw = w - 104f
-    val box = frame("Texts", 82f, 18f, tw, 48f, f, layout = oCol(2f, justify = LayoutAlign.CENTER))
-    oText("Title", oFit(v["title"].orEmpty(), tw, 16f), box, 16f, 700, c.white, width = tw)
-    oText("Artist", oFit(v["subtitle"].orEmpty(), tw, 13f), box, 13f, 400, 0xB3FFFFFFL, width = tw)
-    rect("Track", 20f, 80f, w - 40f, 4f, f, 0x40FFFFFFL, 2f)
-    rect("Fill", 20f, 80f, max(4f, (w - 40f) * v.onum("value", 35f).coerceIn(0f, 100f) / 100f), 4f, f, c.white, 2f)
+    val f = frame(tr("Media player", "Плеер"), 0f, 0f, w, 176f, radius = 32f, clip = true)
+    nodes[0] = nodes[0].copy(fills = listOf(Fill(type = FillType.LINEAR, angle = 30f, stops = listOf(GradientStop(0f, 0xFF2C3E66L), GradientStop(1f, 0xFF8A4F6BL)))))
+    val art = oCell("Cover", 18f, 16f, 40f, 40f, f, fill = 0x33FFFFFFL, radius = 12f)
+    oIcon("MusicNote", art, c.white, 22f, filled = true)
+    val out = oCell("Output", w - 58f, 16f, 40f, 40f, f, fill = 0x26FFFFFFL, radius = 20f)
+    oIcon("Speaker", out, c.white, 20f)
+    val sub = v["subtitle"].orEmpty()
+    val tw = w - 136f
+    val box = frame("Texts", 68f, 16f, tw, 40f, f, layout = oCol(1f, align = LayoutAlign.CENTER, justify = LayoutAlign.CENTER))
+    oText("Title", oFit(v["title"].orEmpty(), tw, 17f), box, 17f, 700, c.white, width = tw, align = TextAlignment.CENTER)
+    if (sub.isNotBlank()) oText("Artist", oFit(sub, tw, 13f), box, 13f, 400, 0xB3FFFFFFL, width = tw, align = TextAlignment.CENTER)
+    val k = v.onum("value", 35f).coerceIn(0f, 100f) / 100f
+    rect("Track", 22f, 76f, w - 44f, 8f, f, 0x40FFFFFFL, 4f)
+    rect("Fill", 22f, 76f, max(8f, (w - 44f) * k), 8f, f, c.white, 4f)
     listOf("Skip back" to "SkipPrevious", "Play" to (if (v.obool("playing")) "Pause" else "PlayArrow"), "Skip forward" to "SkipNext").forEachIndexed { i, (n, icn) ->
         val big = i == 1
-        val d = if (big) 48f else 40f
-        val b = oCell(n, w / 2f + (i - 1) * 68f - d / 2f, 118f - d / 2f, d, d, f, fill = if (big) 0x33FFFFFFL else null, radius = d / 2f)
-        oIcon(icn, b, c.white, 28f, filled = true)
+        val d = if (big) 56f else 48f
+        val b = oCell(n, w / 2f + (i - 1) * 76f - d / 2f, 130f - d / 2f, d, d, f, fill = if (big) c.white else 0x26FFFFFFL, radius = d / 2f)
+        oIcon(icn, b, if (big) 0xFF2B2B33L else c.white, if (big) 28f else 24f, filled = true)
     }
 }
 
@@ -1002,8 +1023,45 @@ val OneUiLibrary: List<LibItem> by lazy {
                 for (i in nodes.indices) if (nodes[i].name == "Gesture line") nodes[i] = nodes[i].copy(constraintH = 3, constraintV = 1)
             }.nodes
         }),
+        oneScreen("oui-screen-settings", "Settings screen", "Экран настроек", "Built from the kit", "Собран из деталей", listOf(
+            OnePart(OneAppBar, 0f, 36f, mapOf("actions" to "1")), OnePart(OneList, 0f, 300f),
+            OnePart(OneList, 0f, 600f, mapOf("accessory" to "switch", "icons" to "false", "items" to "Dark mode,Battery protection", "details" to "", "on" to "0,1")),
+            OnePart(OneSearch, 16f, 806f),
+        )),
+        oneScreen("oui-screen-panel", "Quick panel screen", "Экран быстрой панели", "One UI 9 layout", "Как в One UI 9", listOf(
+            OnePart(OneQuickPanel, 10f, 52f), OnePart(OneSlider, 10f, 288f, mapOf("style" to "thick", "value" to "62", "width" to "392")),
+            OnePart(OneSlider, 10f, 358f, mapOf("style" to "thick", "value" to "40", "icon" to "Speaker", "width" to "392")),
+            OnePart(OnePlayer, 10f, 434f), OnePart(OneNotification, 10f, 626f), OnePart(OneNotification, 10f, 762f, mapOf("app" to "Clock", "title" to "Alarm at 7:00", "message" to "Every weekday", "icon" to "Alarm", "accent" to "purple", "expanded" to "false", "items" to "")),
+        )),
+        oneScreen("oui-screen-app", "App screen", "Экран приложения", "Tabs, cards and a floating bar", "Вкладки, карточки, парящая панель", listOf(
+            OnePart(OneAppBar, 0f, 36f, mapOf("style" to "collapsed", "title" to "Reminder", "actions" to "2", "icon1" to "Search")),
+            OnePart(OneSubTabs, 16f, 108f), OnePart(OneTipCard, 10f, 164f), OnePart(OneList, 0f, 342f, mapOf("accessory" to "check", "header" to "Today", "items" to "Buy flowers,Call mum,Water the plants", "details" to "18:00,,", "on" to "1,0,0")),
+            OnePart(OneTabBar, 0f, 800f),
+        )),
     )
 }
+
+private class OnePart(val comp: ParamComponent, val x: Float, val y: Float, val props: Map<String, String> = emptyMap())
+
+/** A whole Galaxy screen made of the kit's live components: every part stays configurable and works in Play mode. */
+private fun oneScreen(key: String, en: String, ru: String, nEn: String, nRu: String, parts: List<OnePart>) = LibItem(key, LibCategory.ONE_SYSTEM, { tr(en, ru) }, { tr(nEn, nRu) }, { p ->
+    B(p).apply {
+        val c = Oui(false, null)
+        val f = frame(tr(en, ru), 0f, 0f, 412f, 892f, fill = c.bg, clip = true)
+        nodes[0] = nodes[0].copy(libProps = mapOf("kit" to "oneui"))
+        fun put(comp: ParamComponent, x: Float, y: Float, extra: Map<String, String>) {
+            val words = app.maket.ui.I18n.language == app.maket.ui.AppLanguage.RU
+            // Only what is read is translated: an icon called "Search" stays that icon
+            val texts = comp.props.filterIsInstance<TextProp>().map { it.key }.toSet()
+            val props = (comp.defaults + extra).mapValues { (k, t) -> if (words && k in texts) oneUiRu[t] ?: t else t }
+            val built = comp.build(Offset(p.x + x, p.y + y), props)
+            nodes += built.withParts(built.first { it.parentId == null }.id).map { if (it.parentId == null) it.copy(parentId = f, libKey = comp.id, libProps = props) else it }
+        }
+        put(OneStatusBar, 0f, 0f, emptyMap())
+        parts.forEach { put(it.comp, it.x, it.y, it.props) }
+        put(OneNavButtons, 0f, 868f, emptyMap())
+    }.nodes
+})
 
 /** Russian for the kit's default texts (chosen when a component is placed). */
 internal val oneUiRu: Map<String, String> = mapOf(
@@ -1017,5 +1075,7 @@ internal val oneUiRu: Map<String, String> = mapOf(
     "Delete 3 pictures?" to "Удалить 3 изображения?", "They'll stay in the Recycle bin for 30 days." to "Они останутся в корзине на 30 дней.", "Cancel,Delete" to "Отмена,Удалить",
     "Quick Share,Messages,Email,Bluetooth" to "Quick Share,Сообщения,Почта,Bluetooth", "Copied to clipboard" to "Скопировано в буфер обмена", "Moved to Recycle bin" to "Перемещено в корзину", "Undo" to "Отменить",
     "Wi-Fi,Sound,Bluetooth,Auto rotate,Flight mode,Torch,Mobile data,Power saving" to "Wi-Fi,Звук,Bluetooth,Автоповорот,Авиарежим,Фонарик,Моб. данные,Экономия",
+    "Dark mode,Battery protection" to "Тёмный режим,Защита батареи", "Clock" to "Часы", "Alarm at 7:00" to "Будильник на 7:00", "Every weekday" to "По будням", "Reminder" to "Напоминания", "Today" to "Сегодня",
+    "Buy flowers,Call mum,Water the plants" to "Купить цветы,Позвонить маме,Полить растения", "Messages" to "Сообщения", "Anna" to "Анна", "Search" to "Поиск",
     "See you at 7 by the river" to "Увидимся в 7 у реки", "Reply,Mark as read" to "Ответить,Прочитано", "Night drive" to "Ночная дорога", "Timer" to "Таймер",
 )

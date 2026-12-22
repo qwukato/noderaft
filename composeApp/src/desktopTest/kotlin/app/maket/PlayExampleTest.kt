@@ -51,11 +51,11 @@ class PlayExampleTest {
     @Test
     fun exampleLooks() {
         val dir = File("build/screenshots").apply { mkdirs() }
-        for (lang in listOf(AppLanguage.EN, AppLanguage.RU)) for (page in 0..1) {
+        for (lang in listOf(AppLanguage.EN, AppLanguage.RU)) for (page in 0..2) {
             I18n.language = lang
             val doc = Example.document(1L)
             val k = 0.9f
-            val scene = ImageComposeScene(900, if (page == 0) 1760 else 1220, Density(1f)) {
+            val scene = ImageComposeScene(if (page == 2) 900 else if (page == 1) 1290 else 1240, if (page == 0) 1740 else if (page == 1) 870 else 1220, Density(1f)) {
                 MaketTheme(mode = ThemeMode.LIGHT) {
                     val m = rememberTextMeasurer(cacheSize = 512)
                     val nodes = doc.withFittedTexts(m).pages[page].nodes

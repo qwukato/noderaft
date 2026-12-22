@@ -71,7 +71,7 @@ class PlayOneUiTest {
         val bg = Node("bg", NodeType.FRAME, "Bg", null, 0f, 0f, 1360f, 1500f, fills = listOf(Fill(if (dark) 0xFF010102 else 0xFFF2F2F6)))
         val all = mutableListOf(bg)
         val ys = floatArrayOf(20f, 20f, 20f)
-        items.filter { it.key != "oui-screen" }.forEach { item ->
+        items.filter { !it.key.startsWith("oui-screen") }.forEach { item ->
             val c = ys.indices.minByOrNull { ys[it] }!!
             val built = fit(place(item, 20f + c * 446f, ys[c], "bg", mapOf("appearance" to if (dark) "dark" else "light"))).normalized()
             all += built
@@ -108,6 +108,18 @@ class PlayOneUiTest {
                     phone(2, Triple("oui-status-bar", Offset(0f, 0f), emptyMap()), Triple("oui-quick", Offset(10f, 44f), emptyMap()), Triple("oui-slider-thick", Offset(10f, 272f), mapOf("width" to "392")), Triple("oui-player", Offset(10f, 340f), emptyMap()),
                         Triple("oui-notification", Offset(10f, 508f), emptyMap()), Triple("oui-dialog", Offset(12f, 670f), emptyMap()), Triple("oui-navigation", Offset(0f, 868f), emptyMap()))
             ).normalized()
+        }
+    }
+
+    @Test
+    fun readyScreens() {
+        for (ru in listOf(false, true)) {
+            I18n.language = if (ru) AppLanguage.RU else AppLanguage.EN
+            try {
+                picture(if (ru) "oneui_ready_ru" else "oneui_ready", 1310, 912, 1.5f) { fit ->
+                    fit(listOf("oui-screen-settings", "oui-screen-panel", "oui-screen-app").flatMapIndexed { i, k -> OneUiLibrary.first { it.key == k }.build(Offset(10f + i * 436f, 10f)) }).normalized()
+                }
+            } finally { I18n.language = AppLanguage.EN }
         }
     }
 
