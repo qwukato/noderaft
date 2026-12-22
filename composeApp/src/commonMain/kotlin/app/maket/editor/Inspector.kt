@@ -96,6 +96,8 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Flip
+import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.outlined.FlipToFront
 import androidx.compose.material.icons.outlined.FormatAlignCenter
@@ -1093,7 +1095,7 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
             )
         }
         if (f.type == FillType.IMAGE) {
-            ImageFillEditor(state, n, f, { updFill(null, it) }, remove = if (header) null else ({ removeFill() }))
+            ImageFillEditor(state, n, f, { key, g -> updFill(key?.let { "$it$i" }, g) }, remove = if (header) null else ({ removeFill() }))
         } else
         // Solid ↔ gradient swap fades and resizes instead of jumping (the whole panel used to re-layout in one frame)
         PaintSwap(f.type == FillType.SOLID) { solid ->
@@ -1797,6 +1799,7 @@ private fun GradientEditor(state: EditorState, f: Fill, key: String, onCustom: (
             }
         }
     }
+    CompactSlider(tr("Opacity", "Непрозрачность"), f.opacity * 100f, 0f..100f, "%", default = 100f) { v -> update("$key-op") { it.copy(opacity = v / 100f) } }
     if (f.type == FillType.LINEAR) {
         SliderRow(tr("Angle", "Угол"), f.angle, 0f..360f, "°") { v -> update("$key-angle") { it.copy(angle = v, from = null, to = null) } }
         ChipRow(listOf(0f, 45f, 90f, 135f, 180f).map { it to "${it.toInt()}°" }, f.angle) { v -> update(null) { it.copy(angle = v, from = null, to = null) } }
@@ -1811,39 +1814,95 @@ private fun GradientEditor(state: EditorState, f: Fill, key: String, onCustom: (
 
 @Composable
 private fun ImageBody(state: EditorState, n: Node) {
-    val opts = listOf(
+    ChipRow(listOf(
         ImageScale.FILL to tr("Fill", "Заполнить"),
         ImageScale.FIT to tr("Fit", "Вписать"),
-        ImageScale.STRETCH to tr("Stretch", "Растянуть"),
         ImageScale.CROP to tr("Crop", "Обрезка"),
-    )
-    app.maket.ui.components.ConnectedToggle(
-        opts.map { it.second }, opts.indexOfFirst { it.first == n.imageScale }.coerceAtLeast(0),
-        { state.setImageScale(opts[it].first) }, Modifier.padding(horizontal = H), height = 40.dp,
-    )
+        ImageScale.STRETCH to tr("Stretch", "Растянуть"),
+        ImageScale.TILE to tr("Tile", "Плитка"),
+    ), n.imageScale) { state.setImageScale(it) }
+    if (n.imageScale == ImageScale.TILE) CompactSlider(tr("Tile size", "Размер плитки"), n.imageTile * 100f, 5f..200f, "%", default = 100f, fieldMax = 2000f) { v -> state.updateSelected("img-tile") { it.copy(imageTile = v / 100f) } }
     Hint(
         when (n.imageScale) {
             ImageScale.FILL -> tr("Covers the layer, cropping the longer side.", "Заполняет слой, обрезая длинную сторону.")
             ImageScale.FIT -> tr("Whole picture is visible, never cropped.", "Картинка видна целиком и не обрезается.")
             ImageScale.STRETCH -> tr("Squeezes the picture to exactly the layer size.", "Сжимает картинку точно под размер слоя.")
             ImageScale.CROP -> tr("Works like a mask: resizing only changes the visible window, the picture stays put.", "Работает как маска: размер меняет только видимую область, картинка остаётся на месте.")
+            ImageScale.TILE -> tr("Repeats the picture at its own size.", "Повторяет картинку в её размере.")
         }
     )
-    Row(Modifier.padding(horizontal = 8.dp)) {
-        // Like Figma: another picture in the same layer (size, place, crop mode and adjustments kept)
-        TextButton(onClick = { state.requestReplaceImage(n.id) }) { Text(tr("Replace image", "Заменить изображение")) }
-        TextButton(onClick = { state.resetImageSize() }) { Text(tr("Original proportions", "Исходные пропорции")) }
+    // What people do to a photo first: swap it, turn it, mirror it, give it back its own shape
+    app.maket.ui.components.ConnectedIcons(listOf(
+        app.maket.ui.components.ConnectedIcon(Icons.Outlined.SwapHoriz, tr("Replace image", "Заменить изображение"), onClick = { state.requestReplaceImage(n.id) }),
+        app.maket.ui.components.ConnectedIcon(Icons.Outlined.RotateRight, tr("Rotate the picture 90°", "Повернуть картинку на 90°"), onClick = {
+            Haptics.play(Haptic.TICK)
+            state.updateSelected { nn ->
+                val t = nn.copy(imageTurn = (nn.imageTurn + 1) % 4)
+                // A cropped picture turns about its own middle
+                if (nn.imageScale == ImageScale.CROP && nn.imgW > 0f) t.copy(imgX = nn.imgX + (nn.imgW - nn.imgH) / 2f, imgY = nn.imgY + (nn.imgH - nn.imgW) / 2f, imgW = nn.imgH, imgH = nn.imgW) else t
+            }
+        }),
+        app.maket.ui.components.ConnectedIcon(Icons.Outlined.Flip, tr("Mirror", "Отразить"), selected = n.flipX, onClick = { Haptics.play(Haptic.TICK); state.updateSelected { it.copy(flipX = !it.flipX) } }),
+        app.maket.ui.components.ConnectedIcon(Icons.Outlined.AspectRatio, tr("Original proportions", "Исходные пропорции"), onClick = { state.resetImageSize() }),
+    ), Modifier.fillMaxWidth().padding(horizontal = H), height = 44.dp)
+    CompactSlider(tr("Opacity", "Непрозрачность"), n.imageOpacity * 100f, 0f..100f, "%", default = 100f) { v -> state.updateSelected("img-op") { it.copy(imageOpacity = v / 100f) } }
+    PhotoAdjustBlock(state, n.imageId, n.photoAdjust, "img") { key, g ->
+        val u: (Node) -> Node = { nn -> if (nn.type == NodeType.IMAGE) nn.withPhotoAdjust(g(nn.photoAdjust)) else nn }
+        if (key != null) state.updateSelected(key, u) else state.updateSelected(f = u)
     }
-    GroupLabel(tr("Adjust", "Коррекция"))
-    SliderRow(tr("Exposure", "Экспозиция"), n.exposure, -100f..100f) { v -> state.updateSelected("img-exp") { it.copy(exposure = v) } }
-    SliderRow(tr("Contrast", "Контраст"), n.contrast, -100f..100f) { v -> state.updateSelected("img-con") { it.copy(contrast = v) } }
-    SliderRow(tr("Saturation", "Насыщенность"), n.saturation, -100f..100f) { v -> state.updateSelected("img-sat") { it.copy(saturation = v) } }
-    SliderRow(tr("Temperature", "Температура"), n.temperature, -100f..100f) { v -> state.updateSelected("img-tmp") { it.copy(temperature = v) } }
-    if (n.exposure != 0f || n.contrast != 0f || n.saturation != 0f || n.temperature != 0f) {
-        Row(Modifier.padding(horizontal = 8.dp)) {
-            TextButton(onClick = { state.updateSelected { it.copy(exposure = 0f, contrast = 0f, saturation = 0f, temperature = 0f) } }) { Text(tr("Reset adjustments", "Сбросить коррекцию")) }
+}
+
+/** One line per setting: its name, the slider, the value (a tap on the name puts it back). */
+@Composable
+private fun CompactSlider(
+    label: String, value: Float, range: ClosedFloatingPointRange<Float>, suffix: String = "", default: Float = 0f, fieldMax: Float = range.endInclusive,
+    stops: List<Float> = emptyList(), onChange: (Float) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val changed = kotlin.math.abs(value - default) > 0.01f
+    Row(Modifier.fillMaxWidth().padding(horizontal = H).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.width(112.dp).height(36.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = changed) { Haptics.play(Haptic.TICK); onChange(default) },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            app.maket.ui.components.FitText(label, MaterialTheme.typography.bodyMedium, if (changed) colors.primary else colors.onSurface)
         }
+        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = { v ->
+            // The neutral value (and any marked one) catches the finger
+            val reach = (range.endInclusive - range.start) * 0.014f
+            val stop = (stops + default).firstOrNull { kotlin.math.abs(v - it) < reach }
+            val nv = stop ?: v.roundToInt().toFloat()
+            if (nv != value) { if (stop != null) Haptics.play(Haptic.TICK); onChange(nv) }
+        }, valueRange = range, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        NumberField("", value, onChange, Modifier.width(68.dp), min = range.start, max = fieldMax, suffix = suffix)
     }
+}
+
+/** Every colour adjustment of a photo (a layer's or a fill's), with one tap to fix it by itself or to put it all back. */
+@Composable
+private fun PhotoAdjustBlock(state: EditorState, imageId: String?, a: app.maket.model.ImageAdjust, key: String, update: (String?, (app.maket.model.ImageAdjust) -> app.maket.model.ImageAdjust) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = H, end = 8.dp).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(tr("Adjust", "Коррекция"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        if (!a.isZero) TextButton(onClick = { Haptics.play(Haptic.CLICK); update(null) { app.maket.model.ImageAdjust.None } }) { Text(tr("Reset", "Сбросить")) }
+        TextButton(onClick = {
+            val bmp = state.imageCache.get(imageId, state.document.images) ?: return@TextButton
+            Haptics.play(Haptic.CONFIRM)
+            val auto = autoAdjust(bmp)
+            update(null) { auto }
+        }) { Icon(Icons.Outlined.AutoFixHigh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr("Auto", "Авто")) }
+    }
+    val full = -100f..100f
+    CompactSlider(tr("Exposure", "Экспозиция"), a.exposure, full) { v -> update("$key-exp") { it.copy(exposure = v) } }
+    CompactSlider(tr("Contrast", "Контраст"), a.contrast, full) { v -> update("$key-con") { it.copy(contrast = v) } }
+    CompactSlider(tr("Highlights", "Света"), a.highlights, full) { v -> update("$key-hi") { it.copy(highlights = v) } }
+    CompactSlider(tr("Shadows", "Тени"), a.shadows, full) { v -> update("$key-sh") { it.copy(shadows = v) } }
+    CompactSlider(tr("Saturation", "Насыщенность"), a.saturation, full) { v -> update("$key-sat") { it.copy(saturation = v) } }
+    CompactSlider(tr("Vibrance", "Сочность"), a.vibrance, full) { v -> update("$key-vib") { it.copy(vibrance = v) } }
+    CompactSlider(tr("Temperature", "Температура"), a.temperature, full) { v -> update("$key-tmp") { it.copy(temperature = v) } }
+    CompactSlider(tr("Tint", "Оттенок"), a.tint, full) { v -> update("$key-tint") { it.copy(tint = v) } }
+    CompactSlider(tr("Hue", "Сдвиг цвета"), a.hue, -180f..180f, "°") { v -> update("$key-hue") { it.copy(hue = v) } }
+    CompactSlider(tr("Sharpness", "Резкость"), a.sharpness, 0f..100f) { v -> update("$key-sharp") { it.copy(sharpness = v) } }
 }
 
 @Composable
@@ -2176,60 +2235,94 @@ private fun DistortBody(state: EditorState, sel: List<Node>) {
 }
 
 /**
- * 3D, live: tilt the layer in space with a real camera, give it thickness with shaded sides. Presets for the usual
- * looks (a card on a table, a coin, a button, isometric), then every value by hand.
+ * 3D, live: tilt the layer in space with a real camera, make it a solid with rounded edges, and light it. Presets for
+ * the usual looks first (they show themselves), then every value on one line each.
  */
 @Composable
 private fun ThreeDBody(state: EditorState, sel: List<Node>) {
     val n = sel.first()
+    val colors = MaterialTheme.colorScheme
     fun upd(key: String?, f: (Node) -> Node) = if (key != null) state.updateSelected(key, f) else state.updateSelected(f = f)
-    data class P3(val label: String, val tx: Float, val ty: Float, val cam: Float, val depth: Float)
+    data class P3(val label: String, val tx: Float, val ty: Float, val cam: Float, val depth: Float, val bevel: Float, val gloss: Float, val radius: Float = 6f)
+    // Sizes follow the layer, so a preset looks the same on a small icon and on a whole card
+    val u = (min(n.w, n.h).takeIf { it > 0f } ?: 100f).coerceIn(16f, 400f) / 100f
     val presets = listOf(
-        P3(tr("Flat", "Плоско"), 0f, 0f, 800f, 0f),
-        P3(tr("Card", "Карточка"), 25f, -20f, 900f, 6f),
-        P3(tr("Floor", "На полу"), 60f, 0f, 700f, 0f),
-        P3(tr("Wall", "Стена"), 0f, 45f, 800f, 0f),
-        P3(tr("Button", "Кнопка"), 20f, 0f, 900f, 14f),
-        P3(tr("Coin", "Монета"), 0f, 55f, 900f, 24f),
-        P3(tr("Isometric", "Изометрия"), 35f, -45f, 0f, 30f),
-        P3(tr("Block", "Блок"), 30f, -30f, 1200f, 60f),
+        P3(tr("Flat", "Плоско"), 0f, 0f, 800f, 0f, 0f, 0f),
+        P3(tr("Card", "Карточка"), 25f, -20f, 900f, 6f, 2f, 0f),
+        P3(tr("Button", "Кнопка"), 22f, 0f, 900f, 18f, 7f, 0.4f),
+        P3(tr("Puffy", "Пухлое"), 16f, 22f, 1000f, 56f, 28f, 0.8f, 28f),
+        P3(tr("Block", "Блок"), 28f, -32f, 1200f, 60f, 4f, 0f),
+        P3(tr("Coin", "Монета"), 8f, 50f, 1000f, 14f, 3f, 0.7f),
+        P3(tr("Isometric", "Изометрия"), 35f, -45f, 0f, 40f, 0f, 0f, 0f),
+        P3(tr("Floor", "На полу"), 60f, 0f, 700f, 0f, 0f, 0f),
+        P3(tr("Wall", "Стена"), 0f, 45f, 800f, 0f, 0f, 0f),
     )
+    fun P3.on(node: Node) = node.copy(tiltX = tx, tiltY = ty, camera = cam, depth = (depth * u).roundToInt().toFloat(), bevel = (bevel * u).roundToInt().toFloat(), gloss = gloss)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 4)
+    val cache = remember { ImageCache() }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        presets.forEach { p ->
-            val on = n.tiltX == p.tx && n.tiltY == p.ty && n.depth == p.depth && n.camera == p.cam
-            app.maket.ui.components.TonalChip(on, { Haptics.play(Haptic.TICK); upd(null) { it.copy(tiltX = p.tx, tiltY = p.ty, camera = p.cam, depth = p.depth) } },
-                label = { Text(p.label, maxLines = 1, softWrap = false) })
-        }
-    }
-    if (n.has3d()) Text(
-        tr("Tip: drag the round knob beside the layer to turn it", "Совет: тяните кружок рядом со слоем, чтобы вращать его"),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = H),
-    )
-    GroupLabel(tr("Turn", "Поворот в пространстве"))
-    SliderRow(tr("Tilt back ↕", "Наклон назад ↕"), n.tiltX, -85f..85f, "°") { v -> upd("t3-x") { it.copy(tiltX = v.roundToInt().toFloat()) } }
-    SliderRow(tr("Turn sideways ↔", "Поворот в сторону ↔"), n.tiltY, -85f..85f, "°") { v -> upd("t3-y") { it.copy(tiltY = v.roundToInt().toFloat()) } }
-    SliderRow(tr("Perspective", "Перспектива"), if (n.camera <= 0f) 0f else (3000f - n.camera).coerceIn(0f, 2800f) / 28f, 0f..100f, "%") { v ->
-        upd("t3-cam") { it.copy(camera = if (v <= 0.5f) 0f else 3000f - v * 28f) }
-    }
-    GroupLabel(tr("Thickness", "Толщина"))
-    SliderRow(tr("Depth", "Глубина"), n.depth, 0f..200f, " px") { v -> upd("t3-d") { it.copy(depth = v.roundToInt().toFloat()) } }
-    if (n.depth > 0f) {
-        SliderRow(tr("Side shade", "Тень на боках"), n.depthShade * 100f, 0f..100f, "%") { v -> upd("t3-s") { it.copy(depthShade = v / 100f) } }
-        Text(tr("Side colour", "Цвет боков"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = H))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            app.maket.ui.components.TonalChip(n.depthColor == 0L, { upd(null) { it.copy(depthColor = 0L) } }, label = { Text(tr("Own", "Свой"), maxLines = 1) })
-            listOf(0xFF1D1B20, 0xFF49454F, 0xFF4F378B, 0xFFB3261E, 0xFF8B5000, 0xFF386A20, 0xFF0061A4, 0xFFFFFFFF).forEach { c ->
-                Box(
-                    Modifier.size(32.dp).clip(CircleShape).background(c.toColor())
-                        .border(if (n.depthColor == c) 3.dp else 1.dp, if (n.depthColor == c) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                        .clickable { upd(null) { it.copy(depthColor = c) } },
-                )
+        presets.forEachIndexed { i, p ->
+            val want = p.on(n)
+            val on = n.tiltX == want.tiltX && n.tiltY == want.tiltY && n.depth == want.depth && n.camera == want.camera && n.bevel == want.bevel
+            Column(
+                Modifier.width(72.dp).clip(RoundedCornerShape(14.dp)).background(if (on) colors.secondaryContainer else colors.surfaceContainerHighest)
+                    .clickable { Haptics.play(Haptic.TICK); upd(null) { p.on(it) } }.padding(bottom = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Canvas(Modifier.size(72.dp, 54.dp)) {
+                    val k = density
+                    val tile = Node("t3p$i", if (p.label == tr("Coin", "Монета")) NodeType.ELLIPSE else NodeType.RECT, "", null, 21f, 13f, 30f, 28f, cornerRadius = p.radius, fills = listOf(Fill(colors.primary.toArgbLong())),
+                        tiltX = p.tx, tiltY = p.ty, camera = if (p.cam > 0f) p.cam / 3f else 0f, depth = p.depth * 0.3f, bevel = p.bevel * 0.3f, gloss = p.gloss, depthShade = 0.5f)
+                    scale(k, k, Offset.Zero) {
+                        val t = mapOf<String?, List<Node>>(null to listOf(tile))
+                        drawNodes(listOf(tile), t, RenderEnv(measurer, emptyMap(), cache, pixelScale = k, trackBackdrop = false))
+                    }
+                }
+                Text(p.label, style = MaterialTheme.typography.labelSmall, color = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant, maxLines = 1, softWrap = false)
             }
         }
     }
-    Hint(tr("Live 3D: the layer stays editable. Text, photos and whole frames turn too.", "Живое 3D: слой остаётся редактируемым. Поворачиваются и текст, и фото, и целые фреймы."))
-    Row(Modifier.padding(horizontal = 8.dp)) {
-        TextButton(onClick = { upd(null) { it.copy(tiltX = 0f, tiltY = 0f, camera = 800f, depth = 0f, depthShade = 0.35f, depthColor = 0L) } }) {
+    if (n.has3d() && (n.tiltX != 0f || n.tiltY != 0f)) Hint(tr("Drag the round knob beside the layer to turn it", "Тяните кружок рядом со слоем, чтобы вращать его"))
+    PropGroup(tr("Turn", "Поворот")) {
+        CompactSlider(tr("Back ↕", "Назад ↕"), n.tiltX, -180f..180f, "°", stops = listOf(-90f, -45f, 45f, 90f)) { v -> upd("t3-x") { it.copy(tiltX = v) } }
+        CompactSlider(tr("Sideways ↔", "В сторону ↔"), n.tiltY, -180f..180f, "°", stops = listOf(-90f, -45f, 45f, 90f)) { v -> upd("t3-y") { it.copy(tiltY = v) } }
+        CompactSlider(tr("Around ↻", "По кругу ↻"), ((n.rotation + 540f) % 360f) - 180f, -180f..180f, "°", stops = listOf(-90f, -45f, 45f, 90f)) { v -> upd("t3-z") { it.copy(rotation = v) } }
+        CompactSlider(tr("Perspective", "Перспектива"), if (n.camera <= 0f) 0f else (3000f - n.camera).coerceIn(0f, 2800f) / 28f, 0f..100f, "%", default = 79f) { v ->
+            upd("t3-cam") { it.copy(camera = if (v <= 0.5f) 0f else 3000f - v * 28f) }
+        }
+    }
+    val maxBevel = max(1f, min(n.w, n.h) / 2f)
+    PropGroup(tr("Solid", "Объём")) {
+        CompactSlider(tr("Depth", "Толщина"), n.depth, 0f..200f, fieldMax = 2000f) { v -> upd("t3-d") { it.copy(depth = v, bevel = min(it.bevel, v)) } }
+        // Rounding needs thickness: pulling it on a flat layer gives it just enough
+        CompactSlider(tr("Edge rounding", "Скругление"), n.bevel, 0f..maxBevel, fieldMax = 1000f) { v -> upd("t3-b") { it.copy(bevel = v, depth = if (it.depth < v) v * 2f else it.depth) } }
+    }
+    if (n.depth > 0f) PropGroup(tr("Light and material", "Свет и материал")) {
+        CompactSlider(tr("Shade", "Тень на боках"), n.depthShade * 100f, 0f..100f, "%", default = 35f) { v -> upd("t3-s") { it.copy(depthShade = v / 100f) } }
+        CompactSlider(tr("Light from", "Откуда свет"), n.lightDir, -180f..180f, "°", default = -45f, stops = listOf(-90f, 0f, 45f, 90f)) { v -> upd("t3-l") { it.copy(lightDir = v) } }
+        CompactSlider(tr("Gloss", "Глянец"), n.gloss * 100f, 0f..100f, "%") { v -> upd("t3-g") { it.copy(gloss = v / 100f) } }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Sides", "Бока"), style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
+            app.maket.ui.components.TonalChip(n.depthColor == 0L, { upd(null) { it.copy(depthColor = 0L) } }, label = { Text(tr("As the layer", "Как слой"), maxLines = 1, softWrap = false) })
+            listOf(0xFF1D1B20, 0xFF79747E, 0xFFFFFFFF, 0xFF4F378B, 0xFFB3261E, 0xFF8B5000, 0xFF386A20, 0xFF0061A4).forEach { c ->
+                Box(
+                    Modifier.size(32.dp).clip(CircleShape).background(c.toColor())
+                        .border(if (n.depthColor == c) 3.dp else 1.dp, if (n.depthColor == c) colors.primary else colors.outlineVariant, CircleShape)
+                        .clickable { Haptics.play(Haptic.TICK); upd(null) { it.copy(depthColor = c) } },
+                )
+            }
+            app.maket.ui.components.Tip(tr("Take from the canvas", "Взять с холста")) {
+                IconButton(onClick = {
+                    Haptics.play(Haptic.CLICK)
+                    state.eyedropperRaw = false
+                    state.eyedropper = { c -> state.updateSelected { it.copy(depthColor = (c and 0xFFFFFFL) or 0xFF000000L) } }
+                }, modifier = Modifier.size(40.dp)) { Icon(Icons.Outlined.Colorize, tr("Eyedropper", "Пипетка"), Modifier.size(20.dp)) }
+            }
+        }
+    }
+    Hint(tr("Live 3D: the layer stays editable. Shadows, glass, blur, tints and blending work on the whole object.", "Живое 3D: слой остаётся редактируемым. Тени, стекло, размытие, перекраска и смешивание работают со всем объектом."))
+    if (n.has3d()) Row(Modifier.padding(horizontal = 8.dp)) {
+        TextButton(onClick = { Haptics.play(Haptic.CLICK); upd(null) { it.copy(tiltX = 0f, tiltY = 0f, camera = 800f, depth = 0f, depthShade = 0.35f, depthColor = 0L, bevel = 0f, gloss = 0f, lightDir = -45f) } }) {
             Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Reset 3D", "Сбросить 3D"))
         }
     }
@@ -2302,6 +2395,11 @@ private fun CornersBody(state: EditorState, n: Node) {
     }
     ChipRow(listOf(0f, 4f, 8f, 12f, 16f, 28f, maxR).distinct().map { it to if (it == maxR && it > 28f) tr("Full", "Максимум") else fmt(it) }, n.cornerRadius) { v ->
         state.updateSelected { it.copy(cornerRadius = v, cornerRadii = emptyList(), points = it.points.map { p -> p.copy(r = -1f) }) }
+    }
+    // Figma's corner smoothing: shown once there is something to smooth; 60 % is the iOS curve and catches the finger
+    if (n.cornerRadius > 0f || n.cornerRadii.any { it > 0f } || n.points.any { it.r > 0f }) {
+        CompactSlider(tr("Smoothing", "Сглаживание"), n.cornerSmoothing * 100f, 0f..100f, "%", stops = listOf(60f)) { v -> state.updateSelected("smoothing") { it.copy(cornerSmoothing = v / 100f) } }
+        if (n.cornerSmoothing in 0.595f..0.605f) Text(tr("The curve of iOS corners", "Как углы в iOS"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = H))
     }
     SwitchRow(tr("Each corner separately", "Каждый угол отдельно"), independent) { on ->
         state.updateSelected { nn ->
@@ -3634,7 +3732,7 @@ private fun MaterialBody(state: EditorState, n: Node) {
 
 /** An image fill: the picture, how it covers the layer (Figma: Fill · Fit · Stretch · Tile), replace, hide, remove. */
 @Composable
-private fun ImageFillEditor(state: EditorState, n: Node, f: Fill, upd: ((Fill) -> Fill) -> Unit, remove: (() -> Unit)?) {
+private fun ImageFillEditor(state: EditorState, n: Node, f: Fill, upd: (String?, (Fill) -> Fill) -> Unit, remove: (() -> Unit)?) {
     val colors = MaterialTheme.colorScheme
     val bmp = remember(f.imageId, state.document.images.size) { state.imageCache.get(f.imageId, state.document.images) }
     Row(Modifier.fillMaxWidth().padding(horizontal = H, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -3648,19 +3746,24 @@ private fun ImageFillEditor(state: EditorState, n: Node, f: Fill, upd: ((Fill) -
         }
         // In a stack of fills the row above has these
         if (remove != null) {
-            IconButton(onClick = { upd { it.copy(visible = !it.visible) } }) {
+            IconButton(onClick = { upd(null) { it.copy(visible = !it.visible) } }) {
                 Icon(if (f.visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, tr("Show / hide", "Показать / скрыть"))
             }
             IconButton(onClick = remove) { Icon(Icons.Outlined.Delete, tr("Remove", "Удалить")) }
         }
     }
-    app.maket.ui.components.ConnectedToggle(
-        listOf(tr("Fill", "Заполнить"), tr("Fit", "Вместить"), tr("Stretch", "Растянуть"), tr("Tile", "Плитка")), f.imageMode,
-        { k -> upd { it.copy(imageMode = k) } }, Modifier.padding(horizontal = H), height = 40.dp,
-    )
+    ChipRow(listOf(0 to tr("Fill", "Заполнить"), 1 to tr("Fit", "Вписать"), 2 to tr("Stretch", "Растянуть"), 3 to tr("Tile", "Плитка")), f.imageMode) { k -> upd(null) { it.copy(imageMode = k) } }
+    if (f.imageMode == 3) CompactSlider(tr("Tile size", "Размер плитки"), f.tile * 100f, 5f..200f, "%", default = 100f, fieldMax = 2000f) { v -> upd("fill-tile") { it.copy(tile = v / 100f) } }
     Row(Modifier.padding(horizontal = 8.dp)) {
         TextButton(onClick = { state.requestImageFill(n.id) }) {
-            Icon(Icons.Outlined.SwapHoriz, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Replace image", "Заменить изображение"))
+            Icon(Icons.Outlined.SwapHoriz, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Replace", "Заменить"))
         }
+        TextButton(onClick = { Haptics.play(Haptic.TICK); upd(null) { it.copy(turn = (it.turn + 1) % 4) } }) {
+            Icon(Icons.Outlined.RotateRight, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Rotate", "Повернуть"))
+        }
+    }
+    CompactSlider(tr("Opacity", "Непрозрачность"), f.opacity * 100f, 0f..100f, "%", default = 100f) { v -> upd("fill-op") { it.copy(opacity = v / 100f) } }
+    PhotoAdjustBlock(state, f.imageId, f.adjust ?: app.maket.model.ImageAdjust.None, "fillimg") { key, g ->
+        upd(key) { ff -> ff.copy(adjust = g(ff.adjust ?: app.maket.model.ImageAdjust.None).takeIf { !it.isZero }) }
     }
 }

@@ -154,7 +154,12 @@ fun Node.cssLook(): List<Pair<String, String>> {
     (fx.firstOrNull { it.type == EffectType.BACKGROUND_BLUR } ?: fx.firstOrNull { it.type == EffectType.GLASS })?.let { out += "backdrop-filter" to "blur(${px(it.blur / 2f)})" }
     if (opacity < 0.999f) out += "opacity" to fmt(opacity)
     if (blend != LayerBlend.NORMAL) out += "mix-blend-mode" to blend.name.lowercase().replace('_', '-')
-    if (rotation != 0f) out += "transform" to "rotate(${fmt(rotation)}deg)"
+    if (cornerSmoothing > 0f && cornerRadius > 0f) out += "corner-shape" to "superellipse(${fmt(1f + cornerSmoothing)})"
+    val turned = tiltX != 0f || tiltY != 0f
+    if (turned || rotation != 0f) out += "transform" to listOfNotNull(
+        if (turned && camera > 0f) "perspective(${px(camera)})" else null, if (tiltX != 0f) "rotateX(${fmt(tiltX)}deg)" else null, if (tiltY != 0f) "rotateY(${fmt(tiltY)}deg)" else null,
+        if (rotation != 0f) "rotate(${fmt(rotation)}deg)" else null,
+    ).joinToString(" ")
     if (clip && type == NodeType.FRAME) out += "overflow" to "hidden"
     // Several box-shadows (inside stroke + shadows) become one declaration
     val shadowsAll = out.filter { it.first == "box-shadow" }.joinToString(", ") { it.second }

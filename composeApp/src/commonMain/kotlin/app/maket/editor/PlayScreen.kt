@@ -280,6 +280,9 @@ internal fun blend(
             visible = n.visible || o.visible,
             cornerRadii = if (o.cornerRadii.size == 4 && n.cornerRadii.size == 4) n.cornerRadii.mapIndexed { i, r -> lerp(o.cornerRadii[i], r, t).coerceAtLeast(0f) } else n.cornerRadii,
             cornerRadius = lerp(o.cornerRadius, n.cornerRadius, t).coerceAtLeast(0f),
+            cornerSmoothing = lerp(o.cornerSmoothing, n.cornerSmoothing, t).coerceIn(0f, 1f),
+            tiltX = lerp(o.tiltX, n.tiltX, t), tiltY = lerp(o.tiltY, n.tiltY, t), camera = if (o.camera > 0f && n.camera > 0f) lerp(o.camera, n.camera, te) else n.camera,
+            depth = lerp(o.depth, n.depth, t).coerceAtLeast(0f), bevel = lerp(o.bevel, n.bevel, t).coerceAtLeast(0f), gloss = lerp(o.gloss, n.gloss, te), depthShade = lerp(o.depthShade, n.depthShade, te), lightDir = lerp(o.lightDir, n.lightDir, te),
             fills = lerpFills(o.fills, n.fills, te),
             strokes = if (o.strokes.size == n.strokes.size) n.strokes.mapIndexed { i, s ->
                 s.copy(color = lerpColor(o.strokes[i].color, s.color, te), width = lerp(o.strokes[i].width, s.width, te))

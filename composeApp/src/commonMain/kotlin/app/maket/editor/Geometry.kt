@@ -75,7 +75,8 @@ private fun slice(p: List<Offset>, d0: Float, d1: Float): List<Offset> {
  * (vertex index across all contours). Curved neighbours are trimmed along their length, so rounding also
  * works where two curves meet — e.g. the notch of two merged circles.
  */
-fun Path.addContours(contours: List<Contour>, radiusAt: (Int) -> Float) {
+fun Path.addContours(contours: List<Contour>, smoothing: Float = 0f, radiusAt: (Int) -> Float) {
+    val xi = smoothing.coerceIn(0f, 1f)
     var base = 0
     for (c in contours) {
         val segs = c.segs
@@ -109,6 +110,31 @@ fun Path.addContours(contours: List<Contour>, radiusAt: (Int) -> Float) {
             val (pa, ta) = along(a.samples.asReversed(), d).let { it.first to -it.second }
             val (pb, tb) = along(b.samples, d)
             val k = 4f / 3f * tan(phi / 4f) * rEff
+            // Corner smoothing: the curve starts earlier on the side and eases into a shorter arc (as in Figma and iOS)
+            val room = min(maxIn, maxOut)
+            val p = if (xi > 0f && a.isLine && b.isLine) min(d * (1f + xi), room) else d
+            val ease = if (d > 0f) (p / d - 1f).coerceIn(0f, 1f) else 0f
+            if (ease > 0.01f) {
+                val beta = phi / 2f * ease
+                val turn = if (tin.x * tout.y - tin.y * tout.x > 0f) 1f else -1f
+                val nIn = Offset(-ta.y, ta.x) * turn
+                val nOut = Offset(-tb.y, tb.x) * turn
+                // Where the arc proper begins and ends, and where its tangents there meet the sides
+                val a0 = pa + ta * (rEff * sin(beta)) + nIn * (rEff * (1f - cos(beta)))
+                val a1 = pb - tb * (rEff * sin(beta)) + nOut * (rEff * (1f - cos(beta)))
+                val q0 = pa + ta * (rEff * tan(beta / 2f))
+                val q1 = pb - tb * (rEff * tan(beta / 2f))
+                val s0 = pa - ta * (p - d)
+                val s1 = pb + tb * (p - d)
+                val mid = phi - 2f * beta
+                val km = 4f / 3f * tan(mid / 4f) * rEff
+                val t0 = ta * cos(beta) + nIn * sin(beta)
+                val t1 = tb * cos(beta) - nOut * sin(beta)
+                arcs[v] = arrayOf(s0, s0 + (q0 - s0) * (2f / 3f), q0, a0, a0 + t0 * km, a1 - t1 * km, a1, q1, s1 + (q1 - s1) * (2f / 3f), s1)
+                trimIn[inSeg] = p
+                trimOut[outSeg] = p
+                continue
+            }
             arcs[v] = arrayOf(pa, pa + ta * k, pb - tb * k, pb)
             trimIn[inSeg] = d
             trimOut[outSeg] = d
@@ -129,9 +155,9 @@ fun Path.addContours(contours: List<Contour>, radiusAt: (Int) -> Float) {
         }
         fun emitArc(v: Int) {
             val a = arcs[v] ?: return
-            cubicTo(a[1].x, a[1].y, a[2].x, a[2].y, a[3].x, a[3].y)
+            for (q in 1 until a.size step 3) cubicTo(a[q].x, a[q].y, a[q + 1].x, a[q + 1].y, a[q + 2].x, a[q + 2].y)
         }
-        val start = arcs[0]?.get(3) ?: segs[0].from
+        val start = arcs[0]?.last() ?: segs[0].from
         moveTo(start.x, start.y)
         for (j in 0 until m) {
             emitSeg(j)

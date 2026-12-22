@@ -25,6 +25,7 @@ fun EditorState.composeFor(rootId: String): String {
     val navigates = (setOf(rootId) + nodes.descendantIds(rootId)).flatMap { map[it]?.allInteractions.orEmpty() }
         .any { it.action == ProtoAction.NAVIGATE || it.action == ProtoAction.BACK }
     val fn = composeName(root.name)
+    val targetsTurned = (setOf(rootId) + nodes.descendantIds(rootId)).any { id -> map[id]?.let { it.tiltX != 0f || it.tiltY != 0f } == true }
     val out = StringBuilder()
     out.appendLine("// Made in Noderaft — ${root.name}")
     out.appendLine("import androidx.compose.foundation.background")
@@ -48,6 +49,7 @@ fun EditorState.composeFor(rootId: String): String {
     out.appendLine("import androidx.compose.ui.text.font.FontWeight")
     out.appendLine("import androidx.compose.ui.text.style.TextAlign")
     out.appendLine("import androidx.compose.ui.unit.dp")
+    if (targetsTurned) out.appendLine("import androidx.compose.ui.graphics.graphicsLayer")
     out.appendLine("import androidx.compose.ui.unit.sp")
     out.appendLine()
     out.appendLine("@Composable")
@@ -77,6 +79,10 @@ fun EditorState.composeFor(rootId: String): String {
         if (size && !(n.type == NodeType.TEXT && n.autoWidth)) {
             if (n.type == NodeType.TEXT) m.append(".width(${dp(n.w)})")
             else if (!(n.layout?.let { it.direction != LayoutDirection.NONE && it.hug } ?: false)) m.append(".size(${dp(n.w)}, ${dp(n.h)})")
+        }
+        if (n.tiltX != 0f || n.tiltY != 0f) {
+            val cam = if (n.camera > 0f) n.camera / 72f else 100f
+            m.append(".graphicsLayer { rotationX = ${f(n.tiltX)}f; rotationY = ${f(n.tiltY)}f; cameraDistance = ${f(cam)}f }")
         }
         if (n.rotation != 0f) m.append(".rotate(${f(n.rotation)}f)")
         if (n.opacity < 1f) m.append(".alpha(${f(n.opacity)}f)")

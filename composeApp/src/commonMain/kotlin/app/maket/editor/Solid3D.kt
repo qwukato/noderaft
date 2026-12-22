@@ -316,7 +316,7 @@ private fun rasterOf(flat: Node, tree: Map<String?, List<Node>>, env: RenderEnv,
     CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(bmp), Size(w.toFloat(), h.toFloat())) {
         scale(k, k, Offset.Zero) {
             translate(-b.left, -b.top) {
-                drawNode(flat, tree, RenderEnv(env.measurer, env.images, env.imageCache, hiddenTextId = env.hiddenTextId, pixelScale = k, trackBackdrop = false, cacheBackdrops = false, rawPhotos = env.rawPhotos))
+                drawNode(flat, tree, RenderEnv(env.measurer, env.images, env.imageCache, hiddenTextId = env.hiddenTextId, pixelScale = k, trackBackdrop = false, cacheBackdrops = false, rawPhotos = env.rawPhotos, photos = 2))
             }
         }
     }

@@ -30,11 +30,14 @@ data class Look(
     val contrast: Float,
     val saturation: Float,
     val temperature: Float,
+    val cornerSmoothing: Float = 0f,
+    val adjust: ImageAdjust? = null,
+    val imageOpacity: Float = 1f,
 )
 
 fun Node.look() = Look(
     fills, strokes, effects, shadow, cornerRadius, cornerRadii, innerCorner, opacity, blend, varMode,
-    exposure, contrast, saturation, temperature,
+    exposure, contrast, saturation, temperature, cornerSmoothing, adjust, imageOpacity,
 )
 
 fun Node.withLook(l: Look): Node {
@@ -44,6 +47,7 @@ fun Node.withLook(l: Look): Node {
         cornerRadius = l.cornerRadius, cornerRadii = l.cornerRadii, innerCorner = l.innerCorner,
         opacity = l.opacity, blend = l.blend, varMode = l.varMode,
         exposure = l.exposure, contrast = l.contrast, saturation = l.saturation, temperature = l.temperature,
+        cornerSmoothing = l.cornerSmoothing, adjust = l.adjust, imageOpacity = l.imageOpacity,
     )
 }
 
@@ -62,6 +66,7 @@ fun mergeLook(mine: Look, old: Look?, new: Look): Look {
         pick(mine.blend, old.blend, new.blend), pick(mine.varMode, old.varMode, new.varMode),
         pick(mine.exposure, old.exposure, new.exposure), pick(mine.contrast, old.contrast, new.contrast),
         pick(mine.saturation, old.saturation, new.saturation), pick(mine.temperature, old.temperature, new.temperature),
+        pick(mine.cornerSmoothing, old.cornerSmoothing, new.cornerSmoothing), pick(mine.adjust, old.adjust, new.adjust), pick(mine.imageOpacity, old.imageOpacity, new.imageOpacity),
     )
 }
 

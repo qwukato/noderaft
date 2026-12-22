@@ -63,7 +63,7 @@ import app.maket.platform.drawGlassLayer
 import app.maket.model.bounds
 import app.maket.model.has3d
 import app.maket.model.allEffects
-import kotlin.math.pow
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -209,6 +209,44 @@ class ImageCache {
         return out
     }
 
+    /** Pictures with their pixel adjustments worked in, by picture and setting; written from the background too. */
+    private val adjusted = androidx.compose.runtime.mutableStateMapOf<String, ImageBitmap>()
+    private val previews = LinkedHashMap<String, ImageBitmap>()
+    private val wanted = HashMap<String, String>()
+
+    /**
+     * [src] with [a]'s highlights, shadows, vibrance and sharpness. [mode] 0 = on screen: a small version at once, the
+     * full one when the setting has rested a moment; 1 = the full one now (export); 2 = whichever is ready or quick.
+     */
+    internal fun adjusted(src: ImageBitmap, srcKey: String, a: app.maket.model.ImageAdjust, mode: Int): ImageBitmap {
+        val key = srcKey + "|" + a.highlights + "|" + a.shadows + "|" + a.vibrance + "|" + a.sharpness
+        adjusted[key]?.let { return it }
+        val quick = 400_000
+        if (mode == 1) {
+            val f = adjustPixels(src, a, 6_000_000) ?: return src
+            if (adjusted.size > 8) adjusted.clear()
+            adjusted[key] = f
+            return f
+        }
+        val small = previews[key] ?: run {
+            val base = previews.getOrPut("$srcKey|small") { src.shrunkTo(quick) }
+            if (previews.size > 12) previews.keys.filter { !it.endsWith("|small") }.dropLast(4).forEach { previews.remove(it) }
+            (adjustPixels(base, a, quick) ?: base).also { previews[key] = it }
+        }
+        if (mode == 0 && wanted[srcKey] != key) {
+            wanted[srcKey] = key
+            photoScope.launch {
+                kotlinx.coroutines.delay(220)
+                if (wanted[srcKey] != key) return@launch
+                val f = adjustPixels(src, a, 4_000_000) ?: return@launch
+                // Snapshot state: the canvas that drew the small one redraws by itself
+                if (adjusted.size > 8) adjusted.clear()
+                adjusted[key] = f
+            }
+        }
+        return small
+    }
+
     fun get(id: String?, images: Map<String, String>): ImageBitmap? {
         if (id == null) return null
         if (cache.containsKey(id)) return cache[id]
@@ -224,8 +262,10 @@ class ImageCache {
     }
 }
 
+private val photoScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
+
 /** The picture scaled down to at most [pixels] pixels (itself when it is small enough). */
-private fun ImageBitmap.shrunkTo(pixels: Int): ImageBitmap {
+internal fun ImageBitmap.shrunkTo(pixels: Int): ImageBitmap {
     val area = width.toLong() * height
     if (area <= pixels) return this
     val k = kotlin.math.sqrt(pixels / area.toDouble())
@@ -261,7 +301,17 @@ class RenderEnv(
     val cacheBackdrops: Boolean = true,
     /** Photos without their colour keyed out (while its eyedropper is out). */
     val rawPhotos: Boolean = false,
+    /** How adjusted photos are made (see [ImageCache.adjusted]): 0 on screen, 1 exact, 2 whatever is quick. */
+    val photos: Int = if (cacheBackdrops) 0 else 1,
 ) {
+    /** A photo ready to draw: its background keyed out, its pixel adjustments in (the rest is a colour filter). */
+    internal fun photo(id: String?, a: app.maket.model.ImageAdjust?, key: Long = 0L, tol: Float = 0f, soft: Float = 0f): ImageBitmap? {
+        val keyed = key != 0L && !rawPhotos
+        val base = (if (keyed) imageCache.getKeyed(id, images, key, tol, soft) else imageCache.get(id, images)) ?: return null
+        if (a == null || !a.needsPixels || rawPhotos) return base
+        return imageCache.adjusted(base, if (keyed) "$id|$key|$tol|$soft" else "$id", a, photos)
+    }
+
     /** Everything painted so far, in order — background blur re-paints it blurred. */
     val drawn = mutableListOf<Node>()
     /** The clip each of [drawn] was painted under (the frames around it that clip; null = none). */
@@ -328,7 +378,7 @@ class RenderEnv(
      */
     fun forFace(): RenderEnv = RenderEnv(
         measurer, images, imageCache, hiddenTextId, Color.Transparent, pixelScale, view = null, trackBackdrop = trackBackdrop, scales = scales,
-        cacheBackdrops = false, rawPhotos = rawPhotos,
+        cacheBackdrops = false, rawPhotos = rawPhotos, photos = photos,
     ).also { it.inBackdrop = inBackdrop }
 
     /** Re-paints what was drawn before, as it was clipped, skipping what lies outside [area]. */
@@ -420,12 +470,12 @@ fun Node.outline(dx: Float = 0f, dy: Float = 0f): Path {
     when (type) {
         NodeType.ELLIPSE -> ellipseArc(p, l, t)
         NodeType.POLYGON, NodeType.STAR -> {
-            p.addContours(listOf(polylineContour(polygonPoints(l, t), closed = true))) { radiusAt(it) }
+            p.addContours(listOf(polylineContour(polygonPoints(l, t), closed = true)), cornerSmoothing) { radiusAt(it) }
         }
         NodeType.PATH, NodeType.LINE -> if (segs.isNotEmpty()) {
             val rounded = cornerRadius > 0f || cornerRadii.any { it > 0f }
             if (rounded) {
-                p.addContours(segContours(l, t)) { radiusAt(it) }
+                p.addContours(segContours(l, t), cornerSmoothing) { radiusAt(it) }
             } else for (s in segs) {
                 val q = s.p
                 when (s.k) {
@@ -439,7 +489,7 @@ fun Node.outline(dx: Float = 0f, dy: Float = 0f): Path {
             if (evenOdd) p.fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
         } else if (points.size >= 2) {
             val autoSmooth = smooth && points.none { it.hasHandles }
-            p.addContours(listOf(pointContour(l, t))) { i ->
+            p.addContours(listOf(pointContour(l, t)), cornerSmoothing) { i ->
                 val pt = points.getOrNull(i)
                 when {
                     pt == null || autoSmooth || pt.m != 0 -> 0f
@@ -451,7 +501,9 @@ fun Node.outline(dx: Float = 0f, dy: Float = 0f): Path {
         NodeType.RECT, NodeType.FRAME, NodeType.IMAGE -> {
             val lim = min(w, h) / 2f
             fun cr(i: Int) = radiusAt(i).coerceIn(0f, lim).let { CornerRadius(it, it) }
-            p.addRoundRect(RoundRect(Rect(l, t, l + w, t + h), cr(0), cr(1), cr(2), cr(3)))
+            if (cornerSmoothing > 0f && (0..3).any { radiusAt(it) > 0.5f })
+                p.addContours(listOf(polylineContour(listOf(Offset(l, t), Offset(l + w, t), Offset(l + w, t + h), Offset(l, t + h)), closed = true)), cornerSmoothing) { radiusAt(it).coerceIn(0f, lim) }
+            else p.addRoundRect(RoundRect(Rect(l, t, l + w, t + h), cr(0), cr(1), cr(2), cr(3)))
         }
         else -> {
             val r = min(cornerRadius, min(w, h) / 2f).coerceAtLeast(0f)
@@ -531,10 +583,12 @@ fun app.maket.model.Fill.brush(node: Node): Brush? {
     }
 }
 
-fun DrawScope.drawFill(path: Path, f: app.maket.model.Fill, node: Node, alpha: Float, env: RenderEnv? = null) {
+fun DrawScope.drawFill(path: Path, f: app.maket.model.Fill, node: Node, alpha0: Float, env: RenderEnv? = null) {
+    val alpha = if (f.type == app.maket.model.FillType.SOLID || f.type == app.maket.model.FillType.IMAGE) alpha0 else alpha0 * f.opacity.coerceIn(0f, 1f)
     if (f.type == app.maket.model.FillType.IMAGE) {
-        val bmp = env?.imageCache?.get(f.imageId, env.images) ?: run { drawPath(path, Color(0xFFD9D9D9), alpha = alpha); return }
-        drawImageFill(path, bmp, node, f.imageMode, alpha)
+        val a = alpha * f.opacity.coerceIn(0f, 1f)
+        val bmp = env?.photo(f.imageId, f.adjust) ?: run { drawPath(path, Color(0xFFD9D9D9), alpha = a); return }
+        clipPath(path) { drawPhotoMode(bmp, Rect(node.x, node.y, node.x + node.w, node.y + node.h), f.imageMode, f.turn, f.tile, a, f.adjust?.colorFilter()) }
         return
     }
     if (f.type == app.maket.model.FillType.STAR) { drawStarGradient(path, f, node, alpha); return }
@@ -603,35 +657,6 @@ fun DrawScope.drawStarGradient(path: Path, f: app.maket.model.Fill, node: Node, 
             val s = outer * (1f - i / steps.toFloat())
             if (s <= 0.002f) break
             drawPath(star(s), stopColor(stops, s.coerceAtMost(1f)), alpha = alpha)
-        }
-    }
-}
-
-/** Figma's image fill: the picture laid over the layer's box (cover / fit / stretch / tile), cut to its outline. */
-fun DrawScope.drawImageFill(path: Path, bmp: ImageBitmap, node: Node, mode: Int, alpha: Float) {
-    val iw = bmp.width.toFloat().coerceAtLeast(1f)
-    val ih = bmp.height.toFloat().coerceAtLeast(1f)
-    clipPath(path) {
-        if (mode == 3) {
-            // Tile at the picture's own size
-            var y = node.y
-            while (y < node.y + node.h) {
-                var x = node.x
-                while (x < node.x + node.w) {
-                    withTransform({ translate(x, y) }) { drawImage(bmp, alpha = alpha) }
-                    x += iw
-                }
-                y += ih
-            }
-        } else {
-            val k = if (mode == 1) min(node.w / iw, node.h / ih) else max(node.w / iw, node.h / ih)
-            val dw = if (mode == 2) node.w else iw * k
-            val dh = if (mode == 2) node.h else ih * k
-            val l = node.x + (node.w - dw) / 2f
-            val t = node.y + (node.h - dh) / 2f
-            withTransform({ translate(l, t); scale(dw / iw, dh / ih, Offset.Zero) }) {
-                drawImage(bmp, alpha = alpha)
-            }
         }
     }
 }
@@ -1028,46 +1053,24 @@ private fun DrawScope.drawFillsAndStrokes(node: Node, path: Path, alpha: Float, 
 }
 
 fun DrawScope.drawImageNode(node: Node, env: RenderEnv, alpha: Float) {
-    val bmp = if (node.chromaKey != 0L && !env.rawPhotos) env.imageCache.getKeyed(node.imageId, env.images, node.chromaKey, node.chromaTol, node.chromaSoft)
-    else env.imageCache.get(node.imageId, env.images)
-    val path = node.outline()
-    val filter = node.imageColorFilter()
-    clipPath(path) {
-      scale(if (node.flipX) -1f else 1f, if (node.flipY) -1f else 1f, node.center()) {
-        if (bmp == null) {
-            drawRect(Color(0xFFE6E0E9), Offset(node.x, node.y), Size(node.w, node.h), alpha = alpha)
-        } else {
-            val iw = bmp.width.toFloat()
-            val ih = bmp.height.toFloat()
-            fun drawInto(l: Float, t: Float, w: Float, h: Float) = drawImage(
-                image = bmp,
-                srcOffset = IntOffset.Zero,
-                srcSize = IntSize(bmp.width, bmp.height),
-                dstOffset = IntOffset(l.roundToInt(), t.roundToInt()),
-                dstSize = IntSize(max(1, w.roundToInt()), max(1, h.roundToInt())),
-                alpha = alpha,
-                colorFilter = filter,
-            )
-            when (node.imageScale) {
-                app.maket.model.ImageScale.STRETCH -> drawInto(node.x, node.y, node.w, node.h)
-                app.maket.model.ImageScale.FIT -> {
-                    val k = min(node.w / iw, node.h / ih)
-                    drawInto(node.x + (node.w - iw * k) / 2f, node.y + (node.h - ih * k) / 2f, iw * k, ih * k)
-                }
-                app.maket.model.ImageScale.CROP -> {
-                    if (node.imgW > 0f && node.imgH > 0f) drawInto(node.x + node.imgX, node.y + node.imgY, node.imgW, node.imgH)
-                    else {
-                        val k = max(node.w / iw, node.h / ih)
-                        drawInto(node.x + (node.w - iw * k) / 2f, node.y + (node.h - ih * k) / 2f, iw * k, ih * k)
-                    }
-                }
-                app.maket.model.ImageScale.FILL -> {
-                    val k = max(node.w / iw, node.h / ih)
-                    drawInto(node.x + (node.w - iw * k) / 2f, node.y + (node.h - ih * k) / 2f, iw * k, ih * k)
-                }
+    val adjust = node.photoAdjust
+    val bmp = env.photo(node.imageId, adjust, node.chromaKey, node.chromaTol, node.chromaSoft)
+    val filter = adjust.colorFilter()
+    val a = alpha * node.imageOpacity.coerceIn(0f, 1f)
+    clipPath(node.outlineCached()) {
+        flipped(node.flipX, node.flipY, node.center()) {
+            val box = Rect(node.x, node.y, node.x + node.w, node.y + node.h)
+            if (bmp == null) drawRect(Color(0xFFE6E0E9), box.topLeft, box.size, alpha = a)
+            else when (node.imageScale) {
+                app.maket.model.ImageScale.STRETCH -> drawPhotoMode(bmp, box, 2, node.imageTurn, 1f, a, filter)
+                app.maket.model.ImageScale.FIT -> drawPhotoMode(bmp, box, 1, node.imageTurn, 1f, a, filter)
+                app.maket.model.ImageScale.TILE -> drawPhotoMode(bmp, box, 3, node.imageTurn, node.imageTile, a, filter)
+                app.maket.model.ImageScale.CROP ->
+                    if (node.imgW > 0f && node.imgH > 0f) drawPhoto(bmp, Rect(Offset(node.x + node.imgX, node.y + node.imgY), Size(node.imgW, node.imgH)), node.imageTurn, a, filter)
+                    else drawPhotoMode(bmp, box, 0, node.imageTurn, 1f, a, filter)
+                app.maket.model.ImageScale.FILL -> drawPhotoMode(bmp, box, 0, node.imageTurn, 1f, a, filter)
             }
         }
-      }
     }
 }
 
@@ -1491,25 +1494,3 @@ fun fitTextNodes(list: List<Node>, m: TextMeasurer): List<Node> = list.map { n -
 
 fun app.maket.model.Document.withFittedTexts(m: TextMeasurer): app.maket.model.Document =
     copy(pages = pages.map { p -> p.copy(nodes = fitTextNodes(p.nodes, m).normalized()) })
-
-
-/** Exposure, contrast, saturation and temperature as one colour matrix (null when untouched). */
-fun Node.imageColorFilter(): androidx.compose.ui.graphics.ColorFilter? {
-    if (exposure == 0f && contrast == 0f && saturation == 0f && temperature == 0f) return null
-    val m = androidx.compose.ui.graphics.ColorMatrix()
-    // Saturation
-    m.setToSaturation(1f + saturation / 100f)
-    // Contrast around mid grey, then exposure as a gain
-    val k = 1f + contrast / 100f
-    val gain = 2f.pow(exposure / 50f)
-    val off = 128f * (1f - k)
-    val warm = temperature / 100f * 30f
-    val cm = androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
-        k * gain, 0f, 0f, 0f, off + warm,
-        0f, k * gain, 0f, 0f, off,
-        0f, 0f, k * gain, 0f, off - warm,
-        0f, 0f, 0f, 1f, 0f,
-    ))
-    m.timesAssign(cm)
-    return androidx.compose.ui.graphics.ColorFilter.colorMatrix(m)
-}

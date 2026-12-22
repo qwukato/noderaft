@@ -785,7 +785,7 @@ class EditorState(initial: Document) {
             drawRect(bg)
             translate(-world.x * k + n / 2f, -world.y * k + n / 2f) {
                 scale(k, k, Offset.Zero) {
-                    val env = RenderEnv(m, document.images, imageCache, background = bg, pixelScale = k, cacheBackdrops = false, rawPhotos = eyedropperRaw,
+                    val env = RenderEnv(m, document.images, imageCache, background = bg, pixelScale = k, cacheBackdrops = false, rawPhotos = eyedropperRaw, photos = 2,
                         view = Rect(world.x - half, world.y - half, world.x + half, world.y + half))
                     drawNodes(tree[null].orEmpty(), tree, env)
                 }
@@ -2251,7 +2251,7 @@ class EditorState(initial: Document) {
                 opacity = s.opacity, blend = s.blend,
             )
             val boxy = { t: NodeType -> t == NodeType.RECT || t == NodeType.FRAME || t == NodeType.IMAGE }
-            if (boxy(n.type) && boxy(s.type)) r = r.copy(cornerRadius = s.cornerRadius, cornerRadii = s.cornerRadii)
+            if (boxy(n.type) && boxy(s.type)) r = r.copy(cornerRadius = s.cornerRadius, cornerRadii = s.cornerRadii, cornerSmoothing = s.cornerSmoothing)
             if (n.type == NodeType.TEXT && s.type == NodeType.TEXT) r = r.copy(
                 fontSize = s.fontSize, fontWeight = s.fontWeight, italic = s.italic, font = s.font, fontFamily = s.fontFamily,
                 letterSpacing = s.letterSpacing, lineHeight = s.lineHeight, textDecoration = s.textDecoration,
