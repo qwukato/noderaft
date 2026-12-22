@@ -646,7 +646,7 @@ private fun FlowsGroup(state: EditorState, compact: Boolean) {
     ProtoGroup(tr("Flows", "Потоки"), compact) {
         if (flows.isEmpty()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = PH, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
+                app.maket.ui.components.LeadingShape(colors.secondaryContainer) {
                     Icon(Icons.Outlined.Flag, null, Modifier.size(20.dp), tint = colors.onSecondaryContainer)
                 }
                 Spacer(Modifier.width(12.dp))

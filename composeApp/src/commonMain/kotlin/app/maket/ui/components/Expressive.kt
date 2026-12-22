@@ -312,3 +312,10 @@ private fun RowScope.PairButton(label: String, tone: Tone, first: Boolean, enabl
         contentAlignment = Alignment.Center,
     ) { FitText(label, MaterialTheme.typography.titleSmall, if (enabled) tone.ink else c.onSurface.copy(alpha = 0.38f)) }
 }
+
+/** The square a list row starts with (a letter, a swatch, an icon): a shape of its own in Expressive, soft corners in Material 3. */
+@Composable
+fun LeadingShape(color: Color, content: @Composable () -> Unit) {
+    if (isExpressive) ShapeAvatar(shapeOf(LocalSegmentIndex.current), color, LocalSegmentPress.current?.value == true, size = 48.dp, content = content)
+    else Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(color), contentAlignment = Alignment.Center) { content() }
+}

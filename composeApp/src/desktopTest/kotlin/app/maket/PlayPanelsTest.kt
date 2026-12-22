@@ -119,4 +119,33 @@ class PlayPanelsTest {
             }
         }
     }
+
+    /** The editor's own menus, page by page, opened by taps. */
+    @Test
+    fun menusByTap() {
+        val taps = listOf("file" to listOf(744f to 80f, 494f to 507f), "canvas" to listOf(744f to 80f, 494f to 627f), "zoom" to listOf(314f to 1562f))
+        for ((name, at) in taps) {
+            I18n.language = AppLanguage.RU
+            val scene = ImageComposeScene(824, 1800, Density(2f)) {
+                MaketTheme(mode = ThemeMode.LIGHT, expressive = true) {
+                    Surface(modifier = Modifier.fillMaxSize()) { app.maket.editor.EditorScreen(LegacyExample.document(1L), app.maket.data.AppSettings(showHints = false, expressiveUi = true), {}, {}, {}) }
+                }
+            }
+            try {
+                var t = 0L
+                fun run(n: Int) = repeat(n) { scene.render(t).close(); t += 16_000_000L }
+                run(30); Thread.sleep(200); run(30)
+                for ((x, y) in at) {
+                    val p = androidx.compose.ui.geometry.Offset(x, y)
+                    scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, p); run(2)
+                    scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Release, p); run(45)
+                }
+                File(out, "x_menu_$name.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            } finally { scene.close(); I18n.language = AppLanguage.EN }
+        }
+        for (dark in listOf(false, true)) {
+            shot("x_resources_${if (dark) "dark" else "light"}", 915, dark, true) { app.maket.ui.home.ResourcesTab(0.dp) }
+            shot("x_layers_${if (dark) "dark" else "light"}", 915, dark, true) { val st = remember { EditorState(LegacyExample.document(1L)) }; app.maket.editor.LayersPanel(st, Modifier.fillMaxSize()) }
+        }
+    }
 }

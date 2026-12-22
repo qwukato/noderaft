@@ -83,7 +83,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 // A solid 3D mark: drag to turn it, tap it to make it spin
                 if (app.maket.ui.theme.isExpressive) Box(contentAlignment = Alignment.Center) {
                     // Expressive: on a large shape that breathes behind it
-                    app.maket.ui.components.BreathingShape(app.maket.ui.components.UiShapes.Cookie12, colors.primaryContainer, Modifier.size(248.dp))
+                    app.maket.ui.components.BreathingShape(app.maket.ui.components.UiShapes.Cookie12, colors.surfaceContainerHigh, Modifier.size(256.dp))
                     app.maket.ui.theme.MaketLogo3D(240.dp)
                 } else app.maket.ui.theme.MaketLogo3D(240.dp)
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

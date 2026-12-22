@@ -260,7 +260,7 @@ fun HomeScreen(
         floatingActionButton = {
             val expressiveUi = app.maket.ui.theme.isExpressive
             HomeFab(
-                tab == 0 && !wide && !selecting, fabExpanded, menuOpen = false,
+                tab == 0 && !wide && !selecting, fabExpanded && !(expressiveUi && docs.isEmpty()), menuOpen = false,
                 onPick = { fabMenu = false; onCreate(it) },
                 onMore = { fabMenu = false; creating = true },
             ) {
@@ -337,6 +337,28 @@ fun HomeScreen(
             },
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         ) { padding ->
+            // Expressive: the file you were in last comes first and across the whole row; the others keep their grid
+            val heroFile = if (expressiveNow && sort == SortMode.RECENT) sorted.firstOrNull() else null
+            val rest = if (heroFile == null) sorted else sorted.drop(1)
+            val card: @Composable androidx.compose.foundation.lazy.grid.LazyGridItemScope.(DocumentMeta, Boolean) -> Unit = { meta, big ->
+                LaunchedEffect(meta.id, meta.updatedAt) { thumbs[meta.id] = Repository.load(meta.id) }
+                Box(Modifier.animateItem()) {
+                    DocCard(
+                        meta = meta,
+                        doc = thumbs[meta.id],
+                        loading = opening == meta.id,
+                        hero = big,
+                        onOpen = { Haptics.play(Haptic.CLICK); onOpen(meta.id) },
+                        onRename = { renaming = meta },
+                        onDuplicate = { onDuplicate(meta.id) },
+                        onDelete = { deleting = meta },
+                        selecting = selecting,
+                        picked = meta.id in picked,
+                        onToggle = { if (meta.id in picked) picked.remove(meta.id) else picked.add(meta.id) },
+                        onStartSelect = { selecting = true; if (meta.id !in picked) picked.add(meta.id) },
+                    )
+                }
+            }
             LazyVerticalGrid(
                 state = grid,
                 columns = GridCells.Adaptive(156.dp),
@@ -370,6 +392,7 @@ fun HomeScreen(
                         }
                     }
                 }
+                if (heroFile != null) item(span = { GridItemSpan(maxLineSpan) }, key = heroFile.id) { card(heroFile, true) }
                 item(span = { GridItemSpan(maxLineSpan) }, key = "createTitle") {
                     SectionTitle(tr("Start a new design", "Новый дизайн"))
                 }
@@ -378,9 +401,9 @@ fun HomeScreen(
                     else TemplateCarousel { t -> Haptics.play(Haptic.CLICK); onCreate(t) }
                 }
                 run {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "recentTitle") {
+                if (heroFile == null || rest.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "recentTitle") {
                     Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(tr("Your files", "Ваши файлы"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                        Text(if (heroFile != null) tr("Other files", "Остальные файлы") else tr("Your files", "Ваши файлы"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
                         if (docs.size > 1) {
                             // Sorting as a small connected toggle
                             Box(Modifier.width(184.dp)) {
@@ -397,25 +420,7 @@ fun HomeScreen(
                 if (loaded && docs.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { EmptyRecents(onExample = onOpenExample) }
                 }
-                itemsIndexed(sorted, key = { _, m -> m.id }, span = { idx, _ -> GridItemSpan(if (idx == 0 && expressiveNow && sort == SortMode.RECENT) maxLineSpan else 1) }) { idx, meta ->
-                    LaunchedEffect(meta.id, meta.updatedAt) { thumbs[meta.id] = Repository.load(meta.id) }
-                    Box(Modifier.animateItem()) {
-                        DocCard(
-                            meta = meta,
-                            doc = thumbs[meta.id],
-                            loading = opening == meta.id,
-                            // Expressive: the most recent file is the hero, in primary container
-                            hero = idx == 0 && app.maket.ui.theme.isExpressive && sort == SortMode.RECENT,
-                            onOpen = { Haptics.play(Haptic.CLICK); onOpen(meta.id) },
-                            onRename = { renaming = meta },
-                            onDuplicate = { onDuplicate(meta.id) },
-                            onDelete = { deleting = meta },
-                            selecting = selecting,
-                            picked = meta.id in picked,
-                            onToggle = { if (meta.id in picked) picked.remove(meta.id) else picked.add(meta.id) },
-                            onStartSelect = { selecting = true; if (meta.id !in picked) picked.add(meta.id) },
-                        )
-                    }
+                items(rest.size, key = { rest[it].id }) { i -> card(rest[i], false) }
                 }
                 }
             }
