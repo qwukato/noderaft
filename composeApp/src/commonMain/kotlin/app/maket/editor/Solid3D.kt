@@ -458,7 +458,7 @@ private fun Node.roundLoops(): List<Pts>? {
  * How far inside the outline a place is, without the folds where slopes from different sides meet: the distance on a
  * grid, blurred the more the further in (so the edge itself and the flat face keep it exact), read as a smooth surface.
  */
-private class SmoothInset(n: Int, px: FloatArray, py: FloatArray, next: IntArray, bevel: Float, flatTop: Boolean) {
+private class SmoothInset(n: Int, px: FloatArray, py: FloatArray, next: IntArray, bevel: Float, flatTop: Boolean, thin: Float) {
     val cell: Float
     val left: Float; val top: Float
     val w: Int; val h: Int
@@ -467,7 +467,8 @@ private class SmoothInset(n: Int, px: FloatArray, py: FloatArray, next: IntArray
     init {
         var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
         for (i in 0 until n) { l = min(l, px[i]); r = max(r, px[i]); t = min(t, py[i]); b = max(b, py[i]) }
-        cell = max(max(0.12f, bevel / 32f), sqrt((r - l) * (b - t) / 80000f))
+        // (fine enough for the thinnest parts, too)
+        cell = max(max(0.12f, min(bevel / 32f, thin / 6f)), sqrt((r - l) * (b - t) / 110000f))
         left = l - cell * 3f; top = t - cell * 3f
         w = ceil((r - l) / cell).toInt() + 7; h = ceil((b - t) / cell).toInt() + 7
         val reach = bevel * 1.5f + cell * 3f
@@ -514,7 +515,7 @@ private class SmoothInset(n: Int, px: FloatArray, py: FloatArray, next: IntArray
             val o = a.copyOf()
             for (y in 1 until h - 1) for (x in 1 until w - 1) {
                 val own = d[y * w + x]
-                if (own <= 0f || own >= bevel) continue
+                if (own <= 0f || flatTop && own >= bevel) continue
                 // (a figure without a flat face keeps its very top soft too)
                 val q = if (flatTop) ((own / bevel - 0.72f) / 0.28f).coerceIn(0f, 1f) else 0f
                 val rr = own / cell * 0.42f * (1f - q * q * (3f - 2f * q))
@@ -728,7 +729,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         }
     }
     // Between slopes that meet the distance to the outline has a fold; the height of the surface follows a smooth one
-    val field = if (rounded && !(flatTop && limit.all { it >= bevel * 0.985f })) SmoothInset(n, px, py, next, bevel, flatTop) else null
+    val field = if (rounded && !(flatTop && limit.all { it >= bevel * 0.985f })) SmoothInset(n, px, py, next, bevel, flatTop, limit.sortedArray()[n / 5]) else null
     // Rings: how far inside, and which part of the solid (0 = the face's rounding, 1 = the straight side, 2 = the back's)
     val ringD = ArrayList<Float>(); val ringPart = ArrayList<Int>(); val ringT = ArrayList<Float>()
     val wall = depth - rise * 2f
@@ -748,33 +749,9 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
     // The skin's places and corners, growing as pieces are added
     val vx = Floats(); val vy = Floats(); val vz = Floats()
     val at = Ints(); val normal = Floats(); val tx = Floats(); val quad = Ints(); val parts = Ints(); val spare = Ints(); val under = Ints()
-    // Where slopes from different sides meet, their directions melt into each other: a soft ridge, not a scratch
-    val melt = max(0.6f, bevel * 0.16f)
-    val g = FloatArray(2)
-    fun slope(x: Float, y: Float, nearest: Float) {
-        var sx = 0f; var sy = 0f; var sw = 0f
-        val far = nearest + melt * 4f
-        for (e in 0 until n) {
-            val ax = px[e]; val ay = py[e]
-            val bx = px[next[e]] - ax; val by = py[next[e]] - ay
-            val l2 = bx * bx + by * by
-            val t = if (l2 < 1e-6f) 0f else (((x - ax) * bx + (y - ay) * by) / l2).coerceIn(0f, 1f)
-            val qx = ax + bx * t - x; val qy = ay + by * t - y
-            val q2 = qx * qx + qy * qy
-            if (q2 > far * far) continue
-            val q = max(1e-3f, sqrt(q2))
-            val w = kotlin.math.exp(-(q - nearest) / melt) * sqrt(l2)
-            sx += qx / q * w; sy += qy / q * w; sw += w
-        }
-        if (sw <= 0f) { g[0] = 0f; g[1] = 0f; return }
-        sx /= sw; sy /= sw
-        val l = hypot(sx, sy)
-        val k = if (l < 1e-4f) 0f else min(1f, l * 1.2f) / l
-        g[0] = sx * k; g[1] = sy * k
-    }
     val f3 = FloatArray(3)
     val out = FloatArray(4)
-    /** The height and the normal of the rounded surface ([back] = the one behind) at a place [d] inside, [w] of it by the smooth distance; [gx], [gy] = straight outward. */
+    /** The height and the normal of the rounded surface ([back] = the one behind) at a place [along] inside by its own column, [w] of the way by the smooth distance; [gx], [gy] = straight outward. */
     fun surface(x: Float, y: Float, along: Float, w: Float, back: Boolean, gx: Float, gy: Float) {
         val d = if (w > 0f) along + (f3[0].coerceIn(0f, bevel) - along) * w else along
         val up = (1f - d / bevel).coerceIn(0f, 1f) // sine of the profile's angle
@@ -831,10 +808,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
             w = ((along - field.cell) / (field.cell * 2f)).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
         }
         val creased = nsx[i] != nex[prev[i]] || nsy[i] != ney[prev[i]]
-        // A dome that comes to its top level needs no help; only slopes that are cut short meet at an angle
-        val soft = along > 0.05f && w < 1f && (creased || limit[i] < bevel * 0.97f && along > limit[i] - melt * 3f)
-        if (soft) slope(x, y, along)
-        surface(x, y, along, w, part == 2, if (soft) g[0] else nsx[i], if (soft) g[1] else nsy[i])
+        surface(x, y, along, w, part == 2, nsx[i], nsy[i])
         // Rings that ran into the middle of the figure lie on each other there: one place
         val old = if (r > 0 && abs(min(ringD[r - 1], limit[i]) - along) < 1e-4f && ringPart[r - 1] == part) spot[r - 1][i] else -1
         val twin = if (along == 0f && i > 0 && prev[i] == i - 1 && px[i] == px[i - 1] && py[i] == py[i - 1]) spot[r][i - 1] else -1
@@ -842,7 +816,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         val seam = if (along == 0f && r > 0 && ringD[r - 1] == 0f && abs(vz.a[spot[r - 1][i]] - out[0]) < 1e-3f) spot[r - 1][i] else -1
         spot[r][i] = if (old >= 0) old else if (seam >= 0) seam else if (twin >= 0) twin else place(x, y, out[0])
         first[r][i] = corner(spot[r][i], ux, uy)
-        if (creased && !soft && w < 1f) surface(x, y, along, w, part == 2, nex[prev[i]], ney[prev[i]])
+        if (creased && w < 1f) surface(x, y, along, w, part == 2, nex[prev[i]], ney[prev[i]])
         second[r][prev[i]] = corner(spot[r][i], ux, uy)
     }
     // Which points of the grid the columns cover well: there the grid isn't needed
@@ -939,7 +913,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
             if (depth > 0f) { quad.add(rear[b]); quad.add(rear[a]); quad.add(rear[d]); quad.add(rear[c]); parts.add(1); spare.add(0) }
         }
         // Large pieces where they fit, small ones along the outline
-        val step = (bevel / 11f / f.cell).toInt().coerceIn(1, 4)
+        val step = (bevel / 11f / f.cell).toInt().coerceIn(1, 6)
         for (y0 in 1 until h - 1 - step step step) for (x0 in 1 until w - 1 - step step step) {
             var any = false; var all = true
             for (yy in y0..y0 + step) for (xx in x0..x0 + step) { if (open[yy * w + xx]) any = true; if (f.node(xx, yy) <= 0f) all = false }

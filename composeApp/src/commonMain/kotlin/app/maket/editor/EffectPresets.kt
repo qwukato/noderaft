@@ -234,7 +234,7 @@ fun EffectPresetTile(pr: EffectPreset, selected: Boolean, modifier: Modifier = M
             }
         }
         Text(
-            pr.title(), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            pr.title(), style = MaterialTheme.typography.labelMedium, minLines = 2, maxLines = 2,
             color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
         )
