@@ -993,7 +993,7 @@ private fun PaletteGroup(state: EditorState, color: Long, varId: String?, onBind
 @Composable
 private fun PaintHeader(
     state: EditorState, i: Int, count: Int, title: String, paint: Fill, visible: Boolean,
-    onToggle: () -> Unit, onUp: () -> Unit, onRemove: () -> Unit,
+    onToggle: () -> Unit, onUp: () -> Unit, onRemove: () -> Unit, onPhoto: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val gradient = paint.type != FillType.SOLID && paint.type != FillType.IMAGE
@@ -1011,6 +1011,10 @@ private fun PaintHeader(
             Spacer(Modifier.width(10.dp))
         }
         Text(title, style = MaterialTheme.typography.titleSmall, color = if (on) colors.primary else colors.onSurface, maxLines = 1, modifier = Modifier.weight(1f))
+        // A photo instead of a colour: with the other actions, so the row of paint kinds keeps the whole width
+        if (onPhoto != null) app.maket.ui.components.Tip(tr("Fill with photo", "Заливка фото")) {
+            IconButton(onClick = { Haptics.play(Haptic.CLICK); onPhoto() }, modifier = Modifier.size(40.dp)) { Icon(MaketIcons.Image, tr("Fill with photo", "Заливка фото"), Modifier.size(20.dp)) }
+        }
         if (i < count - 1) IconButton(onClick = { Haptics.play(Haptic.TICK); onUp() }, modifier = Modifier.size(40.dp)) {
             Icon(Icons.Outlined.KeyboardArrowDown, tr("Swap with the next one", "Поменять со следующей"), Modifier.size(20.dp))
         }
@@ -1068,12 +1072,14 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
         PropGroup {
         val many = n.fills.size > 1
         val header = many || f.type != FillType.IMAGE
+        val photo = i == n.fills.lastIndex && state.selection.size == 1 && state.canTakeImageFill(n)
         fun removeFill() { state.updateSelected { nn -> nn.copy(fills = nn.fills.filterIndexed { j, _ -> j != i }) }; state.gradientIndex = -1 }
         if (header) PaintHeader(
             state, i, n.fills.size, if (many) tr("Fill ${i + 1}", "Заливка ${i + 1}") else if (f.type == FillType.SOLID) tr("Fill", "Заливка") else tr("Gradient", "Градиент"), f, f.visible,
             onToggle = { updFill(null) { it.copy(visible = !it.visible) } },
             onUp = { state.updateSelected { nn -> nn.copy(fills = nn.fills.swapped(i, i + 1)) }; state.gradientIndex = i + 1 },
             onRemove = { removeFill() },
+            onPhoto = if (photo) ({ state.requestImageFill(n.id) }) else null,
         )
         run {
             // Text takes gradients too (painted through the glyphs)
@@ -1088,7 +1094,7 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
                 },
                 Modifier.padding(horizontal = H), height = 40.dp,
                 // Photo: a small fifth option at the end of the row (Figma's image fill)
-                extra = if (i == n.fills.lastIndex && state.selection.size == 1 && state.canTakeImageFill(n)) ({
+                extra = if (photo && !header) ({
                     app.maket.ui.components.Tip(tr("Fill with photo", "Заливка фото")) {
                         androidx.compose.material3.FilledTonalIconButton(onClick = { state.requestImageFill(n.id) }, modifier = Modifier.size(40.dp)) {
                             Icon(MaketIcons.Image, tr("Fill with photo", "Заливка фото"), Modifier.size(20.dp))

@@ -27,6 +27,8 @@ import app.maket.ui.theme.MaketTheme
 import app.maket.ui.theme.ThemeMode
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -131,6 +133,33 @@ class PlaySolidTest {
                 File(dir, "shapes_${if (glass) "glass" else "solid"}.png").writeBytes(scene.render(16_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes)
             } finally { scene.close() }
         }
+    }
+
+    /** How long one frame takes while a figure is being turned: the outline is kept, only its points move. */
+    @Test
+    fun turningReport() {
+        val dir = File("build/screenshots").apply { mkdirs() }
+        val sb = StringBuilder()
+        for (id in listOf("circle", "cookie-9", "cookie-12", "flower", "puffy", "burst")) for (glass in listOf(false, true)) {
+            var tilt by androidx.compose.runtime.mutableStateOf(0f)
+            val n = app.maket.editor.ExpressiveShapes.first { it.key == id }.build(230f).copy(id = id, x = 40f, y = 40f).turned(20f, 0f, 80f, 40f, 0.7f).let { if (glass) it.copy(fills = listOf(Fill(0x14FFFFFF)), effects = listOf(Effect(EffectType.GLASS, blur = 0.5f, refraction = 90f, light = 100f))) else it }
+            val scene = ImageComposeScene(320, 320, Density(1f)) {
+                val m = rememberTextMeasurer(cacheSize = 64)
+                val cache = androidx.compose.runtime.remember { ImageCache() }
+                Canvas(Modifier.fillMaxSize()) {
+                    val tree = buildTree(listOf(n.copy(tiltY = tilt)))
+                    drawNodes(tree[null].orEmpty(), tree, RenderEnv(m, emptyMap(), cache, pixelScale = 1f, background = Color(0xFFECE6F0)))
+                }
+            }
+            try {
+                var t = 0L
+                repeat(15) { tilt = it * 2f; scene.render(t).close(); t += 16_000_000L }
+                val began = System.nanoTime()
+                repeat(20) { tilt = 30f - it * 3f; scene.render(t).close(); t += 16_000_000L }
+                sb.appendLine("$id ${if (glass) "glass" else "solid"}: ${(System.nanoTime() - began) / 20 / 100_000 / 10f} ms")
+            } finally { scene.close() }
+        }
+        File(dir, "solid_turning.txt").writeText(sb.toString())
     }
 
     @Test

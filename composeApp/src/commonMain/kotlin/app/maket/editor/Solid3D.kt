@@ -75,6 +75,8 @@ internal class SolidShape(
     val quad: IntArray,
     /** What a piece belongs to: 0 = the face's rounding (wears the layer's picture), 1 = the back's, 2 and up = the side, slab by slab from the face. */
     val part: IntArray,
+    /** Pieces that only lie under others, so that nothing shows through where slopes tangle. */
+    val spare: BooleanArray,
     /** The flat face and the flat back: contours of places. Empty when rounded off completely. */
     val face: List<IntArray>, val back: List<IntArray>,
     /** For each place on the rim of the face or the back: the next one down its side, else -1. */
@@ -745,7 +747,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
     val rings = ringD.size
     // The skin's places and corners, growing as pieces are added
     val vx = Floats(); val vy = Floats(); val vz = Floats()
-    val at = Ints(); val normal = Floats(); val tx = Floats(); val quad = Ints(); val parts = Ints(); val under = Ints()
+    val at = Ints(); val normal = Floats(); val tx = Floats(); val quad = Ints(); val parts = Ints(); val spare = Ints(); val under = Ints()
     // Where slopes from different sides meet, their directions melt into each other: a soft ridge, not a scratch
     val melt = max(0.6f, bevel * 0.16f)
     val g = FloatArray(2)
@@ -863,14 +865,16 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         for (i in 0 until n) {
             val j = next[i]
             val a = second[r][i]; val b = first[r][i]; val c = first[r + 1][i]; val d = second[r + 1][i]
+            var bad = false
             if (part < 2 && field != null) {
                 val pa = at.a[a]; val pb = at.a[b]; val pc = at.a[c]; val pd = at.a[d]
                 if (pa == pd && pb == pc || pa == pb && pc == pd) continue
                 // Seen from above on both sides alike: the back's pieces run the other way round
                 val s2 = ((vx.a[pa] - vx.a[pc]) * (vy.a[pb] - vy.a[pd]) - (vy.a[pa] - vy.a[pc]) * (vx.a[pb] - vx.a[pd])) * (if (part == 0) -1f else 1f)
                 val deep = max(min(ringD[r], limit[i]), max(min(ringD[r + 1], limit[i]), max(min(ringD[r], limit[j]), min(ringD[r + 1], limit[j]))))
-                if (s2 > 1e-3f) continue
-                if (deep > field.cell * 1.5f && (limit[i] < bevel * 0.98f || limit[j] < bevel * 0.98f)) {
+                if (s2 > 1e-3f) bad = true
+                else if (!flatTop && deep > max(bevel * 0.3f, field.cell * 6f)) bad = true
+                else if (deep > field.cell * 2.5f && (limit[i] < bevel * 0.98f || limit[j] < bevel * 0.98f)) {
                     // A piece that spans a fold stays above or below the surface it should lie on
                     val mx = (vx.a[pa] + vx.a[pb] + vx.a[pc] + vx.a[pd]) / 4f; val my = (vy.a[pa] + vy.a[pb] + vy.a[pc] + vy.a[pd]) / 4f
                     val mz = (vz.a[pa] + vz.a[pb] + vz.a[pc] + vz.a[pd]) / 4f
@@ -879,11 +883,11 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
                     var nx = 0f; var ny = 0f; var nz = 0f
                     for (q in intArrayOf(a, b, c, d)) { nx += normal.a[q * 3]; ny += normal.a[q * 3 + 1]; nz += normal.a[q * 3 + 2] }
                     val l = max(1e-5f, sqrt(nx * nx + ny * ny + nz * nz))
-                    if (f3[0] > field.cell && (abs(mz - out[0]) > rise * 0.03f || (nx * out[1] + ny * out[2] + nz * out[3]) / l < 0.985f)) continue
+                    if (f3[0] > field.cell && (abs(mz - out[0]) > rise * 0.03f || (nx * out[1] + ny * out[2] + nz * out[3]) / l < 0.985f)) bad = true
                 }
-                if (part == 0) { cover(vx.a[pa], vy.a[pa], vx.a[pb], vy.a[pb], vx.a[pc], vy.a[pc]); cover(vx.a[pa], vy.a[pa], vx.a[pc], vy.a[pc], vx.a[pd], vy.a[pd]) }
+                if (part == 0 && !bad) { cover(vx.a[pa], vy.a[pa], vx.a[pb], vy.a[pb], vx.a[pc], vy.a[pc]); cover(vx.a[pa], vy.a[pa], vx.a[pc], vy.a[pc], vx.a[pd], vy.a[pd]) }
             }
-            quad.add(a); quad.add(b); quad.add(c); quad.add(d); parts.add(part)
+            quad.add(a); quad.add(b); quad.add(c); quad.add(d); parts.add(part); spare.add(if (bad) 1 else 0)
         }
     }
     // The flat face: the innermost ring, without the points that met a slope before they got to the top
@@ -931,8 +935,8 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         fun piece(xx: Int, yy: Int, k: Int) {
             val a = yy * w + xx; val b = a + k; val c = a + k * w + k; val d = a + k * w
             node(xx, yy); node(xx + k, yy); node(xx + k, yy + k); node(xx, yy + k)
-            quad.add(front[a]); quad.add(front[b]); quad.add(front[c]); quad.add(front[d]); parts.add(0)
-            if (depth > 0f) { quad.add(rear[b]); quad.add(rear[a]); quad.add(rear[d]); quad.add(rear[c]); parts.add(1) }
+            quad.add(front[a]); quad.add(front[b]); quad.add(front[c]); quad.add(front[d]); parts.add(0); spare.add(0)
+            if (depth > 0f) { quad.add(rear[b]); quad.add(rear[a]); quad.add(rear[d]); quad.add(rear[c]); parts.add(1); spare.add(0) }
         }
         // Large pieces where they fit, small ones along the outline
         val step = (bevel / 11f / f.cell).toInt().coerceIn(1, 4)
@@ -978,7 +982,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
     fun Floats.cut(): FloatArray = a.copyOf(size)
     fun Ints.cut(): IntArray = a.copyOf(size)
     return SolidShape(
-        n, px, py, starts, vx.cut(), vy.cut(), vz.cut(), at.cut(), normal.cut(), uv, quad.cut(), parts.cut(), face, back, under.cut(), depth, picture, soft, colors, plainColor,
+        n, px, py, starts, vx.cut(), vy.cut(), vz.cut(), at.cut(), normal.cut(), uv, quad.cut(), parts.cut(), BooleanArray(spare.size) { spare.a[it] == 1 }, face, back, under.cut(), depth, picture, soft, colors, plainColor,
         own.toInt(), alpha, max(0f, flatArea / 2f), rounded, field?.let { max(it.cell, bevel / 11f) } ?: 0f, convex,
     )
 }
@@ -1132,9 +1136,10 @@ internal class SolidView(val node: Node, val s: SolidShape, bleed: Float = 0f) {
         val keys = LongArray(s.quads); var k = 0
         for (q in 0 until s.quads) {
             val part = s.part[q]
-            // (of a rounded face everything is painted, what is turned away too: a nearer hill covers it, and nothing shows through)
+            // (of a rounded face everything is painted, first of all what is turned away: nearer pieces cover it, and nothing shows through)
             if (seen[q] != front && !(front && part == (if (facing) 0 else 1)) || dome != null && dome != (part == 0)) continue
-            val rank = when (part) { 0 -> slabs; 1 -> 0; else -> slabs + 1 - part }.let { if (faceLast) it else slabs - it }
+            val low = s.spare[q] || seen[q] != front
+            val rank = when (part) { 0 -> slabs; 1 -> 0; else -> slabs + 1 - part }.let { if (faceLast) it else slabs - it } * 2 + (if (low) 0 else 1)
             var near = 0f
             if (!s.convex) for (c in 0..3) { val i = place(q, c); near += if (part < 2) z[i] - up * s.z[i] else z[i] }
             keys[k++] = (rank.toLong() shl 48) or (((near * 32f).toLong().coerceIn(-8_000_000L, 8_000_000L) + 8_388_608L) shl 24) or q.toLong()
