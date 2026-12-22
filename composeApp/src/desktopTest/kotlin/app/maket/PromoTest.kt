@@ -75,6 +75,7 @@ class PromoTest {
 
     private fun film(name: String, wDp: Float, hDp: Float, d: Float, body: (Film) -> Unit, content: @Composable () -> Unit) {
         I18n.language = AppLanguage.RU
+        DesignColors.useDocument("baseline", 0xFF6750A4)
         val loop = Loop()
         val w = (wDp * d).toInt() / 2 * 2; val h = (hDp * d).toInt() / 2 * 2
         val scene = ImageComposeScene(w, h, Density(d), coroutineContext = loop) { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { content() } }
@@ -87,11 +88,17 @@ class PromoTest {
     private var finger by mutableStateOf<Offset?>(null)
     private var pressed by mutableFloatStateOf(0f)
     private var shown by mutableFloatStateOf(0f)
+    private var mouse = false
 
     @Composable
     private fun Finger() = Canvas(Modifier.fillMaxSize()) {
         val p = finger ?: return@Canvas
         val c = Offset(p.x.dp.toPx(), p.y.dp.toPx())
+        if (mouse) {
+            val a = androidx.compose.ui.graphics.Path().apply { moveTo(0f, 0f); lineTo(0f, 25f); lineTo(6.2f, 19.4f); lineTo(10.4f, 28.6f); lineTo(14.6f, 26.8f); lineTo(10.6f, 17.8f); lineTo(18.6f, 17.4f); close() }
+            translate(c.x, c.y) { scale(1.5f, 1.5f, Offset.Zero) { drawPath(a, Color(0xFF1D1B20)); drawPath(a, Color.White, style = Stroke(1.8f, join = androidx.compose.ui.graphics.StrokeJoin.Round)) } }
+            return@Canvas
+        }
         val r = 23.dp.toPx() * (1f - 0.2f * pressed)
         drawCircle(Color(0xFF1D1B20).copy(alpha = 0.10f * shown), r * 1.35f, c + Offset(0f, 3.dp.toPx()))
         drawCircle(Color(0xFF1D1B20).copy(alpha = (0.28f + 0.14f * pressed) * shown), r, c)
@@ -160,10 +167,10 @@ class PromoTest {
         f.glide(rose + Offset(-8f, -58f), 34, down = true, bow = -30f)
         f.rest(3); f.up(); f.rest(8)
         File(out, "editor_dragged.png").writeBytes(f.scene.render(f.t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
-        // The library
-        f.glide(Offset(374f, 895f), 26); f.down(); f.up(); f.rest(34)
+        // Done, then the library
+        f.glide(Offset(381f, 905f), 26); f.down(); f.up(); f.rest(24); f.down(); f.up(); f.rest(44)
         File(out, "editor_library.png").writeBytes(f.scene.render(f.t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
-        f.glide(Offset(214f, 820f), 16); f.down(); f.glide(Offset(224f, 520f), 26, down = true); f.up(); f.rest(26)
+        f.glide(Offset(214f, 840f), 16); f.down(); f.glide(Offset(224f, 560f), 26, down = true); f.up(); f.rest(30)
         File(out, "editor_library2.png").writeBytes(f.scene.render(f.t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         f.glide(Offset(120f, 640f), 18); f.down(); f.up(); f.rest(60, hide = true)
         File(out, "editor_added.png").writeBytes(f.scene.render(f.t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
@@ -178,11 +185,22 @@ class PromoTest {
     fun editorDesktop() = film("desktop", 1512f, 982f, 1f, { f ->
         f.skip(20); Thread.sleep(300); f.skip(60)
         File(out, "desktop_first.png").writeBytes(f.scene.render(f.t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
-        repeat(30) { f.shoot() }
+        val rose = f.find(0xFFFFD8E4) { x, y -> x in 400..570 && y in 380..560 } ?: Offset(490f, 467f)
+        mouse = true
+        fun ev(type: PointerEventType, p: Offset) = f.scene.sendPointerEvent(type, p, timeMillis = f.t / 1_000_000L, type = PointerType.Mouse,
+            buttons = androidx.compose.ui.input.pointer.PointerButtons(isPrimaryPressed = type == PointerEventType.Press || pressed > 0f),
+            button = if (type == PointerEventType.Move) null else androidx.compose.ui.input.pointer.PointerButton.Primary)
+        fun go(to: Offset, n: Int, bow: Float = 0f) { val a = finger!!; for (i in 1..n) { val e = ease(i / n.toFloat()); val p = mix(a, to, e) + Offset(0f, bow * sin(e * PI.toFloat())); finger = p; ev(PointerEventType.Move, p); f.shoot() } }
+        f.start(Offset(760f, 700f)); shown = 1f
+        go(rose, 26); ev(PointerEventType.Press, rose); pressed = 1f; f.rest(4)
+        go(rose + Offset(-40f, 96f), 30, 20f); go(rose + Offset(-2f, -46f), 34, -14f); f.rest(3)
+        pressed = 0f; ev(PointerEventType.Release, finger!!); f.rest(10); go(Offset(790f, 520f), 30); f.rest(20)
+        mouse = false
     }) {
         val m = rememberTextMeasurer(cacheSize = 256)
         val doc = remember { example(m).only(0) { l -> l.tops().take(3).flatMap { t -> l.under(t.id) } } }
         Surface(Modifier.fillMaxSize()) { EditorScreen(doc, look, {}, {}, {}) }
+        Finger()
     }
 
     /** The prototype, played: Morning → timer → done. */
@@ -256,8 +274,8 @@ class PromoTest {
         val sway = (t - 0.35f).coerceAtLeast(0f)
         val out = mutableListOf(back(0xFFEADDFF))
         val more = listOf(
-            listOf("heart", 0xFFEC6A93, 118f, 330f, 150f, 0.95f), listOf("flower", 0xFFFFB955, 432f, 300f, 158f, 1.10f),
-            listOf("clover-4", 0xFF4FB6C6, 112f, 604f, 150f, 1.25f), listOf("soft-burst", 0xFFFF8A65, 428f, 616f, 160f, 1.40f),
+            listOf("heart", 0xFFEC6A93, 96f, 262f, 156f, 0.95f), listOf("flower", 0xFFFFB955, 446f, 270f, 164f, 1.10f),
+            listOf("clover-4", 0xFF4FB6C6, 98f, 640f, 158f, 1.25f), listOf("soft-burst", 0xFFFF8A65, 440f, 648f, 168f, 1.40f),
         )
         more.forEachIndexed { i, a ->
             val q = spring(t - (a[5] as Float), 0.58f, 150f)
@@ -265,12 +283,12 @@ class PromoTest {
                 val cx = 270f + ((a[2] as Float) - 270f) * q; val cy = 462f + ((a[3] as Float) - 462f) * q
                 val s = (a[4] as Float) * q.coerceIn(0.02f, 1.2f)
                 val turn = t * 1.5f + i * 1.7f
-                out += shape(a[0] as String, "m$i", cx, cy, s, (a[1] as Number).toLong()).turn(16f * sin(turn * 0.9f) + 8f, 30f * cos(turn), s * 0.30f, s * 0.14f, roll = 10f * sin(turn * 0.6f)).copy(effects = listOf(soft))
+                out += shape(a[0] as String, "m$i", cx, cy, s, (a[1] as Number).toLong()).turn(16f * sin(turn * 0.9f) + 8f, 30f * cos(turn), s * 0.32f, s * 0.24f, 0.55f, roll = 10f * sin(turn * 0.6f)).copy(effects = listOf(soft))
             }
         }
-        val big = 330f * (1f + 0.06f * p)
-        out += shape("cookie-9", "main", 270f, 462f, big, 0xFF6750A4)
-            .turn(20f * p * cos(sway * 1.1f).let { 0.6f + 0.4f * it }, 34f * p * sin(sway * 1.75f), 92f * p.coerceAtLeast(0f), 42f * p.coerceIn(0f, 1f), 0.8f * p.coerceIn(0f, 1f), 14f * sin(sway * 0.8f))
+        val big = 318f * (1f + 0.06f * p)
+        out += shape("cookie-9", "main", 270f, 462f, big, 0xFF7357E8)
+            .turn(20f * p * cos(sway * 1.1f).let { 0.6f + 0.4f * it }, 36f * p * sin(sway * 1.75f + 0.5f), 104f * p.coerceAtLeast(0f), 74f * p.coerceIn(0f, 1f), 0.5f * p.coerceIn(0f, 1f), 14f * sin(sway * 0.8f))
             .copy(effects = if (p > 0.02f) listOf(soft) else emptyList())
         out
     }
@@ -389,10 +407,10 @@ class PromoTest {
     fun boardOneUi() = board(
         "oneui", { t -> listOf(back(0xFFEDEDF4), shape("circle", "deco", 480f, 260f, 330f, 0xFFD8E2FF).copy(x = 320f + 16f * sin(t)), shape("circle", "deco2", 40f, 640f, 300f, 0xFFDDF3E4)) },
         listOf(
-            Part("a", "oui-quick", 80f, 200f),
-            Part("b", "oui-slider-thick", 83f, 352f, mapOf("appearance" to "light", "value" to "30")),
-            Part("c", "oui-player", 80f, 430f),
-            Part("d", "oui-tabbar", 64f, 602f, mapOf("items" to "Фото,Альбом,Истории,Поиск", "width" to "412")),
+            Part("a", "oui-quick", 80f, 196f),
+            Part("b", "oui-slider-thick", 83f, 374f, mapOf("appearance" to "light", "value" to "30")),
+            Part("c", "oui-player", 80f, 460f),
+            Part("d", "oui-tabbar", 64f, 646f, mapOf("items" to "Фото,Альбом,Истории,Поиск", "width" to "412")),
         ),
         listOf(Go(0.75f, "b", 0.9f, "value" to num(30, 84)), Go(1.1f, "d", 0f, "selected" to to("2")), Go(1.7f, "d", 0f, "selected" to to("3"))),
     )
@@ -410,17 +428,17 @@ class PromoTest {
                     val p = Example.document(1L).pages[2]
                     val l = fit(p.nodes).normalized(); val top = l.tops()[index]
                     l.under(top.id).map { it.copy(x = it.x - top.x, y = it.y - top.y, cornerRadius = if (it.id == top.id) 0f else it.cornerRadius) }
-                        .filterNot { it.parentId == top.id && it.name.endsWith("Текст") }.let { q -> val gone = q.map { it.id }.toSet(); q.filter { it.parentId == null || it.parentId in gone } }.also { base = it }
+                        .let { q -> q.filterNot { n -> n.name.endsWith("· Текст") || q.any { c -> c.id == n.parentId && c.name.endsWith("· Текст") } } }.also { base = it }
                 }
                 when (index) {
                     1 -> b.map { n -> if (n.type == NodeType.ELLIPSE) n.copy(x = 76f, y = 76f, w = 260f, h = 260f, rotation = 40f * t, fills = n.fills.map { it.copy(inner = 0.62f + 0.22f * sin(t * 3f)) }) else n }
-                    2 -> b.map { n -> if (n.type == NodeType.RECT && n.cornerRadius == 60f) n.copy(x = 76f + 88f * sin(t * 2.1f), y = 170f + 40f * cos(t * 1.6f)) else n.copy(y = if (n.parentId == null) n.y else n.y - 30f) }
+                    2 -> b.map { n -> if (n.type == NodeType.RECT && n.cornerRadius == 60f) n.copy(x = 76f + 88f * sin(t * 2.1f), y = 170f + 40f * cos(t * 1.6f)) else n }
                     else -> {
                         val row = b.filter { it.name.startsWith("Строка") }[1]
                         val list = b.first { it.name == "Список" }
                         // Out at 0.5, back at 1.5
                         val q = spring(t - 0.5f, 0.72f, 210f) - spring(t - 1.5f, 0.72f, 210f)
-                        val gone = b.filterNot { it.id in (setOf(row.id) + b.descendantIds(row.id)) }.normalized()
+                        val gone = b.map { if (it.id == row.id) it.copy(visible = false) else it }.normalized()
                         val keys = b.associate { it.id to it.id }
                         blend(b, gone, q, keys, keys).map { n -> n.copy(y = if (n.id == b.first { it.parentId == null }.id) n.y else n.y - 60f) }
                     }
