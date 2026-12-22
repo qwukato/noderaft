@@ -2,6 +2,8 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.ui.home
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,18 +66,33 @@ fun TrashScreen(onBack: () -> Unit, onChanged: () -> Unit) {
         thumbs = l.associate { it.id to Repository.loadTrashed(it.id) }
     }
     LaunchedEffect(Unit) { reload() }
+    val e = app.maket.ui.theme.isExpressive
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (e) Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).background(colors.surfaceContainerHighest).clickable { Haptics.play(Haptic.CLICK); onBack() }, contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back", "Назад"), Modifier.size(22.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                Text(tr("Trash", "Корзина"), style = MaterialTheme.typography.headlineMedium)
+                Text(tr("Files stay here for 30 days", "Файлы хранятся здесь 30 дней"), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
+            if (!items.isNullOrEmpty()) app.maket.ui.components.HeroTile(Icons.Outlined.DeleteForever, tr("Empty the trash", "Очистить корзину"), size = 52.dp, tone = app.maket.ui.components.Tone(colors.errorContainer, colors.onErrorContainer)) { Haptics.play(Haptic.CLICK); emptying = true }
+        }
+        if (!e) Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back", "Назад")) }
             Text(tr("Trash", "Корзина"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
             if (!items.isNullOrEmpty()) TextButton(onClick = { emptying = true }) { Text(tr("Empty", "Очистить")) }
         }
-        Text(
+        if (!e) Text(
             tr("Deleted files stay here for 30 days.", "Удалённые файлы хранятся здесь 30 дней."),
             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
         )
         val list = items
-        if (list != null && list.isEmpty()) {
+        if (list != null && list.isEmpty() && e) app.maket.ui.components.EmptyState(
+            Icons.Outlined.DeleteOutline, tr("Trash is empty", "Корзина пуста"), tr("Deleted designs wait here, in case you change your mind.", "Удалённые макеты ждут здесь — вдруг передумаете."),
+            Modifier.padding(top = 56.dp),
+        )
+        else if (list != null && list.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(56.dp), tint = colors.outline)
                 Spacer(Modifier.height(12.dp))
@@ -105,13 +122,18 @@ fun TrashScreen(onBack: () -> Unit, onChanged: () -> Unit) {
                         val days = (30 - ((app.maket.platform.nowMillis() - m.deletedAt) / 86_400_000L)).coerceAtLeast(0)
                         Text(tr("Deleted for good in $days days", "Удалится навсегда через $days " + when { days % 10 == 1L && days % 100 != 11L -> "день"; days % 10 in 2L..4L && days % 100 !in 12L..14L -> "дня"; else -> "дней" }), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
-                    app.maket.ui.components.Tip(tr("Restore", "Восстановить")) {
+                    if (e) {
+                        app.maket.ui.components.HeroTile(Icons.Outlined.RestoreFromTrash, tr("Restore", "Восстановить"), size = 48.dp, tone = app.maket.ui.components.toneOf(0)) { Haptics.play(Haptic.CONFIRM); scope.launch { Repository.restore(m.id); reload(); onChanged() } }
+                        Spacer(Modifier.width(4.dp))
+                        app.maket.ui.components.HeroTile(Icons.Outlined.DeleteForever, tr("Delete forever", "Удалить навсегда"), size = 48.dp, tone = app.maket.ui.components.Tone(colors.errorContainer, colors.onErrorContainer)) { Haptics.play(Haptic.CLICK); scope.launch { Repository.deleteForever(m.id); reload() } }
+                        Spacer(Modifier.width(8.dp))
+                    } else app.maket.ui.components.Tip(tr("Restore", "Восстановить")) {
                         IconButton(onClick = {
                             Haptics.play(Haptic.CONFIRM)
                             scope.launch { Repository.restore(m.id); reload(); onChanged() }
                         }) { Icon(Icons.Outlined.RestoreFromTrash, tr("Restore", "Восстановить"), tint = colors.primary) }
                     }
-                    app.maket.ui.components.Tip(tr("Delete forever", "Удалить навсегда")) {
+                    if (!e) app.maket.ui.components.Tip(tr("Delete forever", "Удалить навсегда")) {
                         IconButton(onClick = { scope.launch { Repository.deleteForever(m.id); reload() } }) {
                             Icon(Icons.Outlined.DeleteForever, tr("Delete forever", "Удалить навсегда"), tint = colors.error)
                         }

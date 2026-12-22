@@ -109,7 +109,7 @@ fun SegmentedGroup(
         if (title != null) {
             Text(
                 title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
             )
@@ -187,9 +187,7 @@ fun SegmentedItem(
                 val idx = LocalSegmentIndex.current
                 val tones = listOf(colors.primaryContainer to colors.onPrimaryContainer, colors.secondaryContainer to colors.onSecondaryContainer, colors.tertiaryContainer to colors.onTertiaryContainer)
                 val (bgc, fgc) = tones[idx % tones.size]
-                Box(Modifier.size(40.dp).clip(CircleShape).background(bgc), contentAlignment = Alignment.Center) {
-                    Icon(icon, null, Modifier.size(24.dp), tint = fgc)
-                }
+                ShapeAvatar(shapeOf(idx), bgc, pressed, size = 44.dp) { Icon(icon, null, Modifier.size(22.dp), tint = fgc) }
                 Spacer(Modifier.width(16.dp))
             }
             Column(Modifier.weight(1f)) {

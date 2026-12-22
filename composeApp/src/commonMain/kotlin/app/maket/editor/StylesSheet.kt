@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.foundation.horizontalScroll
 import app.maket.ui.components.onRightClick
 
@@ -241,6 +242,10 @@ fun StylesSheet(state: EditorState, onDismiss: () -> Unit) {
     var cat by remember { mutableStateOf(when (firstSel?.type) { NodeType.TEXT -> StyleCat.TEXT; NodeType.IMAGE -> StyleCat.PHOTO; else -> StyleCat.SURFACE }) }
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow) {
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (app.maket.ui.theme.isExpressive) {
+                app.maket.ui.components.MarkShape(androidx.compose.material.icons.Icons.Outlined.Palette, app.maket.ui.components.UiShapes.Flower, app.maket.ui.components.toneOf(2), 52.dp)
+                Spacer(Modifier.width(14.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(tr("Styles", "Стили"), style = MaterialTheme.typography.headlineSmall)
                 Text(

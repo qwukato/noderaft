@@ -255,8 +255,12 @@ fun BarSetupSheet(state: EditorState?, settings: AppSettings, onChange: (AppSett
         }
     }
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow, halfFraction = 0.7f) {
-        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Bottom bar", "Нижняя панель"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(start = if (app.maket.ui.theme.isExpressive) 20.dp else 24.dp, end = 12.dp).height(if (app.maket.ui.theme.isExpressive) 56.dp else 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (app.maket.ui.theme.isExpressive) {
+                app.maket.ui.components.MarkShape(Icons.Outlined.Tune, app.maket.ui.components.UiShapes.Hexagon, app.maket.ui.components.toneOf(0), 52.dp)
+                Spacer(Modifier.width(14.dp))
+            }
+            Text(tr("Bottom bar", "Нижняя панель"), style = if (app.maket.ui.theme.isExpressive) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             // Puts both sets back at once, whichever is open
             val changed = settings.barTools.isNotEmpty() || settings.barActions.isNotEmpty()
             TextButton(onClick = { Haptics.play(Haptic.CONFIRM); onChange(latest.copy(barTools = emptyList(), barActions = emptyList())) }, enabled = changed) { Text(tr("Reset", "Сбросить")) }

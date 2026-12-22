@@ -425,10 +425,7 @@ fun RenameDialog(title: String, initial: String, onConfirm: (String) -> Unit, on
         DialogCard(
             title, icon = androidx.compose.material.icons.Icons.Outlined.Edit,
             buttons = {
-                TextButton(onClick = onDismiss) { Text(app.maket.ui.tr("Cancel", "Отмена")) }
-                // Material 3 dialogs end with text buttons; Expressive keeps a filled confirm
-                if (app.maket.ui.theme.isExpressive) androidx.compose.material3.Button(onClick = { onConfirm(value.text) }, enabled = value.text.isNotBlank()) { Text(app.maket.ui.tr("Save", "Сохранить")) }
-                else TextButton(onClick = { onConfirm(value.text) }, enabled = value.text.isNotBlank()) { Text(app.maket.ui.tr("Save", "Сохранить")) }
+                DialogButtons(app.maket.ui.tr("Cancel", "Отмена"), app.maket.ui.tr("Save", "Сохранить"), onDismiss, { onConfirm(value.text) }, enabled = value.text.isNotBlank())
             },
         ) {
             // Filled, borderless field: the M3 look Pixel uses in its own rename dialogs
@@ -463,13 +460,7 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () ->
         DialogCard(
             title, icon = androidx.compose.material.icons.Icons.Outlined.Delete, iconTint = colors.error,
             buttons = {
-                TextButton(onClick = onDismiss) { Text(app.maket.ui.tr("Cancel", "Отмена")) }
-                if (app.maket.ui.theme.isExpressive) androidx.compose.material3.Button(
-                    onClick = { onConfirm(); onDismiss() },
-                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
-                ) { Text(confirm) }
-                // Material 3: the destructive action is a text button in the error colour
-                else TextButton(onClick = { onConfirm(); onDismiss() }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = colors.error)) { Text(confirm) }
+                DialogButtons(app.maket.ui.tr("Cancel", "Отмена"), confirm, onDismiss, { onConfirm(); onDismiss() }, danger = true)
             },
         ) {
             Text(text, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = colors.onSurfaceVariant, modifier = Modifier.fillMaxWidth())

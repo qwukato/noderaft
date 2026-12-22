@@ -148,13 +148,11 @@ internal fun VariationsSheet(state: EditorState) {
         app.maket.ui.components.DialogCard(
             tr("Variations", "Вариации"), icon = Icons.Outlined.Contrast,
             buttons = {
-                TextButton(onClick = close) { Text(tr("Close", "Закрыть")) }
                 val create = {
                     state.createVariation(name, start, mode)
                     close()
                 }
-                if (app.maket.ui.theme.isExpressive) androidx.compose.material3.Button(onClick = create) { Text(tr("Create", "Создать")) }
-                else TextButton(onClick = create) { Text(tr("Create", "Создать")) }
+                app.maket.ui.components.DialogButtons(tr("Close", "Закрыть"), tr("Create", "Создать"), close, create)
             },
         ) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

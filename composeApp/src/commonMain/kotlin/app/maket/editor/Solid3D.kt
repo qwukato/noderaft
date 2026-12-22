@@ -848,6 +848,8 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
                 val deep = max(min(ringD[r], limit[i]), max(min(ringD[r + 1], limit[i]), max(min(ringD[r], limit[j]), min(ringD[r + 1], limit[j]))))
                 if (s2 > 1e-3f) bad = true
                 else if (!flatTop && deep > max(bevel * 0.3f, field.cell * 6f)) bad = true
+                // Near the ridge they run into, columns crowd and cross: the grid lies there evenly
+                else if (min(limit[i], limit[j]) < bevel * 0.98f && deep > max(field.cell * 2.5f, min(limit[i], limit[j]) * 0.7f)) bad = true
                 else if (deep > field.cell * 2.5f && (limit[i] < bevel * 0.98f || limit[j] < bevel * 0.98f)) {
                     // A piece that spans a fold stays above or below the surface it should lie on
                     val mx = (vx.a[pa] + vx.a[pb] + vx.a[pc] + vx.a[pd]) / 4f; val my = (vy.a[pa] + vy.a[pb] + vy.a[pc] + vy.a[pd]) / 4f

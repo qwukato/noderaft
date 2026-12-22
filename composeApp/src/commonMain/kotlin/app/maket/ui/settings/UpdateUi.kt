@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.ui.settings
 
+import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -76,11 +77,14 @@ fun UpdateCard(onOpen: () -> Unit = {}) {
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                MaketLogo(40.dp)
-                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                val e = app.maket.ui.theme.isExpressive
+                // Expressive: the mark on a shape that keeps turning slowly
+                if (e) app.maket.ui.components.BreathingShape(app.maket.ui.components.UiShapes.Cookie9, if (available) colors.primary else colors.primaryContainer, Modifier.size(72.dp)) { MaketLogo(38.dp) }
+                else MaketLogo(40.dp)
+                Column(Modifier.weight(1f).padding(start = if (e) 16.dp else 14.dp)) {
                     Text(
                         if (available) tr("Update available", "Доступно обновление") else "${AppInfo.NAME} ${AppInfo.VERSION}",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = if (e) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
                     )
                     Text(
                         when {
@@ -94,7 +98,8 @@ fun UpdateCard(onOpen: () -> Unit = {}) {
                     )
                 }
                 if (!available) {
-                    if (Updates.checking) app.maket.ui.components.Busy(Modifier, 24.dp)
+                    if (Updates.checking) { if (e) app.maket.ui.components.ExpressiveLoadingIndicator(Modifier.size(52.dp), 34.dp) else app.maket.ui.components.Busy(Modifier, 24.dp) }
+                    else if (e) app.maket.ui.components.HeroTile(Icons.Outlined.Refresh, tr("Check for updates", "Проверить обновления"), size = 52.dp) { Haptics.play(Haptic.TICK); scope.launch { Updates.check() } }
                     else IconButton(onClick = { Haptics.play(Haptic.TICK); scope.launch { Updates.check() } }) {
                         Icon(Icons.Outlined.Refresh, tr("Check for updates", "Проверить обновления"))
                     }
@@ -146,7 +151,14 @@ fun UpdateCard(onOpen: () -> Unit = {}) {
                     Spacer(Modifier.height(8.dp))
                     Text(tr("Downloading… ${(p * 100).toInt()}%", "Загрузка… ${(p * 100).toInt()}%"), style = MaterialTheme.typography.labelLarge)
                 } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (app.maket.ui.theme.isExpressive) {
+                        val uri = androidx.compose.ui.platform.LocalUriHandler.current
+                        val mb = if (u.apkSize > 0 && !app.maket.platform.isDesktopPlatform) "${(u.apkSize / 1_048_576.0 * 10).toInt() / 10.0} MB" else null
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            app.maket.ui.components.HeroButton(tr("Update", "Обновить"), Icons.Outlined.Download, Modifier.weight(1f), line = mb) { Haptics.play(Haptic.CONFIRM); scope.launch { Updates.install() } }
+                            app.maket.ui.components.HeroTile(Icons.Outlined.OpenInBrowser, tr("On GitHub", "На GitHub")) { runCatching { uri.openUri(u.pageUrl) } }
+                        }
+                    } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Button(onClick = {
                             Haptics.play(Haptic.CONFIRM)
                             scope.launch { Updates.install() }
@@ -176,7 +188,8 @@ fun UpdateBanner(visible: Boolean, onOpen: () -> Unit, onClose: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
         ) {
             Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.NewReleases, null)
+                if (app.maket.ui.theme.isExpressive) app.maket.ui.components.MarkShape(Icons.Outlined.NewReleases, app.maket.ui.components.UiShapes.Burst, app.maket.ui.components.Tone(colors.primary, colors.onPrimary), 48.dp)
+                else Icon(Icons.Outlined.NewReleases, null)
                 Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                     Text(tr("${AppInfo.NAME} ${Updates.latest?.version ?: ""} is out", "Вышла ${AppInfo.NAME} ${Updates.latest?.version ?: ""}"), style = MaterialTheme.typography.titleSmall)
                     Text(

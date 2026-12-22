@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.drawscope.scale
@@ -247,7 +248,7 @@ fun EffectLibrarySheet(state: EditorState, onDismiss: () -> Unit) {
     var cat by remember { mutableStateOf<PresetCategory?>(null) }
     val applied = state.selectedNodes.firstOrNull()?.appliedPresets().orEmpty()
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Text(tr("Effect library", "Библиотека эффектов"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 4.dp))
+        app.maket.ui.components.SheetHeading(tr("Effect library", "Библиотека эффектов"), androidx.compose.material.icons.Icons.Outlined.AutoAwesome, shape = app.maket.ui.components.UiShapes.Burst, bottom = 8.dp)
         Text(
             tr("Tap several — looks stack on top of each other. Tap again to take one off.", "Нажимайте несколько — эффекты складываются друг на друга. Нажмите ещё раз, чтобы убрать."),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp),

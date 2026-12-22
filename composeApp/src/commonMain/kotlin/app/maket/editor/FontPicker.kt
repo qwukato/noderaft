@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -95,7 +96,7 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow) {
         androidx.compose.runtime.CompositionLocalProvider(LocalFontWeight provides weight, LocalFontStyle provides italic) {
         Column(Modifier.padding(horizontal = 16.dp)) {
-            Text(tr("Fonts", "Шрифты"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 8.dp, bottom = 16.dp))
+            app.maket.ui.components.SheetHeading(tr("Fonts", "Шрифты"), Icons.Outlined.TextFields, shape = app.maket.ui.components.UiShapes.Pentagon, side = 8.dp, bottom = 16.dp)
             ConnectedToggle(listOf(tr("On device", "На устройстве"), "iOS", "Google Fonts"), tab, { tab = it })
             Spacer(Modifier.height(12.dp))
             // Search

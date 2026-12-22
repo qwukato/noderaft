@@ -541,6 +541,7 @@ private fun SelectionActions(
                     onDismissRequest = { open = false },
                     shape = MaterialTheme.shapes.extraLarge,
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    segmented = true,
                 ) { moreMenu { open = false } }
             }
         } else ToolButton(b.icon(state), b.label(), b.selected(state), { b.run(state, actions) }, enabled = b.enabled(state))

@@ -92,4 +92,31 @@ class PlayPanelsTest {
             }
         }
     }
+
+    /** Menus, dialogs and empty places of the Expressive design, light and dark. */
+    @Test
+    fun expressiveLook() {
+        for (dark in listOf(false, true)) {
+            val t = if (dark) "dark" else "light"
+            fun menu(name: String, h: Int, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) = shot("x_${name}_$t", h, dark, true) {
+                app.maket.ui.components.SheetHost { androidx.compose.foundation.layout.Box(Modifier.padding(40.dp)) { app.maket.ui.components.DropdownMenu(true, {}, segmented = true, content = content) } }
+            }
+            menu("hold", 620) { val st = remember { shape() }; app.maket.editor.ActionMenu(st, compact = true, onDismiss = {}, onInsertImage = {}) }
+            menu("hold_empty", 520) { val st = remember { shape().apply { selection = emptySet() } }; app.maket.editor.ActionMenu(st, compact = true, onDismiss = {}, onInsertImage = {}) }
+            shot("x_palette_$t", 760, dark, true) { app.maket.ui.components.SheetHost { val st = remember { shape() }; app.maket.editor.QuickActionsDialog(st, {}, {}) {} } }
+            shot("x_confirm_$t", 520, dark, true) { app.maket.ui.components.SheetHost { app.maket.ui.components.ConfirmDialog("Удалить файл?", "Он попадёт в корзину на 30 дней.", "Удалить", {}, {}) } }
+            shot("x_rename_$t", 520, dark, true) { app.maket.ui.components.SheetHost { app.maket.ui.components.RenameDialog("Переименовать файл", "Главный экран", {}, {}) } }
+            shot("x_trash_$t", 760, dark, true) { app.maket.ui.home.TrashScreen({}, {}) }
+            shot("x_about_$t", 900, dark, true) { app.maket.ui.settings.AboutScreen {} }
+            shot("x_nearby_$t", 760, dark, true) { app.maket.ui.components.SheetHost { app.maket.ui.home.NearbySheet({}, {}) } }
+            shot("prop_export_$t", 360, dark, true) { val st = remember { shape() }; PropColumn(cards = true) { SectionBody(Section.EXPORT, st, compact = true) {} } }
+            for (docs in listOf(0, 4)) shot("x_home${docs}_$t", 915, dark, true) {
+                val now = app.maket.platform.nowMillis()
+                val list = remember { List(docs) { app.maket.model.DocumentMeta("m$it", listOf("Приложение погоды", "Лендинг", "Иконки", "Заметки")[it], now - 3_600_000L * (it + 1)) } }
+                app.maket.ui.components.SheetHost {
+                    app.maket.ui.home.HomeScreen(list, true, {}, {}, {}, { _, _ -> }, {}, {}, app.maket.data.AppSettings(expressiveUi = true), {})
+                }
+            }
+        }
+    }
 }

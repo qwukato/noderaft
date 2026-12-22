@@ -134,9 +134,9 @@ fun MaketTheme(
         val med = androidx.compose.ui.text.font.FontWeight.Medium
         fun TextStyle.e() = if (expressive) copy(fontWeight = med) else this
         Typography(
-            displayLarge = base.displayLarge.f(),
-            displayMedium = base.displayMedium.f(),
-            displaySmall = base.displaySmall.f(),
+            displayLarge = base.displayLarge.f().e(),
+            displayMedium = base.displayMedium.f().e(),
+            displaySmall = base.displaySmall.f().e(),
             headlineLarge = base.headlineLarge.f().e(),
             headlineMedium = base.headlineMedium.f().e(),
             headlineSmall = base.headlineSmall.f().e(),

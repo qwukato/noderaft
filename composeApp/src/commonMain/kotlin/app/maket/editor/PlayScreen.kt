@@ -1827,7 +1827,8 @@ private fun PlayControls(
                         .clickable { onFramesMenu(false); onFlow(fl) }.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(24.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
+                    if (e) app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.Cookie9, colors.primary, false, size = 36.dp) { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp), tint = colors.onPrimary) }
+                    else Box(Modifier.size(24.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp), tint = colors.onPrimary)
                     }
                     Spacer(Modifier.width(12.dp))
@@ -1845,8 +1846,46 @@ private fun PlayControls(
                     .clickable { onFramesMenu(false); onPick(item.id) }.padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.width(24.dp))
+                if (e) {
+                    app.maket.ui.components.ShapeAvatar(app.maket.ui.components.shapeOf(i), if (on) colors.primary else app.maket.ui.components.toneOf(i).box, false, size = 36.dp) {
+                        Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = if (on) colors.onPrimary else app.maket.ui.components.toneOf(i).ink)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                } else Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.width(24.dp))
                 Text(item.name, style = MaterialTheme.typography.bodyMedium, color = if (on) colors.onSecondaryContainer else colors.onSurface, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+    val moreExpressive: @Composable () -> Unit = {
+        // Starting over is the hero, what can be pressed beside it; recording and the device under them
+        Column(Modifier.width(280.dp)) {
+            app.maket.ui.components.MenuGroup(first = true, last = false) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    app.maket.ui.components.HeroButton(tr("Restart", "Начать заново"), Icons.Outlined.Replay, Modifier.weight(1f), height = 60.dp) { more = false; onRestart() }
+                    app.maket.ui.components.HeroTile(
+                        Icons.Outlined.TouchApp, tr("Show what can be pressed", "Показать, что можно нажать"), size = 60.dp,
+                        tone = if (showHotspots) app.maket.ui.components.Tone(colors.tertiary, colors.onTertiary) else app.maket.ui.components.toneOf(2),
+                    ) { more = false; onHotspots() }
+                }
+            }
+            app.maket.ui.components.MenuGroup(first = false, last = false) {
+                app.maket.ui.components.ShapedRow(
+                    if (recording) Icons.Outlined.Stop else Icons.Outlined.Videocam, if (recording) tr("Stop recording", "Остановить запись") else tr("Record a GIF", "Записать GIF"),
+                    if (recording) null else tr("What happens on the screen", "Всё, что происходит на экране"), shape = app.maket.ui.components.UiShapes.Burst, danger = recording,
+                ) { more = false; onRecord() }
+            }
+            app.maket.ui.components.MenuGroup(first = false, last = true) {
+                var devOpen by remember { mutableStateOf(false) }
+                val turn by animateFloatAsState(if (devOpen) 180f else 0f, app.maket.ui.Motion.fastSpatial(), label = "dev")
+                app.maket.ui.components.ShapedRow(
+                    Icons.Outlined.Smartphone, tr("Device", "Устройство"), deviceLabel(device), shape = app.maket.ui.components.UiShapes.Cookie4, tone = app.maket.ui.components.toneOf(0),
+                    trailing = { Icon(Icons.Outlined.ExpandMore, null, Modifier.graphicsLayer { rotationZ = turn }, tint = colors.onSurfaceVariant) },
+                ) { devOpen = !devOpen }
+                androidx.compose.animation.AnimatedVisibility(
+                    devOpen,
+                    enter = androidx.compose.animation.expandVertically(app.maket.ui.Motion.intSizeSpatial, clip = false, expandFrom = androidx.compose.ui.Alignment.Top) + androidx.compose.animation.fadeIn(app.maket.ui.Motion.effects()),
+                    exit = androidx.compose.animation.shrinkVertically(app.maket.ui.Motion.intSizeSmooth, clip = false, shrinkTowards = androidx.compose.ui.Alignment.Top) + androidx.compose.animation.fadeOut(app.maket.ui.Motion.fastEffects()),
+                ) { Column { DeviceItems(device) { more = false; onDevice(it) } } }
             }
         }
     }
@@ -1963,8 +2002,8 @@ private fun PlayControls(
                     if (compact) {
                         Box {
                             IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, tr("More", "Ещё")) }
-                            DropdownMenu(more, { more = false }) {
-                                moreMenuItems()
+                            DropdownMenu(more, { more = false }, segmented = true) {
+                                moreExpressive()
                             }
                         }
                     } else {

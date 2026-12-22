@@ -152,7 +152,7 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
     }
 
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
-        Text(tr("Phone ⇄ Computer", "Телефон ⇄ Компьютер"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp))
+        app.maket.ui.components.SheetHeading(tr("Phone ⇄ Computer", "Телефон ⇄ Компьютер"), androidx.compose.material.icons.Icons.Outlined.Devices, shape = app.maket.ui.components.UiShapes.Cookie6, bottom = 8.dp)
         Text(
             tr(
                 "Open this on both devices on the same Wi-Fi. Files go straight across — no internet, no account. Sending a file back updates it.",
@@ -171,7 +171,9 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
                 Modifier.fillMaxWidth().clip(app.maket.ui.theme.rounded(24.dp)).background(colors.primaryContainer).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(if (app.maket.platform.isDesktopPlatform) Icons.Outlined.Computer else Icons.Outlined.PhoneAndroid, null, tint = colors.onPrimaryContainer)
+                val mine = if (app.maket.platform.isDesktopPlatform) Icons.Outlined.Computer else Icons.Outlined.PhoneAndroid
+                if (app.maket.ui.theme.isExpressive) app.maket.ui.components.MarkShape(mine, app.maket.ui.components.UiShapes.Cookie9, app.maket.ui.components.Tone(colors.primary, colors.onPrimary), 52.dp)
+                else Icon(mine, null, tint = colors.onPrimaryContainer)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text(me, style = MaterialTheme.typography.titleMedium, color = colors.onPrimaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
@@ -185,7 +187,12 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
             }
             Text(tr("Nearby", "Рядом"), style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
             if (peers.isEmpty()) {
-                Row(Modifier.fillMaxWidth().clip(app.maket.ui.theme.rounded(20.dp)).background(colors.surfaceBright).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (app.maket.ui.theme.isExpressive) app.maket.ui.components.EmptyState(
+                    Icons.Outlined.Devices, if (searched) tr("Still looking", "Всё ещё ищем") else tr("Looking for your devices", "Ищем ваши устройства"),
+                    tr("Open this screen on the other device too, on the same Wi-Fi.", "Откройте этот экран и на другом устройстве, в той же сети Wi-Fi."),
+                    Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).background(colors.surfaceBright).padding(vertical = 20.dp), shape = app.maket.ui.components.UiShapes.Burst,
+                )
+                else Row(Modifier.fillMaxWidth().clip(app.maket.ui.theme.rounded(20.dp)).background(colors.surfaceBright).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     app.maket.ui.components.Busy(Modifier, 20.dp)
                     Text(
                         if (searched) tr("Looking… Open this screen on the other device too, on the same Wi-Fi.", "Ищем… Откройте этот экран и на другом устройстве, в той же сети Wi-Fi.")
@@ -208,7 +215,8 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
                         }.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Outlined.Devices, null, tint = colors.primary)
+                        if (app.maket.ui.theme.isExpressive) app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.Cookie4, colors.tertiaryContainer, open, size = 48.dp) { Icon(Icons.Outlined.Devices, null, tint = colors.onTertiaryContainer) }
+                        else Icon(Icons.Outlined.Devices, null, tint = colors.primary)
                         Column(Modifier.weight(1f).padding(start = 14.dp)) {
                             Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(if (open) tr("Tap to close", "Нажмите, чтобы свернуть") else tr("Tap to send or get files", "Нажмите, чтобы отправить или забрать файлы"), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
