@@ -1,6 +1,6 @@
 # Releasing noderaft
 
-Pushing to `main` builds a **preview**. Every run of *Build (preview)* puts the Android, Windows, Linux and iPhone files in its artifacts.
+Pushing to `main` builds a **preview**. Every run of *Build (preview)* puts the Android, Windows and Linux files in its artifacts, *iPhone (preview)* the `.ipa`.
 Nothing is published, and no installed app sees a preview.
 
 A **release** is what installed apps offer as an update.

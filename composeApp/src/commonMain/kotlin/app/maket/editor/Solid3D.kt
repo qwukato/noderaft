@@ -1247,6 +1247,8 @@ private class Light(node: Node, facing: Boolean) {
 private class Mesh {
     val pos = ArrayList<Offset>(); val tex = ArrayList<Offset>(); val col = ArrayList<Color>(); val over = ArrayList<Color>(); val idx = ArrayList<Int>()
     var shines = false
+    /** [idx] without the pieces turned away from the viewer. */
+    val top = ArrayList<Int>()
     val empty get() = idx.isEmpty()
     fun quad() { val b = pos.size - 4; idx += b; idx += b + 1; idx += b + 2; idx += b; idx += b + 2; idx += b + 3 }
 }
@@ -1296,12 +1298,14 @@ private fun DrawScope.drawSides(v: SolidView, light: Light) {
                 } else m.col += light.lit(if (dome || s.sideColor == 0) s.colors?.get(c) ?: s.plain else sideArgb, nx, ny, nz)
             }
             m.quad()
+            if (v.seen[q] == front) for (k in m.idx.size - 6 until m.idx.size) m.top += m.idx[k]
         }
         m
     } as Mesh
     val shader = s.picture?.let { androidx.compose.ui.graphics.ImageShader(it, androidx.compose.ui.graphics.TileMode.Clamp, androidx.compose.ui.graphics.TileMode.Clamp) }
-    fun DrawScope.paint(m: Mesh) {
+    fun DrawScope.paint(m: Mesh, topOnly: Boolean = false) {
         if (m.empty) return
+        val idx = if (topOnly && m.pos.size <= 64000) m.top else m.idx
         if (!app.maket.platform.meshSupported) {
             val p = Path()
             for (q in 0 until m.pos.size / 4) {
@@ -1314,9 +1318,9 @@ private fun DrawScope.drawSides(v: SolidView, light: Light) {
             }
             return
         }
-        if (m.tex.isEmpty()) paintMesh(m.pos, m.pos, m.col, m.idx, null)
+        if (m.tex.isEmpty()) paintMesh(m.pos, m.pos, m.col, idx, null)
         else {
-            paintMesh(m.pos, m.tex, m.col, m.idx, shader)
+            paintMesh(m.pos, m.tex, m.col, idx, shader)
             if (m.shines) paintVeil(v.bounds.inflate(1f), m, m.over)
         }
     }
@@ -1345,12 +1349,14 @@ private fun DrawScope.drawSides(v: SolidView, light: Light) {
             near.forEachIndexed { i, it ->
                 // Where columns and grid meet, a pixel now and then belongs to neither: the same skin half a pixel
                 // aside lies under it, so what shows there is its neighbour
-                if (v.bleed > 0f && v.s.grain > 0f) {
+                val twice = v.bleed > 0f && v.s.grain > 0f
+                if (twice) {
                     translate(v.bleed * 0.8f, v.bleed * 0.8f) { paint(it) }
                     // (the skin that lies over everything else, the other way too: a gap may run along the first shift)
                     if (i == near.lastIndex) translate(-v.bleed * 0.8f, v.bleed * 0.8f) { paint(it) }
                 }
-                paint(it)
+                // (what is turned away has been laid under already; painted again it would show in the same gaps)
+                paint(it, topOnly = twice)
             }
         } else near.forEach { paint(it) }
     }

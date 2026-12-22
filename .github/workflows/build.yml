@@ -1,6 +1,7 @@
 name: Build (preview)
 
-# Every push builds and tests a preview (Android, Windows, Linux and iPhone files as downloadable artifacts).
+# Every push builds and tests a preview (Android, Windows and Linux files as downloadable
+# artifacts; the iPhone has its own workflow, iphone.yml).
 # Nothing is published here: releases come only from the Release workflow.
 on:
   push:
@@ -192,77 +193,3 @@ jobs:
             git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Linux shots for ${{ github.sha }}"
             git push -fq https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }} linux-shots-${{ matrix.arch }}
           fi
-
-  iphone:
-    name: iPhone
-    runs-on: macos-latest
-    timeout-minutes: 150
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - uses: gradle/actions/setup-gradle@v4
-
-      - name: Memory for the linker
-        run: |
-          mkdir -p ~/.gradle
-          echo "org.gradle.jvmargs=-Xmx6g -XX:+UseParallelGC -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
-          sysctl -n hw.memsize hw.ncpu
-
-      - uses: actions/cache@v4
-        with:
-          path: ~/.konan
-          key: konan-${{ hashFiles('build.gradle.kts', 'composeApp/build.gradle.kts') }}
-
-      - name: Xcode
-        run: |
-          ls -d /Applications/Xcode_*.app
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
-          xcodebuild -version
-
-      - name: Compile
-        id: compile
-        run: |
-          chmod +x gradlew
-          ./gradlew :composeApp:compileKotlinIosSimulatorArm64 --no-daemon
-
-      - name: App for the simulator
-        run: |
-          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO -quiet build
-
-      - name: Run it
-        run: iosApp/try.sh build/ios/Build/Products/Debug-iphonesimulator/Noderaft.app
-
-      - name: The phone's own parts
-        if: steps.compile.outcome == 'success' && !cancelled()
-        run: ./gradlew :composeApp:iosSimulatorArm64Test --no-daemon
-
-      - name: Publish pictures
-        if: always()
-        run: |
-          if [ -d out/shots ]; then
-            cd out/shots
-            git init -q -b ios-shots
-            git add -A
-            git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "iPhone shots for ${{ github.sha }}"
-            git push -fq https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }} ios-shots
-          fi
-
-      - name: .ipa
-        if: steps.compile.outcome == 'success' && !cancelled()
-        timeout-minutes: 70
-        run: |
-          VER=$(grep '^appVersion=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
-          (while sleep 60; do date +%T; ps -Ao rss,pcpu,etime,comm | sort -rn | head -3; done) & W=$!
-          time iosApp/package.sh "$VER"; E=$?; kill $W; exit $E
-
-      - uses: actions/upload-artifact@v4
-        if: steps.compile.outcome == 'success' && !cancelled()
-        with:
-          name: noderaft-iphone
-          path: out/noderaft.ipa

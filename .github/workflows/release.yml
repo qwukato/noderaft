@@ -186,7 +186,7 @@ jobs:
       - name: Build
         run: |
           chmod +x gradlew
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1 | grep . || ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           iosApp/package.sh "${{ needs.android.outputs.version }}"
 
       - name: Attach to release
