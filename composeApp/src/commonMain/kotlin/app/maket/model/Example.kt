@@ -5,6 +5,7 @@ package app.maket.model
 import androidx.compose.ui.geometry.Offset
 import app.maket.editor.ExpressiveShapes
 import app.maket.editor.componentFor
+import app.maket.platform.isDesktopPlatform
 import app.maket.ui.tr
 
 /**
@@ -132,7 +133,7 @@ object Example {
             }
             val tip = m.stack(tr("Tip", "Подсказка"), o.x + 20f, o.y + 748f, W - 40f, f.id, gap = 2f, fills = listOf(Fill(LILAC)), r = 36f, padH = 24f, padV = 20f)
             m.text(tr("Tip title", "Заголовок подсказки"), 0f, 0f, tr("Tap any shape", "Нажмите на фигуру"), tip.id, 22f, DEEP, 600, w = W - 88f)
-            m.text(tr("Tip text", "Текст подсказки"), 0f, 0f, tr("Colour, size and corners are in the bar below", "Цвет, размер и углы — на панели внизу"), tip.id, 15f, DEEP, w = W - 88f)
+            m.text(tr("Tip text", "Текст подсказки"), 0f, 0f, if (isDesktopPlatform) tr("Colour, size and corners are on the right", "Цвет, размер и углы — справа") else tr("Colour, size and corners are in the bar below", "Цвет, размер и углы — на панели внизу"), tip.id, 15f, DEEP, w = W - 88f)
         }
 
         // ---- Colour: the roles as tiles
@@ -195,12 +196,12 @@ object Example {
             m.text(tr("Title", "Заголовок"), 0f, 0f, tr("Loading", "Загрузка"), t.id, 22f, INK, 600, w = 228f)
             m.text(tr("Text", "Текст"), 0f, 0f, tr("One shape flows into another", "Одна фигура перетекает в другую"), t.id, 15f, SOFT, w = 228f)
             m.part("p-toolbar", o.x + 60f, o.y + 728f, f.id, mapOf("count" to "4", "selected" to "1", "fab" to "true"))
-            m.text(tr("Tip", "Подсказка"), o.x + 28f, o.y + 832f, tr("More than a hundred in the library: M3, iOS 26, One UI", "В библиотеке их больше сотни: M3, iOS 26, One UI"), f.id, 15f, DEEP, 500, w = W - 56f)
+            m.text(tr("Tip", "Подсказка"), o.x + 28f, o.y + 832f, tr("Over a hundred more: M3, iOS 26, One UI", "В библиотеке их больше сотни: M3, iOS 26, One UI"), f.id, 15f, DEEP, 500, w = W - 56f)
         }
 
         // ---- Three things to do by hand
         run {
-            val f = poster(5, tr("Try it", "Попробуйте"), tr("Went wrong? Tap with two fingers to undo", "Что-то не так? Коснитесь двумя пальцами — отменится"), ROSE, WINE, WINE)
+            val f = poster(5, tr("Try it", "Попробуйте"), if (isDesktopPlatform) tr("Went wrong? Press Ctrl+Z", "Что-то не так? Нажмите Ctrl+Z") else tr("Went wrong? Tap with two fingers to undo", "Не так? Коснитесь двумя пальцами"), ROSE, WINE, WINE)
             val o = at(5)
             fun card(y: Float, h: Float, name: String, hint: String): Node {
                 val c = m.frame(name, o.x + 16f, o.y + y, W - 32f, h, f.id, listOf(Fill(PAGE)), 36f)
@@ -212,7 +213,7 @@ object Example {
             val a = card(212f, 212f, tr("Move", "Передвиньте"), tr("Drag the cookie into its place", "Перетащите печенье на место"))
             m.shape("cookie-9", tr("Place", "Место"), o.x + 268f, o.y + 304f, 104f, a.id, HIGH)
             m.shape("cookie-9", tr("Cookie", "Печенье"), o.x + 40f, o.y + 304f, 104f, a.id, VIOLET)
-            val b = card(436f, 212f, tr("Recolour", "Перекрасьте"), tr("Tap the flower, then the colour dot below", "Нажмите на цветок, затем на кружок цвета внизу"))
+            val b = card(436f, 212f, tr("Recolour", "Перекрасьте"), if (isDesktopPlatform) tr("Click the flower and pick a fill on the right", "Нажмите на цветок и выберите заливку справа") else tr("Tap the flower, then the colour dot below", "Нажмите на цветок, затем на кружок внизу"))
             m.shape("flower", tr("Flower", "Цветок"), o.x + W / 2f - 56f, o.y + 524f, 112f, b.id, PLUM)
             val c = card(660f, 168f, tr("Rewrite", "Перепишите"), tr("Double-tap the words below", "Нажмите дважды на слова ниже"))
             m.text(tr("Your words", "Ваши слова"), o.x + 40f, o.y + 756f, tr("My first design", "Мой первый дизайн"), c.id, 32f, VIOLET, 600)
@@ -264,7 +265,7 @@ object Example {
         }
         val stretch = row(644f, tr("Stretch", "Зарядка"), tr("10 minutes · now", "10 минут · сейчас"), "clover-4", listOf(28f, 28f, 8f, 8f))
         row(723f, tr("Breakfast", "Завтрак"), tr("at half past eight", "в половине девятого"), "bun", listOf(8f, 8f, 28f, 28f))
-        m.part("p-toolbar", 60f, 823f, home.id, mapOf("count" to "4", "selected" to "1", "fab" to "true", "icon1" to "Home", "icon2" to "CalendarMonth", "icon3" to "BarChart", "icon4" to "Settings"))
+        m.part("p-toolbar", 60f, 823f, home.id, mapOf("count" to "4", "selected" to "1", "fab" to "true", "icon1" to "Home", "icon2" to "Event", "icon3" to "BarChart", "icon4" to "Settings"))
 
         // ---- Timer: the same shape, grown
         val x2 = W + g

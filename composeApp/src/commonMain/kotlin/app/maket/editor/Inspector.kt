@@ -1866,7 +1866,7 @@ private fun CompactSlider(
             Modifier.width(112.dp).height(36.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = changed) { Haptics.play(Haptic.TICK); onChange(default) },
             contentAlignment = Alignment.CenterStart,
         ) {
-            app.maket.ui.components.FitText(label, MaterialTheme.typography.bodyMedium, if (changed) colors.primary else colors.onSurface)
+            Box(Modifier.padding(end = 8.dp)) { app.maket.ui.components.FitText(label, MaterialTheme.typography.bodyMedium, if (changed) colors.primary else colors.onSurface) }
         }
         Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = { v ->
             // The neutral value (and any marked one) catches the finger
