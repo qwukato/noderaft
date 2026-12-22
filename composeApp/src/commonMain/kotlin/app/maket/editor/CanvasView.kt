@@ -1336,6 +1336,15 @@ private fun DrawScope.drawOverlays(
             drawCircle(col.toColor(), 7f * d, hs[k])
             drawCircle(primary, 10f * d, hs[k], style = Stroke(1.5f * d))
         }
+        // Star: a diamond on the notch (how deep the rays are), a small dot on the next ray (how many)
+        if (hs.size >= 4) {
+            val q = hs[2]; val s1 = 8f * d
+            val dia = Path().apply { moveTo(q.x, q.y - s1); lineTo(q.x + s1, q.y); lineTo(q.x, q.y + s1); lineTo(q.x - s1, q.y); close() }
+            drawPath(dia, Color.White)
+            drawPath(dia, primary, style = Stroke(1.5f * d))
+            drawCircle(primary, 8f * d, hs[3])
+            drawCircle(Color.White, 8f * d, hs[3], style = Stroke(1.5f * d))
+        }
     }
 
     // Corner markers while the Corners section is open (per-corner radius)

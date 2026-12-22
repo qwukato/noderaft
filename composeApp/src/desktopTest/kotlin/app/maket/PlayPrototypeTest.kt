@@ -38,7 +38,6 @@ import app.maket.editor.springSeconds
 import app.maket.editor.withFittedTexts
 import app.maket.editor.prototypeHtml
 import app.maket.model.Document
-import app.maket.model.Example
 import app.maket.model.Fill
 import app.maket.model.Flow
 import app.maket.model.Node
@@ -79,7 +78,7 @@ class PlayPrototypeTest {
     private fun protoDoc(): Document {
         val lang = I18n.language
         I18n.language = AppLanguage.EN
-        val doc = Example.document(1L)
+        val doc = LegacyExample.document(1L)
         I18n.language = lang
         val page = doc.pages.first()
         val nodes = page.nodes.toMutableList()

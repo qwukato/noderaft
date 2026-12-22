@@ -25,7 +25,6 @@ import app.maket.editor.LayersPanel
 import app.maket.editor.withFittedTexts
 import app.maket.model.Document
 import app.maket.model.DocumentMeta
-import app.maket.model.Example
 import app.maket.model.normalized
 import app.maket.editor.insertLibraryItem
 import app.maket.ui.AppLanguage
@@ -81,7 +80,7 @@ class ScreenshotTest {
     private val example: Document by lazy {
         val l = I18n.language
         I18n.language = AppLanguage.EN
-        Example.document(1L).also { I18n.language = l }
+        LegacyExample.document(1L).also { I18n.language = l }
     }
     private fun idOf(name: String) = example.pages.first().nodes.first { it.name == name }.id
 

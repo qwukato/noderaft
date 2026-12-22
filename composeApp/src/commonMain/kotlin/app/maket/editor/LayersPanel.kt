@@ -574,6 +574,8 @@ private fun LayersList(
                                 translationY = (dropY - slot) * dropProgress.value
                                 shadowElevation = 8f * dropProgress.value
                             }
+                            // The other picked layers go along: dimmed while the held one leads them
+                            dragMoved && dragId != null && selected && dragId in state.selection -> { translationY = 0f; shadowElevation = 0f; alpha = 0.38f }
                             else -> { translationY = 0f; shadowElevation = 0f }
                         }
                     }
@@ -739,6 +741,12 @@ private fun LayersList(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                // How many layers are being moved
+                if (dragging && state.selection.size > 1) {
+                    Box(Modifier.height(24.dp).clip(CircleShape).background(colors.primary).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                        Text("${state.selection.size}", style = MaterialTheme.typography.labelMedium, color = colors.onPrimary)
+                    }
+                }
                 if (n.locked) {
                     IconButton(onClick = { state.toggleLocked(listOf(n.id)) }, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Outlined.Lock, tr("Unlock", "Разблокировать"), Modifier.size(16.dp), tint = colors.onSurfaceVariant)

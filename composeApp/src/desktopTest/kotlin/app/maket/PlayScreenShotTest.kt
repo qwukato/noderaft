@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.Density
 import app.maket.editor.EditorState
 import app.maket.editor.PlayScreen
 import app.maket.editor.withFittedTexts
-import app.maket.model.Example
 import app.maket.ui.AppLanguage
 import app.maket.ui.I18n
 import app.maket.ui.theme.MaketTheme
@@ -28,7 +27,7 @@ class PlayScreenShotTest {
 
     private fun shot(name: String, w: Int, h: Int, density: Float, ru: Boolean, expressive: Boolean = false) {
         I18n.language = if (ru) AppLanguage.RU else AppLanguage.EN
-        val doc = Example.document(1L)
+        val doc = LegacyExample.document(1L)
         val scene = ImageComposeScene(w, h, Density(density)) {
             MaketTheme(mode = ThemeMode.LIGHT, expressive = expressive) {
                 Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
@@ -55,7 +54,7 @@ class PlayScreenShotTest {
     @Test
     fun examplePressReport() {
         I18n.language = AppLanguage.EN
-        val doc = Example.document(1L)
+        val doc = LegacyExample.document(1L)
         val nodes = doc.pages.first().nodes
         val sb = StringBuilder()
         for (f in nodes.filter { it.parentId == null && it.type == app.maket.model.NodeType.FRAME }) {

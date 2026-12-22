@@ -1706,6 +1706,7 @@ private fun GradientEditor(state: EditorState, f: Fill, key: String, onCustom: (
         },
     )
     if (f.type == FillType.STAR) {
+        Hint(tr("On the canvas: circles — place and size, diamond — ray depth, dot — number of rays.", "На холсте: круги — место и размер, ромб — глубина лучей, точка — их число."))
         // Shape presets, then the fine controls
         val presets = listOf(
             Triple(tr("Diamond", "Ромб"), 4, 0.7071f), Triple(tr("Star", "Звезда"), 5, 0.45f), Triple(tr("Burst", "Взрыв"), 12, 0.6f),

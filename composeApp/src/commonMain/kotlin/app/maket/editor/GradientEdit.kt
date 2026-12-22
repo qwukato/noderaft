@@ -34,13 +34,24 @@ fun EditorState.gradientHandlesOnScreen(): List<Offset>? {
     val n = t.node
     val (a, b) = t.paint.handles(n)
     val c = n.center()
-    return listOf(toScreen(rotatePoint(a, c, n.rotation)), toScreen(rotatePoint(b, c, n.rotation)))
+    val pts = if (t.paint.type == FillType.STAR) listOf(a, b) + starHandles(t.paint, a, b) else listOf(a, b)
+    return pts.map { toScreen(rotatePoint(it, c, n.rotation)) }
+}
+
+/** A star gradient's two extra handles: the notch between two rays (their depth) and the next ray's tip (how many). */
+private fun starHandles(f: app.maket.model.Fill, c: Offset, e: Offset): List<Offset> {
+    val r = (e - c).getDistance()
+    val rot = kotlin.math.atan2(e.y - c.y, e.x - c.x)
+    val step = kotlin.math.PI.toFloat() / f.points.coerceIn(3, 24)
+    fun at(a: Float, d: Float) = c + Offset(kotlin.math.cos(a) * d, kotlin.math.sin(a) * d)
+    return listOf(at(rot + step, r * f.inner.coerceIn(0.05f, 1f)), at(rot + step * 2f, r))
 }
 
 fun EditorState.gradientHandleAt(screen: Offset): Int? {
     val hs = gradientHandlesOnScreen() ?: return null
     val r = 22f * density
-    return hs.indices.minByOrNull { (hs[it] - screen).getDistance() }?.takeIf { (hs[it] - screen).getDistance() < r }
+    // The first two (centre and edge) win when handles sit on each other
+    return hs.indices.minByOrNull { (hs[it] - screen).getDistance() + if (it > 1) 2f * density else 0f }?.takeIf { (hs[it] - screen).getDistance() < r }
 }
 
 fun EditorState.moveGradientHandle(which: Int, world: Offset) {
@@ -49,6 +60,18 @@ fun EditorState.moveGradientHandle(which: Int, world: Offset) {
     val f = t.paint
     val (a, b) = f.handles(n)
     var l = rotatePoint(world, n.center(), -n.rotation)
+    if (which >= 2) {
+        val r = (b - a).getDistance().coerceAtLeast(1f)
+        val nf = if (which == 2) f.copy(inner = ((l - a).getDistance() / r).coerceIn(0.05f, 1f)) else {
+            // The angle from the first ray to the next one says how many fit in a turn
+            val full = 2f * kotlin.math.PI.toFloat()
+            val ang = ((kotlin.math.atan2(l.y - a.y, l.x - a.x) - kotlin.math.atan2(b.y - a.y, b.x - a.x)) % full + full) % full
+            f.copy(points = if (ang > kotlin.math.PI.toFloat() * 1.5f) 24 else (full / ang.coerceAtLeast(0.05f)).let { kotlin.math.round(it).toInt() }.coerceIn(3, 24))
+        }
+        if (nf.points != f.points) app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK)
+        if (nf != f) setNodes(nodes.map { if (it.id == n.id) t.with(nf) else it })
+        return
+    }
     fun norm(p: Offset) = Pt(if (n.w > 0f) (p.x - n.x) / n.w else 0f, if (n.h > 0f) (p.y - n.y) / n.h else 0f)
     var snapped = false
     if (settings.smartGuides) {
@@ -80,7 +103,10 @@ fun EditorState.moveGradientHandle(which: Int, world: Offset) {
     }
     val from = if (which == 0) norm(l) else norm(a)
     val to = if (which == 1) norm(l) else norm(b)
-    val nf = f.copy(from = from, to = to)
+    val nf = f.copy(from = from, to = to).let {
+        // The panel's Turn slider follows the handle
+        if (it.type == FillType.STAR) it.copy(angle = ((kotlin.math.atan2(to.y - from.y, to.x - from.x) * 180f / kotlin.math.PI.toFloat()) + 360f) % 360f) else it
+    }
     setNodes(nodes.map { if (it.id == n.id) t.with(nf) else it })
 }
 
