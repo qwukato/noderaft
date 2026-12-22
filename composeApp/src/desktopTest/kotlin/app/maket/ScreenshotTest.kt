@@ -304,7 +304,7 @@ class ScreenshotTest {
         Themed {
             val doc = fitted()
             val st = remember { EditorState(doc).apply { eyedropper = {} } }
-            androidx.compose.foundation.layout.Box { app.maket.editor.EditorCanvas(st, Modifier.fillMaxSize()); app.maket.editor.EyedropperOverlay(st) {} }
+            androidx.compose.foundation.layout.Box { app.maket.editor.EditorCanvas(st, Modifier.fillMaxSize(), onCanvasFocus = {}, contextMenu = {}); app.maket.editor.EyedropperOverlay(st) {} }
         }
     }
 
