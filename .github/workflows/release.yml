@@ -165,7 +165,7 @@ jobs:
   iphone:
     name: iPhone .ipa
     needs: android
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -186,7 +186,7 @@ jobs:
       - name: Build
         run: |
           chmod +x gradlew
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           iosApp/package.sh "${{ needs.android.outputs.version }}"
 
       - name: Attach to release

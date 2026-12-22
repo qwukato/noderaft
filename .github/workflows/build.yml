@@ -195,7 +195,7 @@ jobs:
 
   iphone:
     name: iPhone
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
@@ -220,8 +220,8 @@ jobs:
 
       - name: Xcode
         run: |
-          ls -d /Applications/Xcode_16*.app
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+          ls -d /Applications/Xcode_*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           xcodebuild -version
 
       - name: Compile

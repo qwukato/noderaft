@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-only
 # Builds out/noderaft.ipa for iPhone and iPad, without a signature: the program that installs it (AltStore, SideStore,
-# Sideloadly…) signs it with the user's own Apple ID. Usage, on a Mac with Xcode 16: iosApp/package.sh <version>
+# Sideloadly…) signs it with the user's own Apple ID. Usage, on a Mac with Xcode 16 or newer: iosApp/package.sh <version>
 set -euo pipefail
 VER=${1:?version}
 cd "$(dirname "$0")/.."
