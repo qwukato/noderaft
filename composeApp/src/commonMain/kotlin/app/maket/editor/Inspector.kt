@@ -2244,7 +2244,7 @@ private fun ThreeDBody(state: EditorState, sel: List<Node>) {
     val n = sel.first()
     val colors = MaterialTheme.colorScheme
     fun upd(key: String?, f: (Node) -> Node) = if (key != null) state.updateSelected(key, f) else state.updateSelected(f = f)
-    data class P3(val label: String, val tx: Float, val ty: Float, val cam: Float, val depth: Float, val bevel: Float, val gloss: Float, val radius: Float = 6f)
+    data class P3(val label: String, val tx: Float, val ty: Float, val cam: Float, val depth: Float, val bevel: Float, val gloss: Float, val radius: Float = 6f, val glass: Boolean = false)
     // Sizes follow the layer, so a preset looks the same on a small icon and on a whole card
     val u = (min(n.w, n.h).takeIf { it > 0f } ?: 100f).coerceIn(16f, 400f) / 100f
     val presets = listOf(
@@ -2252,19 +2252,31 @@ private fun ThreeDBody(state: EditorState, sel: List<Node>) {
         P3(tr("Card", "Карточка"), 25f, -20f, 900f, 6f, 2f, 0f),
         P3(tr("Button", "Кнопка"), 22f, 0f, 900f, 18f, 7f, 0.4f),
         P3(tr("Puffy", "Пухлое"), 16f, 22f, 1000f, 56f, 28f, 0.8f, 28f),
+        P3(tr("Glass", "Стекло"), 18f, 24f, 1000f, 44f, 22f, 0.3f, 24f, glass = true),
         P3(tr("Block", "Блок"), 28f, -32f, 1200f, 60f, 4f, 0f),
         P3(tr("Coin", "Монета"), 8f, 50f, 1000f, 14f, 3f, 0.7f),
         P3(tr("Isometric", "Изометрия"), 35f, -45f, 0f, 40f, 0f, 0f, 0f),
         P3(tr("Floor", "На полу"), 60f, 0f, 700f, 0f, 0f, 0f),
         P3(tr("Wall", "Стена"), 0f, 45f, 800f, 0f, 0f, 0f),
     )
-    fun P3.on(node: Node) = node.copy(tiltX = tx, tiltY = ty, camera = cam, depth = (depth * u).roundToInt().toFloat(), bevel = (bevel * u).roundToInt().toFloat(), gloss = gloss)
+    fun P3.on(node: Node): Node {
+        val b = (bevel * u).roundToInt().toFloat()
+        // Sharp corners would make a picture frame of a rounded solid: they get rounded with it (never the other way round)
+        val sharp = node.cornerRadius <= 0f && node.cornerRadii.none { it > 0f } && node.type in listOf(NodeType.RECT, NodeType.FRAME, NodeType.IMAGE)
+        var r = node.copy(tiltX = tx, tiltY = ty, camera = cam, depth = (depth * u).roundToInt().toFloat(), bevel = b, gloss = gloss, cornerRadius = if (sharp && b > 0f) b else node.cornerRadius)
+        if (glass) {
+            // Clear material: a hint of the colour stays, what is behind shows through and bends
+            if (r.effects.none { it.type == EffectType.GLASS }) r = r.copy(effects = r.effects + Effect(EffectType.GLASS, blur = 2f, refraction = 90f, dispersion = 40f, light = 90f))
+            r = r.copy(fills = r.fills.map { f -> if (f.type == FillType.SOLID && (f.color ushr 24) > 0x66) f.copy(color = (f.color and 0xFFFFFFL) or 0x2E000000L) else f })
+        }
+        return r
+    }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 4)
     val cache = remember { ImageCache() }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         presets.forEachIndexed { i, p ->
             val want = p.on(n)
-            val on = n.tiltX == want.tiltX && n.tiltY == want.tiltY && n.depth == want.depth && n.camera == want.camera && n.bevel == want.bevel
+            val on = n.tiltX == want.tiltX && n.tiltY == want.tiltY && n.depth == want.depth && n.camera == want.camera && n.bevel == want.bevel && (!p.glass || n.effects.any { it.type == EffectType.GLASS && it.visible })
             Column(
                 Modifier.width(72.dp).clip(RoundedCornerShape(14.dp)).background(if (on) colors.secondaryContainer else colors.surfaceContainerHighest)
                     .clickable { Haptics.play(Haptic.TICK); upd(null) { p.on(it) } }.padding(bottom = 6.dp),
@@ -2275,8 +2287,13 @@ private fun ThreeDBody(state: EditorState, sel: List<Node>) {
                     val tile = Node("t3p$i", if (p.label == tr("Coin", "Монета")) NodeType.ELLIPSE else NodeType.RECT, "", null, 21f, 13f, 30f, 28f, cornerRadius = p.radius, fills = listOf(Fill(colors.primary.toArgbLong())),
                         tiltX = p.tx, tiltY = p.ty, camera = if (p.cam > 0f) p.cam / 3f else 0f, depth = p.depth * 0.3f, bevel = p.bevel * 0.3f, gloss = p.gloss, depthShade = 0.5f)
                     scale(k, k, Offset.Zero) {
-                        val t = mapOf<String?, List<Node>>(null to listOf(tile))
-                        drawNodes(listOf(tile), t, RenderEnv(measurer, emptyMap(), cache, pixelScale = k, trackBackdrop = false))
+                        // Glass needs something to look through
+                        val all = if (!p.glass) listOf(tile) else listOf(
+                            Node("t3g$i", NodeType.RECT, "", null, 12f, 24f, 48f, 9f, cornerRadius = 4.5f, fills = listOf(Fill(colors.tertiary.toArgbLong()))),
+                            tile.copy(fills = listOf(Fill(0x40FFFFFF)), effects = listOf(Effect(EffectType.GLASS, blur = 0.5f, refraction = 90f, light = 100f))),
+                        )
+                        val t = mapOf<String?, List<Node>>(null to all)
+                        drawNodes(all, t, RenderEnv(measurer, emptyMap(), cache, pixelScale = k, trackBackdrop = p.glass, background = if (on) colors.secondaryContainer else colors.surfaceContainerHighest))
                     }
                 }
                 Text(p.label, style = MaterialTheme.typography.labelSmall, color = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant, maxLines = 1, softWrap = false)
@@ -2294,9 +2311,12 @@ private fun ThreeDBody(state: EditorState, sel: List<Node>) {
     }
     val maxBevel = max(1f, min(n.w, n.h) / 2f)
     PropGroup(tr("Solid", "Объём")) {
-        CompactSlider(tr("Depth", "Толщина"), n.depth, 0f..200f, fieldMax = 2000f) { v -> upd("t3-d") { it.copy(depth = v, bevel = min(it.bevel, v)) } }
+        CompactSlider(tr("Depth", "Толщина"), n.depth, 0f..200f, fieldMax = 2000f) { v -> upd("t3-d") { it.copy(depth = v) } }
         // Rounding needs thickness: pulling it on a flat layer gives it just enough
-        CompactSlider(tr("Edge rounding", "Скругление"), n.bevel, 0f..maxBevel, fieldMax = 1000f) { v -> upd("t3-b") { it.copy(bevel = v, depth = if (it.depth < v) v * 2f else it.depth) } }
+        CompactSlider(tr("Edges", "Грани"), n.bevel, 0f..maxBevel, fieldMax = 1000f) { v -> upd("t3-b") { it.copy(bevel = v, depth = if (it.depth < 1f && v > 0f) (v * 2f).roundToInt().toFloat() else it.depth) } }
+        // The outline's own corners, right here: together with the edges they make the figure
+        if (n.type in listOf(NodeType.RECT, NodeType.FRAME, NodeType.IMAGE, NodeType.POLYGON, NodeType.STAR) && n.cornerRadii.none { it >= 0f })
+            CompactSlider(tr("Corners", "Углы"), n.cornerRadius, 0f..maxBevel, fieldMax = 1000f) { v -> upd("t3-r") { it.copy(cornerRadius = v) } }
     }
     if (n.depth > 0f) PropGroup(tr("Light and material", "Свет и материал")) {
         CompactSlider(tr("Shade", "Тень на боках"), n.depthShade * 100f, 0f..100f, "%", default = 35f) { v -> upd("t3-s") { it.copy(depthShade = v / 100f) } }

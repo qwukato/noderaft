@@ -74,6 +74,18 @@ class PlaySolidTest {
         cell { x, y -> listOf(Node("ring", NodeType.ELLIPSE, "ring", null, x, y, 150f, 150f, arcRatio = 0.6f, fills = listOf(Fill(0xFFD81B60))).turned(35f, -25f, 40f, 10f, 0.8f)) }
         cell { x, y -> listOf(Node("arc", NodeType.ELLIPSE, "arc", null, x, y, 150f, 150f, arcRatio = 0.5f, arcStart = 20f, arcSweep = 240f, fills = listOf(Fill(0xFF3949AB))).turned(35f, 25f, 30f, 6f)) }
         cell { x, y -> listOf(rect("iso", x, y, 120f, 120f, 12f, Fill(0xFF7CB342)).copy(tiltX = 35f, tiltY = -45f, camera = 0f, depth = 80f, bevel = 10f, depthShade = 0.6f)) }
+        // A second set: rounding as big as it goes, corners of their own, glass bodies
+        val busy = { x: Float, y: Float, id: String -> listOf(rect(id + "1", x - 14f, y + 20f, 180f, 26f, 13f, Fill(0xFFFF5252)), rect(id + "2", x - 14f, y + 62f, 180f, 26f, 13f, Fill(0xFF448AFF)), rect(id + "3", x + 50f, y - 10f, 24f, 160f, 12f, Fill(0xFFFFB300))) }
+        cell { x, y -> listOf(rect("frame90", x, y, 150f, 130f, 0f, Fill(0xFF4F8DFF)).turned(20f, 28f, 60f, 30f, 0.6f)) }
+        cell { x, y -> listOf(rect("pillow", x, y, 150f, 130f, 30f, grad(0xFFFF6D00, 0xFFFFEB3B)).turned(20f, 28f, 90f, 75f, 0.6f)) }
+        cell { x, y -> listOf(Node("star2", NodeType.STAR, "star2", null, x, y, 160f, 160f, sides = 5, innerRatio = 0.5f, fills = listOf(Fill(0xFFFFB300))).turned(20f, -30f, 60f, 60f, 0.6f)) }
+        cell { x, y -> listOf(Node("ball", NodeType.ELLIPSE, "ball", null, x, y, 140f, 140f, fills = listOf(Fill(0xFFE8437A))).turned(10f, 30f, 140f, 70f, 0.8f)) }
+        cell { x, y -> listOf(Node("text2", NodeType.TEXT, "text2", null, x, y + 30f, 190f, 80f, text = "Bold", fontSize = 72f, fontWeight = 800, fills = listOf(Fill(0xFF00BFA5))).turned(20f, 24f, 34f, 20f, 0.7f)) }
+        cell { x, y -> busy(x, y, "g1") + rect("lens1", x, y, 150f, 130f, 44f, Fill(0x22FFFFFF)).turned(18f, 24f, 44f, 26f).copy(effects = listOf(Effect(EffectType.GLASS, blur = 1f, refraction = 90f))) }
+        cell { x, y -> busy(x, y, "g2") + Node("lens2", NodeType.ELLIPSE, "lens2", null, x, y, 140f, 140f, fills = listOf(Fill(0x11FFFFFF))).turned(10f, 20f, 140f, 70f).copy(effects = listOf(Effect(EffectType.GLASS, blur = 0f, refraction = 100f))) }
+        cell { x, y -> busy(x, y, "g3") + Node("lens3", NodeType.STAR, "lens3", null, x, y, 160f, 160f, sides = 5, innerRatio = 0.55f, cornerRadius = 14f, fills = listOf(Fill(0x446750A4))).turned(24f, -28f, 44f, 20f).copy(effects = listOf(Effect(EffectType.GLASS, blur = 3f), shadow)) }
+        cell { x, y -> busy(x, y, "g4") + rect("jelly", x, y, 150f, 130f, 36f, Fill(0x99E8437A)).turned(20f, 28f, 60f, 20f, 0.6f) }
+        cell { x, y -> busy(x, y, "g5") + Node("lens4", NodeType.TEXT, "lens4", null, x - 10f, y + 10f, 190f, 110f, text = "Ag", fontSize = 110f, fontWeight = 800, fills = listOf(Fill(0x22FFFFFF))).turned(16f, 24f, 30f, 12f).copy(effects = listOf(Effect(EffectType.GLASS, blur = 1f))) }
         return out
     }
 
@@ -81,7 +93,7 @@ class PlaySolidTest {
     fun solidsLook() {
         val dir = File("build/screenshots").apply { mkdirs() }
         val nodes = scene()
-        val scene = ImageComposeScene(1240, 1000, Density(1f)) {
+        val scene = ImageComposeScene(1240, 1480, Density(1f)) {
             MaketTheme(mode = ThemeMode.LIGHT) {
                 val m = rememberTextMeasurer(cacheSize = 64)
                 val cache = ImageCache()
@@ -97,12 +109,12 @@ class PlaySolidTest {
             repeat(3) { scene.render(t).close(); t += 16_000_000L }
             val began = System.nanoTime()
             repeat(20) { scene.render(t).close(); t += 16_000_000L }
-            File(dir, "solid_report.txt").writeText("20 solids, one frame: ${(System.nanoTime() - began) / 20 / 1_000_000f} ms\n")
+            File(dir, "solid_report.txt").writeText("30 solids, one frame: ${(System.nanoTime() - began) / 20 / 1_000_000f} ms\n")
             val img = scene.render(t)
             File(dir, "solids.png").writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
             // Something is drawn in every cell
             val bmp = org.jetbrains.skia.Bitmap.makeFromImage(img)
-            for (i in 0 until 20) {
+            for (i in 0 until 30) {
                 var other = 0
                 for (dx in 0 until 160 step 8) for (dy in 0 until 160 step 8) if (bmp.getColor(40 + (i % 5) * 240 + dx, 40 + (i / 5) * 240 + dy) != 0xFFECE6F0.toInt()) other++
                 assertTrue(other > 40, "cell $i is empty")

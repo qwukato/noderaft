@@ -992,6 +992,32 @@ private fun DrawScope.drawGlassOver(
     }
 }
 
+/**
+ * Glass of a 3D body: what is behind it, frosted and bent by [mask] (the body's own surface as it is turned now) by up
+ * to [reach]. Its lights are painted by the body itself, on top.
+ */
+internal fun DrawScope.drawSolidGlass(node: Node, outline: Path, box: Rect, mask: app.maket.platform.GlassMask, reach: Float, e: app.maket.model.Effect, tree: Map<String?, List<Node>>, env: RenderEnv) {
+    val spec = app.maket.platform.GlassSpec(
+        mask = mask, maskX = mask.originX, maskY = mask.originY, centerX = box.center.x, centerY = box.center.y, cos = 1f, sin = 0f,
+        bevel = 1000f, refraction = (e.refraction / 100f).coerceIn(0f, 1f) * reach * 1.6f, dispersion = (e.dispersion / 100f).coerceIn(0f, 1f),
+        lightX = 0f, lightY = -1f, light = 0f, frost = e.blur.coerceAtLeast(0f), highlight = 0f, glow = 0f,
+    )
+    val region = box.inflate(1f)
+    val area = region.inflate(spec.frost * 3f + 2f)
+    val history = env.drawn.size
+    val behind: DrawScope.() -> Unit = {
+        if (env.background.alpha > 0f) drawRect(env.background, area.topLeft, area.size)
+        with(env) { paintBehind(history, area, tree) }
+    }
+    clipPath(outline) {
+        env.inBackdrop = true
+        try {
+            val slot = if (env.cacheBackdrops) app.maket.platform.BackdropSlot(node.id, env.backdropKey(history, area)) else null
+            if (!drawGlassLayer(region, spec, env.pixelScale, slot, behind) && !drawBlurredLayer(region, spec.frost, env.pixelScale, slot, content = behind)) behind()
+        } finally { env.inBackdrop = false }
+    }
+}
+
 /** Stroke ends: 0 none, 1 round, 2 square. Open paths default to round, as before. */
 fun app.maket.model.StrokeStyle.effectiveCap(open: Boolean): Int = if (cap >= 0) cap else if (round || open) 1 else 0
 /** Stroke corners: 0 miter, 1 round, 2 bevel. */

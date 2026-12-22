@@ -57,32 +57,42 @@ import kotlin.math.sqrt
 
 /**
  * The solid of one layer, relative to the layer's centre, before it is turned. Contours run with the inside on their
- * right (clockwise on screen; holes the other way).
+ * right (clockwise on screen; holes the other way). Its edges are rounded by the distance to the outline: a point goes
+ * inside until it meets the one coming from the other side, and no further. So the rounding can never fold the figure
+ * over itself, however big it is, and the outline (with its own corner radius) stays exactly as it was drawn.
  */
 internal class SolidShape(
     val n: Int,
     val px: FloatArray, val py: FloatArray,
-    /** Unit bisector pointing inside × its miter: moving by d along it moves both edges inside by d. */
-    val ix: FloatArray, val iy: FloatArray,
-    /** How far inside each point may go before the outline would fold over itself. */
-    val limit: FloatArray,
-    /** Normals (outward) at the start and at the end of the edge that starts at each point. */
-    val nsx: FloatArray, val nsy: FloatArray, val nex: FloatArray, val ney: FloatArray,
     val next: IntArray,
     val starts: IntArray,
-    /** Rings from the face's rim to the back's rim: inset, z, and the profile's normal (outward part, z part). */
-    val inset: FloatArray, val z: FloatArray, val no: FloatArray, val nz: FloatArray,
-    /** What the layer paints at each ring's points (ARGB); null = [plain] everywhere. */
+    /** Rings from the face's rim to the back's rim, ring × point. */
+    val x: Array<FloatArray>, val y: Array<FloatArray>, val z: Array<FloatArray>,
+    /** Normals (x, y, z) at the start and at the end of the edge that starts at each point: ring × (point × 3). */
+    val start: Array<FloatArray>, val end: Array<FloatArray>,
+    /** Rings 0..[dome] are the rounding of the face, which wears the layer's own picture. */
+    val dome: Int,
+    val depth: Float,
+    /** The layer's picture and where each ring's points look in it (x, y pairs, in its pixels); null = [plain]. */
+    val picture: ImageBitmap?, val u: Array<FloatArray>?,
+    /** The picture has see-through parts of its own. */
+    val soft: Boolean,
+    /** Colours per point where meshes can't carry a picture. */
     val colors: Array<IntArray>?,
+    /** The layer's own colour (the mean of its picture). */
     val plain: Int,
-    /** Signed area of the outline (positive). */
-    val area: Float,
+    /** A colour chosen for the sides, or 0. */
+    val sideColor: Int,
+    /** How opaque the material is, 0..255. */
+    val alpha: Int,
+    /** The flat part of the face left between the rounded edges, as an area (0 = none, a ball or a pillow). */
+    val flatArea: Float,
+    /** The edges are rounded: the face is smaller than the outline. */
+    val rounded: Boolean,
     /** One simple convex contour: its visible sides never cover each other, no sorting needed. */
     val convex: Boolean,
 ) {
-    val rings get() = inset.size
-    /** How opaque the material is, 0..255. */
-    val alpha: Int = if (colors == null) plain ushr 24 else colors.maxOf { r -> r.maxOf { it ushr 24 } }
+    val rings get() = x.size
 }
 
 /** Everything a solid is made from; equal inputs (whatever the turn, light and place) reuse it. */
@@ -93,6 +103,16 @@ private class SolidEntry(val key: Node, val kids: List<Node>, val flat: Node, va
 
 /** Kept per open file (in its [ImageCache]). */
 internal class SolidCache {
+    private class Bend(val shape: SolidShape, val turned: Int, val mask: app.maket.platform.GlassMask?)
+    private val bends = HashMap<String, Bend>()
+
+    /** The glass bend of layer [id], kept while it stands still. */
+    fun glass(id: String, shape: SolidShape, turned: Int, make: () -> app.maket.platform.GlassMask?): app.maket.platform.GlassMask? {
+        bends[id]?.let { if (it.shape === shape && it.turned == turned) return it.mask }
+        if (bends.size > 32) bends.clear()
+        return make().also { bends[id] = Bend(shape, turned, it) }
+    }
+
     private val map = LinkedHashMap<String, SolidEntry>()
 
     fun get(node: Node, flat: Node, tree: Map<String?, List<Node>>, env: RenderEnv): SolidShape? {
@@ -293,10 +313,33 @@ private fun traceMask(px: IntArray, w: Int, h: Int): List<Pts> {
 /** The layer's own pixels in a small picture: for tracing its edge and for the colours of its sides. */
 private class Raster(val px: IntArray, val w: Int, val h: Int, val left: Float, val top: Float, val k: Float) {
     /** The mean of the layer's solid pixels, for a point with none around it. */
-    private val mean: Int by lazy {
+    val mean: Int by lazy {
         var r = 0L; var g = 0L; var b = 0L; var n = 0; var top = 0
         for (c in px) { val a = c ushr 24; top = max(top, a); if (a >= 60) { r += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; b += c and 0xFF; n++ } }
         if (n == 0) 0 else (top shl 24) or ((r / n).toInt() shl 16) or ((g / n).toInt() shl 8) or (b / n).toInt()
+    }
+
+    /** The picture as a material: as opaque as the layer gets ([peak]), its colours carried a little past the edge. */
+    fun material(peak: Int): Pair<IntArray, Boolean> {
+        val top = max(1, peak)
+        val out = IntArray(px.size) { val c = px[it]; val a = min(255, (c ushr 24) * 255 / top); (a shl 24) or (c and 0xFFFFFF) }
+        repeat(2) {
+            val src = out.copyOf()
+            for (y in 0 until h) for (x in 0 until w) {
+                val i = y * w + x
+                val a = src[i] ushr 24
+                if (a >= 230) continue
+                var best = a; var c = src[i]
+                if (x > 0 && (src[i - 1] ushr 24) > best) { c = src[i - 1]; best = c ushr 24 }
+                if (x < w - 1 && (src[i + 1] ushr 24) > best) { c = src[i + 1]; best = c ushr 24 }
+                if (y > 0 && (src[i - w] ushr 24) > best) { c = src[i - w]; best = c ushr 24 }
+                if (y < h - 1 && (src[i + w] ushr 24) > best) { c = src[i + w]; best = c ushr 24 }
+                if (best > a + 40) out[i] = c
+            }
+        }
+        var faint = 0; var all = 0
+        for (c in out) { val a = c ushr 24; if (a > 24) { all++; if (a < 215) faint++ } }
+        return out to (faint > all * 0.04f)
     }
 
     /** The colour at a point relative to the layer's centre: its solid pixels there, averaged (grain doesn't smear along the sides). */
@@ -346,7 +389,10 @@ private fun rasterOf(flat: Node, tree: Map<String?, List<Node>>, env: RenderEnv,
 private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, env: RenderEnv): SolidShape? {
     val c = flat.center()
     val depth = node.depth.coerceIn(0f, 2000f)
-    val bevel = if (depth <= 0f) 0f else node.bevel.coerceIn(0f, min(depth, max(flat.w, flat.h)))
+    // As wide as asked, as high as the thickness lets it: half for the face, half for the back
+    val bevel = if (depth <= 0f) 0f else node.bevel.coerceIn(0f, max(flat.w, flat.h) / 2f)
+    val rise = min(bevel, depth / 2f)
+    val rounded = bevel > 0.25f && rise > 0.05f
     val kids = tree[node.id].orEmpty()
     val strokes = flat.strokes.any { it.visible && it.width > 0f }
     val outside = flat.strokes.any { it.visible && it.width > 0f && it.align != 1 }
@@ -362,8 +408,10 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
     val plain = shapeLike && !strokes && kids.isEmpty() && flat.type != NodeType.IMAGE && flat.effects.isEmpty() && fills.all { it.type == FillType.SOLID }
     var raster: Raster? = null
     var exact = shapeLike && !outside
-    if (node.depthColor == 0L && !plain || !exact) {
-        raster = rasterOf(flat, tree, env, if (exact) 160 else 480) ?: return null
+    // The rounding shows the layer's picture, so it has to be sharp; plain sides only need its edge
+    val fine = if (rounded) (max(flat.w, flat.h) * 2.5f).toInt().coerceIn(320, 1024) else 320
+    if ((node.depthColor == 0L || rounded) && !plain || !exact) {
+        raster = rasterOf(flat, tree, env, if (exact) fine else max(fine, 480)) ?: return null
         // A cut-out photo: its own silhouette, not its box
         if (exact && flat.type == NodeType.IMAGE) {
             val r = raster
@@ -371,19 +419,13 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
             val box = r.k * r.k * flat.w * flat.h / r.px.size
             if (holes > 1f - box * (if (flat.rotation == 0f) 0.97f else 0.9f) + (if (flat.cornerRadius > 0f || flat.cornerRadii.any { it > 0f }) 0.2f else 0.02f)) {
                 exact = false
-                raster = rasterOf(flat, tree, env, 480) ?: return null
+                raster = rasterOf(flat, tree, env, max(fine, 480)) ?: return null
             }
         }
     }
-    // The rounding of the edges is the same all around, corners of the outline included (a die, not a picture frame)
-    fun roundedPlan(): Node = when (flat.type) {
-        NodeType.RECT, NodeType.FRAME, NodeType.IMAGE, NodeType.POLYGON, NodeType.STAR ->
-            if (bevel <= 0f) flat else flat.copy(cornerRadius = max(flat.cornerRadius, bevel), cornerRadii = flat.cornerRadii.map { if (it >= 0f) max(it, bevel) else it })
-        else -> flat
-    }
     var loops: List<Pts>
     if (exact) {
-        val path = roundedPlan().outline()
+        val path = flat.outline()
         val evenOdd = path.fillType == PathFillType.EvenOdd
         loops = path.polylines(c.x, c.y, flat.rotation).map { it.simplified(0.04f) }.filter { it.size >= 3 && abs(it.area()) > 0.5f }
         // Inside on the right: outer contours clockwise, holes the other way
@@ -405,6 +447,22 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
     // Very busy outlines (a photo of leaves) get coarser rather than slow
     var tol = 0.3f
     while (loops.sumOf { it.size } > 1400 && tol < 20f) { loops = loops.map { it.simplified(tol) }.filter { it.size >= 3 }; tol *= 1.8f }
+
+    // Long straight edges get points along them: each finds its own way to the middle of the figure
+    if (rounded) {
+        val length = loops.sumOf { l -> (0 until l.size).sumOf { i -> val j = (i + 1) % l.size; hypot(l.x[j] - l.x[i], l.y[j] - l.y[i]).toDouble() } }.toFloat()
+        val step = max(length / 260f, bevel / 5f)
+        loops = loops.map { l ->
+            val p = Pts()
+            for (i in 0 until l.size) {
+                val j = (i + 1) % l.size
+                val dx = l.x[j] - l.x[i]; val dy = l.y[j] - l.y[i]
+                val k = ceil(hypot(dx, dy) / step - 0.2f).toInt().coerceIn(1, 200)
+                for (q in 0 until k) p.add(l.x[i] + dx * q / k, l.y[i] + dy * q / k)
+            }
+            p
+        }
+    }
 
     val n = loops.sumOf { it.size }
     val px = FloatArray(n); val py = FloatArray(n); val next = IntArray(n); val prev = IntArray(n)
@@ -438,28 +496,13 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         else { nsx[i] = ex[i]; nsy[i] = ey[i]; nex[p] = ex[p]; ney[p] = ey[p] }
         if (ex[p] * ey[i] - ey[p] * ex[i] < -0.01f) convex = false
     }
-    // Rings of the profile: a quarter round at the front, the straight side, a quarter round at the back
-    val front = min(bevel, depth)
-    val back = min(bevel, max(0f, depth - front))
-    fun steps(b: Float) = ceil(sqrt(b) * 1.3f).toInt().coerceIn(3, 10)
-    val inset = ArrayList<Float>(); val zz = ArrayList<Float>(); val no = ArrayList<Float>(); val nz = ArrayList<Float>()
-    if (front > 0.25f) {
-        val k = steps(front)
-        for (i in 0..k) { val a = i / k.toFloat() * PI.toFloat() / 2f; inset += front * (1f - sin(a)); zz += -front * (1f - cos(a)); no += sin(a); nz += cos(a) }
-    } else { inset += 0f; zz += 0f; no += 1f; nz += 0f }
-    if (depth > 0f) {
-        if (back > 0.25f) {
-            val k = steps(back)
-            for (i in 0..k) { val a = i / k.toFloat() * PI.toFloat() / 2f; inset += back * (1f - cos(a)); zz += -(depth - back) - back * sin(a); no += cos(a); nz += -sin(a) }
-        } else { inset += 0f; zz += -depth; no += 1f; nz += 0f }
-    }
-    // How far in each point may go
+    // How far in each point may go: until something else of the outline is as near as its own edge
     val limit = FloatArray(n) { Float.MAX_VALUE }
-    val deepest = max(front, back)
-    if (deepest > 0.25f) {
+    if (rounded) {
         fun clear(i: Int, d: Float): Boolean {
             val x = px[i] + ix[i] * d; val y = py[i] + iy[i] * d
             val need = d * 0.985f - 0.02f
+            if (need <= 0f) return true
             val n2 = need * need
             for (e in 0 until n) {
                 val ax = px[e]; val ay = py[e]
@@ -471,36 +514,115 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
             }
             return true
         }
-        for (i in 0 until n) if (!clear(i, deepest)) {
-            var lo = 0f; var hi = deepest
-            repeat(7) { val m = (lo + hi) / 2f; if (clear(i, m)) lo = m else hi = m }
+        for (i in 0 until n) if (!clear(i, bevel)) {
+            var lo = 0f; var hi = bevel
+            repeat(9) { val m = (lo + hi) / 2f; if (clear(i, m)) lo = m else hi = m }
             limit[i] = lo
         }
     }
-    val rings = inset.size
-    val own = node.depthColor
-    var plainColor = if (own != 0L) own.toInt() else 0
-    var colors: Array<IntArray>? = null
-    if (own == 0L) {
-        val r = raster
-        if (r == null) {
-            // Solid fills over each other
-            var acc = Color.Transparent
-            for (f in fills) acc = f.color.toColor().over(acc)
-            plainColor = acc.toArgbLong().toInt()
-        } else {
-            colors = Array(rings) { g ->
-                IntArray(n) { i ->
-                    val d = min(inset[g], limit[i]) + 1.2f / max(0.2f, min(r.k, 1f))
-                    r.at(px[i] + ix[i] * d, py[i] + iy[i] * d)
-                }
-            }
+    // Rings: how far inside, and which part of the solid (0 = the face's rounding, 1 = the straight side, 2 = the back's)
+    val ringD = ArrayList<Float>(); val ringPart = ArrayList<Int>(); val ringT = ArrayList<Float>()
+    val wall = depth - rise * 2f
+    val curve = if (rounded) ceil(sqrt(bevel) * 1.5f).toInt().coerceIn(4, 14) else 0
+    if (rounded) for (k in 0..curve) { ringD += bevel * (1f - sin(k / curve.toFloat() * PI.toFloat() / 2f)); ringPart += 0; ringT += 0f }
+    else { ringD += 0f; ringPart += 1; ringT += 0f }
+    if (depth > 0f) {
+        if (wall > 0.05f) {
+            // A side that others may pass in front of is cut into slabs, nearer ones painted later
+            val k = if (convex) 1 else ceil(wall / max(12f, max(flat.w, flat.h) / 5f)).toInt().coerceIn(1, 5)
+            for (q in 1..k) { ringD += 0f; ringPart += 1; ringT += q / k.toFloat() }
         }
+        if (rounded) for (k in 1..curve) { ringD += bevel * (1f - cos(k / curve.toFloat() * PI.toFloat() / 2f)); ringPart += 2; ringT += 1f }
     }
-    val area = loops.sumOf { it.area().toDouble() }.toFloat()
+    val rings = ringD.size
+    val xs = Array(rings) { FloatArray(n) }; val ys = Array(rings) { FloatArray(n) }; val zs = Array(rings) { FloatArray(n) }
+    val sn = Array(rings) { FloatArray(n * 3) }; val en = Array(rings) { FloatArray(n * 3) }
+    // Where slopes from different sides meet, their directions melt into each other: a soft ridge, not a scratch
+    val melt = max(0.6f, bevel * 0.16f)
+    val g = FloatArray(2)
+    fun slope(x: Float, y: Float, nearest: Float) {
+        var sx = 0f; var sy = 0f; var sw = 0f
+        val far = nearest + melt * 4f
+        for (e in 0 until n) {
+            val ax = px[e]; val ay = py[e]
+            val bx = px[next[e]] - ax; val by = py[next[e]] - ay
+            val l2 = bx * bx + by * by
+            val t = if (l2 < 1e-6f) 0f else (((x - ax) * bx + (y - ay) * by) / l2).coerceIn(0f, 1f)
+            val qx = ax + bx * t - x; val qy = ay + by * t - y
+            val q2 = qx * qx + qy * qy
+            if (q2 > far * far) continue
+            val q = max(1e-3f, sqrt(q2))
+            val w = kotlin.math.exp(-(q - nearest) / melt) * sqrt(l2)
+            sx += qx / q * w; sy += qy / q * w; sw += w
+        }
+        if (sw <= 0f) { g[0] = 0f; g[1] = 0f; return }
+        sx /= sw; sy /= sw
+        val l = hypot(sx, sy)
+        val k = if (l < 1e-4f) 0f else min(1f, l * 1.2f) / l
+        g[0] = sx * k; g[1] = sy * k
+    }
+    for (r in 0 until rings) for (i in 0 until n) {
+        val d = min(ringD[r], limit[i])
+        val x = px[i] + ix[i] * d; val y = py[i] + iy[i] * d
+        xs[r][i] = x; ys[r][i] = y
+        val part = ringPart[r]
+        val up = if (part == 1 || !rounded) 0f else (1f - d / bevel).coerceIn(0f, 1f) // sine of the profile's angle
+        val co = if (part == 1 || !rounded) 0f else sqrt(max(0f, 1f - up * up))
+        zs[r][i] = when (part) { 0 -> -rise * (1f - co); 1 -> -rise - max(0f, wall) * ringT[r]; else -> -depth + rise * (1f - co) }
+        // The ellipse's normal: outward and up parts
+        var o = 1f; var u = 0f
+        if (part != 1) { val a = rise * up; val b = bevel * co; val l = max(1e-5f, hypot(a, b)); o = a / l; u = b / l * (if (part == 0) 1f else -1f) }
+        val creased = nsx[i] != nex[prev[i]] || nsy[i] != ney[prev[i]]
+        val soft = part != 1 && d > 0.05f && (creased || d > limit[i] - melt * 3f)
+        if (soft) slope(x, y, d)
+        val p3 = i * 3; val e3 = prev[i] * 3
+        fun put(to: FloatArray, at: Int, gx: Float, gy: Float) {
+            val a = gx * o; val b = gy * o
+            val l = max(1e-5f, sqrt(a * a + b * b + u * u))
+            to[at] = a / l; to[at + 1] = b / l; to[at + 2] = u / l
+        }
+        put(sn[r], p3, if (soft) g[0] else nsx[i], if (soft) g[1] else nsy[i])
+        put(en[r], e3, if (soft) g[0] else nex[prev[i]], if (soft) g[1] else ney[prev[i]])
+    }
+    val own = node.depthColor
+    val r0 = raster
+    var plainColor: Int
+    var alpha: Int
+    var picture: ImageBitmap? = null
+    var uv: Array<FloatArray>? = null
+    var colors: Array<IntArray>? = null
+    var soft = false
+    if (r0 == null) {
+        // Solid fills over each other
+        var acc = Color.Transparent
+        for (f in fills) acc = f.color.toColor().over(acc)
+        plainColor = acc.toArgbLong().toInt()
+        alpha = plainColor ushr 24
+    } else {
+        plainColor = r0.mean
+        alpha = plainColor ushr 24
+        // Grain, gradients and photos go on round the corner (mirrored, as on a stretched canvas); a stroke or
+        // something inside doesn't: there the very edge runs down the side
+        val wraps = exact && !strokes && kids.isEmpty() && flat.type != NodeType.FRAME
+        val hair = 1.4f / r0.k
+        fun inside(r: Int, i: Int): Float = when (ringPart[r]) {
+            1 -> if (wraps) hair + max(0f, wall) * min(ringT[r], 1f - ringT[r]) else hair
+            else -> max(hair, ringD[r])
+        }.let { min(it, max(hair, limit[i])) }
+        if (app.maket.platform.meshSupported) {
+            val (px8, sf) = r0.material(alpha)
+            soft = sf
+            picture = app.maket.platform.imageFromArgb(r0.w, r0.h, px8)
+            uv = Array(rings) { r -> FloatArray(n * 2).also { a -> for (i in 0 until n) { val d = inside(r, i); a[i * 2] = (px[i] + ix[i] * d - r0.left) * r0.k; a[i * 2 + 1] = (py[i] + iy[i] * d - r0.top) * r0.k } } }
+        }
+        if (picture == null) colors = Array(rings) { r -> IntArray(n) { i -> val d = inside(r, i); r0.at(px[i] + ix[i] * d, py[i] + iy[i] * d) } }
+    }
+    var flatArea = 0f
+    for (i in 0 until n) { val j = next[i]; flatArea += xs[0][i] * ys[0][j] - xs[0][j] * ys[0][i] }
+    if (r0 == null && alpha == 0 && own != 0L) alpha = (own.toInt() ushr 24)
     return SolidShape(
-        n, px, py, ix, iy, limit, nsx, nsy, nex, ney, next, starts,
-        inset.toFloatArray(), zz.toFloatArray(), no.toFloatArray(), nz.toFloatArray(), colors, plainColor, area, convex,
+        n, px, py, next, starts, xs, ys, zs, sn, en, if (rounded) curve else 0, depth, picture, uv, soft, colors, plainColor,
+        own.toInt(), alpha, max(0f, flatArea / 2f), rounded, convex,
     )
 }
 
@@ -523,7 +645,7 @@ internal class SolidView(val node: Node, val s: SolidShape, bleed: Float = 0f) {
     /** Sides seen: ring × edge. */
     val seen = Array(max(0, s.rings - 1)) { BooleanArray(s.n) }
     val cap: Int
-    /** The face as it shows (area on screen, positive). */
+    /** The flat face as it shows (area on screen); 0 when it is turned away or rounded off completely. */
     val capArea: Float
     private val rimX: FloatArray
     private val rimY: FloatArray
@@ -531,33 +653,41 @@ internal class SolidView(val node: Node, val s: SolidShape, bleed: Float = 0f) {
     init {
         val m = node.matrix3dValues(0f)
         val c = node.center()
+        fun at(px: Float, py: Float, zz: Float): Offset {
+            val w = max(0.02f, m[3] * px + m[7] * py + m[11] * zz + m[15])
+            return Offset((m[0] * px + m[4] * py + m[8] * zz + m[12]) / w, (m[1] * px + m[5] * py + m[9] * zz + m[13]) / w)
+        }
         for (r in 0 until s.rings) {
             val xr = x[r]; val yr = y[r]; val zr = z[r]
-            val zz = s.z[r]
             for (i in 0 until s.n) {
-                val d = min(s.inset[r], s.limit[i])
-                val px = c.x + s.px[i] + s.ix[i] * d
-                val py = c.y + s.py[i] + s.iy[i] * d
+                val px = c.x + s.x[r][i]; val py = c.y + s.y[r][i]; val zz = s.z[r][i]
                 val w = max(0.02f, m[3] * px + m[7] * py + m[11] * zz + m[15])
                 xr[i] = (m[0] * px + m[4] * py + m[8] * zz + m[12]) / w
                 yr[i] = (m[1] * px + m[5] * py + m[9] * zz + m[13]) / w
                 zr[i] = m[2] * px + m[6] * py + m[10] * zz + m[14]
             }
         }
-        val a = ringArea(0)
-        facing = a >= 0f
+        // Which way a plane of the layer shows: a small square on it, projected
+        fun shows(zz: Float): Float {
+            val h = max(1f, max(node.w, node.h) / 2f)
+            val a = at(c.x - h, c.y - h, zz); val b = at(c.x + h, c.y - h, zz); val d = at(c.x + h, c.y + h, zz); val e = at(c.x - h, c.y + h, zz)
+            return ((d.x - a.x) * (e.y - b.y) - (d.y - a.y) * (e.x - b.x)) / 2f / (4f * h * h)
+        }
+        val front = shows(0f)
+        facing = front >= 0f
         cap = if (facing) 0 else s.rings - 1
-        capArea = abs(ringArea(cap))
+        val scale = if (facing) front else -shows(-s.depth)
+        capArea = if (scale <= 0f || s.flatArea < 0.5f) 0f else scale * s.flatArea
         // The solid is a closed surface: a side is seen when it turns the same way as a face that is seen
         for (r in 0 until s.rings - 1) for (i in 0 until s.n) {
             val j = s.next[i]
             val x0 = x[r]; val y0 = y[r]; val x1 = x[r + 1]; val y1 = y[r + 1]
             // b(r) → a(r) → a(r+1) → b(r+1)
             val area = (x0[j] - x1[i]) * (y0[i] - y1[j]) - (y0[j] - y1[i]) * (x0[i] - x1[j])
-            seen[r][i] = area > 1e-3f
+            seen[r][i] = area > 1e-4f
         }
         // A hair of the sides goes under the face, so no light leaks between them
-        if (bleed > 0f && s.rings > 1) {
+        if (bleed > 0f && s.rings > 1 && capArea > 0f) {
             val o = if (facing) 1 else s.rings - 2
             rimX = FloatArray(s.n); rimY = FloatArray(s.n)
             for (i in 0 until s.n) {
@@ -571,13 +701,6 @@ internal class SolidView(val node: Node, val s: SolidShape, bleed: Float = 0f) {
 
     fun sideX(r: Int) = if (r == cap) rimX else x[r]
     fun sideY(r: Int) = if (r == cap) rimY else y[r]
-
-    private fun ringArea(r: Int): Float {
-        var t = 0f
-        val xr = x[r]; val yr = y[r]
-        for (i in 0 until s.n) { val j = s.next[i]; t += xr[i] * yr[j] - xr[j] * yr[i] }
-        return t / 2f
-    }
 
     /** The rounded sides that are seen, as one area (every piece turns the same way, so they add up without seams). */
     val sides: Path by lazy {
@@ -609,7 +732,7 @@ internal class SolidView(val node: Node, val s: SolidShape, bleed: Float = 0f) {
     }
 
     /** The whole object's outline on screen. */
-    val silhouette: Path by lazy { Path().apply { if (s.rings > 1) addPath(sides); addRing(cap, !facing) } }
+    val silhouette: Path by lazy { Path().apply { if (s.rings > 1) addPath(sides); if (capArea > 0f) addRing(cap, !facing) } }
 
     val bounds: Rect by lazy {
         var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
@@ -621,16 +744,12 @@ internal class SolidView(val node: Node, val s: SolidShape, bleed: Float = 0f) {
 
     /** The face's rim on the flat layer (world units): what of the layer shows on the face when its edges are rounded. */
     val rim: Path? by lazy {
-        if (s.inset[cap] <= 0.25f) null else Path().apply {
+        if (!s.rounded) null else Path().apply {
             val c = node.center()
             for (l in s.starts.indices) {
                 val a = s.starts[l]
                 val e = if (l + 1 < s.starts.size) s.starts[l + 1] else s.n
-                for (i in a until e) {
-                    val d = min(s.inset[cap], s.limit[i])
-                    val px = c.x + s.px[i] + s.ix[i] * d; val py = c.y + s.py[i] + s.iy[i] * d
-                    if (i == a) moveTo(px, py) else lineTo(px, py)
-                }
+                for (i in a until e) if (i == a) moveTo(c.x + s.x[cap][i], c.y + s.y[cap][i]) else lineTo(c.x + s.x[cap][i], c.y + s.y[cap][i])
                 close()
             }
         }
@@ -644,6 +763,8 @@ private class Light(node: Node, facing: Boolean) {
     private val ay = node.tiltY * PI.toFloat() / 180f
     private val cx = cos(ax); private val sx = sin(ax); private val cy = cos(ay); private val sy = sin(ay)
     private val lx: Float; private val ly: Float; private val lz: Float
+    /** Where the light is on screen, a unit vector. */
+    val towardX: Float; val towardY: Float
     private val hx: Float; private val hy: Float; private val hz: Float
     private val shade = node.depthShade.coerceIn(0f, 1f)
     val gloss = node.gloss.coerceIn(0f, 1f)
@@ -656,6 +777,7 @@ private class Light(node: Node, facing: Boolean) {
         val x = sin(a) * 0.8f; val y = -cos(a) * 0.8f; val z = 0.95f
         val l = sqrt(x * x + y * y + z * z)
         lx = x / l; ly = y / l; lz = z / l
+        towardX = sin(a); towardY = -cos(a)
         val h = sqrt(lx * lx + ly * ly + (lz + 1f) * (lz + 1f))
         hx = lx / h; hy = ly / h; hz = (lz + 1f) / h
         val f = if (facing) 1f else -1f
@@ -674,78 +796,224 @@ private class Light(node: Node, facing: Boolean) {
     private fun k(d: Float) = max(0.03f, 1f - shade * 1.55f * (1f - (0.5f + 0.5f * d)))
     private fun shine(x: Float, y: Float, z: Float) = if (gloss <= 0f) 0f else gloss * max(0f, turned(x, y, z) { a, b, c -> a * hx + b * hy + c * hz }).pow(28f)
 
+    /** How much darker (below 1) or lighter (above 1) a surface with this normal is than the face. */
+    fun level(x: Float, y: Float, z: Float) = k(dot(x, y, z)) / faceK
+    /** White laid over a surface with this normal: where it is lighter than the face, and where it shines. */
+    fun white(level: Float, x: Float, y: Float, z: Float): Float {
+        val q = if (level <= 1f) 0f else min(0.6f, (level - 1f) * 0.75f)
+        return 1f - (1f - q) * (1f - shine(x, y, z) * 0.85f)
+    }
+    /** The normal as the viewer sees it. */
+    fun screen(x: Float, y: Float, z: Float, to: (Float, Float, Float) -> Unit) { turned(x, y, z) { a, b, c -> to(a, b, c); 0f } }
+    /** Glass at this normal: light gathers where it turns away from the viewer, white toward the light, a little dark behind. */
+    fun glass(x: Float, y: Float, z: Float, amount: Float): Color {
+        var a = 0f; var b = 0f; var c = 0f
+        screen(x, y, z) { p, q, r -> a = p; b = q; c = r }
+        val edge = (1f - abs(c)).coerceIn(0f, 1f)
+        val rim = edge * edge * (3f - 2f * edge)
+        val to = a * lx + b * ly
+        val h = max(0f, a * hx + b * hy + abs(c) * hz).pow(40f)
+        val w = (rim * (0.16f + 0.75f * max(0f, to) + 0.3f * max(0f, -to)) + h * 0.8f) * amount
+        val d = edge * (1f - edge) * max(0f, -to) * 0.5f * amount
+        return if (w >= d) Color.White.copy(alpha = min(0.95f, w - d)) else Color.Black.copy(alpha = min(0.5f, d - w))
+    }
+
     /** [argb] as it looks on a surface with this normal; the face itself keeps the layer's own colours. */
     fun lit(argb: Int, x: Float, y: Float, z: Float): Color {
-        val m = k(dot(x, y, z)) / faceK
-        val s = shine(x, y, z) * 0.85f
-        val r = ((argb shr 16) and 0xFF) / 255f; val g = ((argb shr 8) and 0xFF) / 255f; val b = (argb and 0xFF) / 255f
-        fun ch(v: Float): Float {
-            // Darker by multiplying, brighter toward white (a dark thing catches light too)
-            val d = if (m <= 1f) v * m else v + (1f - v) * min(0.6f, (m - 1f) * 0.75f)
-            return (d + (1f - d) * s).coerceIn(0f, 1f)
-        }
-        return Color(ch(r), ch(g), ch(b), 1f)
+        val m = level(x, y, z)
+        val s = white(m, x, y, z)
+        fun ch(shift: Int): Float { val v = ((argb shr shift) and 0xFF) / 255f * min(1f, m); return (v + (1f - v) * s).coerceIn(0f, 1f) }
+        return Color(ch(16), ch(8), ch(0), 1f)
     }
 }
 
-/** The sides and the rounded edges: one mesh, smoothly lit, with a clean anti-aliased outline. */
+/** Triangles for one draw call. */
+private class Mesh {
+    val pos = ArrayList<Offset>(); val tex = ArrayList<Offset>(); val col = ArrayList<Color>(); val over = ArrayList<Color>(); val idx = ArrayList<Int>()
+    var shines = false
+    val empty get() = idx.isEmpty()
+    fun quad() { val b = pos.size - 4; idx += b; idx += b + 1; idx += b + 2; idx += b; idx += b + 2; idx += b + 3 }
+}
+
+/** Runs over the quads in painting order: slabs from the farthest, and inside a slab farther pieces first. */
+private inline fun SolidView.quads(front: Boolean, bands: Iterable<Int>, f: (r: Int, i: Int) -> Unit) {
+    for (r in bands) {
+        if (s.convex) { for (i in 0 until s.n) if (seen[r][i] == front) f(r, i) }
+        else (0 until s.n).filter { seen[r][it] == front }.sortedBy { i -> val j = s.next[i]; z[r][i] + z[r][j] + z[r + 1][i] + z[r + 1][j] }.forEach { f(r, it) }
+    }
+}
+
+private fun DrawScope.paintMesh(pos: List<Offset>, tex: List<Offset>, col: List<Color>, idx: List<Int>, shader: androidx.compose.ui.graphics.Shader?) = drawIntoCanvas {
+    it.drawVertices(Vertices(VertexMode.Triangles, pos, tex, col, idx), BlendMode.Modulate, Paint().apply { color = Color.White; isAntiAlias = true; if (shader != null) this.shader = shader })
+}
+
+/** The sides and the rounded edges, smoothly lit, with a clean anti-aliased outline; the face's rounding wears the layer's picture. */
 private fun DrawScope.drawSides(v: SolidView, light: Light) {
     val s = v.s
-    if (s.rings < 2 || v.sides.isEmpty) return
+    if (s.rings < 2 || v.sides.isEmpty || s.alpha < 3) return
     val bands = if (v.facing) (s.rings - 2 downTo 0) else (0..s.rings - 2)
-    val alpha = s.alpha
-    if (alpha < 3) return
-    val opaque = alpha >= 250
-    val pos = ArrayList<Offset>(); val col = ArrayList<Color>(); val idx = ArrayList<Int>()
-    var sumR = 0f; var sumG = 0f; var sumB = 0f; var count = 0
-    for (r in bands) {
-        val order: Iterable<Int> = if (s.convex) (0 until s.n) else {
-            // Farther pieces first
-            (0 until s.n).filter { v.seen[r][it] }.sortedBy { i -> val j = s.next[i]; v.z[r][i] + v.z[r][j] + v.z[r + 1][i] + v.z[r + 1][j] }
-        }
-        for (i in order) {
-            if (!v.seen[r][i]) continue
+    val opaque = s.alpha >= 250
+    val sideArgb = if (s.sideColor != 0) s.sideColor else s.plain
+    // The face's rounding and the rest are separate meshes (one may have a picture, the other a colour)
+    fun build(front: Boolean, dome: Boolean): Mesh {
+        val m = Mesh()
+        val part = bands.filter { (it < s.dome) == dome }
+        val pictured = s.picture != null && (dome || s.sideColor == 0)
+        v.quads(front, part) { r, i ->
+            if (m.pos.size > 64000) return@quads
             val j = s.next[i]
-            val base = pos.size
-            if (base > 65000) break
             for (q in 0..3) {
                 val ring = if (q < 2) r else r + 1
                 val at = if (q == 0 || q == 3) i else j
-                pos += Offset(v.sideX(ring)[at], v.sideY(ring)[at])
-                val nx = if (at == i) s.nsx[i] else s.nex[i]
-                val ny = if (at == i) s.nsy[i] else s.ney[i]
-                val c = light.lit(s.colors?.get(ring)?.get(at) ?: s.plain, nx * s.no[ring], ny * s.no[ring], s.nz[ring])
-                col += c
-                sumR += c.red; sumG += c.green; sumB += c.blue; count++
+                m.pos += Offset(v.sideX(ring)[at], v.sideY(ring)[at])
+                val nn = if (at == i) s.start[ring] else s.end[ring]
+                val nx = nn[i * 3]; val ny = nn[i * 3 + 1]; val nz = nn[i * 3 + 2]
+                if (pictured) {
+                    val uv = s.u!![ring]
+                    m.tex += Offset(uv[at * 2], uv[at * 2 + 1])
+                    val l = light.level(nx, ny, nz)
+                    val g = min(1f, l)
+                    m.col += Color(g, g, g, 1f)
+                    val w = light.white(l, nx, ny, nz)
+                    if (w > 0.004f) m.shines = true
+                    m.over += Color.White.copy(alpha = w)
+                } else m.col += light.lit(if (dome || s.sideColor == 0) s.colors?.get(ring)?.get(at) ?: s.plain else sideArgb, nx, ny, nz)
             }
-            idx += base; idx += base + 1; idx += base + 2; idx += base; idx += base + 2; idx += base + 3
+            m.quad()
         }
+        return m
     }
-    if (count == 0) return
-    val mean = Color(sumR / count, sumG / count, sumB / count, 1f)
-    val area = v.bounds.inflate(2f)
-    fun DrawScope.solid() {
-        // The mesh has hard edges; the same area drawn under it as a shape gives them their smooth outline
-        drawPath(v.sides, mean)
-        if (app.maket.platform.meshSupported) clipPath(v.sides) {
-            drawIntoCanvas { it.drawVertices(Vertices(VertexMode.Triangles, pos, pos, col, idx), BlendMode.Modulate, Paint().apply { color = Color.White; isAntiAlias = true }) }
-        } else {
+    val shader = s.picture?.let { androidx.compose.ui.graphics.ImageShader(it, androidx.compose.ui.graphics.TileMode.Clamp, androidx.compose.ui.graphics.TileMode.Clamp) }
+    fun DrawScope.paint(m: Mesh) {
+        if (m.empty) return
+        if (!app.maket.platform.meshSupported) {
             val p = Path()
-            for (q in 0 until pos.size / 4) {
+            for (q in 0 until m.pos.size / 4) {
                 p.reset()
                 val b = q * 4
-                p.moveTo(pos[b].x, pos[b].y); for (k in 1..3) p.lineTo(pos[b + k].x, pos[b + k].y); p.close()
-                val c = Color((col[b].red + col[b + 2].red) / 2f, (col[b].green + col[b + 2].green) / 2f, (col[b].blue + col[b + 2].blue) / 2f)
+                p.moveTo(m.pos[b].x, m.pos[b].y); for (k in 1..3) p.lineTo(m.pos[b + k].x, m.pos[b + k].y); p.close()
+                val c = Color((m.col[b].red + m.col[b + 2].red) / 2f, (m.col[b].green + m.col[b + 2].green) / 2f, (m.col[b].blue + m.col[b + 2].blue) / 2f)
                 drawPath(p, c)
                 drawPath(p, c, style = androidx.compose.ui.graphics.drawscope.Stroke(0.6f))
             }
+            return
+        }
+        if (m.tex.isEmpty()) paintMesh(m.pos, m.pos, m.col, m.idx, null)
+        else {
+            paintMesh(m.pos, m.tex, m.col, m.idx, shader)
+            if (m.shines) paintMesh(m.pos, m.pos, m.over, m.idx, null)
         }
     }
-    if (opaque) solid() else drawIntoCanvas {
-        it.saveLayer(area, Paint().apply { this.alpha = alpha / 255f })
-        solid()
+    val order = if (v.facing) booleanArrayOf(false, true) else booleanArrayOf(true, false)
+    val near = order.map { build(true, it) }
+    // A see-through material shows its far walls too
+    val far = if (opaque && !s.soft) emptyList() else order.reversed().map { build(false, it) }
+    val under: Color? = if (s.soft) null else near.lastOrNull { !it.empty }?.let { m ->
+        var r = 0f; var g = 0f; var b = 0f
+        for (c in m.col) { r += c.red; g += c.green; b += c.blue }
+        val k = m.col.size.toFloat()
+        if (m.tex.isEmpty()) Color(r / k, g / k, b / k) else Color(r / k * ((s.plain shr 16) and 0xFF) / 255f, g / k * ((s.plain shr 8) and 0xFF) / 255f, b / k * (s.plain and 0xFF) / 255f)
+    }
+    val area = v.bounds.inflate(2f)
+    fun DrawScope.layer(alpha: Float, body: DrawScope.() -> Unit) = if (alpha > 0.98f) body() else drawIntoCanvas {
+        it.saveLayer(area, Paint().apply { this.alpha = alpha })
+        body()
         it.restore()
     }
+    val a = s.alpha / 255f
+    if (far.any { !it.empty } && app.maket.platform.meshSupported) layer(a * 0.6f) { clipPath(v.silhouette) { far.forEach { paint(it) } } }
+    layer(if (opaque) 1f else a) {
+        // The mesh has hard edges; the same area drawn under it as a shape gives them their smooth outline
+        if (under != null) drawPath(v.sides, under)
+        if (app.maket.platform.meshSupported) clipPath(v.sides) { near.forEach { paint(it) } } else near.forEach { paint(it) }
+    }
+}
+
+/** Light in a glass body: its near surface, and faintly the far one through it. */
+private fun DrawScope.drawGlassLight(v: SolidView, light: Light, amount: Float) {
+    val s = v.s
+    if (amount <= 0.01f || !app.maket.platform.meshSupported) return
+    if (s.rings >= 2) for (front in booleanArrayOf(false, true)) {
+        val m = Mesh()
+        v.quads(front, if (v.facing == front) (s.rings - 2 downTo 0) else (0..s.rings - 2)) { r, i ->
+            if (m.pos.size > 64000) return@quads
+            val j = s.next[i]
+            for (q in 0..3) {
+                val ring = if (q < 2) r else r + 1
+                val at = if (q == 0 || q == 3) i else j
+                m.pos += Offset(v.x[ring][at], v.y[ring][at])
+                val nn = if (at == i) s.start[ring] else s.end[ring]
+                m.col += light.glass(nn[i * 3], nn[i * 3 + 1], nn[i * 3 + 2], if (front) amount else amount * 0.4f)
+            }
+            m.quad()
+        }
+        if (!m.empty) clipPath(v.silhouette) { paintMesh(m.pos, m.pos, m.col, m.idx, null) }
+    }
+    // A thin bright line where the body ends, as on the edge of real glass
+    val b = v.bounds
+    val o = b.center
+    val d = Offset(light.towardX, light.towardY) * (hypot(b.width, b.height) / 2f)
+    clipPath(v.silhouette) {
+        drawPath(v.silhouette, androidx.compose.ui.graphics.Brush.linearGradient(
+            0f to Color.White.copy(alpha = 0.85f * amount), 0.45f to Color.White.copy(alpha = 0.12f * amount), 0.6f to Color.White.copy(alpha = 0.1f * amount), 1f to Color.White.copy(alpha = 0.5f * amount),
+            start = o + d, end = o - d,
+        ), style = androidx.compose.ui.graphics.drawscope.Stroke(2.2f))
+    }
+}
+
+/**
+ * How a glass body bends what is behind it: its own surface as it is turned now, painted into a small picture of
+ * directions for the glass shader. Rounded edges and sides bend by how far they turn from the viewer; the flat face
+ * only shifts the view a little, like a thick pane.
+ */
+private fun SolidView.glassMask(light: Light): app.maket.platform.GlassMask? {
+    val b = bounds
+    if (b.width < 1f || b.height < 1f || !b.width.isFinite() || !b.height.isFinite()) return null
+    val p = max(b.width, b.height) / 240f
+    val pad = 3
+    val w = ceil(b.width / p).toInt() + pad * 2; val h = ceil(b.height / p).toInt() + pad * 2
+    var fx = 0f; var fy = 0f
+    light.screen(0f, 0f, if (facing) 1f else -1f) { x, y, _ -> fx = x; fy = y }
+    val vx = FloatArray(w * h) { -fx * 0.3f }; val vy = FloatArray(w * h) { -fy * 0.3f }
+    val qx = FloatArray(4); val qy = FloatArray(4); val nx = FloatArray(4); val ny = FloatArray(4)
+    fun triangle(a: Int, c: Int, d: Int) {
+        val area = (qx[c] - qx[a]) * (qy[d] - qy[a]) - (qy[c] - qy[a]) * (qx[d] - qx[a])
+        if (abs(area) < 1e-6f) return
+        val x0 = max(0, kotlin.math.floor(min(qx[a], min(qx[c], qx[d]))).toInt()); val x1 = min(w - 1, ceil(max(qx[a], max(qx[c], qx[d]))).toInt())
+        val y0 = max(0, kotlin.math.floor(min(qy[a], min(qy[c], qy[d]))).toInt()); val y1 = min(h - 1, ceil(max(qy[a], max(qy[c], qy[d]))).toInt())
+        for (y in y0..y1) for (x in x0..x1) {
+            val cx = x + 0.5f; val cy = y + 0.5f
+            val u = ((cx - qx[a]) * (qy[d] - qy[a]) - (cy - qy[a]) * (qx[d] - qx[a])) / area
+            val t = ((qx[c] - qx[a]) * (cy - qy[a]) - (qy[c] - qy[a]) * (cx - qx[a])) / area
+            if (u < -0.02f || t < -0.02f || u + t > 1.02f) continue
+            val k = 1f - u - t
+            vx[y * w + x] = -(nx[a] * k + nx[c] * u + nx[d] * t) + fx * 0.7f
+            vy[y * w + x] = -(ny[a] * k + ny[c] * u + ny[d] * t) + fy * 0.7f
+        }
+    }
+    if (s.rings >= 2) quads(true, if (facing) (s.rings - 2 downTo 0) else (0..s.rings - 2)) { r, i ->
+        val j = s.next[i]
+        for (q in 0..3) {
+            val ring = if (q < 2) r else r + 1
+            val at = if (q == 0 || q == 3) i else j
+            qx[q] = (x[ring][at] - b.left) / p + pad; qy[q] = (y[ring][at] - b.top) / p + pad
+            val nn = if (at == i) s.start[ring] else s.end[ring]
+            light.screen(nn[i * 3], nn[i * 3 + 1], nn[i * 3 + 2]) { a, c, _ -> nx[q] = a; ny[q] = c }
+        }
+        triangle(0, 1, 2); triangle(0, 2, 3)
+    }
+    // Softened, so the facets of the mesh never show in what is seen through
+    val out = IntArray(w * h)
+    fun soften(a: FloatArray): FloatArray { val o = FloatArray(a.size)
+        for (yy in 0 until h) for (xx in 0 until w) { var t = 0f; for (dy in -1..1) for (dx in -1..1) t += a[(yy + dy).coerceIn(0, h - 1) * w + (xx + dx).coerceIn(0, w - 1)]; o[yy * w + xx] = t / 9f }
+        return o }
+    val sx = soften(soften(vx)); val sy = soften(soften(vy))
+    for (i in out.indices) {
+        val g8 = ((sx[i].coerceIn(-1f, 1f) * 0.5f + 0.5f) * 255f + 0.5f).toInt().coerceIn(0, 255)
+        val b8 = ((sy[i].coerceIn(-1f, 1f) * 0.5f + 0.5f) * 255f + 0.5f).toInt().coerceIn(0, 255)
+        out[i] = (0xFF shl 24) or (0xFF shl 16) or (g8 shl 8) or b8
+    }
+    return app.maket.platform.GlassMask(w, h, out, p, b.left - pad * p, b.top - pad * p)
 }
 
 /** A copy of [node] whose outline is [shape] (already on screen): lets glass and background blur work on a turned layer. */
@@ -770,7 +1038,14 @@ internal fun DrawScope.drawNode3d(node: Node, tree: Map<String?, List<Node>>, en
     if (view != null && seesBehind && view.bounds.width > 0.5f && view.bounds.height > 0.5f) {
         val proxy = node.screenProxy(view.silhouette, view.bounds)
         drawBackgroundBlur(proxy, view.silhouette, fx, tree, env)
-        drawGlass(proxy, view.silhouette, fx, tree, env, alpha)
+    }
+    val glass = fx.firstOrNull { it.type == EffectType.GLASS }
+    if (view != null && glass != null && !env.inBackdrop && view.bounds.width > 0.5f && view.bounds.height > 0.5f) {
+        // The body itself is the lens: its bend is as strong as it is thick and rounded
+        val turned = node.matrix3dValues(0f).contentHashCode() * 31 + node.lightDir.hashCode()
+        val mask = env.imageCache.solids.glass(node.id, view.s, turned) { view.glassMask(Light(node, view.facing)) }
+        val reach = min(min(node.w, node.h) * 0.45f, max(8f, max(node.bevel * 1.1f, node.depth * 0.55f)))
+        if (mask != null) drawSolidGlass(node, view.silhouette, view.bounds, mask, reach, glass, tree, env)
     }
     val solid: DrawScope.() -> Unit = {
         if (view != null) {
@@ -791,7 +1066,7 @@ internal fun DrawScope.drawNode3d(node: Node, tree: Map<String?, List<Node>>, en
         // Edge-on: there is no face to see
         if (view == null || view.capArea > 0.3f) drawIntoCanvas { c ->
             c.save()
-            c.concat(Matrix(node.matrix3dValues(view?.let { it.s.z[it.cap] } ?: 0f)))
+            c.concat(Matrix(node.matrix3dValues(if (view == null || view.facing) 0f else -view.s.depth)))
             val inner = env.forFace()
             val rim = view?.rim
             val face: DrawScope.() -> Unit = face@{
@@ -812,6 +1087,7 @@ internal fun DrawScope.drawNode3d(node: Node, tree: Map<String?, List<Node>>, en
             if (rim != null) clipPath(rim) { face() } else face()
             c.restore()
         }
+        if (view != null && glass != null) drawGlassLight(view, light, (glass.light / 100f).coerceIn(0f, 1f) * (glass.highlight / 100f).coerceIn(0f, 2f).coerceAtMost(1.4f))
     }
     val blur = fx.firstOrNull { it.type == EffectType.LAYER_BLUR && it.blur > 0.3f }
     val blurred: DrawScope.() -> Unit = if (blur == null) solid else ({ if (!drawBlurredLayer(area, blur.blur, env.pixelScale, content = solid)) solid() })
