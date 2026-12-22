@@ -14,6 +14,7 @@ import app.maket.editor.ImageCache
 import app.maket.editor.RenderEnv
 import app.maket.editor.buildTree
 import app.maket.editor.drawNodes
+import app.maket.editor.flatFace
 import app.maket.model.Effect
 import app.maket.model.EffectType
 import app.maket.model.Fill
@@ -132,6 +133,23 @@ class PlaySolidTest {
                 File(dir, "shapes_${if (glass) "glass" else "solid"}.txt").writeText("16 shapes built and drawn: $first ms\n")
                 File(dir, "shapes_${if (glass) "glass" else "solid"}.png").writeBytes(scene.render(16_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes)
             } finally { scene.close() }
+        }
+    }
+
+    /** The skins of a few figures as numbers, for a closer look at a piece that is wrong. */
+    @Test
+    fun skins() {
+        val dir = File("build/screenshots").apply { mkdirs() }
+        for (n in shapes(false).filter { it.id in setOf("cookie-9", "soft-burst", "boom") }) {
+            val scene = ImageComposeScene(64, 64, Density(1f)) {
+                val m = rememberTextMeasurer(cacheSize = 64)
+                Canvas(Modifier.fillMaxSize()) {
+                    val s = ImageCache().solids.get(n, n.flatFace(), buildTree(listOf(n)), RenderEnv(m, emptyMap(), ImageCache(), pixelScale = 1f, background = Color.White))!!
+                    val v = app.maket.editor.SolidView(n, s)
+                    File(dir, "skin_${n.id}.txt").writeText(listOf(s.x.joinToString(" "), s.y.joinToString(" "), s.z.joinToString(" "), v.x.joinToString(" "), v.y.joinToString(" "), v.z.joinToString(" "), s.at.joinToString(" "), s.normal.joinToString(" "), s.quad.joinToString(" "), s.part.joinToString(" "), s.spare.joinToString(" ") { if (it) "1" else "0" }, v.order(true, v.facing).joinToString(" "), s.px.joinToString(" "), s.py.joinToString(" "), s.face.joinToString(";") { it.joinToString(" ") }).joinToString("\n"))
+                }
+            }
+            scene.render(0L).close(); scene.close()
         }
     }
 
