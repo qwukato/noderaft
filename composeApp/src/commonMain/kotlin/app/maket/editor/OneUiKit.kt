@@ -53,9 +53,9 @@ val OneBigChips = oui(
     items.forEachIndexed { i, s ->
         val q = frame("Tile", (i % cols) * (cw + 13f), (i / cols) * 92f, cw, 79f, f, fill = c.card, radius = 22f)
         oIcon(v["icon${i + 1}"], q, c.text, 24f, x = 13f, y = 15f, filled = true)
-        val line = oCell("Line", 12f, 51f, cw - 24f, 20f, q, justify = LayoutAlign.SPACE_BETWEEN)
-        oText("Label", oFit(s, cw - 48f, 13f), line, 13f, 400, c.text)
-        oText("Count", counts.getOrNull(i).orEmpty().ifEmpty { "0" }, line, 13f, 700, c.text)
+        val line = oCell("Line", 12f, 51f, cw - 24f, 20f, q, justify = LayoutAlign.START)
+        oText("Label", oFit(s, cw - 48f, 13f), line, 13f, 400, c.text, width = cw - 52f)
+        oText("Count", counts.getOrNull(i).orEmpty().ifEmpty { "0" }, line, 13f, 700, c.text, width = 28f, align = TextAlignment.RIGHT)
     }
 }
 
