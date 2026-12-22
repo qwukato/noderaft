@@ -868,8 +868,15 @@ internal class SolidView(val node: Node, val s: SolidShape, bleed: Float = 0f) {
             for (l in s.starts.indices) {
                 val a = s.starts[l]
                 val e = if (l + 1 < s.starts.size) s.starts[l + 1] else s.n
-                for (i in a until e) if (i == a) moveTo(c.x + s.x[cap][i], c.y + s.y[cap][i]) else lineTo(c.x + s.x[cap][i], c.y + s.y[cap][i])
-                close()
+                // Points that ran into a ridge on the way lie lower than the flat face: they aren't part of it
+                val top = if (cap == 0) 0f else -s.depth
+                val near = 0.05f + s.depth * 0.01f
+                var k = 0
+                for (i in a until e) {
+                    if (abs(s.z[cap][i] - top) > near) continue
+                    if (k++ == 0) moveTo(c.x + s.x[cap][i], c.y + s.y[cap][i]) else lineTo(c.x + s.x[cap][i], c.y + s.y[cap][i])
+                }
+                if (k > 0) close()
             }
         }
     }
