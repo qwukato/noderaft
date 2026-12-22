@@ -149,7 +149,7 @@ class PlayOneUiTest {
         fun tap(key: String, part: String? = null, nth: Int = 0, more: Map<String, String> = emptyMap()): Triple<List<Node>, List<Node>, String> {
             val nodes = (listOf(screen) + place(OneUiLibrary.first { it.key == key }, 20f, 40f, "screen", more)).normalized()
             val root = nodes.first { it.libKey != null }
-            val target = if (part == null) root else nodes.filter { it.name == part }.sortedWith(compareBy({ it.y }, { it.x }))[nth]
+            val target = if (part == null) root else nodes.filter { it.name == part }.sortedWith(compareBy({ it.y }, { it.x })).let { l -> l.getOrNull(nth) ?: error("$key: $part $nth of ${l.size}") }
             val w = Offset(target.x + target.w / 2f, target.y + target.h / 2f)
             val hit = playHit(nodes, "screen", w) ?: error("$key: nothing under the finger")
             val touch = iosTouchStart(nodes, hit, w, "screen", 1) ?: error("$key: no touch")
@@ -159,9 +159,13 @@ class PlayOneUiTest {
             assertTrue(look.any { it.id == root.id }, "$key: root lost while pressed")
             return Triple(nodes, tapComponent(nodes, hit, w, fit).nodes, root.id)
         }
+        val misses = mutableListOf<String>()
         fun check(key: String, prop: String, want: String, part: String? = null, nth: Int = 0, more: Map<String, String> = emptyMap()) {
-            val (_, after, id) = tap(key, part, nth, more)
-            assertEquals(want, props(after, id)[prop], "$key / $part")
+            // All the misses of one run are listed together
+            runCatching {
+                val (_, after, id) = tap(key, part, nth, more)
+                assertEquals(want, props(after, id)[prop], "$key / $part")
+            }.onFailure { misses += it.message ?: it.toString() }
         }
         check("oui-switch", "on", "false")
         check("oui-switch", "on", "true", more = mapOf("disabled" to "true", "on" to "true"))
@@ -172,15 +176,18 @@ class PlayOneUiTest {
         check("oui-chips", "on", "0,0,1,0", "Chip", 2)
         check("oui-chips", "on", "1,0,1,0", "Chip", 2, mapOf("multi" to "true"))
         check("oui-tabbar", "selected", "3", "Tab", 2); check("oui-tabbar-text", "selected", "2", "Tab", 1); check("oui-subtabs", "selected", "2", "Tab", 1); check("oui-topnav", "selected", "4", "Tab", 3)
-        check("oui-list", "on", "1,1,1,0,0,0,0,0", "Row", 1); check("oui-rail", "expanded", "false", "Menu"); check("oui-rail", "selected", "2", "Item", 1); check("oui-tile", "on", "false"); check("oui-carousel", "selected", "4", "Tab", 3); check("oui-things", "on", "1,1,1", "Toggle", 1); check("oui-list-radio", "selected", "3", "Row", 2); check("oui-list-check", "on", "0,0,1,0,0,0,0,0", "Row", 0)
+        check("oui-list", "on", "1,1,1,0,0,0,0,0", "Row", 1); check("oui-rail", "expanded", "false", "Menu"); check("oui-rail", "selected", "2", "Item", 1); check("oui-tile", "on", "false"); check("oui-carousel", "selected", "4", "Tab", 3); check("oui-things", "on", "1,1,1", "Toggle", 1); check("oui-list-radio", "selected", "2", "Row", 1); check("oui-list-check", "on", "0,0,1,0,0,0,0,0", "Row", 0)
         check("oui-quick", "on", "1,1,0,1,0,1,1,0", "Tile", 5)
         check("oui-dropdown", "open", "true", "Field"); check("oui-dropdown", "selected", "2", "Item", 1, mapOf("open" to "true"))
         check("oui-calendar", "month", "1", "Next"); check("oui-calendar", "year", "2027", "Next"); check("oui-calendar", "day", "9", "Day", 8)
         check("oui-player", "playing", "false", "Play"); check("oui-notification", "expanded", "true", "Expand"); check("oui-pages", "selected", "3")
         for ((k, part) in listOf("oui-dialog" to "Button", "oui-sheet" to "Item", "oui-menu" to "Item", "oui-tip" to "Close", "oui-snackbar" to "Button")) {
-            val (_, after, id) = tap(k, part)
-            assertTrue(!after.first { it.id == id }.visible, "$k stays open")
+            runCatching {
+                val (_, after, id) = tap(k, part)
+                assertTrue(!after.first { it.id == id }.visible, "$k stays open")
+            }.onFailure { misses += it.message ?: it.toString() }
         }
+        assertTrue(misses.isEmpty(), misses.joinToString("\n"))
         // Every item builds, survives a rebuild at another size and in dark, and has no layer without a size
         for (item in OneUiLibrary) {
             val comp = item.param ?: continue

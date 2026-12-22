@@ -177,6 +177,6 @@ compose.desktop {
 }
 
 tasks.withType<Test>().configureEach {
-    testLogging { events("started", "passed", "failed", "skipped") }
+    testLogging { events("started", "passed", "failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     timeout.set(Duration.ofMinutes(15))
 }

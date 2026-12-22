@@ -151,14 +151,14 @@ fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () 
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
 
-    // As in the M3 Expressive floating toolbar: the chosen tool sits in a 48 dp secondary-container circle (the full
-    // height of the toolbar's content) with its icon filled
-    // The selection takes the colour of the mode: secondary while designing, tertiary in developer mode
+    // The tool in hand is the loudest thing on the bar: full primary (tertiary in developer mode), its icon filled, and
+    // as Expressive toggles do it turns from round to a soft square; a press rounds it back
     val dev = LocalDevAccent.current
-    val bg by animateColorAsState(if (!selected) Color.Transparent else if (dev) colors.tertiaryContainer else colors.secondaryContainer, Motion.fastEffects(), label = "tbb")
-    val fg by animateColorAsState(if (!selected) colors.onSurfaceVariant else if (dev) colors.onTertiaryContainer else colors.onSecondaryContainer, Motion.fastEffects(), label = "tbf")
+    val bg by animateColorAsState(if (!selected) Color.Transparent else if (dev) colors.tertiary else colors.primary, Motion.fastEffects(), label = "tbb")
+    val fg by animateColorAsState(if (!selected) colors.onSurfaceVariant else if (dev) colors.onTertiary else colors.onPrimary, Motion.fastEffects(), label = "tbf")
     // The selected container grows out of the icon on the fast spatial spring
     val grow by androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0.6f, Motion.fastSpatial(), label = "tbg")
+    val corner by animateDpAsState(if (selected && !pressed) 16.dp else 24.dp, Motion.fastSpatial(), label = "tbr")
     TooltipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
         tooltip = { PlainTooltip { Text(label) } },
@@ -166,7 +166,11 @@ fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () 
     ) {
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(48.dp).drawBehind { drawCircle(bg, radius = this.size.minDimension / 2f * grow) }.clip(CircleShape)
+                Modifier.size(48.dp).drawBehind {
+                    val d = this.size.minDimension * grow
+                    val o = (this.size.minDimension - d) / 2f
+                    drawRoundRect(bg, androidx.compose.ui.geometry.Offset(o, o), androidx.compose.ui.geometry.Size(d, d), androidx.compose.ui.geometry.CornerRadius(corner.toPx() * grow))
+                }.clip(CircleShape)
                     .clickable(interactionSource = interaction, indication = ripple(), enabled = enabled) { Haptics.play(Haptic.TICK); onClick() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -345,6 +349,8 @@ fun BottomBar(
         val fabInteraction = remember { MutableInteractionSource() }
         val menuMode = !docked && fabMenu
         val open by androidx.compose.animation.core.animateFloatAsState(if (menuMode) 1f else 0f, Motion.fastSpatial(), label = "fabm")
+        val fabPressed by fabInteraction.collectIsPressedAsState()
+        val calm by androidx.compose.animation.core.animateFloatAsState(if (menuMode || fabPressed) 1f else 0f, Motion.fastSpatial(), label = "fabs")
         Box {
         FloatingActionButton(
             onClick = {
@@ -357,14 +363,14 @@ fun BottomBar(
             },
             // Primary container while designing; Expressive tints it tertiary in developer mode (the colour of the
             // mode you're in); "Done" is primary
-            containerColor = animateColorAsState(if (done || menuMode) colors.primary else if (!docked && state.devMode) colors.tertiaryContainer else colors.primaryContainer, Motion.effects(), label = "fabc").value,
-            contentColor = animateColorAsState(if (done || menuMode) colors.onPrimary else if (!docked && state.devMode) colors.onTertiaryContainer else colors.onPrimaryContainer, Motion.effects(), label = "fabf").value,
+            containerColor = animateColorAsState(if (done || menuMode) colors.primary else if (!docked && state.devMode) colors.tertiary else if (!docked) colors.primary else colors.primaryContainer, Motion.effects(), label = "fabc").value,
+            contentColor = animateColorAsState(if (done || menuMode) colors.onPrimary else if (!docked && state.devMode) colors.onTertiary else if (!docked) colors.onPrimary else colors.onPrimaryContainer, Motion.effects(), label = "fabf").value,
             interactionSource = fabInteraction,
-            // M3 Expressive FAB beside a floating toolbar: the standard 56 dp FAB with 16 dp corners, level-3 lift;
-            // with its menu open it rounds into the circular close button
-            shape = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.shape else RoundedCornerShape(androidx.compose.ui.unit.lerp(16.dp, 28.dp, open.coerceIn(0f, 1f).let { it })),
+            // The screen's one hero moment: a 64 dp cookie in full primary. Pressed (or with its menu open) it turns and
+            // rounds out into a circle
+            shape = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.shape else app.maket.ui.components.PolarShape(app.maket.ui.components.UiShapes.morph(app.maket.ui.components.UiShapes.Cookie9, app.maket.ui.components.UiShapes.Circle, calm.coerceIn(0f, 1f)), rotation = 40f * calm),
             elevation = if (docked) androidx.compose.material3.FloatingActionButtonDefaults.bottomAppBarFabElevation() else androidx.compose.material3.FloatingActionButtonDefaults.elevation(),
-            modifier = if (docked) Modifier else Modifier.pressScale(fabInteraction, 0.92f),
+            modifier = if (docked) Modifier else Modifier.size(64.dp).pressScale(fabInteraction, 0.94f),
         ) {
             AnimatedContent(
                 targetState = done,
@@ -379,7 +385,7 @@ fun BottomBar(
                 else Icon(
                     if (open > 0.5f) Icons.Outlined.Close else Icons.Outlined.Add,
                     if (menuMode) tr("Close", "Закрыть") else tr("Insert", "Добавить"),
-                    Modifier.size(androidx.compose.ui.unit.lerp(24.dp, 20.dp, open.coerceIn(0f, 1f))),
+                    Modifier.size(if (docked) 24.dp else androidx.compose.ui.unit.lerp(28.dp, 24.dp, open.coerceIn(0f, 1f))),
                 )
             }
         }
@@ -400,8 +406,8 @@ fun BottomBar(
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints {
             // M3 Expressive floating toolbar with FAB: a 64 dp full-round toolbar (surface container, level 3,
-            // 8 dp in from its ends) and the 56 dp FAB 8 dp beside it, both centred on one line
-            val maxBar = maxWidth - 56.dp - 8.dp
+            // 8 dp in from its ends) and the 64 dp FAB 8 dp beside it, both centred on one line
+            val maxBar = maxWidth - 64.dp - 8.dp
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Selection actions turn it into the vibrant toolbar (primary container), contextual actions as in
                 // M3 Expressive; the tools come back on the standard one

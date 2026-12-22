@@ -336,6 +336,33 @@ class ScreenshotTest {
     }
 
     @Test
+    fun colourHub() = shot("color_hub_ru", 412 * 2, 760 * 2, 2f, ru = true) {
+        Themed(expressive = true) {
+            val doc = fitted()
+            val st = remember { EditorState(doc) }
+            app.maket.editor.ColorPickerContent(androidx.compose.ui.graphics.Color(0xFF6750A4), {}, listOf(0xFF6750A4, 0xFFEADDFF, 0xFFFFD8E4, 0xFF1D1B20, 0xFFFFFFFF, 0xFFE8DEF8), state = st, onEyedropper = {})
+        }
+    }
+
+    @Test
+    fun shapesOneUi() = shot("library_shapes_oneui_ru", 412 * 2, 900 * 2, 2f, ru = true) {
+        Themed(expressive = true) {
+            val doc = fitted()
+            val st = remember { EditorState(doc).apply { libraryTab = 1; libraryKit = 2 } }
+            app.maket.editor.ComponentsPanel(st, compact = true, onClose = {}, modifier = Modifier.fillMaxSize())
+        }
+    }
+
+    @Test
+    fun shapesIos() = shot("library_shapes_ios_ru", 412 * 2, 900 * 2, 2f, ru = true) {
+        Themed(expressive = true) {
+            val doc = fitted()
+            val st = remember { EditorState(doc).apply { libraryTab = 1; libraryKit = 1 } }
+            app.maket.editor.ComponentsPanel(st, compact = true, onClose = {}, modifier = Modifier.fillMaxSize())
+        }
+    }
+
+    @Test
     fun solidPanel() = shot("panel_3d_ru", 412 * 2, 1300 * 2, 2f, ru = true) {
         Themed {
             val doc = fitted()
