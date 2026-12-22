@@ -230,6 +230,12 @@ class PlayPrototypeTest {
 
     // ------------------------------------------------------------------ screenshots
 
+    private class Loop : kotlinx.coroutines.CoroutineDispatcher() {
+        private val queue = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()
+        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { queue += block }
+        fun run() { var left = 10_000; while (left-- > 0) (queue.poll() ?: return).run() }
+    }
+
     private fun shot(name: String, w: Int, h: Int, density: Float, dark: Boolean = false, ru: Boolean = false, expressive: Boolean = false, actions: (ImageComposeScene, () -> Unit) -> Unit = { _, _ -> }, content: @Composable () -> Unit) {
         I18n.language = if (ru) AppLanguage.RU else AppLanguage.EN
         // Stuck for a minute: say where, instead of only running into the time limit
@@ -245,14 +251,16 @@ class PlayPrototypeTest {
             } catch (_: InterruptedException) {
             }
         }
-        val scene = ImageComposeScene(w, h, Density(density)) {
+        // Everything on this one thread: by default a finished delay() goes on in a thread of its own, and the two could block each other
+        val loop = Loop()
+        val scene = ImageComposeScene(w, h, Density(density), coroutineContext = loop) {
             MaketTheme(mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT, expressive = expressive) {
                 Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) { content() }
             }
         }
         try {
             var t = 0L
-            val frame = { scene.render(t).close(); t += 16_000_000L }
+            val frame = { loop.run(); scene.render(t).close(); loop.run(); t += 16_000_000L }
             repeat(10) { frame() }
             Thread.sleep(300)
             repeat(10) { frame() }

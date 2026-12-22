@@ -81,10 +81,34 @@ private const val BASE_H = 26f
 private const val STRAP = 74f
 
 /** A rectangle with its own corners, grown by [by] on every side with the corners kept concentric. */
-private fun DeviceSpec.shape(r: Rect, by: Float): Path = Node(
-    "", NodeType.RECT, "", null, r.left, r.top, r.width, r.height, cornerSmoothing = smooth,
-    cornerRadii = radii.map { c -> if (laptop || kind == DeviceKind.COMPUTER || bars > 0f) if (by > 0f) max(c, if (bars > 0f) 44f else 8f) + by * 0.6f else c else if (c + by <= 0f) 0f else c + by },
-).outline()
+private fun DeviceSpec.shape(r: Rect, by: Float): Path {
+    val round = corners(by)
+    if (smooth > 0f && round.min() > 0.5f) return softBox(r, round)
+    return Node("", NodeType.RECT, "", null, r.left, r.top, r.width, r.height, cornerRadii = round).outline()
+}
+
+private fun DeviceSpec.corners(by: Float) = radii.map { c -> if (laptop || kind == DeviceKind.COMPUTER || bars > 0f) if (by > 0f) max(c, if (bars > 0f) 44f else 8f) + by * 0.6f else c else if (c + by <= 0f) 0f else c + by }
+
+/** Corners whose bend grows and fades evenly, without a place where a straight side turns into an arc: how phone bodies are cut. */
+private fun softBox(b: Rect, r: List<Float>): Path = Path().apply {
+    val reach = min(b.width, b.height) / 2f / 1.5287f
+    // Along the side into the corner (dx, dy) and out of it (ex, ey)
+    fun corner(x: Float, y: Float, dx: Float, dy: Float, ex: Float, ey: Float, radius: Float, first: Boolean) {
+        val q = min(radius, reach)
+        // How far from the corner each point is along the two sides
+        fun px(a: Float, c: Float) = x - dx * a * q + ex * c * q
+        fun py(a: Float, c: Float) = y - dy * a * q + ey * c * q
+        if (first) moveTo(px(1.5287f, 0f), py(1.5287f, 0f)) else lineTo(px(1.5287f, 0f), py(1.5287f, 0f))
+        cubicTo(px(1.0885f, 0f), py(1.0885f, 0f), px(0.8684f, 0f), py(0.8684f, 0f), px(0.6315f, 0.0749f), py(0.6315f, 0.0749f))
+        cubicTo(px(0.3728f, 0.1691f), py(0.3728f, 0.1691f), px(0.1691f, 0.3728f), py(0.1691f, 0.3728f), px(0.0749f, 0.6315f), py(0.0749f, 0.6315f))
+        cubicTo(px(0f, 0.8684f), py(0f, 0.8684f), px(0f, 1.0885f), py(0f, 1.0885f), px(0f, 1.5287f), py(0f, 1.5287f))
+    }
+    corner(b.left, b.top, 0f, -1f, 1f, 0f, r[0], true)
+    corner(b.right, b.top, 1f, 0f, 0f, 1f, r[1], false)
+    corner(b.right, b.bottom, 0f, 1f, -1f, 0f, r[2], false)
+    corner(b.left, b.bottom, -1f, 0f, 0f, -1f, r[3], false)
+    close()
+}
 
 /** The screen's own outline. */
 fun DeviceSpec.screenPath(): Path = shape(Rect(0f, 0f, w, h), 0f)
@@ -314,7 +338,7 @@ suspend fun EditorState.addMockup(d: DeviceSpec, finish: MockFinish) {
         newNode(Tool.FRAME, if (all == null) 0f else all.right + 80f - b.left, all?.top?.let { it - b.top } ?: 0f, d.w, d.h, null).copy(name = title)
     }
     // The screen takes the device's corners, so nothing sticks out from under the body
-    val round = if (screen.cornerRadius == 0f && screen.cornerRadii.all { it <= 0f }) screen.copy(cornerRadii = d.radii, cornerSmoothing = d.smooth, clip = true) else screen
+    val round = if (screen.cornerRadius == 0f && screen.cornerRadii.all { it <= 0f }) screen.copy(cornerRadii = d.radii.map { max(0f, it - if (d.border > 3f) 2f else 0f) }, cornerSmoothing = d.smooth, clip = true) else screen
     val mock = Node(
         newId(), NodeType.IMAGE, tr("Mockup", "Рамка") + " · " + title, round.parentId, round.x + b.left, round.y + b.top,
         ceil(b.width * d.mockScale()) / d.mockScale(), ceil(b.height * d.mockScale()) / d.mockScale(), imageId = key, mockOf = round.id,
