@@ -208,6 +208,8 @@ class EditorState(initial: Document) {
     /** Component library kit: false = Material 3, true = iOS 26. */
     /** The kit the library shows: 0 Material 3, 1 iOS 26, 2 One UI. */
     var libraryKit by mutableStateOf(0)
+    /** The icon pack shown in the library: 0 Material, 1 iOS, 2 basic; null = the one that goes with [libraryKit]. */
+    var iconKit by mutableStateOf<Int?>(null)
     var libraryIos: Boolean
         get() = libraryKit == 1
         set(v) { libraryKit = if (v) 1 else 0 }

@@ -203,7 +203,7 @@ fun AboutScreen(onBack: () -> Unit) {
                     }
                     item {
                         SegmentedItem(
-                            tr("Third-party licenses", "Сторонние лицензии"), supporting = "Material Symbols, Framework7 Icons, AndroidLiquidGlass…",
+                            tr("Third-party licenses", "Сторонние лицензии"), supporting = "Material Symbols, Phosphor, Framework7 Icons, AndroidLiquidGlass…",
                             icon = Icons.Outlined.Widgets, onClick = { open("$repo/blob/main/THIRD_PARTY_NOTICES.md") }, trailing = { link() },
                         )
                     }

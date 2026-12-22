@@ -1356,17 +1356,17 @@ private fun ParamBody(state: EditorState, n: Node, comp: ParamComponent) {
             }
             is IconProp -> {
                 val name = values[p.key].orEmpty()
-                val ic = BundledIcons.firstOrNull { it.name == name }
+                val ic = if (isOneUi(comp.id)) basicIconByName(name) else iconByName(name)
                 Row(
                     Modifier.padding(horizontal = H).fillMaxWidth().height(56.dp).clip(MaterialTheme.shapes.large)
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable { iconFor = p.key }.padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (ic != null) Icon(ic.vector(0), null, Modifier.size(24.dp))
+                    if (ic != null) Icon(ic, null, Modifier.size(24.dp))
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.title(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(name, style = MaterialTheme.typography.bodyLarge)
+                        Text(name.removePrefix(BasicIcons.PREFIX).replace('-', ' '), style = MaterialTheme.typography.bodyLarge)
                     }
                     Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -1374,7 +1374,7 @@ private fun ParamBody(state: EditorState, n: Node, comp: ParamComponent) {
         }
     }
     iconFor?.let { key ->
-        IconPickerSheet(onDismiss = { iconFor = null }) { name -> set(key, name); iconFor = null }
+        IconPickerSheet(basic = isOneUi(comp.id), onDismiss = { iconFor = null }) { name -> set(key, name); iconFor = null }
     }
     Hint(tr("Change any setting — the component is rebuilt in place, keeping its position.", "Меняйте любые параметры — компонент перестраивается на месте."))
 }
@@ -1390,11 +1390,12 @@ private fun MotionBody(state: EditorState, n: Node) {
     val p = n.libProps
     val colors = MaterialTheme.colorScheme
     val ios = ownKit(n.libKey)
+    val one = isOneUi(n.libKey)
     fun set(k: String, v: String) = state.updateSelected("motion-$k") { it.copy(libProps = it.libProps + (k to v)) }
     GroupLabel(tr("Animation in Play", "Анимация в режиме запуска"))
     // Styles as tiles, three to a row: the name and what it feels like (no truncation, wraps to two lines)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        (if (ios) IosMotionStyles else MotionStyles).chunked(3).forEach { row ->
+        motionStylesFor(n.libKey).chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { st ->
                     val on = st.key == m.style
@@ -1416,7 +1417,7 @@ private fun MotionBody(state: EditorState, n: Node) {
         val sp = p["_speed"]?.takeIf { it.isNotEmpty() } ?: "auto"
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MotionSpeeds.forEach { (k, label) ->
-                val l = if (k == "auto" && ios) tr("Like iOS", "Как в iOS") else label()
+                val l = if (k == "auto" && one) tr("Like One UI", "Как в One UI") else if (k == "auto" && ios) tr("Like iOS", "Как в iOS") else label()
                 app.maket.ui.components.TonalChip(selected = k == sp, onClick = { set("_speed", k) }, label = { Text(l, maxLines = 1, softWrap = false) },
                     leadingIcon = if (k == sp) ({ Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)) }) else null)
             }

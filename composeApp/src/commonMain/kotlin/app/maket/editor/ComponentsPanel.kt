@@ -156,7 +156,7 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                             app.maket.ui.components.DropdownMenuItem(
                                 text = { Text(name) },
                                 leadingIcon = { if (state.libraryKit == kit) Icon(Icons.Outlined.Check, null) else Spacer(Modifier.size(24.dp)) },
-                                onClick = { kitMenu = false; if (state.libraryKit != kit) { state.libraryKit = kit; category = null; Haptics.play(Haptic.TICK) } },
+                                onClick = { kitMenu = false; if (state.libraryKit != kit) { state.libraryKit = kit; state.iconKit = null; category = null; Haptics.play(Haptic.TICK) } },
                             )
                         }
                     }
@@ -195,7 +195,7 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                 when (t) {
                     0 -> LibraryGrid(state, query, category, { category = it }, compact, onClose, measurer)
                     1 -> ShapesGrid(state, query, compact, onClose, measurer)
-                    2 -> IconsTab(state, query, compact, onClose, kitToggle = false)
+                    2 -> IconsTab(state, query, compact, onClose)
                     else -> SavedGrid(state, query, compact, onClose, measurer)
                 }
             }

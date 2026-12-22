@@ -622,7 +622,7 @@ fun EditorScreen(
         settingsCommands = { canvasSettingCommands(settings, onSettingsChange) }
         QuickActionsDialog(state, ::insertImage, { showShortcuts = true }) { state.quickActionsOpen = false }
     }
-    if (state.barSetupOpen) BarSetupSheet(state, settings, onSettingsChange, startWithSelection = state.selection.isNotEmpty() && !expanded) { state.barSetupOpen = false }
+    if (state.barSetupOpen) BarSetupSheet(state, settings, onSettingsChange, startWithSelection = state.selection.isNotEmpty() && !isDesktopPlatform) { state.barSetupOpen = false }
     if (state.fileColorsOpen) FileColorsSheet(state) { state.fileColorsOpen = false }
     if (state.renamingMany) {
         RenameDialog(

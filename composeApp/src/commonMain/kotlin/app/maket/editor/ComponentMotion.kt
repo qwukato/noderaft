@@ -31,7 +31,12 @@ data class CompMotion(
     val none get() = style == "none"
 
     /** Spatial spring (damping, stiffness): MotionScheme.expressive() / standard() — fast, default and slow. */
-    fun spatial(): Pair<Float, Float> = if (style == "ios") when (speed) {
+    fun spatial(): Pair<Float, Float> = if (style == "oneui") when (speed) {
+        // One UI: a quick start that settles softly, the knob or pill just touching its place (no visible bounce)
+        "fast" -> 0.95f to 900f
+        "slow" -> 1f to 170f
+        else -> 0.92f to 420f
+    } else if (style == "ios") when (speed) {
         // SwiftUI's springs: .snappy, .smooth (response 0.55, damping 0.825), and a slower .smooth
         "fast" -> 0.85f to 500f
         "slow" -> 0.9f to 130f
@@ -78,7 +83,8 @@ fun motionOf(root: Node?): CompMotion {
     val speed = p["_speed"].takeIf { !it.isNullOrEmpty() && it != "auto" } ?: guidelineSpeed(root?.libKey)
     // Material 3 Expressive is the current guideline (MaterialExpressiveTheme's motion); Standard is a setting
     val ios = ownKit(root?.libKey)
-    val style = p["_motion"]?.takeIf { it.isNotEmpty() && (!ios || it in IosMotionStyles.map { s -> s.key }) } ?: if (ios) "ios" else "expressive"
+    val own = if (isOneUi(root?.libKey)) "oneui" else if (ios) "ios" else "expressive"
+    val style = p["_motion"]?.takeIf { it.isNotEmpty() && (!ios || it in motionStylesFor(root?.libKey).map { s -> s.key }) } ?: own
     return CompMotion(
         style = style,
         speed = speed,
@@ -109,6 +115,14 @@ val IosMotionStyles: List<MotionStyle> = listOf(
     MotionStyle("tween", { tr("Timed", "По времени") }, { tr("Ease in-out, fixed time", "Плавный разгон, точное время") }),
     MotionStyle("none", { tr("None", "Без анимации") }, { tr("Changes at once", "Сразу, без движения") }),
 )
+
+/** One UI components move like One UI. */
+val OneUiMotionStyles: List<MotionStyle> = listOf(
+    MotionStyle("oneui", { "One UI" }, { tr("Quick start, soft landing", "Быстрый старт, мягкая остановка") }),
+) + IosMotionStyles.drop(1)
+
+/** The animation styles offered for a component of the kit [key] belongs to. */
+fun motionStylesFor(key: String?): List<MotionStyle> = if (isOneUi(key)) OneUiMotionStyles else if (ownKit(key)) IosMotionStyles else MotionStyles
 
 val PressDepths: List<Pair<String, () -> String>> = listOf(
     "none" to { tr("None", "Нет") }, "light" to { tr("Light", "Слабое") }, "normal" to { tr("Guidelines", "По гайдлайнам") }, "deep" to { tr("Deep", "Сильное") },

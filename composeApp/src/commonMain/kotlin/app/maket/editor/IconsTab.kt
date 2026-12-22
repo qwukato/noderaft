@@ -135,15 +135,66 @@ fun EditorState.placeIcon(path24: Path, name: String) {
 }
 
 @Composable
-fun IconsTab(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit, kitToggle: Boolean = true) {
-    // The kit chosen for components decides the icons too: Material Symbols or iOS symbols
+fun IconsTab(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit) {
+    // Starts with the pack that goes with the kit chosen for components; any pack is one tap away
+    val kit = state.iconKit ?: state.libraryKit
     Column {
-        if (kitToggle) ConnectedToggle(
-            listOf("Material", "iOS"), if (state.libraryIos) 1 else 0,
-            { k -> if ((k == 1) != state.libraryIos) { state.libraryIos = k == 1; Haptics.play(Haptic.TICK) } },
+        ConnectedToggle(
+            listOf("Material", "iOS", tr("Basic", "Базовые")), kit.coerceIn(0, 2),
+            { k -> if (k != kit) { state.iconKit = k; Haptics.play(Haptic.TICK) } },
             Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), height = 36.dp,
         )
-        if (state.libraryIos) IosIconsTab(state, query, compact, onClose) else MaterialIconsTab(state, query, compact, onClose)
+        when (kit) { 1 -> IosIconsTab(state, query, compact, onClose); 2 -> BasicIconsTab(state, query, compact, onClose); else -> MaterialIconsTab(state, query, compact, onClose) }
+    }
+}
+
+/** The basic pack: plain icons that fit any design (and the One UI kit), outlined or filled, by category. */
+@Composable
+private fun BasicIconsTab(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    var fill by remember { mutableStateOf(false) }
+    var cat by remember { mutableStateOf(BasicIconCategory.POPULAR) }
+    val swapping = state.iconSwapTarget != null || state.selectedNodes.singleOrNull()?.let { it.type == NodeType.PATH && it.name.isIconLayer() } == true
+    val searching = query.isNotBlank()
+    val names = remember(query, cat) { if (searching) BasicIcons.search(query) else BasicIcons.byCategory(cat) }
+    Column {
+        Box(Modifier.then(app.maket.ui.components.LocalSheetDragArea.current).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            ConnectedToggle(listOf(tr("Outline", "Контур"), tr("Fill", "Заливка")), if (fill) 1 else 0, { fill = it == 1 }, height = 40.dp)
+        }
+        if (!searching) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(BasicIconCategory.entries.size) { i ->
+                val c = BasicIconCategory.entries[i]
+                app.maket.ui.components.TonalChip(c == cat, { Haptics.play(Haptic.TICK); cat = c }, label = { Text(c.title, maxLines = 1, softWrap = false) })
+            }
+        }
+        if (swapping) Text(
+            tr("Tap an icon to replace the selected one", "Нажмите на иконку, чтобы заменить выбранную"),
+            style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+        LazyVerticalGrid(state = rememberLazyGridState(),
+            columns = GridCells.Adaptive(64.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) { Header(if (searching) tr("Found · ${names.size}", "Найдено · ${names.size}") else cat.title + " · ${names.size}") }
+            if (names.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(tr("Nothing found", "Ничего не найдено"), color = colors.onSurfaceVariant, modifier = Modifier.padding(4.dp))
+            }
+            items(names.size, key = { "ph-" + names[it] + fill }) { i ->
+                val p = BasicIcons.path24(names[i], fill) ?: return@items
+                PathTile(p, names[i].replace('-', ' ')) {
+                    state.placeIcon(p, names[i])
+                    if (compact && !swapping) onClose()
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    tr("Phosphor Icons (MIT): ${BasicIcons.count} icons, they work offline.", "Phosphor Icons (MIT): ${BasicIcons.count} иконок, работают без интернета."),
+                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, start = 4.dp),
+                )
+            }
+        }
     }
 }
 
@@ -401,10 +452,11 @@ private fun SymbolTile(name: String, style: Int, fill: Boolean, onPick: (Path) -
     }
 }
 
-/** Picks one of the bundled icons (used by component settings). */
+/** Picks an icon for a component's setting: from the basic pack or the bundled Material ones ([basic] = opens on the basic pack). */
 @Composable
-fun IconPickerSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) {
+fun IconPickerSheet(basic: Boolean = false, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
+    var pack by remember { mutableStateOf(if (basic) 0 else 1) }
     val colors = MaterialTheme.colorScheme
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow) {
         Text(tr("Choose an icon", "Выберите иконку"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 12.dp))
@@ -416,6 +468,23 @@ fun IconPickerSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) {
                 if (query.isEmpty()) Text(tr("Search icons", "Поиск иконок"), color = colors.onSurfaceVariant)
                 androidx.compose.foundation.text.BasicTextField(query, { query = it }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface), cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.primary), modifier = Modifier.fillMaxWidth())
             }
+        }
+        ConnectedToggle(listOf(tr("Basic", "Базовые"), "Material"), pack, { pack = it; Haptics.play(Haptic.TICK) }, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), height = 40.dp)
+        if (pack == 0) {
+            val names = remember(query) { if (query.isBlank()) (BasicIcons.byCategory(BasicIconCategory.POPULAR) + BasicIcons.all).distinct() else BasicIcons.search(query) }
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(64.dp),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                items(names.size, key = { names[it] }) { i ->
+                    val p = BasicIcons.path24(names[i], false) ?: return@items
+                    PathTile(p, names[i].replace('-', ' ')) { onPick(BasicIcons.PREFIX + names[i]) }
+                }
+            }
+            return@FloatingSheet
         }
         val list = BundledIcons.filter { query.isBlank() || query.trim().lowercase() in it.name.lowercase() }
         LazyVerticalGrid(

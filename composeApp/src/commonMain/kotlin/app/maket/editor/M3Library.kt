@@ -973,7 +973,7 @@ class ParamComponent internal constructor(
 private fun Map<String, String>.on(k: String) = this[k] == "true"
 private fun Map<String, String>.num(k: String, d: Float) = this[k]?.toFloatOrNull() ?: d
 private fun iconByName(name: String?, fallback: ImageVector): ImageVector =
-    BundledIcons.firstOrNull { it.name == name }?.vector?.invoke(0) ?: fallback
+    iconByName(name) ?: fallback
 
 private val sizes = listOf("xs" to { "XS" }, "s" to { "S" }, "m" to { "M" }, "l" to { "L" }, "xl" to { "XL" })
 private val shapeOpts = listOf("round" to { tr("Round", "Круглая") }, "square" to { tr("Square", "Квадратная") })
