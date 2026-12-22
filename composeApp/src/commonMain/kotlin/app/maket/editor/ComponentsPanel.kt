@@ -127,7 +127,9 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
             Row(Modifier.fillMaxWidth().then(dragMod).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Expressive: the library's mark in a cookie; Material 3: the sheet's title stands alone
                 if (app.maket.ui.theme.isExpressive) {
-                    app.maket.ui.components.MarkShape(MaketIcons.Components, app.maket.ui.components.UiShapes.FabCookie, app.maket.ui.components.toneOf(0), 48.dp)
+                    app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.FabCookie, colors.primaryContainer, false) {
+                        Icon(MaketIcons.Components, null, Modifier.size(22.dp), tint = colors.onPrimaryContainer)
+                    }
                     Spacer(Modifier.width(12.dp))
                 } else Spacer(Modifier.width(8.dp))
                 // The sheet's title; Expressive sets it in the emphasized (heavier, larger) style

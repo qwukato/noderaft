@@ -2,7 +2,6 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
-import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -110,7 +109,7 @@ internal fun VariablesSheet(state: EditorState) {
     val colors = MaterialTheme.colorScheme
     var editing by remember { mutableStateOf<Pair<String, String>?>(null) }
     app.maket.ui.components.FloatingSheet(onDismissRequest = { state.varsSheet = false }) {
-        app.maket.ui.components.SheetHeading(tr("Variables", "Переменные"), Icons.Outlined.DataObject, shape = app.maket.ui.components.UiShapes.Flower, tone = app.maket.ui.components.toneOf(2), bottom = 8.dp)
+        Text(tr("Variables", "Переменные"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 8.dp))
         val modes = state.document.varModes
         val vars = state.document.colorVars
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
@@ -172,7 +171,7 @@ internal fun IconSwapSheet(state: EditorState) {
     var query by remember { mutableStateOf("") }
     val close = { state.iconSheetFor = null; state.iconSwapTarget = null }
     app.maket.ui.components.FloatingSheet(onDismissRequest = close, containerColor = colors.surfaceContainerLow) {
-        app.maket.ui.components.SheetHeading(tr("Replace icon", "Заменить иконку"), app.maket.ui.icons.MaketIcons.Icons, shape = app.maket.ui.components.UiShapes.Cookie4)
+        Text(tr("Replace icon", "Заменить иконку"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 12.dp))
         Row(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(colors.surfaceContainerHighest).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,

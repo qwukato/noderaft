@@ -2,7 +2,6 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.ui.settings
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.foundation.layout.Arrangement
@@ -81,11 +80,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // A solid 3D mark: drag to turn it, tap it to make it spin
-                if (app.maket.ui.theme.isExpressive) Box(contentAlignment = Alignment.Center) {
-                    // Expressive: on a large shape that breathes behind it
-                    app.maket.ui.components.BreathingShape(app.maket.ui.components.UiShapes.Cookie12, colors.surfaceContainerHigh, Modifier.size(256.dp))
-                    app.maket.ui.theme.MaketLogo3D(240.dp)
-                } else app.maket.ui.theme.MaketLogo3D(240.dp)
+                app.maket.ui.theme.MaketLogo3D(240.dp)
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(AppInfo.NAME, style = MaterialTheme.typography.displaySmall)
                     // Tap the version to copy it (handy for bug reports)
@@ -102,10 +97,6 @@ fun AboutScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 40.dp),
                     )
-                }
-                if (app.maket.ui.theme.isExpressive) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    app.maket.ui.components.HeroButton(tr("Telegram channel", "Телеграм-канал"), Icons.Outlined.Campaign, Modifier.weight(1f), line = "@${AppInfo.TELEGRAM_CHANNEL}", height = 72.dp) { open("https://t.me/${AppInfo.TELEGRAM_CHANNEL}") }
-                    app.maket.ui.components.HeroTile(Icons.Outlined.Code, "GitHub", size = 72.dp) { open(repo) }
                 }
                 SegmentedGroup(title = tr("Authors", "Авторы"), color = colors.surfaceBright) {
                     item {

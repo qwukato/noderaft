@@ -329,10 +329,8 @@ fun ComponentColorsSheet(state: EditorState, onDismiss: () -> Unit) {
         ) { own = false }
     }
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow, halfFraction = 0.6f) {
-        val about = if (picked.size > 1) tr("For the ${picked.size} selected ones", "Для выбранных: ${picked.size}") else tr("Only this one changes", "Меняется только он")
-        if (app.maket.ui.theme.isExpressive) app.maket.ui.components.SheetHeading(tr("Component colours", "Цвета компонента"), Icons.Outlined.Palette, line = about, shape = app.maket.ui.components.UiShapes.Flower, tone = app.maket.ui.components.toneOf(2))
-        else Text(tr("Component colours", "Цвета компонента"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
-        if (!app.maket.ui.theme.isExpressive) Text(if (picked.size > 1) tr("For the ${picked.size} selected ones", "Для выбранных: ${picked.size}") else tr("Only this one changes", "Меняется только он"),
+        Text(tr("Component colours", "Цвета компонента"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
+        Text(if (picked.size > 1) tr("For the ${picked.size} selected ones", "Для выбранных: ${picked.size}") else tr("Only this one changes", "Меняется только он"),
             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp))
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -558,9 +556,8 @@ fun FileColorsSheet(state: EditorState, onDismiss: () -> Unit) {
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         // Where the fine-tuning card starts: opening it brings it to the top
         var fineTop by remember { mutableStateOf(0) }
-        if (app.maket.ui.theme.isExpressive) app.maket.ui.components.SheetHeading(tr("File colours", "Цвета файла"), Icons.Outlined.Palette, line = tr("New components take these colours", "Их берут новые компоненты"), shape = app.maket.ui.components.UiShapes.Flower, tone = app.maket.ui.components.toneOf(2))
-        else Text(tr("File colours", "Цвета файла"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
-        if (!app.maket.ui.theme.isExpressive) Text(tr("New components take these colours", "Их берут новые компоненты"),
+        Text(tr("File colours", "Цвета файла"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
+        Text(tr("New components take these colours", "Их берут новые компоненты"),
             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp))
         Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
             // 1. What it looks like, light and dark side by side

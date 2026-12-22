@@ -451,7 +451,7 @@ fun IconPickerSheet(basic: Boolean = false, onDismiss: () -> Unit, onPick: (Stri
     var pack by remember { mutableStateOf(if (basic) 0 else 1) }
     val colors = MaterialTheme.colorScheme
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow) {
-        app.maket.ui.components.SheetHeading(tr("Choose an icon", "Выберите иконку"), app.maket.ui.icons.MaketIcons.Icons, shape = app.maket.ui.components.UiShapes.Cookie4)
+        Text(tr("Choose an icon", "Выберите иконку"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 12.dp))
         Row(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(colors.surfaceContainerHighest).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,

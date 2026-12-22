@@ -3220,10 +3220,14 @@ private fun ExportBody(state: EditorState) {
         else -> tr("Selection (${targets.size})", "Выделение (${targets.size})")
     }
     var exporting by remember { mutableStateOf(false) }
-    val save: () -> Unit = save@{
+    Row(Modifier.padding(horizontal = H)) {
+        FilledTonalButton(
+            enabled = targets.isNotEmpty() && !exporting,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
                 val doc = state.document
                 val pageNodes = state.nodes
-                val measurer = state.measurer ?: return@save
+                val measurer = state.measurer ?: return@FilledTonalButton
                 Haptics.play(Haptic.CLICK)
                 scope.launch {
                   exporting = true
@@ -3249,18 +3253,7 @@ private fun ExportBody(state: EditorState) {
                     } else state.toast(tr("Export failed", "Не удалось экспортировать"))
                   } finally { exporting = false }
                 }
-    }
-    if (app.maket.ui.theme.isExpressive) {
-        // Expressive: saving is the panel's hero; what will be saved is its second line
-        app.maket.ui.components.HeroButton(
-            if (exporting) tr("Exporting…", "Экспортирую…") else tr("Export", "Экспортировать"), Icons.Outlined.FileDownload, Modifier.padding(horizontal = H).fillMaxWidth(),
-            line = what, height = 72.dp, enabled = targets.isNotEmpty(), busy = exporting, onClick = save,
-        )
-    } else Row(Modifier.padding(horizontal = H)) {
-        FilledTonalButton(
-            enabled = targets.isNotEmpty() && !exporting,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = save,
+            },
         ) {
             // While it renders and saves: the progress indicator takes the icon's place
             if (exporting) app.maket.ui.components.Busy(Modifier, 18.dp)

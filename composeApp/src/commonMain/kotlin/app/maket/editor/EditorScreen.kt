@@ -77,8 +77,6 @@ import androidx.compose.material.icons.outlined.PhotoSizeSelectSmall
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.DesktopWindows
-import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.outlined.FlipToFront
@@ -363,7 +361,6 @@ fun EditorScreen(
                     expanded = state.contextMenuAt != null, onDismissRequest = { state.contextMenuAt = null },
                     shape = if (desktopMenu) RoundedCornerShape(18.dp) else MaterialTheme.shapes.large,
                     containerColor = if (desktopMenu) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
-                    segmented = !desktopMenu,
                 ) {
                     if (desktopMenu) DesktopContextMenu(state, pos, maxMenuHeight, onDismiss = { state.contextMenuAt = null }, onInsertImage = ::insertImage)
                     else ActionMenu(state, compact = !expanded, onDismiss = { state.contextMenuAt = null }, onInsertImage = ::insertImage)
@@ -843,11 +840,11 @@ private fun EditorOverflowPages(
             // pages as list items with their shapes
             part(first = true, last = false) {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    app.maket.ui.components.HeroButton(tr("Play", "Запустить"), Icons.Filled.PlayArrow, Modifier.weight(1f), onClick = act { state.play() })
-                    app.maket.ui.components.HeroTile(
+                    HeroPlay(Modifier.weight(1f), act { state.play() })
+                    HeroSide(
                         if (state.prototypeMode) Icons.Outlined.Edit else Icons.Outlined.TouchApp,
                         if (state.prototypeMode) tr("Back to design", "Вернуться к дизайну") else tr("Prototype", "Прототип"),
-                        onClick = act { state.setPrototypeMode(!state.prototypeMode) },
+                        act { state.setPrototypeMode(!state.prototypeMode) },
                     )
                 }
             }
@@ -864,8 +861,9 @@ private fun EditorOverflowPages(
                 }
             }
             part(first = false, last = true) {
-                app.maket.ui.components.ShapedRow(Icons.Outlined.Description, tr("File", "Файл"), tr("Name, versions, variations", "Имя, версии, вариации"), opensPage = true) { Haptics.play(Haptic.TICK); page = 2 }
-                app.maket.ui.components.ShapedRow(Icons.Outlined.Settings, tr("Canvas settings", "Настройки холста"), tr("Snapping, bottom bar, tips", "Магнит, нижняя панель"), shape = app.maket.ui.components.UiShapes.Flower, tone = app.maket.ui.components.toneOf(2), opensPage = true) { Haptics.play(Haptic.TICK); page = 3 }
+                val c = MaterialTheme.colorScheme
+                ShapedMenuRow(Icons.Outlined.Description, tr("File", "Файл"), tr("Name, versions, variations", "Имя, версии, вариации"), app.maket.ui.components.UiShapes.Cookie9, c.secondaryContainer, c.onSecondaryContainer) { page = 2 }
+                ShapedMenuRow(Icons.Outlined.Settings, tr("Canvas settings", "Настройки холста"), tr("Snapping, bottom bar, tips", "Магнит, нижняя панель"), app.maket.ui.components.UiShapes.Flower, c.tertiaryContainer, c.onTertiaryContainer) { page = 3 }
             }
         } else when (p) {
             0 -> {
@@ -904,19 +902,7 @@ private fun EditorOverflowPages(
                     MenuRow(Icons.Outlined.FitScreen, "100%", onClick = act { state.zoomTo100() })
                 }
             }
-            2 -> if (e) {
-                part(first = true, last = false) { SubmenuBack(tr("File", "Файл")) { page = 0 } }
-                part(first = false, last = false) {
-                    app.maket.ui.components.ShapedRow(Icons.Outlined.History, tr("Version history", "История версий"), tr("Go back to any copy", "Вернуться к любой копии"), shape = app.maket.ui.components.UiShapes.Cookie12, tone = app.maket.ui.components.toneOf(0), onClick = act { state.versionsOpen = true })
-                    app.maket.ui.components.ShapedRow(Icons.Outlined.Contrast, tr("Variations", "Вариации"), tr("Dark theme, other sizes", "Тёмная тема, размеры"), shape = app.maket.ui.components.UiShapes.Cookie4, tone = app.maket.ui.components.toneOf(1), onClick = act { state.variationsOpen = true })
-                    app.maket.ui.components.ShapedRow(MaketIcons.Image, tr("Place image", "Картинка"), tr("From photos or files", "Из галереи или файлов"), shape = app.maket.ui.components.UiShapes.Pentagon, tone = app.maket.ui.components.toneOf(2), onClick = act { onInsertImage() })
-                }
-                part(first = false, last = true) {
-                    MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { onRename() })
-                    MenuRow(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() })
-                    if (isDesktopPlatform) MenuRow(Icons.Outlined.Keyboard, tr("Keyboard shortcuts", "Горячие клавиши"), onClick = act { onShortcuts() })
-                }
-            } else {
+            2 -> {
                 part(first = true, last = false) { SubmenuBack(tr("File", "Файл")) { page = 0 } }
                 part(first = false, last = true) {
                     MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { onRename() })
@@ -929,9 +915,6 @@ private fun EditorOverflowPages(
             }
             else -> {
                 part(first = true, last = false) { SubmenuBack(tr("Canvas settings", "Настройки холста")) { page = 0 } }
-                if (e) part(first = false, last = false) {
-                    app.maket.ui.components.ShapedRow(Icons.Outlined.Tune, tr("Bottom bar", "Нижняя панель"), tr("Its buttons and their order", "Кнопки и их порядок"), shape = app.maket.ui.components.UiShapes.Hexagon, tone = app.maket.ui.components.toneOf(0), onClick = act { state.barSetupOpen = true })
-                }
                 part(first = false, last = true) {
                     CheckItem(tr("Select several", "Выбрать несколько"), state.multiSelect) { state.multiSelect = it; if (it) close() }
                     CheckItem(tr("Snap to pixels", "Привязка к пикселям"), settings.snapToPixels) { onSettingsChange(settings.copy(snapToPixels = it)) }
@@ -942,10 +925,70 @@ private fun EditorOverflowPages(
                         if (v) { state.dockSection = Section.CODE; if (state.selection.isNotEmpty()) state.dockOpen = true }
                     }
                     CheckItem(tr("Tips", "Подсказки"), settings.showHints) { onSettingsChange(settings.copy(showHints = it)) }
-                    if (!e) MenuRow(Icons.Outlined.Tune, tr("Set up the bottom bar", "Настроить нижнюю панель"), onClick = act { state.barSetupOpen = true })
+                    MenuRow(Icons.Outlined.Tune, tr("Set up the bottom bar", "Настроить нижнюю панель"), onClick = act { state.barSetupOpen = true })
                 }
             }
         }
+    }
+}
+
+/** The menu's hero: a tall primary button whose icon sits in a cookie; pressed, its corners tighten and the cookie turns. */
+@Composable
+private fun HeroPlay(modifier: Modifier, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val r by androidx.compose.animation.core.animateDpAsState(if (pressed) 16.dp else 32.dp, Motion.fastSpatial(), label = "hero")
+    Row(
+        modifier.height(64.dp).clip(RoundedCornerShape(r)).background(c.primary)
+            .slideTarget("play", onPick = onClick).clickable(interactionSource = source, indication = ripple(), onClick = onClick)
+            .padding(start = 10.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.Cookie9, c.onPrimary, pressed, size = 44.dp) {
+            Icon(androidx.compose.material.icons.Icons.Filled.PlayArrow, null, Modifier.size(26.dp), tint = c.primary)
+        }
+        Spacer(Modifier.width(12.dp))
+        app.maket.ui.components.FitText(tr("Play", "Запустить"), MaterialTheme.typography.titleMedium, c.onPrimary, Modifier.weight(1f))
+    }
+}
+
+/** The hero's neighbour: a tonal square that rounds out while pressed. */
+@Composable
+private fun HeroSide(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val r by androidx.compose.animation.core.animateDpAsState(if (pressed) 32.dp else 20.dp, Motion.fastSpatial(), label = "side")
+    app.maket.ui.components.Tip(label) {
+        Box(
+            Modifier.size(64.dp).clip(RoundedCornerShape(r)).background(c.tertiaryContainer)
+                .slideTarget(label, onPick = onClick).clickable(interactionSource = source, indication = ripple(), onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, Modifier.size(26.dp), tint = c.onTertiaryContainer) }
+    }
+}
+
+/** A page of the menu as an Expressive list item: its icon in a shape that rounds out under the finger, name and a line. */
+@Composable
+private fun ShapedMenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, line: String, shape: (Float) -> Float, box: Color, ink: Color, onOpen: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val open = { Haptics.play(Haptic.TICK); onOpen() }
+    Row(
+        Modifier.fillMaxWidth().menuItemInset().slideTarget(label, opensPage = true, onPick = open).clickable(interactionSource = source, indication = ripple(), onClick = open)
+            .heightIn(min = 60.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        app.maket.ui.components.ShapeAvatar(shape, box, pressed, size = 44.dp) { Icon(icon, null, Modifier.size(22.dp), tint = ink) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+            Text(line, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+        }
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp), tint = c.onSurfaceVariant)
     }
 }
 
@@ -1054,32 +1097,7 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
     val hasSel = frozen != null
     val colors = MaterialTheme.colorScheme
     fun act(a: () -> Unit): () -> Unit = { Haptics.play(Haptic.CLICK); onDismiss(); a() }
-    val e = app.maket.ui.theme.isExpressive
-    // Expressive: cards with a seam between them; Material 3: one sheet with dividers
-    @Composable fun part(first: Boolean, last: Boolean, rows: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-        app.maket.ui.components.MenuGroup(first, last, rows)
-        if (!e && !last) HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
-    }
-    Column(Modifier.width(if (e) 288.dp else 264.dp)) {
-        if (!hasSel && e) {
-            val at = state.contextMenuAt
-            part(first = true, last = false) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    app.maket.ui.components.HeroButton(tr("Paste here", "Вставить сюда"), Icons.Outlined.ContentPaste, Modifier.weight(1f), height = 56.dp, onClick = act { if (at != null) state.pasteAt(at) else state.paste() })
-                    app.maket.ui.components.HeroTile(MaketIcons.Image, tr("Place image", "Картинка"), size = 56.dp, onClick = act { onInsertImage() })
-                }
-            }
-            part(first = false, last = false) {
-                app.maket.ui.components.ShapedRow(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), avatar = 40.dp, minHeight = 52.dp, shape = app.maket.ui.components.UiShapes.Cookie4, tone = app.maket.ui.components.toneOf(1), onClick = act { state.selectAll() })
-                app.maket.ui.components.ShapedRow(MaketIcons.Size, tr("Fit all", "Показать всё"), avatar = 40.dp, minHeight = 52.dp, shape = app.maket.ui.components.UiShapes.Cookie12, tone = app.maket.ui.components.toneOf(0), onClick = act { state.zoomToFit() })
-            }
-            part(first = false, last = true) {
-                if (state.nodes.any { !it.visible }) MenuRow(Icons.Outlined.Visibility, tr("Show hidden layers", "Показать скрытые слои"), onClick = act { state.showAllLayers() })
-                if (state.nodes.any { it.locked }) MenuRow(Icons.Outlined.LockOpen, tr("Unlock all", "Разблокировать всё"), onClick = act { state.unlockAllLayers() })
-                MenuRow(Icons.Outlined.Search, tr("Find a command…", "Найти команду…"), onClick = act { state.quickActionsOpen = true }) { Shortcut("Ctrl+/") }
-            }
-            return@Column
-        }
+    Column(Modifier.width(264.dp)) {
         if (!hasSel) {
             val at = state.contextMenuAt
             MenuRow(Icons.Outlined.ContentPaste, tr("Paste here", "Вставить сюда"), onClick = act { if (at != null) state.pasteAt(at) else state.paste() }) { Shortcut("Ctrl+V") }
@@ -1105,7 +1123,7 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
                     androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(240, delayMillis = 30, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { dir * it / 10 })
                     .togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(80)) +
                         androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(120)) { -dir * it / 14 })
-                    .using(androidx.compose.animation.SizeTransform(clip = !e) { _, _ ->
+                    .using(androidx.compose.animation.SizeTransform(clip = true) { _, _ ->
                         androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 650f, visibilityThreshold = androidx.compose.ui.unit.IntSize.VisibilityThreshold)
                     })
             },
@@ -1114,24 +1132,14 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
         Column(Modifier.fillMaxWidth()) {
         if (!page) {
             // The everyday actions as one row of buttons (hold one to see what it does)
-            if (e) part(first = true, last = false) {
-                val t0 = app.maket.ui.components.toneOf(0); val t1 = app.maket.ui.components.toneOf(1); val t2 = app.maket.ui.components.toneOf(2)
-                app.maket.ui.components.ActionTiles(listOf(
-                    app.maket.ui.components.ActionTile(Icons.Outlined.ContentCopy, tr("Copy", "Копировать"), t1, onClick = act { state.copy() }),
-                    app.maket.ui.components.ActionTile(Icons.Outlined.ContentPaste, tr("Paste", "Вставить"), t1, onClick = act { state.paste() }),
-                    app.maket.ui.components.ActionTile(Icons.Outlined.LibraryAdd, tr("Duplicate", "Дублировать"), t0, onClick = act { state.duplicate() }),
-                    app.maket.ui.components.ActionTile(if (hidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, if (hidden) tr("Show", "Показать") else tr("Hide", "Скрыть"), t2, onClick = act { state.toggleVisible() }),
-                    app.maket.ui.components.ActionTile(Icons.Outlined.Delete, tr("Delete", "Удалить"), app.maket.ui.components.Tone(colors.errorContainer, colors.onErrorContainer), onClick = act { state.deleteSelection() }),
-                ), Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-            } else app.maket.ui.components.ConnectedIcons(listOf(
+            app.maket.ui.components.ConnectedIcons(listOf(
                 app.maket.ui.components.ConnectedIcon(Icons.Outlined.ContentCopy, tr("Copy", "Копировать"), onClick = act { state.copy() }),
                 app.maket.ui.components.ConnectedIcon(Icons.Outlined.ContentPaste, tr("Paste", "Вставить"), onClick = act { state.paste() }),
                 app.maket.ui.components.ConnectedIcon(Icons.Outlined.LibraryAdd, tr("Duplicate", "Дублировать"), onClick = act { state.duplicate() }),
                 app.maket.ui.components.ConnectedIcon(if (hidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, if (hidden) tr("Show", "Показать") else tr("Hide", "Скрыть"), onClick = act { state.toggleVisible() }),
                 app.maket.ui.components.ConnectedIcon(Icons.Outlined.Delete, tr("Delete", "Удалить"), danger = true, onClick = act { state.deleteSelection() }),
             ), Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), height = 48.dp)
-            if (!e) HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
-            app.maket.ui.components.MenuGroup(first = false, last = false) {
+            HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
             // Structure as plain rows (the rarer ones live under "More")
             val canUngroup = sel.any { it.type == NodeType.GROUP || (it.type == NodeType.FRAME && state.nodes.any { c -> c.parentId == it.id }) }
             val ungroup = canUngroup && sel.size == 1
@@ -1166,41 +1174,26 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
                     MenuRow(MaketIcons.Vector, tr("Edit points", "Редактировать точки"), onClick = act { state.startPointEditing(single.id) })
                 }
             }
-            }
-            app.maket.ui.components.MenuGroup(first = false, last = true) {
             // Styles: the row opens the styles panel; the two buttons copy and paste a look between layers
-            val styleButtons: @Composable RowScope.() -> Unit = {
+            MenuRow(Icons.Outlined.Palette, tr("Styles", "Стили"), onClick = act { state.stylesOpen = true }) {
                 app.maket.ui.components.ConnectedIcons(listOf(
                     app.maket.ui.components.ConnectedIcon(Icons.Outlined.ContentCopy, tr("Copy style", "Копировать стиль"), onClick = act { state.copyStyle() }),
                     app.maket.ui.components.ConnectedIcon(Icons.Outlined.ContentPaste, tr("Paste style", "Вставить стиль"), enabled = state.styleSource != null, onClick = act { state.pasteStyle() }),
                 ), height = 36.dp, fill = false, itemWidth = 42.dp)
             }
-            if (e) {
-                app.maket.ui.components.ShapedRow(Icons.Outlined.Palette, tr("Styles", "Стили"), avatar = 40.dp, minHeight = 52.dp, shape = app.maket.ui.components.UiShapes.Flower, tone = app.maket.ui.components.toneOf(2), trailing = styleButtons, onClick = act { state.stylesOpen = true })
-                app.maket.ui.components.ShapedRow(Icons.Outlined.MoreHoriz, tr("More", "Ещё"), avatar = 40.dp, minHeight = 52.dp, tone = app.maket.ui.components.toneOf(1), opensPage = true) { Haptics.play(Haptic.TICK); more = true }
-            } else {
-                MenuRow(Icons.Outlined.Palette, tr("Styles", "Стили"), onClick = act { state.stylesOpen = true }, trailing = styleButtons)
-                HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
-                MenuRow(Icons.Outlined.MoreHoriz, tr("More", "Ещё"), onClick = { Haptics.play(Haptic.TICK); more = true }) {
-                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
-                }
-            }
+            HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
+            MenuRow(Icons.Outlined.MoreHoriz, tr("More", "Ещё"), onClick = { Haptics.play(Haptic.TICK); more = true }) {
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
             }
         } else {
-            app.maket.ui.components.MenuGroup(first = true, last = false) {
-                if (e) SubmenuBack(tr("More", "Ещё")) { more = false }
-                else MenuRow(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back", "Назад"), onClick = { Haptics.play(Haptic.TICK); more = false })
-            }
-            if (!e) HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
-            app.maket.ui.components.MenuGroup(first = false, last = false) {
+            MenuRow(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back", "Назад"), onClick = { Haptics.play(Haptic.TICK); more = false })
+            HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
             if (single != null) MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { state.renamingId = single.id })
             else MenuRow(Icons.Outlined.Edit, tr("Rename all…", "Переименовать все…"), onClick = act { state.renamingMany = true })
             MenuRow(MaketIcons.Components, tr("Create component", "Создать компонент"), onClick = act { state.createComponent() })
             MenuRow(Icons.Outlined.CropFree, tr("Wrap in frame", "Обернуть во фрейм"), onClick = act { state.wrapInFrame() }) { Shortcut("Ctrl+Alt+G") }
             if (sel.any { it.parentId != null }) MenuRow(Icons.Outlined.Logout, tr("Move out of frame", "Вынести из фрейма"), onClick = act { state.moveOutOfParent() })
-            }
-            if (!e) HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
-            app.maket.ui.components.MenuGroup(first = false, last = true) {
+            HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
             if (sel.size >= 2) {
                 // All four booleans in one row
                 MenuRow(MaketIcons.BoolUnion, tr("Boolean", "Булевы")) {
@@ -1238,7 +1231,6 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
                 MenuRow(MaketIcons.Image, tr("Fill with photo", "Заливка фото"), onClick = act { state.requestImageFill(single.id) })
             }
             if (single != null) MenuRow(Icons.Outlined.AutoAwesomeMotion, tr("Select matching", "Выделить похожие"), onClick = act { state.selectMatching() })
-            }
         }
         }
         }
@@ -1392,8 +1384,7 @@ private fun SwipeableSnackbarHost(host: SnackbarHostState, modifier: Modifier = 
 private fun HintCard(expanded: Boolean, onDismiss: () -> Unit) {
     Surface(shape = app.maket.ui.theme.floatingCardShape(), color = MaterialTheme.colorScheme.secondaryContainer) {
         Row(Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp, end = 12.dp), verticalAlignment = Alignment.Top) {
-            if (app.maket.ui.theme.isExpressive) app.maket.ui.components.MarkShape(Icons.Outlined.Lightbulb, app.maket.ui.components.UiShapes.Burst, app.maket.ui.components.Tone(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary), 44.dp, Modifier.padding(top = 2.dp))
-            else Icon(Icons.Outlined.Lightbulb, null, Modifier.padding(top = 2.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            Icon(Icons.Outlined.Lightbulb, null, Modifier.padding(top = 2.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -1419,21 +1410,6 @@ private fun HintCard(expanded: Boolean, onDismiss: () -> Unit) {
 @Composable
 private fun EmptyCanvas(state: EditorState) {
     Surface(modifier = Modifier.padding(24.dp).widthIn(max = 400.dp), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        val phone = { val p = app.maket.model.presetNamed("Android Compact"); state.insertPresetFrame(p.w, p.h, p.name) }
-        val desktop = { val p = app.maket.model.presetNamed("Desktop"); state.insertPresetFrame(p.w, p.h, p.name) }
-        if (app.maket.ui.theme.isExpressive) {
-            app.maket.ui.components.EmptyState(
-                MaketIcons.Frame, tr("Start with a frame", "Начните с фрейма"),
-                tr("A frame is a screen of your design: take a ready size or draw your own.", "Фрейм — это экран дизайна: возьмите готовый размер или нарисуйте свой."),
-                Modifier.padding(vertical = 20.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    app.maket.ui.components.HeroButton(tr("Phone", "Телефон"), Icons.Outlined.Smartphone, height = 60.dp, onClick = phone)
-                    app.maket.ui.components.HeroTile(Icons.Outlined.DesktopWindows, tr("Desktop", "Компьютер"), size = 60.dp, onClick = desktop)
-                }
-            }
-            return@Surface
-        }
         Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(64.dp)) {
                 Box(contentAlignment = Alignment.Center) {
@@ -1454,8 +1430,8 @@ private fun EmptyCanvas(state: EditorState) {
             )
             Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = phone) { Text(tr("Phone", "Телефон")) }
-                OutlinedButton(onClick = desktop) { Text(tr("Desktop", "Компьютер")) }
+                FilledTonalButton(onClick = { val p = app.maket.model.presetNamed("Android Compact"); state.insertPresetFrame(p.w, p.h, p.name) }) { Text(tr("Phone", "Телефон")) }
+                OutlinedButton(onClick = { val p = app.maket.model.presetNamed("Desktop"); state.insertPresetFrame(p.w, p.h, p.name) }) { Text(tr("Desktop", "Компьютер")) }
             }
         }
     }
@@ -1857,23 +1833,15 @@ private fun CanvasControls(state: EditorState, onLayers: () -> Unit, layersOn: B
                 ) {
                     app.maket.ui.components.AnimatedCount("${(state.scale * 100).roundToInt()}%", MaterialTheme.typography.labelLarge, colors.onSurface)
                 }
-                DropdownMenu(expanded = zoomMenu, onDismissRequest = { zoomMenu = false }, segmented = true) {
-                  app.maket.ui.components.DragMenuScope(zoomSlide) { Column(Modifier.width(264.dp)) {
-                    // The level itself between its two buttons, then where to go
-                    app.maket.ui.components.MenuGroup(first = true, last = false) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            app.maket.ui.components.HeroTile(Icons.Outlined.Remove, tr("Zoom out", "Уменьшить"), size = 56.dp, tone = app.maket.ui.components.toneOf(1), onClick = { Haptics.play(Haptic.TICK); state.zoomByAnimated(1 / 1.5f) })
-                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                app.maket.ui.components.AnimatedCount("${(state.scale * 100).roundToInt()}%", MaterialTheme.typography.headlineMedium, colors.onSurface)
-                            }
-                            app.maket.ui.components.HeroTile(Icons.Outlined.Add, tr("Zoom in", "Увеличить"), size = 56.dp, tone = app.maket.ui.components.Tone(colors.primary, colors.onPrimary), onClick = { Haptics.play(Haptic.TICK); state.zoomByAnimated(1.5f) })
-                        }
-                    }
-                    app.maket.ui.components.MenuGroup(first = false, last = true) {
-                        app.maket.ui.components.ShapedRow(MaketIcons.Size, tr("Zoom to fit", "Показать всё"), avatar = 40.dp, minHeight = 52.dp, shape = app.maket.ui.components.UiShapes.Cookie12, tone = app.maket.ui.components.toneOf(0), trailing = { Shortcut("Shift+1") }) { zoomMenu = false; state.zoomToFit() }
-                        app.maket.ui.components.ShapedRow(Icons.Outlined.CenterFocusStrong, tr("Zoom to selection", "К выделенному"), avatar = 40.dp, minHeight = 52.dp, shape = app.maket.ui.components.UiShapes.Cookie4, tone = app.maket.ui.components.toneOf(2), trailing = { Shortcut("Shift+2") }) { zoomMenu = false; state.zoomToSelection() }
-                        app.maket.ui.components.ShapedRow(Icons.Outlined.FitScreen, tr("Real size, 100%", "Реальный размер, 100%"), avatar = 40.dp, minHeight = 52.dp, shape = app.maket.ui.components.UiShapes.Pentagon, tone = app.maket.ui.components.toneOf(1), trailing = { Shortcut("Shift+0") }) { zoomMenu = false; state.zoomTo100() }
-                    }
+                DropdownMenu(expanded = zoomMenu, onDismissRequest = { zoomMenu = false }, shape = RoundedCornerShape(20.dp), containerColor = colors.surfaceContainerHigh) {
+                  app.maket.ui.components.DragMenuScope(zoomSlide) { Column {
+                    app.maket.ui.components.ConnectedIcons(listOf(
+                        app.maket.ui.components.ConnectedIcon(Icons.Outlined.Remove, tr("Zoom out", "Уменьшить"), onClick = { state.zoomByAnimated(1 / 1.5f) }),
+                        app.maket.ui.components.ConnectedIcon(Icons.Outlined.Add, tr("Zoom in", "Увеличить"), onClick = { state.zoomByAnimated(1.5f) }),
+                    ), Modifier.width(220.dp).padding(horizontal = 8.dp, vertical = 4.dp), height = 44.dp)
+                    MenuRow(MaketIcons.Size, tr("Zoom to fit", "Показать всё"), onClick = { zoomMenu = false; state.zoomToFit() })
+                    MenuRow(Icons.Outlined.CenterFocusStrong, tr("Zoom to selection", "К выделенному"), onClick = { zoomMenu = false; state.zoomToSelection() })
+                    MenuRow(Icons.Outlined.FitScreen, "100%", onClick = { zoomMenu = false; state.zoomTo100() })
                   } }
                 }
             }
@@ -1976,7 +1944,7 @@ private fun VersionsSheet(state: EditorState, onDismiss: () -> Unit) {
     var stamps by remember { mutableStateOf<List<Long>?>(null) }
     LaunchedEffect(Unit) { stamps = app.maket.data.Repository.listVersions(state.document.id) }
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
-        app.maket.ui.components.SheetHeading(tr("Version history", "История версий"), Icons.Outlined.History, shape = app.maket.ui.components.UiShapes.Cookie12, bottom = 8.dp)
+        Text(tr("Version history", "История версий"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 4.dp))
         Text(
             tr("A copy is kept every 10 minutes of work. Restoring can be undone.", "Копия сохраняется каждые 10 минут работы. Восстановление можно отменить."),
             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp),

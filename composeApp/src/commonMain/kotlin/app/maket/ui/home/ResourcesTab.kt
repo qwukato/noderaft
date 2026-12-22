@@ -200,7 +200,7 @@ fun ResourcesTab(bottom: Dp, onCreate: (app.maket.model.DocTemplate) -> Unit = {
                             name,
                             supporting = tr("$n styles", "Начертаний: $n"),
                             leading = {
-                                app.maket.ui.components.LeadingShape(colors.secondaryContainer) {
+                                Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
                                     Text("Aa", fontFamily = fam ?: FontFamily.Default, style = MaterialTheme.typography.titleMedium, color = colors.onSecondaryContainer)
                                 }
                             },
@@ -236,7 +236,7 @@ fun ResourcesTab(bottom: Dp, onCreate: (app.maket.model.DocTemplate) -> Unit = {
                             supporting = if (p.colors.isEmpty()) tr("Empty", "Пустая") else null,
                             onClick = { renaming = i },
                             leading = {
-                                app.maket.ui.components.LeadingShape(colors.surfaceContainerHighest) {
+                                Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
                                     Icon(Icons.Outlined.Palette, null, tint = colors.onSurfaceVariant)
                                 }
                             },
@@ -282,7 +282,7 @@ private fun GoogleFontsSheet(onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     val status = remember { mutableStateMapOf<String, Int>() } // 1 = downloading, 2 = done, 3 = failed
     FloatingSheet(onDismissRequest = onDismiss) {
-        app.maket.ui.components.SheetHeading("Google Fonts", Icons.Outlined.CloudDownload, line = if (app.maket.ui.theme.isExpressive) tr("Free families, one tap to add", "Бесплатные шрифты, одно нажатие") else null, shape = app.maket.ui.components.UiShapes.Pentagon)
+        Text("Google Fonts", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, bottom = 12.dp))
         Row(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(colors.surfaceContainerHighest).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -358,7 +358,7 @@ private fun FontPairings() {
                 SegmentedItem(
                     head, supporting = tr("with $body", "с $body"),
                     leading = {
-                        app.maket.ui.components.LeadingShape(colors.tertiaryContainer) {
+                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(colors.tertiaryContainer), contentAlignment = Alignment.Center) {
                             Text("Aa", fontFamily = hf ?: FontFamily.Default, style = MaterialTheme.typography.titleMedium, color = colors.onTertiaryContainer)
                         }
                     },

@@ -2,10 +2,6 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.ui.home
 
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.AutoStories
 import app.maket.model.seesBackdrop
 import app.maket.ui.components.onRightClick
 import app.maket.ui.components.wheelHorizontal
@@ -261,7 +257,7 @@ fun HomeScreen(
         floatingActionButton = {
             val expressiveUi = app.maket.ui.theme.isExpressive
             HomeFab(
-                tab == 0 && !wide && !selecting, fabExpanded && !(expressiveUi && docs.isEmpty()), menuOpen = false,
+                tab == 0 && !wide && !selecting, fabExpanded, menuOpen = false,
                 onPick = { fabMenu = false; onCreate(it) },
                 onMore = { fabMenu = false; creating = true },
             ) {
@@ -324,42 +320,20 @@ fun HomeScreen(
                     }
                 } else
                 app.maket.ui.components.PixelTopBar("Noderaft", null, scroll) {
-                    // The bar's actions as one connected group (the pressed one swells, its neighbours give way)
-                    app.maket.ui.components.ConnectedIcons(
-                        listOfNotNull(
-                            app.maket.ui.components.ConnectedIcon(Icons.Outlined.Search, tr("Search files", "Поиск файлов"), onClick = { searching = true }),
-                            app.maket.ui.components.ConnectedIcon(Icons.Outlined.Devices, tr("Phone ⇄ Computer", "Телефон ⇄ Компьютер"), onClick = { nearby = true }),
-                            if (docs.isNotEmpty()) app.maket.ui.components.ConnectedIcon(Icons.Outlined.Checklist, tr("Select files", "Выбрать файлы"), onClick = { selecting = true }) else null,
-                            app.maket.ui.components.ConnectedIcon(Icons.Outlined.Delete, tr("Trash", "Корзина"), onClick = { trash = true }),
-                        ),
-                        Modifier.padding(end = 8.dp), height = 44.dp, fill = false, itemWidth = 48.dp,
-                    )
+                    app.maket.ui.components.Tip(tr("Search files", "Поиск файлов")) { IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, tr("Search files", "Поиск файлов")) } }
+                    app.maket.ui.components.Tip(tr("Phone ⇄ Computer", "Телефон ⇄ Компьютер")) {
+                        IconButton(onClick = { Haptics.play(Haptic.TICK); nearby = true }) { Icon(Icons.Outlined.Devices, tr("Phone ⇄ Computer", "Телефон ⇄ Компьютер")) }
+                    }
+                    app.maket.ui.components.Tip(tr("Trash", "Корзина")) {
+                        IconButton(onClick = { Haptics.play(Haptic.TICK); trash = true }) { Icon(Icons.Outlined.Delete, tr("Trash", "Корзина")) }
+                    }
+                    if (docs.isNotEmpty()) IconButton(onClick = { Haptics.play(Haptic.TICK); selecting = true }) {
+                        Icon(Icons.Outlined.Checklist, tr("Select files", "Выбрать файлы"))
+                    }
                 }
             },
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         ) { padding ->
-            // Expressive: the file you were in last comes first and across the whole row; the others keep their grid
-            val heroFile = if (expressiveNow && sort == SortMode.RECENT) sorted.firstOrNull() else null
-            val rest = if (heroFile == null) sorted else sorted.drop(1)
-            val card: @Composable androidx.compose.foundation.lazy.grid.LazyGridItemScope.(DocumentMeta, Boolean) -> Unit = { meta, big ->
-                LaunchedEffect(meta.id, meta.updatedAt) { thumbs[meta.id] = Repository.load(meta.id) }
-                Box(Modifier.animateItem()) {
-                    DocCard(
-                        meta = meta,
-                        doc = thumbs[meta.id],
-                        loading = opening == meta.id,
-                        hero = big,
-                        onOpen = { Haptics.play(Haptic.CLICK); onOpen(meta.id) },
-                        onRename = { renaming = meta },
-                        onDuplicate = { onDuplicate(meta.id) },
-                        onDelete = { deleting = meta },
-                        selecting = selecting,
-                        picked = meta.id in picked,
-                        onToggle = { if (meta.id in picked) picked.remove(meta.id) else picked.add(meta.id) },
-                        onStartSelect = { selecting = true; if (meta.id !in picked) picked.add(meta.id) },
-                    )
-                }
-            }
             LazyVerticalGrid(
                 state = grid,
                 columns = GridCells.Adaptive(156.dp),
@@ -393,7 +367,6 @@ fun HomeScreen(
                         }
                     }
                 }
-                if (heroFile != null) item(span = { GridItemSpan(maxLineSpan) }, key = heroFile.id) { card(heroFile, true) }
                 item(span = { GridItemSpan(maxLineSpan) }, key = "createTitle") {
                     SectionTitle(tr("Start a new design", "Новый дизайн"))
                 }
@@ -402,9 +375,9 @@ fun HomeScreen(
                     else TemplateCarousel { t -> Haptics.play(Haptic.CLICK); onCreate(t) }
                 }
                 run {
-                if (heroFile == null || rest.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "recentTitle") {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "recentTitle") {
                     Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (heroFile != null) tr("Other files", "Остальные файлы") else tr("Your files", "Ваши файлы"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                        Text(tr("Your files", "Ваши файлы"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
                         if (docs.size > 1) {
                             // Sorting as a small connected toggle
                             Box(Modifier.width(184.dp)) {
@@ -421,7 +394,26 @@ fun HomeScreen(
                 if (loaded && docs.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { EmptyRecents(onExample = onOpenExample) }
                 }
-                items(rest.size, key = { rest[it].id }) { i -> card(rest[i], false) }
+                itemsIndexed(sorted, key = { _, m -> m.id }) { idx, meta ->
+                    LaunchedEffect(meta.id, meta.updatedAt) { thumbs[meta.id] = Repository.load(meta.id) }
+                    Box(Modifier.animateItem()) {
+                        DocCard(
+                            meta = meta,
+                            doc = thumbs[meta.id],
+                            loading = opening == meta.id,
+                            // Expressive: the most recent file is the hero, in primary container
+                            hero = idx == 0 && app.maket.ui.theme.isExpressive && sort == SortMode.RECENT,
+                            onOpen = { Haptics.play(Haptic.CLICK); onOpen(meta.id) },
+                            onRename = { renaming = meta },
+                            onDuplicate = { onDuplicate(meta.id) },
+                            onDelete = { deleting = meta },
+                            selecting = selecting,
+                            picked = meta.id in picked,
+                            onToggle = { if (meta.id in picked) picked.remove(meta.id) else picked.add(meta.id) },
+                            onStartSelect = { selecting = true; if (meta.id !in picked) picked.add(meta.id) },
+                        )
+                    }
+                }
                 }
             }
         }
@@ -865,10 +857,6 @@ private fun DocCard(
     val colors = MaterialTheme.colorScheme
     // Picked: the preview shrinks a little inside a tinted card, like the system gallery
     val inset by androidx.compose.animation.core.animateDpAsState(if (picked) 10.dp else 0.dp, Motion.smooth(), label = "pick")
-    if (hero && app.maket.ui.theme.isExpressive) {
-        HeroDocCard(meta, doc, loading, selecting, picked, interaction, menu, { menu = it }, onOpen, onRename, onDuplicate, onDelete, onToggle, onStartSelect)
-        return
-    }
     val cardBg by androidx.compose.animation.animateColorAsState(if (picked) colors.secondaryContainer else if (hero) colors.primaryContainer else colors.surfaceBright, label = "pickbg")
     Column(
         Modifier
@@ -917,10 +905,7 @@ private fun DocCard(
                 IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Outlined.MoreVert, tr("File actions", "Действия с файлом"), Modifier.size(20.dp))
                 }
-                if (app.maket.ui.theme.isExpressive) DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, segmented = true) {
-                    FileMenu({ menu = false }, onOpen, { shareDocFile(meta.id) }, onRename, onDuplicate, onStartSelect, onDelete)
-                }
-                else DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.large) {
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.large) {
                     // M3 menu in groups: open/edit, share, then the destructive action apart, in the error colour
                     @Composable fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, danger: Boolean = false, go: () -> Unit) =
                         DropdownMenuItem(
@@ -938,87 +923,6 @@ private fun DocCard(
                     item(Icons.Outlined.Delete, tr("Delete", "Удалить"), danger = true, go = onDelete)
                 }
             } else Spacer(Modifier.size(40.dp))
-        }
-    }
-}
-
-/** A file's actions as an Expressive menu: opening it is the hero, sharing beside it; then the rest, deleting apart. */
-@Composable
-private fun FileMenu(close: () -> Unit, onOpen: () -> Unit, onShare: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onSelect: () -> Unit, onDelete: () -> Unit) {
-    fun act(a: () -> Unit): () -> Unit = { Haptics.play(Haptic.CLICK); close(); a() }
-    Column(Modifier.width(272.dp)) {
-        app.maket.ui.components.MenuGroup(first = true, last = false) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                app.maket.ui.components.HeroButton(tr("Open", "Открыть"), Icons.Outlined.FileOpen, Modifier.weight(1f), height = 60.dp, onClick = act(onOpen))
-                app.maket.ui.components.HeroTile(Icons.Outlined.Share, tr("Share file", "Поделиться файлом"), size = 60.dp, onClick = act(onShare))
-            }
-        }
-        app.maket.ui.components.MenuGroup(first = false, last = false) {
-            app.maket.ui.components.ShapedRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), avatar = 40.dp, minHeight = 52.dp, shape = app.maket.ui.components.UiShapes.Cookie9, tone = app.maket.ui.components.toneOf(1), onClick = act(onRename))
-            app.maket.ui.components.ShapedRow(Icons.Outlined.ContentCopy, tr("Duplicate", "Дублировать"), avatar = 40.dp, minHeight = 52.dp, shape = app.maket.ui.components.UiShapes.Cookie4, tone = app.maket.ui.components.toneOf(0), onClick = act(onDuplicate))
-            app.maket.ui.components.ShapedRow(Icons.Outlined.Checklist, tr("Select", "Выбрать"), avatar = 40.dp, minHeight = 52.dp, shape = app.maket.ui.components.UiShapes.Pentagon, tone = app.maket.ui.components.toneOf(2), onClick = act(onSelect))
-        }
-        app.maket.ui.components.MenuGroup(first = false, last = true) {
-            app.maket.ui.components.ShapedRow(Icons.Outlined.Delete, tr("Delete", "Удалить"), avatar = 40.dp, minHeight = 52.dp, shape = app.maket.ui.components.UiShapes.Burst, danger = true, onClick = act(onDelete))
-        }
-    }
-}
-
-/** The file you were in last, across the whole row: its preview, its name in the headline style, and "Continue". */
-@Composable
-private fun HeroDocCard(
-    meta: DocumentMeta, doc: Document?, loading: Boolean, selecting: Boolean, picked: Boolean, interaction: MutableInteractionSource,
-    menu: Boolean, onMenu: (Boolean) -> Unit,
-    onOpen: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit, onToggle: () -> Unit, onStartSelect: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val bg by androidx.compose.animation.animateColorAsState(if (picked) colors.secondaryContainer else colors.primaryContainer, Motion.effects(), label = "heroBg")
-    val inset by androidx.compose.animation.core.animateDpAsState(if (picked) 10.dp else 0.dp, Motion.smooth(), label = "heroPick")
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().pressScale(interaction, 0.98f).clip(RoundedCornerShape(32.dp)).background(bg).then(Modifier.shimmer(loading))
-            .onRightClick { if (!selecting) onMenu(true) }
-            .combinedClickable(
-                interactionSource = interaction, indication = ripple(),
-                onClick = { if (selecting) { Haptics.play(Haptic.TICK); onToggle() } else onOpen() },
-                onLongClick = { Haptics.play(Haptic.LONG_PRESS); if (selecting) onToggle() else onStartSelect() },
-            ).padding(10.dp),
-    ) {
-        val wide = maxWidth > 560.dp
-        val picture: @Composable (Modifier) -> Unit = { m ->
-            Box(m.padding(inset).clip(RoundedCornerShape(24.dp)).background(colors.surfaceContainerHighest).then(Modifier.shimmer(doc == null)), contentAlignment = Alignment.Center) {
-                if (doc != null) Thumbnail(doc) else MaketMark(32.dp, colors.outlineVariant)
-            }
-        }
-        val words: @Composable (Modifier) -> Unit = { m ->
-            Column(m) {
-                Text(tr("Continue where you left off", "Продолжить с того же места"), style = MaterialTheme.typography.labelLarge, color = colors.primary)
-                Text(meta.name, style = MaterialTheme.typography.headlineSmall, color = colors.onPrimaryContainer, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(ago(meta.updatedAt), style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer.copy(alpha = 0.8f))
-                Spacer(Modifier.height(14.dp))
-                if (!selecting) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    app.maket.ui.components.HeroButton(tr("Continue", "Продолжить"), Icons.Filled.PlayArrow, Modifier.weight(1f, fill = !wide), height = 60.dp, onClick = onOpen)
-                    Box {
-                        app.maket.ui.components.HeroTile(Icons.Outlined.MoreVert, tr("File actions", "Действия с файлом"), size = 60.dp) { Haptics.play(Haptic.TICK); onMenu(true) }
-                        DropdownMenu(expanded = menu, onDismissRequest = { onMenu(false) }, segmented = true) { FileMenu({ onMenu(false) }, onOpen, { shareDocFile(meta.id) }, onRename, onDuplicate, onStartSelect, onDelete) }
-                    }
-                }
-            }
-        }
-        if (wide) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            picture(Modifier.weight(1.1f).height(220.dp))
-            words(Modifier.weight(1f).padding(start = 24.dp, end = 14.dp))
-        } else Column {
-            picture(Modifier.fillMaxWidth().height(176.dp))
-            words(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 8.dp))
-        }
-        androidx.compose.animation.AnimatedVisibility(
-            selecting, Modifier.align(Alignment.TopStart).padding(8.dp),
-            enter = androidx.compose.animation.scaleIn(Motion.smooth()) + fadeIn(), exit = androidx.compose.animation.scaleOut(Motion.smooth()) + fadeOut(),
-        ) {
-            Box(
-                Modifier.size(30.dp).clip(CircleShape).background(if (picked) colors.primary else colors.surface.copy(alpha = 0.85f)).then(if (picked) Modifier else Modifier.border(2.dp, colors.outline, CircleShape)),
-                contentAlignment = Alignment.Center,
-            ) { if (picked) Icon(Icons.Outlined.Check, null, Modifier.size(20.dp), tint = colors.onPrimary) }
         }
     }
 }
@@ -1094,14 +998,6 @@ private fun ago(t: Long): String {
 
 @Composable
 private fun EmptyRecents(onExample: () -> Unit) {
-    if (app.maket.ui.theme.isExpressive) {
-        app.maket.ui.components.EmptyState(
-            null, tr("No files yet", "Файлов пока нет"), tr("Pick a template above, or explore the example file.", "Выберите шаблон выше или откройте пример."),
-            Modifier.clip(RoundedCornerShape(32.dp)).background(MaterialTheme.colorScheme.surfaceBright).padding(vertical = 28.dp),
-            art = { MaketMark(56.dp) },
-        ) { app.maket.ui.components.HeroButton(tr("Open example", "Открыть пример"), Icons.Outlined.AutoStories, height = 60.dp, onClick = onExample) }
-        return
-    }
     Column(
         Modifier.fillMaxWidth().card(RoundedCornerShape(24.dp), MaterialTheme.colorScheme.surfaceBright).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1125,14 +1021,8 @@ private fun EmptyRecents(onExample: () -> Unit) {
 
 @Composable
 private fun ChooserContent(onPick: (DocTemplate) -> Unit, onExample: () -> Unit) {
-    val e = app.maket.ui.theme.isExpressive
     Column(Modifier.padding(horizontal = 16.dp)) {
-        // Expressive: an empty canvas is one big button on top, the example beside it; then the sizes
-        if (e) Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            app.maket.ui.components.HeroButton(tr("Blank canvas", "Пустой холст"), Icons.Outlined.Gesture, Modifier.weight(1f), height = 72.dp, line = tr("Infinite", "Бесконечный")) { DocTemplates.firstOrNull { it.kind == TemplateKind.BLANK }?.let(onPick) }
-            app.maket.ui.components.HeroTile(Icons.Outlined.AutoStories, tr("Open the example file", "Открыть файл-пример"), size = 72.dp, onClick = onExample)
-        }
-        (if (e) DocTemplates.filter { it.kind != TemplateKind.BLANK } else DocTemplates).chunked(2).forEach { row ->
+        DocTemplates.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 12.dp)) {
                 row.forEach { t ->
                     Box(Modifier.weight(1f)) { TemplateCardWide(t) { onPick(t) } }
@@ -1140,7 +1030,7 @@ private fun ChooserContent(onPick: (DocTemplate) -> Unit, onExample: () -> Unit)
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        if (!e) TextButton(onClick = onExample) { Text(tr("Open the example file", "Открыть файл-пример")) }
+        TextButton(onClick = onExample) { Text(tr("Open the example file", "Открыть файл-пример")) }
     }
 }
 
@@ -1169,7 +1059,7 @@ private fun NewDesignChooser(onDismiss: () -> Unit, onExample: () -> Unit, onPic
     BoxWithConstraints {
         if (maxWidth < 600.dp) {
             app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
-                app.maket.ui.components.SheetHeading(tr("New design", "Новый дизайн"), Icons.Outlined.Add, line = if (app.maket.ui.theme.isExpressive) tr("Any size can be changed later", "Любой размер можно поменять потом") else null, bottom = 16.dp)
+                Text(tr("New design", "Новый дизайн"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 16.dp))
                 // Scrolls when the list is taller than the sheet
                 androidx.compose.foundation.layout.Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                     ChooserContent(onPick, onExample)
@@ -1180,7 +1070,7 @@ private fun NewDesignChooser(onDismiss: () -> Unit, onExample: () -> Unit, onPic
             Dialog(onDismissRequest = onDismiss) {
                 Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.widthIn(max = 480.dp)) {
                     Column(Modifier.padding(vertical = 24.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                        app.maket.ui.components.SheetHeading(tr("New design", "Новый дизайн"), Icons.Outlined.Add, bottom = 16.dp)
+                        Text(tr("New design", "Новый дизайн"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 16.dp))
                         ChooserContent(onPick, onExample)
                     }
                 }
@@ -1383,17 +1273,15 @@ private fun HomeFab(
             val interaction = remember { MutableInteractionSource() }
             androidx.compose.material3.Surface(
                 onClick = onClick,
-                shape = RoundedCornerShape(if (e) 32.dp else androidx.compose.ui.unit.lerp(16.dp, 28.dp, open.coerceIn(0f, 1f))),
+                shape = RoundedCornerShape(androidx.compose.ui.unit.lerp(16.dp, 28.dp, open.coerceIn(0f, 1f))),
                 color = bg, contentColor = fg,
                 shadowElevation = 6.dp,
                 interactionSource = interaction,
                 modifier = if (e) Modifier.pressScale(interaction, 0.92f) else Modifier,
             ) {
-                Row(Modifier.height(if (e) 64.dp else 56.dp).padding(horizontal = if (e) 10.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // Toggle FAB: "+" becomes × halfway, shrinking 24 → 20 dp. Expressive: the plus sits in a shape
-                    val down by interaction.collectIsPressedAsState()
-                    if (e) app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.Cookie9, colors.onPrimary, down, size = 44.dp) { Icon(Icons.Outlined.Add, tr("New design", "Новый дизайн"), Modifier.size(26.dp), tint = colors.primary) }
-                    else Icon(
+                Row(Modifier.height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Toggle FAB: "+" becomes × halfway, shrinking 24 → 20 dp
+                    Icon(
                         if (open > 0.5f) Icons.Outlined.Close else Icons.Outlined.Add, tr("New design", "Новый дизайн"),
                         Modifier.size(androidx.compose.ui.unit.lerp(24.dp, 20.dp, open.coerceIn(0f, 1f))),
                     )
@@ -1403,8 +1291,8 @@ private fun HomeFab(
                         exit = androidx.compose.animation.shrinkHorizontally(fold, shrinkTowards = Alignment.Start) + fadeOut(androidx.compose.animation.core.tween(90)),
                     ) {
                         Text(
-                            tr("New design", "Новый дизайн"), style = if (e) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
-                            modifier = Modifier.padding(start = 12.dp, end = if (e) 12.dp else 4.dp),
+                            tr("New design", "Новый дизайн"), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
+                            modifier = Modifier.padding(start = 12.dp, end = 4.dp),
                         )
                     }
                 }

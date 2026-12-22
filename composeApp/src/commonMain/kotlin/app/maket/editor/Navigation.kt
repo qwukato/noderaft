@@ -2,7 +2,6 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
-import androidx.compose.material.icons.outlined.Add
 import app.maket.ui.components.onRightClick
 import androidx.compose.material.icons.outlined.UploadFile
 import app.maket.model.title
@@ -194,10 +193,11 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow, halfFraction = 0.6f) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             // M3: a title-large heading 8 dp in from the list; Expressive: the emphasized headline
-            if (e) app.maket.ui.components.SheetHeading(
-                tr("Add", "Добавить"), androidx.compose.material.icons.Icons.Outlined.Add, Modifier.padding(top = 4.dp),
-                line = tr("Parts, pictures, screens and mockups", "Детали, картинки, экраны и рамки"), side = 8.dp, bottom = 16.dp,
-            ) else Text(tr("Add", "Добавить"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+            Text(
+                tr("Add", "Добавить"),
+                style = if (e) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(start = if (e) 8.dp else 0.dp, top = 4.dp, bottom = if (e) 16.dp else 8.dp),
+            )
             // Libraries. Material 3: a grouped list. Expressive: four cards, two by two — each a tonal icon
             // container over its name and a short line, the most used things first and largest on the sheet
             if (false) {

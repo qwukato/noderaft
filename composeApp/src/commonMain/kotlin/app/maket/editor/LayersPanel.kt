@@ -177,7 +177,7 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
     val colors = MaterialTheme.colorScheme
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Layers", "Слои"), style = if (app.maket.ui.theme.isExpressive) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text(tr("Layers", "Слои"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             // Figma-like multi-select: a mode where every tap adds or removes a layer.
             // While it's on, Undo joins "Done" as one connected pair.
             val on = state.multiSelect
@@ -260,21 +260,7 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
                             color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, maxLines = 1,
                         )
                     }
-                    DropdownMenu(expanded = pageMenu == p.id, onDismissRequest = { pageMenu = null }, shape = RoundedCornerShape(20.dp), containerColor = colors.surfaceContainerHigh, segmented = true) {
-                        if (app.maket.ui.theme.isExpressive) {
-                            Column(Modifier.width(264.dp)) {
-                                fun act(a: () -> Unit): () -> Unit = { app.maket.ui.Haptics.play(app.maket.ui.Haptic.CLICK); pageMenu = null; a() }
-                                app.maket.ui.components.MenuGroup(first = true, last = state.document.pages.size <= 1) {
-                                    app.maket.ui.components.ShapedRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), avatar = 40.dp, minHeight = 52.dp, tone = app.maket.ui.components.toneOf(1), onClick = act { renamingPage = p.id })
-                                    app.maket.ui.components.ShapedRow(Icons.Outlined.ContentCopy, tr("Duplicate", "Дублировать"), avatar = 40.dp, minHeight = 52.dp, shape = app.maket.ui.components.UiShapes.Cookie4, tone = app.maket.ui.components.toneOf(0), onClick = act { state.duplicatePage(p.id) })
-                                    app.maket.ui.components.ShapedRow(Icons.Outlined.Contrast, tr("Variations", "Вариации"), tr("Dark theme, other sizes", "Тёмная тема, размеры"), avatar = 40.dp, minHeight = 52.dp, shape = app.maket.ui.components.UiShapes.Flower, tone = app.maket.ui.components.toneOf(2), onClick = act { if (p.id != state.pageId) state.selectPage(p.id); state.variationsOpen = true })
-                                }
-                                if (state.document.pages.size > 1) app.maket.ui.components.MenuGroup(first = false, last = true) {
-                                    app.maket.ui.components.ShapedRow(Icons.Outlined.Delete, tr("Delete", "Удалить"), avatar = 40.dp, minHeight = 52.dp, shape = app.maket.ui.components.UiShapes.Burst, danger = true, onClick = act { deletingPage = p.id })
-                                }
-                            }
-                            return@DropdownMenu
-                        }
+                    DropdownMenu(expanded = pageMenu == p.id, onDismissRequest = { pageMenu = null }, shape = RoundedCornerShape(20.dp), containerColor = colors.surfaceContainerHigh) {
                         MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = { pageMenu = null; renamingPage = p.id })
                         MenuRow(Icons.Outlined.ContentCopy, tr("Duplicate", "Дублировать"), onClick = { pageMenu = null; state.duplicatePage(p.id) })
                         MenuRow(Icons.Outlined.Contrast, tr("Variations…", "Вариации…"), onClick = { pageMenu = null; if (p.id != state.pageId) state.selectPage(p.id); state.variationsOpen = true })
@@ -310,13 +296,7 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
             }
             if (query.isNotEmpty()) app.maket.ui.components.Tip(tr("Clear", "Очистить")) { IconButton(onClick = { query = "" }, modifier = Modifier.size(32.dp)) { Icon(Icons.Outlined.Close, tr("Clear", "Очистить"), Modifier.size(18.dp)) } }
         }
-        if (rows.isEmpty() && app.maket.ui.theme.isExpressive) app.maket.ui.components.EmptyState(
-            if (query.isNotBlank()) Icons.Outlined.Search else MaketIcons.Layers,
-            if (query.isNotBlank()) tr("Nothing found", "Ничего не найдено") else tr("Empty page", "Пустая страница"),
-            if (query.isNotBlank()) tr("No layers match “$query”.", "Нет слоёв с «$query».") else tr("Pick a tool and draw something.", "Выберите инструмент и нарисуйте что-нибудь."),
-            Modifier.padding(top = 24.dp),
-        )
-        else if (rows.isEmpty()) {
+        if (rows.isEmpty()) {
             HintText(
                 if (query.isNotBlank()) tr("No layers match “$query”.", "Нет слоёв с «$query».")
                 else tr("This page is empty. Pick a tool and draw something.", "На странице пока пусто. Выберите инструмент внизу и нарисуйте что-нибудь."),
@@ -742,14 +722,7 @@ private fun LayersList(
                 // Components and instances in Figma's purple
                 val comp = n.isComponent || n.isComponentSet || n.mainId != null
                 val iconTint = if (comp) androidx.compose.ui.graphics.Color(COMPONENT_PURPLE) else if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
-                if (top && app.maket.ui.theme.isExpressive) {
-                    // Screens stand out from what is in them: each in a shape of its own
-                    val k = state.nodes.asSequence().filter { it.parentId == null }.indexOfFirst { it.id == n.id }.coerceAtLeast(0)
-                    val tone = app.maket.ui.components.toneOf(k)
-                    app.maket.ui.components.ShapeAvatar(app.maket.ui.components.shapeOf(k), if (selected) colors.primary else tone.box, dragging, size = 28.dp) {
-                        Icon(n.icon(), null, Modifier.size(15.dp), tint = if (selected) colors.onPrimary else if (comp) iconTint else tone.ink)
-                    }
-                } else if (top) {
+                if (top) {
                     Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(if (selected) colors.onSecondaryContainer.copy(alpha = 0.12f) else colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
                         Icon(n.icon(), null, Modifier.size(16.dp), tint = iconTint)
                     }
@@ -846,38 +819,11 @@ private fun LayerMenu(state: EditorState, n: Node, expanded: Boolean, onDismiss:
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
         containerColor = colors.surfaceContainerHigh,
-        segmented = !isDesktopPlatform,
         offset = androidx.compose.ui.unit.DpOffset(16.dp, 0.dp),
     ) {
         if (isDesktopPlatform) {
             // The same Figma-style menu as on the canvas
             DesktopContextMenu(state, null, 640.dp, onDismiss = onDismiss, onInsertImage = { state.pickImage?.invoke() })
-            return@DropdownMenu
-        }
-        if (app.maket.ui.theme.isExpressive) {
-            Column(Modifier.width(272.dp)) {
-                val t0 = app.maket.ui.components.toneOf(0); val t1 = app.maket.ui.components.toneOf(1); val t2 = app.maket.ui.components.toneOf(2)
-                app.maket.ui.components.MenuGroup(first = true, last = false) {
-                    app.maket.ui.components.ActionTiles(listOf(
-                        app.maket.ui.components.ActionTile(androidx.compose.material.icons.Icons.Outlined.Edit, tr("Rename", "Переименовать"), t1, onClick = act { state.renamingId = n.id }),
-                        app.maket.ui.components.ActionTile(androidx.compose.material.icons.Icons.Outlined.ContentCopy, tr("Duplicate", "Дублировать"), t0, onClick = only { state.duplicate() }),
-                        app.maket.ui.components.ActionTile(
-                            if (n.visible) androidx.compose.material.icons.Icons.Outlined.VisibilityOff else androidx.compose.material.icons.Icons.Outlined.Visibility,
-                            if (n.visible) tr("Hide", "Скрыть") else tr("Show", "Показать"), t2, onClick = act { state.toggleVisible(listOf(n.id)) },
-                        ),
-                        app.maket.ui.components.ActionTile(
-                            if (n.locked) androidx.compose.material.icons.Icons.Outlined.LockOpen else androidx.compose.material.icons.Icons.Outlined.Lock,
-                            if (n.locked) tr("Unlock", "Открепить") else tr("Lock", "Закрепить"), t1, onClick = act { state.toggleLocked(listOf(n.id)) },
-                        ),
-                        app.maket.ui.components.ActionTile(androidx.compose.material.icons.Icons.Outlined.Delete, tr("Delete", "Удалить"), app.maket.ui.components.Tone(colors.errorContainer, colors.onErrorContainer), onClick = only { state.deleteSelection() }),
-                    ), Modifier.padding(horizontal = 8.dp, vertical = 4.dp), height = 48.dp)
-                }
-                app.maket.ui.components.MenuGroup(first = false, last = true) {
-                    if (n.type == NodeType.GROUP) app.maket.ui.components.ShapedRow(androidx.compose.material.icons.Icons.Outlined.LayersClear, tr("Ungroup", "Разгруппировать"), avatar = 40.dp, minHeight = 52.dp, shape = app.maket.ui.components.UiShapes.Cookie4, tone = t1, onClick = only { state.ungroup() })
-                    else app.maket.ui.components.ShapedRow(MaketIcons.Group, tr("Group", "Сгруппировать"), avatar = 40.dp, minHeight = 52.dp, shape = app.maket.ui.components.UiShapes.Cookie4, tone = t1, onClick = act { if (n.id !in state.selection) state.selection = setOf(n.id); state.group() })
-                    app.maket.ui.components.ShapedRow(MaketIcons.Size, tr("Show on canvas", "Показать на холсте"), avatar = 40.dp, minHeight = 52.dp, shape = app.maket.ui.components.UiShapes.Cookie12, tone = t0, onClick = only { state.zoomToSelection() })
-                }
-            }
             return@DropdownMenu
         }
         Column(Modifier.width(248.dp)) {

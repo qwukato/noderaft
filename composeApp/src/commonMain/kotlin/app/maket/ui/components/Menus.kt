@@ -321,9 +321,14 @@ fun DialogCard(
             if (icon != null) {
                 if (app.maket.ui.theme.isExpressive) {
                     // Expressive: the hero icon in a 56 dp container of its colour role (error for destructive)
-                    // (a shape that rolls into place: a cookie, a sharper burst for something that can't be undone)
                     val err = iconTint == MaterialTheme.colorScheme.error
-                    MarkShape(icon, if (err) UiShapes.Burst else UiShapes.Cookie9, if (err) Tone(MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer) else toneOf(0), 72.dp)
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.size(56.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                            .background(if (err) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Icon(icon, null, tint = if (err) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
                 } else androidx.compose.material3.Icon(icon, null, tint = iconTint)
                 Spacer(Modifier.height(16.dp))
             }

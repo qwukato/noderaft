@@ -63,7 +63,6 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Mouse
 import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SwapHoriz
@@ -581,16 +580,13 @@ private fun StripChip(icon: ImageVector, label: String, accent: Boolean = false,
 private fun SettingsStrip(state: EditorState) {
     val colors = MaterialTheme.colorScheme
     val dev = app.maket.model.PlayDevice.of(state.page.protoDevice)
-    val e = app.maket.ui.theme.isExpressive
-    // Expressive: running it is the panel's hero
-    if (e) app.maket.ui.components.HeroButton(tr("Play", "Запустить"), Icons.Filled.PlayArrow, Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp), height = 56.dp) { Haptics.play(Haptic.CLICK); state.play() }
     // Wraps onto a second line in a narrow panel, so nothing hides off the edge
     androidx.compose.foundation.layout.FlowRow(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (!e) StripChip(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), accent = true, onClick = { state.play() })
+        StripChip(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), accent = true, onClick = { state.play() })
         run {
             val label = when {
                 state.page.protoDevice == app.maket.model.PlayDevice.AUTO -> tr("Automatic device", "Устройство: авто")
@@ -646,7 +642,7 @@ private fun FlowsGroup(state: EditorState, compact: Boolean) {
     ProtoGroup(tr("Flows", "Потоки"), compact) {
         if (flows.isEmpty()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = PH, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                app.maket.ui.components.LeadingShape(colors.secondaryContainer) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
                     Icon(Icons.Outlined.Flag, null, Modifier.size(20.dp), tint = colors.onSecondaryContainer)
                 }
                 Spacer(Modifier.width(12.dp))
@@ -1642,8 +1638,7 @@ fun ProtoCoach(state: EditorState, onDone: () -> Unit, modifier: Modifier = Modi
     Surface(shape = app.maket.ui.theme.floatingCardShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp, modifier = modifier.widthIn(max = 520.dp)) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (app.maket.ui.theme.isExpressive) app.maket.ui.components.MarkShape(Icons.Outlined.TouchApp, app.maket.ui.components.UiShapes.Cookie9, app.maket.ui.components.toneOf(2), 40.dp)
-                else Icon(Icons.Outlined.TouchApp, null, Modifier.size(20.dp), tint = colors.primary)
+                Icon(Icons.Outlined.TouchApp, null, Modifier.size(20.dp), tint = colors.primary)
                 Spacer(Modifier.width(10.dp))
                 Text(tr("Connect screens into an app", "Свяжите экраны в приложение"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 androidx.compose.material3.TextButton(onClick = { Haptics.play(Haptic.CLICK); onDone() }) { Text(tr("Got it", "Понятно")) }

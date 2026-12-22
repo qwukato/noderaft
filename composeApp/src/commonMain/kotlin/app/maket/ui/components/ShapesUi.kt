@@ -72,8 +72,7 @@ object UiShapes {
     /** The Expressive FAB: an 8-lobed cookie. */
     val FabCookie = softCookie(8, 0.12f)
 
-    /** The clover stands on its valleys: lobes to the corners, as in the M3 shape set (and a little larger, or it would look small there). */
-    val Cookie4: Radius = { t -> 1.2f * (1f - 0.3f * (1f + cos(4f * t)) / 2f) }
+    val Cookie4 = cookie(4, 0.3f)      // clover
     val Cookie6 = cookie(6, 0.18f)
     val Cookie9 = cookie(9, 0.12f)
     val Cookie12 = cookie(12, 0.08f)

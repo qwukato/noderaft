@@ -4,7 +4,6 @@ package app.maket.editor
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,46 +21,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.automirrored.outlined.Redo
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.ContentCut
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.LibraryAdd
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.SelectAll
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.TouchApp
-import androidx.compose.material.icons.outlined.ZoomIn
-import androidx.compose.material.icons.outlined.CenterFocusStrong
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material.icons.outlined.Contrast
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Colorize
-import androidx.compose.material.icons.outlined.Flip
-import androidx.compose.material.icons.outlined.VerticalAlignCenter
-import androidx.compose.material.icons.outlined.FormatAlignCenter
-import androidx.compose.material.icons.outlined.CropFree
-import androidx.compose.material.icons.outlined.ViewAgenda
-import androidx.compose.material.icons.outlined.TextFields
-import androidx.compose.material.icons.outlined.Gesture
-import androidx.compose.material.icons.outlined.PanTool
-import androidx.compose.material.icons.outlined.CropSquare
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -232,55 +191,6 @@ internal fun canvasSettingCommands(settings: app.maket.data.AppSettings, change:
     )
 }
 
-/** What a command looks like in the Expressive palette: found by the words of its English name. */
-private fun QuickCommand.icon(): androidx.compose.ui.graphics.vector.ImageVector {
-    val t = " " + tags.lowercase()
-    fun has(vararg w: String) = w.any { t.contains(" $it") }
-    return when {
-        section.isNotEmpty() -> Icons.Outlined.Layers
-        has("undo") -> Icons.AutoMirrored.Outlined.Undo
-        has("redo") -> Icons.AutoMirrored.Outlined.Redo
-        has("setting", "bottom bar", "set up") -> Icons.Outlined.Tune
-        has("style", "colours", "swap fill") -> Icons.Outlined.Palette
-        has("pick color") -> Icons.Outlined.Colorize
-        has("copy") -> Icons.Outlined.ContentCopy
-        has("cut") -> Icons.Outlined.ContentCut
-        has("paste") -> Icons.Outlined.ContentPaste
-        has("duplicate") -> Icons.Outlined.LibraryAdd
-        has("delete") -> Icons.Outlined.Delete
-        has("place image") -> Icons.Outlined.Image
-        has("select") -> Icons.Outlined.SelectAll
-        has("rename", "edit points") -> Icons.Outlined.Edit
-        has("group", "ungroup") -> Icons.Outlined.Group
-        has("auto layout") -> Icons.Outlined.ViewAgenda
-        has("component", "components") -> Icons.Outlined.Widgets
-        has("frame selection", "frame tool", "next frame", "previous frame", "move out") -> Icons.Outlined.CropFree
-        has("export") -> Icons.Outlined.FileDownload
-        has("version") -> Icons.Outlined.History
-        has("play") -> Icons.Outlined.PlayArrow
-        has("interaction", "prototype", "flow", "design mode") -> Icons.Outlined.TouchApp
-        has("connect", "share") -> Icons.Outlined.Link
-        has("zoom to") -> Icons.Outlined.CenterFocusStrong
-        has("zoom") -> Icons.Outlined.ZoomIn
-        has("keyboard") -> Icons.Outlined.Keyboard
-        has("variations") -> Icons.Outlined.Contrast
-        has("developer") -> Icons.Outlined.Code
-        has("show", "hide") -> Icons.Outlined.Visibility
-        has("lock") -> Icons.Outlined.Lock
-        has("flip") -> Icons.Outlined.Flip
-        has("align top", "align bottom", "align vertical") -> Icons.Outlined.VerticalAlignCenter
-        has("align", "tidy") -> Icons.Outlined.FormatAlignCenter
-        has("bring", "send", "layers") -> Icons.Outlined.Layers
-        has("3d") -> Icons.Outlined.ViewInAr
-        has("text") -> Icons.Outlined.TextFields
-        has("pen", "pencil", "line", "arrow", "flatten", "outline") -> Icons.Outlined.Gesture
-        has("hand") -> Icons.Outlined.PanTool
-        has("rectangle", "ellipse", "use as mask", "move tool") -> Icons.Outlined.CropSquare
-        has("properties") -> Icons.Outlined.Settings
-        else -> Icons.Outlined.Bolt
-    }
-}
-
 /** The last commands run from the palette (this session). */
 internal object QuickRecents { var titles: List<String> = emptyList() }
 
@@ -319,13 +229,7 @@ internal fun QuickActionsDialog(state: EditorState, insertImage: () -> Unit, sho
     AnimatedDialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 6.dp, modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
             Column {
-                val e = app.maket.ui.theme.isExpressive
-                // Expressive: the search is a field of its own, results lie under it as cards; Material 3: a search bar with a divider
-                Row(
-                    if (e) Modifier.padding(10.dp).fillMaxWidth().clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 20.dp, vertical = 16.dp)
-                    else Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(12.dp))
                     Box(Modifier.weight(1f)) {
@@ -349,44 +253,11 @@ internal fun QuickActionsDialog(state: EditorState, insertImage: () -> Unit, sho
                         )
                     }
                 }
-                if (!e) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                if (list.isEmpty() && e) {
-                    app.maket.ui.components.EmptyState(Icons.Outlined.Search, tr("Nothing found", "Ничего не найдено"), tr("Try another word, or a layer's name.", "Попробуйте другое слово или имя слоя."), Modifier.padding(top = 8.dp, bottom = 28.dp))
-                } else if (e) {
-                    val colors = MaterialTheme.colorScheme
-                    val recent = if (query.isBlank()) QuickRecents.titles.count { t -> all.any { it.title == t && it.enabled } } else 0
-                    LazyColumn(Modifier.heightIn(max = 460.dp).padding(horizontal = 10.dp), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        itemsIndexed(list) { i, c ->
-                            val on = i == cursor
-                            val top = i == 0 || i == recent; val end = i == list.lastIndex || i == recent - 1
-                            val r by androidx.compose.animation.core.animateDpAsState(if (on) 28.dp else 6.dp, app.maket.ui.Motion.fastSpatial(), label = "qr")
-                            val bg by androidx.compose.animation.animateColorAsState(if (on) colors.primaryContainer else colors.surfaceContainerLow, app.maket.ui.Motion.fastEffects(), label = "qa")
-                            val a = maxOf(r, if (top) 24.dp else 0.dp); val b = maxOf(r, if (end) 24.dp else 0.dp)
-                            val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                            val pressed by source.collectIsPressedAsState()
-                            Row(
-                                Modifier.padding(top = if (i == recent && recent > 0) 8.dp else 0.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = a, topEnd = a, bottomStart = b, bottomEnd = b)).background(bg)
-                                    .clickable(source, androidx.compose.material3.ripple()) { run(c) }.padding(start = 8.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                val tone = app.maket.ui.components.toneOf(i)
-                                app.maket.ui.components.ShapeAvatar(app.maket.ui.components.shapeOf(i), if (on) colors.primary else tone.box, pressed, size = 42.dp) {
-                                    Icon(if (i < recent) Icons.Outlined.History else c.icon(), null, Modifier.size(21.dp), tint = if (on) colors.onPrimary else tone.ink)
-                                }
-                                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                    if (c.section.isNotEmpty()) Text(c.section, style = MaterialTheme.typography.labelSmall, color = colors.primary)
-                                    Text(c.title, style = MaterialTheme.typography.titleSmall, color = if (on) colors.onPrimaryContainer else colors.onSurface)
-                                }
-                                if (c.keys.isNotEmpty() && isDesktopPlatform) Text(
-                                    c.keys, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
-                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(colors.surfaceContainerHighest).padding(horizontal = 8.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
-                    }
-                } else if (list.isEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (list.isEmpty()) {
                     Text(tr("Nothing found", "Ничего не найдено"), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
+                    val e = app.maket.ui.theme.isExpressive
                     val colors = MaterialTheme.colorScheme
                     // Material 3: full-width list rows (the highlighted one tinted); Expressive: pills that
                     // round into place, with the shortcut on a small key cap
