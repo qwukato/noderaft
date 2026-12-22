@@ -126,7 +126,17 @@ internal fun ouiLook(nodes: List<Node>, root: Node, t: IosTouch, press: Float, p
             val cx = clampRubber(pos, cont.x + pad + step / 2f, cont.x + cont.w - pad - step / 2f, 4f)
             // Held, the glass lifts a little; dragged, it runs long like a drop
             val k = 1f + 0.04f * pin
-            nodes.map { if (it.id == sel.id) it.copy(x = cx - it.w * k / 2f, y = it.y + it.h * (1f - k) / 2f, w = it.w * k, h = it.h * k) else it }
+            // How far the finger is ahead: the pill leans out towards it and gets a touch lower; it eases off with the press
+            val run = (t.at.x.coerceIn(cont.x + pad + step / 2f, max(cont.x + pad + step / 2f, cont.x + cont.w - pad - step / 2f)) - cx).coerceIn(-step, step) * pin
+            val long = kotlin.math.abs(run) * 0.3f
+            val h = 1f - 0.08f * (kotlin.math.abs(run) / step.coerceAtLeast(1f))
+            nodes.map {
+                if (it.id != sel.id) it
+                else {
+                    val w = it.w * k + long
+                    it.copy(x = cx - it.w * k / 2f - (if (run < 0f) long else 0f), y = it.y + it.h * (1f - k * h) / 2f, w = w, h = it.h * k * h)
+                }
+            }
         }
         IosKind.SHEET, IosKind.BANNER -> nodes.moveTree(root.id, Offset(0f, pull.y))
         IosKind.PAGES -> nodes

@@ -577,6 +577,13 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
             // A hair past the middle, so slopes from both sides overlap and leave no gap
             limit[i] = min(bevel, lo * 1.03f + 0.12f)
         }
+        // A corner's own point could run the whole ridge, along which its neighbours stop one after another: that only
+        // makes slivers without width. It stops where they do
+        val free = limit.copyOf()
+        for (i in 0 until n) if (ex[prev[i]] * ex[i] + ey[prev[i]] * ey[i] <= crease) {
+            val near = max(free[prev[i]], free[next[i]])
+            if (near < bevel) limit[i] = min(limit[i], near)
+        }
     }
     // Rings: how far inside, and which part of the solid (0 = the face's rounding, 1 = the straight side, 2 = the back's)
     val ringD = ArrayList<Float>(); val ringPart = ArrayList<Int>(); val ringT = ArrayList<Float>()
@@ -764,37 +771,69 @@ internal class SolidView(val node: Node, val s: SolidShape, bleed: Float = 0f) {
     fun sideX(r: Int) = if (r == cap) rimX else x[r]
     fun sideY(r: Int) = if (r == cap) rimY else y[r]
 
-    /** The rounded sides that are seen, as one area (every piece turns the same way, so they add up without seams). */
-    val sides: Path by lazy {
-        val p = Path()
-        for (i in 0 until s.n) {
-            val j = s.next[i]
-            var r = 0
-            while (r < s.rings - 1) {
-                if (!seen[r][i]) { r++; continue }
-                val from = r
-                while (r < s.rings - 1 && seen[r][i]) r++
-                p.moveTo(sideX(from)[j], sideY(from)[j])
-                for (k in from..r) p.lineTo(sideX(k)[i], sideY(k)[i])
-                for (k in r downTo from + 1) p.lineTo(sideX(k)[j], sideY(k)[j])
-                p.close()
-            }
-        }
-        p
-    }
-
-    private fun Path.addRing(r: Int, reverse: Boolean) {
-        for (l in s.starts.indices) {
-            val a = s.starts[l]
-            val e = if (l + 1 < s.starts.size) s.starts[l + 1] else s.n
-            if (!reverse) { moveTo(x[r][a], y[r][a]); for (i in a + 1 until e) lineTo(x[r][i], y[r][i]) }
-            else { moveTo(x[r][e - 1], y[r][e - 1]); for (i in e - 2 downTo a) lineTo(x[r][i], y[r][i]) }
-            close()
-        }
-    }
+    /** The rounded sides that are seen, as one area. */
+    val sides: Path by lazy { border(false) }
 
     /** The whole object's outline on screen. */
-    val silhouette: Path by lazy { Path().apply { if (s.rings > 1) addPath(sides); if (capArea > 0f) addRing(cap, !facing) } }
+    val silhouette: Path by lazy { border(true) }
+
+    /**
+     * The border of everything that is seen. Edges two seen pieces share are left out: drawn or clipped smoothly, each
+     * of them would leave a hairline through which the background shows.
+     */
+    private fun border(withCap: Boolean): Path {
+        val n = s.n; val last = s.rings - 1
+        val face = withCap && capArea > 0f
+        fun px(r: Int, i: Int) = if (withCap) x[r][i] else sideX(r)[i]
+        fun py(r: Int, i: Int) = if (withCap) y[r][i] else sideY(r)[i]
+        // Rings that ran into the middle of the figure lie on each other there: one point
+        val rep = IntArray((last + 1) * n)
+        for (i in 0 until n) for (r in 0..last) {
+            rep[r * n + i] = if (r > 0 && abs(px(r, i) - px(r - 1, i)) + abs(py(r, i) - py(r - 1, i)) < 0.02f) rep[(r - 1) * n + i] else r * n + i
+        }
+        fun nothing(r: Int, i: Int) = !seen[r][i] && rep[r * n + i] == rep[(r + 1) * n + i] && rep[r * n + s.next[i]] == rep[(r + 1) * n + s.next[i]]
+        fun above(r: Int, i: Int): Boolean { var k = r - 1; while (k >= 0 && nothing(k, i)) k--; return if (k < 0) face && facing else seen[k][i] }
+        fun below(r: Int, i: Int): Boolean { var k = r + 1; while (k < last && nothing(k, i)) k++; return if (k >= last) face && !facing else seen[k][i] }
+        // Directed edges by the point they leave from
+        var from = IntArray(256); var to = IntArray(256); var after = IntArray(256); var count = 0
+        val head = IntArray(rep.size) { -1 }
+        fun edge(a0: Int, b0: Int) {
+            val a = rep[a0]; val b = rep[b0]
+            if (a == b) return
+            if (count == from.size) { from = from.copyOf(count * 2); to = to.copyOf(count * 2); after = after.copyOf(count * 2) }
+            from[count] = a; to[count] = b; after[count] = head[a]; head[a] = count++
+        }
+        val prev = IntArray(n).also { for (i in 0 until n) it[s.next[i]] = i }
+        for (r in 0 until last) for (i in 0 until n) {
+            if (!seen[r][i]) continue
+            val j = s.next[i]
+            if (!above(r, i)) edge(r * n + j, r * n + i)
+            if (!seen[r][prev[i]]) edge(r * n + i, (r + 1) * n + i)
+            if (!below(r, i)) edge((r + 1) * n + i, (r + 1) * n + j)
+            if (!seen[r][j]) edge((r + 1) * n + j, r * n + j)
+        }
+        if (face) for (i in 0 until n) {
+            val j = s.next[i]
+            if (facing) { var k = 0; while (k < last && nothing(k, i)) k++; if (k >= last || !seen[k][i]) edge(i, j) }
+            else { var k = last - 1; while (k >= 0 && nothing(k, i)) k--; if (k < 0 || !seen[k][i]) edge(last * n + j, last * n + i) }
+        }
+        val used = BooleanArray(count)
+        val p = Path()
+        for (e in 0 until count) {
+            if (used[e]) continue
+            var k = e
+            p.moveTo(px(from[e] / n, from[e] % n), py(from[e] / n, from[e] % n))
+            while (k >= 0) {
+                used[k] = true
+                val v = to[k]
+                p.lineTo(px(v / n, v % n), py(v / n, v % n))
+                k = head[v]
+                while (k >= 0 && used[k]) k = after[k]
+            }
+            p.close()
+        }
+        return p
+    }
 
     val bounds: Rect by lazy {
         var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE

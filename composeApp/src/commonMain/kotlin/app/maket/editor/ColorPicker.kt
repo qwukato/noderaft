@@ -446,11 +446,22 @@ private object ColorHub { var tab = 0; var mode = 0 }
 private fun HubSwatch(c: Long, current: Long, onClick: () -> Unit) {
     val on = (c and 0xFFFFFF) == (current and 0xFFFFFF)
     val ring by androidx.compose.animation.core.animateDpAsState(if (on) 3.dp else 0.dp, app.maket.ui.Motion.fastSpatial(), label = "hub")
-    Box(
-        Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
-            .clickable { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); onClick() }.padding(ring.coerceAtLeast(0.dp)),
-        contentAlignment = Alignment.Center,
-    ) { ColorSwatch(c.toColor(), size = 36.dp - ring.coerceAtLeast(0.dp) * 2) }
+    val accent = MaterialTheme.colorScheme.primary
+    val line = MaterialTheme.colorScheme.outlineVariant
+    // The chosen one draws in from its ring; every circle has a hairline, so white shows on white
+    Canvas(
+        Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .clickable { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); onClick() },
+    ) {
+        val r = size.minDimension / 2f
+        val w = ring.coerceAtLeast(0.dp).toPx()
+        val inner = r - w * 1.9f
+        val fill = c.toColor()
+        if (fill.alpha < 1f) { drawCircle(Color.White, inner); drawArc(Color(0xFFCFCFCF), 90f, 180f, true, androidx.compose.ui.geometry.Offset(r - inner, r - inner), androidx.compose.ui.geometry.Size(inner * 2f, inner * 2f)) }
+        drawCircle(fill, inner)
+        drawCircle(line, inner - 0.5.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+        if (w > 0.1f) drawCircle(accent, r - w / 2f, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

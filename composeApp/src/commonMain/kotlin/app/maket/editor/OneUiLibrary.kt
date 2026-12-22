@@ -1142,7 +1142,7 @@ val OneUiLibrary: List<LibItem> by lazy {
             OnePart(OneSearch, 68f, 806f),
         )),
         oneScreen("oui-screen-app", "App screen", "Экран приложения", "Header, cards and a glass bar", "Шапка, карточки, стеклянная панель", listOf(
-            OnePart(OneAppBar, 0f, 44f, mapOf("logo" to "true", "title" to "Reminder", "subtitle" to "Three things today", "label" to "Add", "actions" to "0")),
+            OnePart(OneAppBar, 0f, 44f, mapOf("logo" to "true", "title" to "Reminder", "subtitle" to "Two things today", "label" to "Add", "actions" to "0")),
             OnePart(OneMasterSwitch, 10f, 340f, mapOf("label" to "On")),
             OnePart(OneList, 0f, 424f, mapOf("accessory" to "check", "items" to "Buy flowers,Call mum", "details" to "18:00,", "on" to "1,0")),
             OnePart(OneTipCard, 10f, 593f), OnePart(OneTabBar, 0f, 806f),
@@ -1217,7 +1217,7 @@ internal val oneUiRu: Map<String, String> = mapOf(
     "Videos,Favourites,Recent,Locations,Private album,Trash,Settings,Studio" to "Видео,Избранное,Недавние,Места,Личное,Корзина,Настройки,Студия", "Call,Message,Video,Mail,Map,Share" to "Звонок,Сообщение,Видео,Почта,Карта,Отправить",
     "Today,Scheduled,Starred,Places,Done,All" to "Сегодня,По плану,Важные,Места,Готово,Все", "Sound,Auto rotate,Flight mode,Torch" to "Звук,Автоповорот,Авиарежим,Фонарик", "Off" to "Выключено", "Carrier" to "Оператор", "History,Downloads,AI,Add to,Settings" to "История,Загрузки,ИИ,Добавить,Настройки",
     "Desktop,Add-ons,Ad block,Privacy,Dark mode,Find,Text size,Save PDF" to "Версия ПК,Дополнения,Без рекламы,Защита,Тёмный,Найти,Размер,PDF",
-    "Lights" to "Свет", "2 on" to "2 включено", "Contacts" to "Контакты", "Three things today" to "Три дела на сегодня", "Add" to "Добавить", "Drive 1 min (500 m)" to "Ехать 1 мин (500 м)", "Arrival: 8:22" to "Прибытие: 8:22", "Lenina street, 12" to "улица Ленина, 12", "End trip" to "Завершить",
+    "Lights" to "Свет", "2 on" to "2 включено", "Contacts" to "Контакты", "Two things today" to "Два дела на сегодня", "Add" to "Добавить", "Drive 1 min (500 m)" to "Ехать 1 мин (500 м)", "Arrival: 8:22" to "Прибытие: 8:22", "Lenina street, 12" to "улица Ленина, 12", "End trip" to "Завершить",
     "8 min away" to "Через 8 мин", "Arrives 9:45–9:50" to "Приедет в 9:45–9:50", "Text" to "Текст", "Album" to "Альбом", "Note" to "Заметка", "28 Aug" to "28 авг.", "App" to "Приложение", "This page" to "Эта страница", "Calls,Messages,Data" to "Звонки,Сообщения,Данные",
     "Sounds and vibration,Notifications,Display" to "Звуки и вибрация,Уведомления,Дисплей", "Sound mode • Ringtone,Status bar • Do not disturb,Brightness • Dark mode" to "Режим звука • Рингтон,Строка состояния • Не беспокоить,Яркость • Тёмный режим",
     "All,Unread,Family,Work" to "Все,Непрочитанные,Семья,Работа", "Home,Gallery,Favourites" to "Главная,Галерея,Избранное", "Day,Week,Month" to "День,Неделя,Месяц",
