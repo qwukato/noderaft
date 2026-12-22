@@ -422,7 +422,6 @@ fun HomeScreen(
                 }
                 items(rest.size, key = { rest[it].id }) { i -> card(rest[i], false) }
                 }
-                }
             }
         }
 
