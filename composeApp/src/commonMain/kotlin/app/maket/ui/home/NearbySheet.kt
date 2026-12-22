@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.PhoneIphone
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -171,7 +172,7 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
                 Modifier.fillMaxWidth().clip(app.maket.ui.theme.rounded(24.dp)).background(colors.primaryContainer).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val mine = if (app.maket.platform.isDesktopPlatform) Icons.Outlined.Computer else Icons.Outlined.PhoneAndroid
+                val mine = if (app.maket.platform.isDesktopPlatform) Icons.Outlined.Computer else if (app.maket.platform.systemName == "iOS") Icons.Outlined.PhoneIphone else Icons.Outlined.PhoneAndroid
                 if (app.maket.ui.theme.isExpressive) app.maket.ui.components.MarkShape(mine, app.maket.ui.components.UiShapes.Cookie9, app.maket.ui.components.Tone(colors.primary, colors.onPrimary), 52.dp)
                 else Icon(mine, null, tint = colors.onPrimaryContainer)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
+import app.maket.model.putNew
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -362,7 +363,7 @@ private class SvgBuilder(val svg: XmlEl, val docName: String, val newId: () -> S
     var vh = 0f
 
     fun build(): SvgImportResult? {
-        svg.walk { el -> el.attrs["id"]?.let { byId.putIfAbsent(it, el) } }
+        svg.walk { el -> el.attrs["id"]?.let { byId.putNew(it, el) } }
         svg.walk { el -> if (el.tag == "style") parseCss(el.text.toString()) }
         val vb = svg.attrs["viewBox"]?.let { numbers(it) }?.takeIf { it.size == 4 && it[2] > 0f && it[3] > 0f }
         val w = length(svg.attrs["width"]?.takeIf { !it.trim().endsWith("%") }) ?: vb?.get(2) ?: 300f

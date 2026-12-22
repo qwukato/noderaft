@@ -836,6 +836,8 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
             if (u >= -1e-3f && t >= -1e-3f && u + t <= 1.001f) to[yy * f.w + xx] = true
         }
     }
+    // Pieces of the columns that don't lie on the surface (four places each)
+    val bads = Ints()
     for (r in 0 until rings - 1) {
         val part = if (rounded && ringPart[r + 1] == 0) 0 else if (rounded && ringPart[r] == 2 || rounded && ringPart[r + 1] == 2) 1 else 2 + r
         for (i in 0 until n) {
@@ -864,6 +866,12 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
                     if (f3[0] > field.cell && (abs(mz - out[0]) > rise * 0.03f || (nx * out[1] + ny * out[2] + nz * out[3]) / l < 0.985f)) bad = true
                 }
                 if (part == 0 && !bad) { cover(vx.a[pa], vy.a[pa], vx.a[pb], vy.a[pb], vx.a[pc], vy.a[pc]); cover(vx.a[pa], vy.a[pa], vx.a[pc], vy.a[pc], vx.a[pd], vy.a[pd]) }
+            }
+            if (bad && field != null) {
+                bads.add(at.a[a]); bads.add(at.a[b]); bads.add(at.a[c]); bads.add(at.a[d])
+                // The grid replaces it, unless it reaches the outline, where the grid has no room: there it stays, under the rest
+                val shallow = min(min(min(ringD[r], limit[i]), min(ringD[r + 1], limit[i])), min(min(ringD[r], limit[j]), min(ringD[r + 1], limit[j])))
+                if (shallow > field.cell * 1.5f) continue
             }
             quad.add(a); quad.add(b); quad.add(c); quad.add(d); parts.add(part); spare.add(if (bad) 1 else 0)
         }
@@ -901,8 +909,8 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         val open = BooleanArray(w * h)
         for (yy in 1 until h - 1) for (xx in 1 until w - 1) if (!covered[yy * w + xx] && f.node(xx, yy) > f.cell * 0.2f) for (dy in -1..1) for (dx in -1..1) open[(yy + dy) * w + xx + dx] = true
         // A bad piece may be smaller than the grid's step and lie between its points: the grid goes under it as well
-        for (q in 0 until parts.size) if (parts.a[q] == 0 && spare.a[q] == 1) {
-            val a = at.a[quad.a[q * 4]]; val b = at.a[quad.a[q * 4 + 1]]; val c = at.a[quad.a[q * 4 + 2]]; val d = at.a[quad.a[q * 4 + 3]]
+        for (q in 0 until bads.size step 4) {
+            val a = bads.a[q]; val b = bads.a[q + 1]; val c = bads.a[q + 2]; val d = bads.a[q + 3]
             val along = max(hypot(vx.a[b] - vx.a[a], vy.a[b] - vy.a[a]), hypot(vx.a[c] - vx.a[d], vy.a[c] - vy.a[d]))
             val across = max(hypot(vx.a[d] - vx.a[a], vy.a[d] - vy.a[a]), hypot(vx.a[c] - vx.a[b], vy.a[c] - vy.a[b]))
             val ku = ceil(along / f.cell * 1.5f).toInt().coerceIn(1, 200); val kt = ceil(across / f.cell * 1.5f).toInt().coerceIn(1, 200)

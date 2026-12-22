@@ -6,7 +6,7 @@
 
 **Design interfaces on your phone. Finish them on your desktop.**
 
-A free design editor for Android and Windows, in the spirit of Figma, built with Material 3.
+A free design editor for Android, iPhone, Windows and Linux, in the spirit of Figma, built with Material 3.
 
 [![Download](https://img.shields.io/github/v/release/qwukato/noderaft?label=download&color=684DAB&style=for-the-badge)](https://github.com/qwukato/noderaft/releases/latest)
 [![Telegram](https://img.shields.io/badge/telegram-@noderaft-9A82DB?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/noderaft)
@@ -71,8 +71,32 @@ Your designs stay on your device. noderaft needs no account and works offline.
 |---|---|
 | **Android** 8.0 and newer | [`noderaft.apk`](https://github.com/qwukato/noderaft/releases/latest) |
 | **Windows** 10 and newer | [`noderaft-setup.exe`](https://github.com/qwukato/noderaft/releases/latest) |
+| **Linux**, any distribution | [`noderaft-x86_64.AppImage`](https://github.com/qwukato/noderaft/releases/latest), or `.deb`, `.rpm`, `.tar.gz` |
+| **iPhone and iPad**, iOS 15 and newer | [`noderaft.ipa`](https://github.com/qwukato/noderaft/releases/latest) |
 
 Once you have it installed, updates come to you inside the app: look under **Settings → Update**.
+
+<details>
+<summary><b>Linux</b>: which file to take</summary>
+
+- **Debian, Ubuntu, Mint**: `sudo apt install ./noderaft-amd64.deb`
+- **Fedora, openSUSE**: `sudo rpm -U noderaft-x86_64.rpm`
+- **Anything else**: make `noderaft-x86_64.AppImage` executable and run it. Nothing gets installed.
+
+ARM computers have their own files (`arm64`, `aarch64`). The app follows the desktop's dark mode and accent colour (GNOME, KDE).
+
+</details>
+
+<details>
+<summary><b>iPhone</b>: how to install the .ipa</summary>
+
+Noderaft isn’t in the App Store, so the file comes without a signature. A sideloading tool signs it with your own Apple ID:
+[AltStore](https://altstore.io), [SideStore](https://sidestore.io) or [Sideloadly](https://sideloadly.io).
+With a free Apple ID the signature lasts seven days; AltStore and SideStore renew it by themselves.
+
+The first time you open **Phone ⇄ Computer**, allow access to the local network: without it the iPhone can’t see your other devices.
+
+</details>
 
 ## Keyboard
 
@@ -99,10 +123,12 @@ noderaft is one Kotlin codebase built with [Compose Multiplatform](https://www.j
 ./gradlew :composeApp:run                  # run on desktop
 ./gradlew :composeApp:assembleRelease      # Android APK
 ./gradlew :composeApp:packageMsi           # Windows installer
+./gradlew :composeApp:createDistributable && installer/linux/package.sh 1.0.0   # Linux packages
+iosApp/package.sh 1.0.0                    # iPhone .ipa (on a Mac)
 ./gradlew :composeApp:desktopTest          # tests and screenshots
 ```
 
-You need JDK 17 and the Android SDK (API 35).
+You need JDK 17 and the Android SDK (API 35). For the iPhone also a Mac with Xcode 16: open `iosApp/iosApp.xcodeproj`, choose your team and run.
 
 <br>
 

@@ -58,6 +58,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -1327,7 +1328,8 @@ private fun HomeRail(selected: Int, onSelect: (Int) -> Unit, onCreate: () -> Uni
                 }
             }
             if (!open) Text(d.label(), style = MaterialTheme.typography.labelMedium, color = if (on) colors.secondary else colors.onSurfaceVariant,
-                modifier = Modifier.width(56.dp).padding(top = 4.dp, bottom = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
+                // (a word longer than the button hangs over both its sides, as on Google's own rail, instead of being cut)
+                softWrap = false, modifier = Modifier.width(56.dp).padding(top = 4.dp, bottom = 8.dp).wrapContentWidth(Alignment.CenterHorizontally, unbounded = true), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
         }
     }
 }

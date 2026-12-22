@@ -74,6 +74,10 @@ jobs:
             echo "|---|---|"
             echo "| **Android** 8.0+ | \`noderaft.apk\` |"
             echo "| **Windows** 10+ | \`noderaft-setup.exe\` |"
+            echo "| **Linux**, any distribution | \`noderaft-x86_64.AppImage\` (ARM: \`aarch64\`) |"
+            echo "| **Debian, Ubuntu, Mint** | \`noderaft-amd64.deb\` (ARM: \`arm64\`) |"
+            echo "| **Fedora, openSUSE** | \`noderaft-x86_64.rpm\` (ARM: \`aarch64\`) |"
+            echo "| **iPhone, iPad** iOS 15+ | \`noderaft.ipa\`, installed with AltStore, SideStore or Sideloadly |"
           } > release.md
           cat release.md
 
@@ -117,3 +121,70 @@ jobs:
         with:
           tag_name: v${{ needs.android.outputs.version }}
           files: out/noderaft-setup.exe
+
+  linux:
+    name: Linux ${{ matrix.arch }}
+    needs: android
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-latest }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build app image
+        run: |
+          chmod +x gradlew
+          ./gradlew :composeApp:createDistributable "-PappVersion=${{ needs.android.outputs.version }}" --no-daemon
+
+      - name: Pack
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq rpm imagemagick
+          curl -fsSL -o /tmp/appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.arch }}.AppImage"
+          chmod +x /tmp/appimagetool
+          export APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL=/tmp/appimagetool
+          installer/linux/package.sh "${{ needs.android.outputs.version }}"
+
+      - name: Attach to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.android.outputs.version }}
+          files: out/noderaft*
+
+  iphone:
+    name: iPhone .ipa
+    needs: android
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build
+        run: |
+          chmod +x gradlew
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+          iosApp/package.sh "${{ needs.android.outputs.version }}"
+
+      - name: Attach to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.android.outputs.version }}
+          files: out/noderaft.ipa

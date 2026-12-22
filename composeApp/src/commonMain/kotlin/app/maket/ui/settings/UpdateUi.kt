@@ -155,8 +155,8 @@ fun UpdateCard(onOpen: () -> Unit = {}) {
                         val uri = androidx.compose.ui.platform.LocalUriHandler.current
                         val mb = if (u.fileSize > 0) "${(u.fileSize / 1_048_576.0 * 10).toInt() / 10.0} MB" else null
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            app.maket.ui.components.HeroButton(tr("Update", "Обновить"), Icons.Outlined.Download, Modifier.weight(1f), line = mb) { Haptics.play(Haptic.CONFIRM); scope.launch { Updates.install() } }
-                            app.maket.ui.components.HeroTile(Icons.Outlined.OpenInBrowser, tr("On GitHub", "На GitHub")) { runCatching { uri.openUri(u.pageUrl) } }
+                            app.maket.ui.components.HeroButton(updateLabel(u), if (u.fileUrl != null) Icons.Outlined.Download else Icons.Outlined.OpenInBrowser, Modifier.weight(1f), line = mb) { Haptics.play(Haptic.CONFIRM); scope.launch { Updates.install() } }
+                            if (u.fileUrl != null) app.maket.ui.components.HeroTile(Icons.Outlined.OpenInBrowser, tr("On GitHub", "На GitHub")) { runCatching { uri.openUri(u.pageUrl) } }
                         }
                     } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Button(onClick = {
@@ -166,16 +166,19 @@ fun UpdateCard(onOpen: () -> Unit = {}) {
                             Icon(Icons.Outlined.Download, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             val mb = if (u.fileSize > 0) " · ${(u.fileSize / 1_048_576.0 * 10).toInt() / 10.0} MB" else ""
-                            Text(tr("Update", "Обновить") + mb)
+                            Text(updateLabel(u) + mb)
                         }
                         val uri = androidx.compose.ui.platform.LocalUriHandler.current
-                        TextButton(onClick = { runCatching { uri.openUri(u.pageUrl) } }) { Text(tr("On GitHub", "На GitHub")) }
+                        if (u.fileUrl != null) TextButton(onClick = { runCatching { uri.openUri(u.pageUrl) } }) { Text(tr("On GitHub", "На GitHub")) }
                     }
                 }
             }
         }
     }
 }
+
+/** Where the app can't replace itself (iPhone, a copy unpacked by hand) the button says what it does: opens the page. */
+private fun updateLabel(u: app.maket.data.UpdateInfo): String = if (u.fileUrl != null) tr("Update", "Обновить") else tr("Get it on GitHub", "Скачать на GitHub")
 
 /** Home screen strip: "noderaft X is out" — opens Settings; can be closed for this version. */
 @Composable

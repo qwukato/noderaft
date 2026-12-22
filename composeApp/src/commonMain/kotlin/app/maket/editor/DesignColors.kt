@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
+import app.maket.model.putNew
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -136,7 +137,7 @@ object DesignColors {
         for ((k, dv) in d) {
             val lv = l[k] ?: k
             pairs[lv] = dv
-            pairs.putIfAbsent(dv, lv)
+            pairs.putNew(dv, lv)
         }
         app.maket.model.ThemeFlip.pairs = pairs
     }
@@ -154,8 +155,8 @@ fun recolourScheme(nodes: List<Node>, from: Pair<Map<Long, Long>, Map<Long, Long
         val newL = to.first[k] ?: k
         val oldD = from.second[k] ?: M3Dark[k] ?: continue
         val newD = to.second[k] ?: M3Dark[k] ?: continue
-        if (oldL != newL) m.putIfAbsent(oldL, newL)
-        if (oldD != newD) m.putIfAbsent(oldD, newD)
+        if (oldL != newL) m.putNew(oldL, newL)
+        if (oldD != newD) m.putNew(oldD, newD)
     }
     if (m.isEmpty()) return nodes
     fun c(x: Long): Long {
@@ -214,7 +215,7 @@ fun List<Node>.m3Appearance(dark: Boolean, colors: String? = null): List<Node> {
     for (k in M3Dark.keys) {
         val d = darks[k] ?: M3Dark.getValue(k)
         val l = roles[k] ?: k
-        if (dark) { m.putIfAbsent(l, d); m.putIfAbsent(k, d) } else { m.putIfAbsent(d, l); m.putIfAbsent(M3Dark.getValue(k), l) }
+        if (dark) { m.putNew(l, d); m.putNew(k, d) } else { m.putNew(d, l); m.putNew(M3Dark.getValue(k), l) }
     }
     fun c(x: Long): Long {
         val a = x and 0xFF000000L

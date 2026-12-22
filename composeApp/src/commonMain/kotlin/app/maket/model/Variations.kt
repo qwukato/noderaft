@@ -99,7 +99,7 @@ fun Node.retargeted(map: Map<String, String>): Node {
  */
 fun syncFromBase(base: List<Node>, oldBase: Map<String, Node>?, variant: List<Node>, flip: Boolean = false): List<Node> {
     val byTwin = HashMap<String, Node>(variant.size * 2)
-    for (v in variant) v.twin?.let { byTwin.putIfAbsent(it, v) }
+    for (v in variant) v.twin?.let { byTwin.putNew(it, v) }
     val idOf = HashMap<String, String>(base.size * 2)
     for (b in base) idOf[b.id] = byTwin[b.id]?.id ?: newId()
     var same = base.size == variant.size
@@ -177,7 +177,7 @@ fun List<Page>.withVariationsSynced(edited: String, before: List<Page>, modes: L
         val oldV = before.firstOrNull { it.id == e.id }?.nodes?.associateBy { it.id } ?: emptyMap()
         val (nb, nv) = toBase(e.nodes, oldV, base, e.flipped)
         base = nb.withVariables(modes, vars)
-        out.replaceAll { p ->
+        out.eachReplaced { p ->
             when (p.id) {
                 baseId -> p.copy(nodes = base)
                 e.id -> p.copy(nodes = nv)
@@ -185,7 +185,7 @@ fun List<Page>.withVariationsSynced(edited: String, before: List<Page>, modes: L
             }
         }
     }
-    out.replaceAll { p ->
+    out.eachReplaced { p ->
         if (p.variantOf != baseId || p.id == e.id) p
         else {
             val synced = syncFromBase(base, oldBase, p.nodes, p.flipped)
@@ -291,3 +291,9 @@ fun List<Page>.withoutPage(id: String): List<Page> {
 fun List<Page>.unlinked(id: String): List<Page> = map { p ->
     if (p.id == id) p.copy(variantOf = null, nodes = p.nodes.map { if (it.twin == null) it else it.copy(twin = null) }) else p
 }
+
+/** Replaces every item with what [by] makes of it, in place. */
+internal inline fun <T> MutableList<T>.eachReplaced(by: (T) -> T) { for (i in indices) this[i] = by(this[i]) }
+
+/** Adds [value] unless the key has one already (java's putIfAbsent, which only Java has). */
+internal fun <K, V> MutableMap<K, V>.putNew(key: K, value: V) { if (key !in this) this[key] = value }
