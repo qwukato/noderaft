@@ -997,8 +997,9 @@ fun List<Node>.withComponentProps(rootId: String, props: Map<String, String>, fi
     val comp = componentFor(root.libKey) ?: return this
     val ids = setOf(rootId) + descendantIds(rootId)
     val current = filter { it.id in ids }
-    val fresh = pristineBuild(root, comp, props, fit)
-    val before = pristineBuild(root, comp, root.libProps, fit)
+    val worn = wornScheme(root, current, comp, fit)
+    val before = pristineBuild(root, comp, root.libProps, fit, worn)
+    val fresh = pristineBuild(root, comp, props, fit, worn.takeIf { props["_colors"] == root.libProps["_colors"] })
     var merged = mergeOverrides(root, current, before, fresh, fit)
     merged = merged.map {
         if (it.id == rootId) it.copy(
@@ -1014,9 +1015,37 @@ fun List<Node>.withComponentProps(rootId: String, props: Map<String, String>, fi
     return rest
 }
 
+/**
+ * The scheme a component's colours come from when it isn't the file's own (the file got another accent later, and its
+ * layers kept theirs): rebuilt in the file's colours it would come out half old, half new. Null: the file's, or its own.
+ */
+private fun wornScheme(root: Node, current: List<Node>, comp: ParamComponent, fit: (List<Node>) -> List<Node>): Pair<Map<Long, Long>, Map<Long, Long>>? {
+    if (ownKit(comp.id) || !root.libProps["_colors"].isNullOrEmpty()) return null
+    val dark = root.libProps["_dark"] == "true"
+    // Roles of the clean build next to the colours its parts have now
+    val raw = pristineBuild(root, comp, root.libProps - "_dark", fit, emptyMap<Long, Long>() to M3Dark)
+    val legacy by lazy { playKeys(current) { n -> if (n.id == root.id) "root" else null } }
+    val now = HashMap<String, Node>()
+    for (c in current) (if (c.id == root.id) "root" else c.part ?: legacy[c.id])?.let { now[it] = c }
+    val pairs = ArrayList<Pair<Long, Long>>()
+    for (n in raw) {
+        val c = now[if (n.id == root.id) "root" else n.part ?: continue] ?: continue
+        if (n.fills.size == c.fills.size) n.fills.forEachIndexed { i, f -> pairs += (f.color or 0xFF000000L) to (c.fills[i].color or 0xFF000000L) }
+        if (n.strokes.size == c.strokes.size) n.strokes.forEachIndexed { i, s -> pairs += (s.color or 0xFF000000L) to (c.strokes[i].color or 0xFF000000L) }
+    }
+    val roles = pairs.filter { it.first in M3Dark }
+    if (roles.isEmpty()) return null
+    fun hits(m: Pair<Map<Long, Long>, Map<Long, Long>>) = roles.count { (k, v) -> v == (if (dark) m.second[k] ?: M3Dark.getValue(k) else m.first[k] ?: k) }
+    val own = hits(DesignColors.roles to DesignColors.darkRoles)
+    if (own == roles.size) return null
+    val best = DesignColors.knownMaps(DesignColors.docSeeds).maxByOrNull { hits(it) } ?: return null
+    return best.takeIf { hits(it) > own }
+}
+
 /** The component as its settings alone make it, laid out, at [root]'s place, upright, each part named by its key. */
-private fun pristineBuild(root: Node, comp: ParamComponent, props: Map<String, String>, fit: (List<Node>) -> List<Node>): List<Node> {
-    val built = comp.build(Offset(root.x, root.y), props.buildProps(comp)).themed(props["_colors"]).let { if (props["_dark"] == "true") it.m3Appearance(true, props["_colors"]) else it }
+private fun pristineBuild(root: Node, comp: ParamComponent, props: Map<String, String>, fit: (List<Node>) -> List<Node>, scheme: Pair<Map<Long, Long>, Map<Long, Long>>? = null): List<Node> {
+    val maps = scheme ?: DesignColors.mapsOf(props["_colors"])
+    val built = comp.build(Offset(root.x, root.y), props.buildProps(comp)).themed(maps = maps).let { if (props["_dark"] == "true") it.m3Appearance(true, maps = maps) else it }
     if (built.isEmpty()) return built
     val rootNew = built.first { r -> built.none { it.id == r.parentId } }
     var adjusted = built.map {

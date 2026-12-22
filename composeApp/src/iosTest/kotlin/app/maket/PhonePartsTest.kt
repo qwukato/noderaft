@@ -87,10 +87,15 @@ class PhonePartsTest {
     @Test
     fun network() = runBlocking {
         val base = "https://raw.githubusercontent.com/${AppInfo.REPO}/main"
-        assertTrue(assertNotNull(app.maket.platform.httpGetText("$base/NOTICE.md")).contains("Noderaft"))
-        assertTrue(assertNotNull(app.maket.platform.httpGet("$base/composeApp/icons/noderaft.png")).size > 1000)
-        assertNull(app.maket.platform.httpGet("$base/no-such-file"))
-        assertNull(app.maket.platform.httpGetText("not an address"))
+        val text = app.maket.platform.httpGetText("$base/NOTICE.md")
+        val file = app.maket.platform.httpGet("$base/composeApp/icons/noderaft.png")
+        val gone = app.maket.platform.httpGet("$base/no-such-file")
+        val nonsense = app.maket.platform.httpGetText("not an address")
+        println("network: text ${text?.length}, file ${file?.size}, missing ${gone?.size}, nonsense ${nonsense?.length}")
+        assertTrue(text != null && text.contains("Noderaft"), "a text: ${text?.take(60)}")
+        assertTrue(file != null && file.size > 1000, "a file: ${file?.size}")
+        assertNull(gone, "a page that isn't there")
+        assertNull(nonsense, "not an address")
     }
 
     /** Both ends of the Wi-Fi link in one app: a question, an answer, a big file with Russian text, a refusal. */

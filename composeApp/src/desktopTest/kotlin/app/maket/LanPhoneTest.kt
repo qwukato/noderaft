@@ -51,6 +51,8 @@ class LanPhoneTest {
     /** Both ends on this computer: what one device says, the other hears. */
     @Test
     fun self() = runBlocking {
+        // With a phone in the simulator the port here is taken by the phone's own app
+        if (System.getProperty("phone") != null) return@runBlocking
         val big = "Дизайн ".repeat(60_000)
         Lan.start("Test", object : LanHost { override suspend fun handle(cmd: String, body: String?): String? = if (cmd == "ECHO") body else null })
         try {

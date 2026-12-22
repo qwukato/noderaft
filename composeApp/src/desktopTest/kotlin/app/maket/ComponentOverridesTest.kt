@@ -3,6 +3,7 @@
 package app.maket
 
 import androidx.compose.ui.geometry.Offset
+import app.maket.editor.themed
 import app.maket.editor.AllLibrary
 import app.maket.editor.withComponentProps
 import app.maket.editor.withParts
@@ -69,5 +70,24 @@ class ComponentOverridesTest {
         val sec = changed.first { it.name == "Section" }
         val vis = changed.filter { it.parentId == sec.id && it.visible }.sortedBy { it.y }
         for (k in 1 until vis.size) assertEquals(vis[k - 1].y + vis[k - 1].h, vis[k].y, 0.6f)
+    }
+
+    /** A group of buttons made in one accent, the file moved to another: a tap keeps the group in the accent it wears. */
+    @Test
+    fun tapsKeepTheAccentWorn() {
+        val scheme = app.maket.editor.DesignColors
+        try {
+            for ((made, now) in listOf("violet" to "teal", "teal" to "")) {
+                scheme.useDocument(if (made == "violet") "baseline" else made, 0xFF6750A4)
+                val c = app.maket.editor.componentFor("p-button-group")!!
+                val props = c.defaults + mapOf("type" to "connected", "count" to "3", "selected" to "2", "labels" to "A,B,C")
+                val built = c.build(Offset.Zero, props).themed()
+                val rootId = built.first { r -> built.none { it.id == r.parentId } }.id
+                val nodes = built.withParts(rootId).map { if (it.id == rootId) it.copy(libKey = c.id, libProps = props) else it }.normalized()
+                val wanted = nodes.withComponentProps(rootId, props + ("selected" to "3"), fit).map { n -> n.fills.map { it.color } }
+                scheme.useDocument(now, 0xFF6750A4)
+                assertEquals(wanted, nodes.withComponentProps(rootId, props + ("selected" to "3"), fit).map { n -> n.fills.map { it.color } }, "$made, then $now")
+            }
+        } finally { scheme.useDocument("", 0xFF6750A4) }
     }
 }
