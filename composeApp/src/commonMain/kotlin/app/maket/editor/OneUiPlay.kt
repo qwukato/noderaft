@@ -40,6 +40,7 @@ internal fun ouiTouchStart(nodes: List<Node>, root: Node, w: Offset, frame: Stri
     return when (key) {
         "oui-switch" -> t(IosKind.SWITCH, kid("Knob"), if (p["on"] == "true") 1f else 0f)
         "oui-slider" -> t(IosKind.SLIDER, kid("Handle"))
+        "oui-carousel" -> press("Tab")
         "oui-subtabs" -> kid("Selection")?.let { t(IosKind.LENS, it, it.x + it.w / 2f) } ?: t(IosKind.NONE)
         "oui-tabbar" -> {
             val bar = kid("Bar")
@@ -57,7 +58,15 @@ internal fun ouiTouchStart(nodes: List<Node>, root: Node, w: Offset, frame: Stri
         "oui-list" -> at("Row")?.let { t(IosKind.HIGHLIGHT, it) } ?: t(IosKind.NONE)
         "oui-sheet" -> at("Button", "Item")?.let { t(IosKind.DIM, it) } ?: t(IosKind.SHEET, root)
         "oui-notification" -> at("Button", "Expand")?.let { t(IosKind.DIM, it) } ?: t(IosKind.BANNER, root)
-        "oui-button", "oui-icon-button", "oui-checkbox", "oui-master", "oui-nowbar" -> t(IosKind.DIM, root)
+        "oui-button", "oui-icon-button", "oui-checkbox", "oui-master", "oui-tile", "oui-album", "oui-appicon", "oui-note", "oui-widget" -> t(IosKind.DIM, root)
+        "oui-nowbar" -> at("Skip back", "Play", "Skip forward")?.let { t(IosKind.DIM, it) } ?: t(IosKind.DIM, root)
+        "oui-rail" -> press("Menu", "Gear", "Item")
+        "oui-things" -> at("Toggle")?.let { t(IosKind.DIM, it) } ?: t(IosKind.DIM, root)
+        "oui-grid", "oui-bigchips" -> press("Tile")
+        "oui-webmenu" -> press("Tile", "Button")
+        "oui-actionpill", "oui-live", "oui-lowerbar" -> press("Button")
+        "oui-dock" -> press("App", "All apps")
+        "oui-keyboard" -> press("Key", "Space", "Shift", "Delete", "Symbols", "Enter", "Tool")
         "oui-chips" -> press("Chip")
         "oui-appbar" -> press("Back", "Action")
         "oui-bottombar" -> press("Action")
@@ -66,7 +75,7 @@ internal fun ouiTouchStart(nodes: List<Node>, root: Node, w: Offset, frame: Stri
         "oui-tip", "oui-dialog", "oui-toast" -> press("Button", "Close")
         "oui-calendar" -> press("Previous", "Next", "Day")
         "oui-quick" -> press("Tile")
-        "oui-player" -> press("Skip back", "Play", "Skip forward")
+        "oui-player" -> press("Skip back", "Play", "Skip forward", "Shuffle", "Like", "Output button")
         "oui-navigation" -> press("Recents", "Home", "Back")
         else -> t(IosKind.NONE)
     }
@@ -94,7 +103,7 @@ internal fun ouiLook(nodes: List<Node>, root: Node, t: IosTouch, press: Float, p
             val knob = target ?: return nodes
             val c = iosProps(root).oui()
             val inset = (root.h - knob.h) / 2f
-            // The knob stretches to 26 dp while held and slides with the finger
+            // The knob stretches while held and slides with the finger
             val w = knob.w + 4f * pin
             val x = root.x + inset + pos.coerceIn(-0.05f, 1.05f) * (root.w - inset * 2f - w)
             nodes.map {
@@ -112,9 +121,11 @@ internal fun ouiLook(nodes: List<Node>, root: Node, t: IosTouch, press: Float, p
         }
         IosKind.LENS -> {
             val sel = target ?: return nodes
-            val (cont, pad, _) = iosLensTrack(nodes, t) ?: return nodes
-            val cx = clampRubber(pos, cont.x + pad + sel.w / 2f, cont.x + cont.w - pad - sel.w / 2f, 4f)
-            val k = 1f - 0.03f * pin
+            val (cont, pad, count) = iosLensTrack(nodes, t) ?: return nodes
+            val step = (cont.w - pad * 2f) / count
+            val cx = clampRubber(pos, cont.x + pad + step / 2f, cont.x + cont.w - pad - step / 2f, 4f)
+            // Held, the glass lifts a little; dragged, it runs long like a drop
+            val k = 1f + 0.04f * pin
             nodes.map { if (it.id == sel.id) it.copy(x = cx - it.w * k / 2f, y = it.y + it.h * (1f - k) / 2f, w = it.w * k, h = it.h * k) else it }
         }
         IosKind.SHEET, IosKind.BANNER -> nodes.moveTree(root.id, Offset(0f, pull.y))
@@ -144,8 +155,15 @@ internal fun tapOneUi(nodes: List<Node>, root: Node, w: Offset, fit: (List<Node>
     if (p["disabled"] == "true") return eaten
     return when (root.libKey) {
         "oui-switch", "oui-checkbox", "oui-master" -> set(flip("on"))
+        "oui-tile" -> if (p["style"] == "shortcut") still else set(flip("on"))
+        "oui-things" -> at("Toggle")?.let { b ->
+            val i = place(b)
+            set("on" to flipBit(i))
+        } ?: still
+        "oui-rail" -> when (val b = at("Menu", "Item")) { null -> still; else -> if (b.name == "Menu") set(flip("expanded")) else set("selected" to "${place(b) + 1}") }
+        "oui-actionpill" -> if (at("Button") != null) hide() else still
         "oui-slider" -> set("value" to ((w.x - root.x) / root.w.coerceAtLeast(1f) * 100f).coerceIn(0f, 100f).roundToInt().toString())
-        "oui-subtabs", "oui-tabbar" -> {
+        "oui-subtabs", "oui-tabbar", "oui-carousel" -> {
             val tab = at("Tab") ?: return still
             set("selected" to "${place(tab) + 1}")
         }
@@ -182,12 +200,14 @@ internal fun tapOneUi(nodes: List<Node>, root: Node, w: Offset, fit: (List<Node>
         "oui-tip" -> if (at("Close", "Button") != null) hide() else still
         "oui-toast" -> if (at("Button") != null) hide() else still
         "oui-notification" -> when { at("Button") != null -> hide(); at("Expand") != null -> set(flip("expanded")); else -> still }
-        "oui-player" -> when (at("Skip back", "Play", "Skip forward")?.name) {
+        "oui-player" -> when (at("Skip back", "Play", "Skip forward", "Shuffle", "Like")?.name) {
             "Play" -> set(flip("playing"))
+            "Like" -> set(flip("liked"))
+            "Shuffle" -> eaten
             null -> still
             else -> set("value" to "0")
         }
-        "oui-appbar" -> if (at("Back") != null) TapOutcome(nodes, back = true, consumed = true) else still
+        "oui-appbar" -> if (at("Back") != null && p["lead"] != "Menu") TapOutcome(nodes, back = true, consumed = true) else still
         "oui-navigation" -> if (at("Back") != null) TapOutcome(nodes, back = true, consumed = true) else still
         "oui-search", "oui-textfield" ->
             if (at("Clear") != null) TapOutcome(nodes.withComponentProps(root.id, p + ("value" to ""), fit), edit = root.id, consumed = true) else TapOutcome(nodes, edit = root.id, consumed = true)

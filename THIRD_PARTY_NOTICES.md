@@ -61,6 +61,13 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 The glass lens profile and dispersion follow ideas from [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) (Copyright 2025 Kyant, Apache License 2.0). The interactive glass motion in Play mode (press scale on two springs, speed squash, tanh drag offset, finger highlight, the tab bar drop) is adapted from the formulas of its catalog app (LiquidButton, LiquidBottomTabs, LiquidToggle, LiquidSlider, DampedDragAnimation, InteractiveHighlight), rewritten for Noderaft's renderer. License: http://www.apache.org/licenses/LICENSE-2.0
 
+## One UI Design Kit
+
+The sizes, colours and arrangement of the One UI components (`editor/OneUiLibrary.kt`, `editor/OneUiKit.kt`) and the outlines
+of its widget shapes follow the community [One UI Design Kit](https://www.figma.com/community/file/1456035621603784201) 4.0 by
+That Josh Guy, DalgleishGX and @tim_tom_0. Everything was built again from plain layers: none of its files, icons, pictures
+or fonts are included. One UI and Galaxy are trademarks of Samsung Electronics; Noderaft is not affiliated with Samsung.
+
 ## Google: Material 3, Material Symbols, graphics-shapes
 
 - The 35 Material 3 Expressive shapes (`editor/M3ShapeDefs.kt`) are ported from `androidx.compose.material3`

@@ -125,7 +125,7 @@ private val passiveKeys = setOf("p-progress", "p-loading", "divider", "ios-progr
 /** Components that are pressable as a whole (a button, a chip, a card, a field). */
 private val wholeKeys = setOf(
     "p-button", "p-icon-button", "p-fab", "p-chip", "p-card", "p-checkbox", "p-switch", "p-text-field",
-    "search", "tf-error", "banner", "ios-button", "ios-toggle", "ios-notification", "oui-button", "oui-icon-button", "oui-switch", "oui-checkbox", "oui-master", "oui-nowbar",
+    "search", "tf-error", "banner", "ios-button", "ios-toggle", "ios-notification", "oui-button", "oui-icon-button", "oui-switch", "oui-checkbox", "oui-master", "oui-tile", "oui-album", "oui-appicon", "oui-note", "oui-widget",
 )
 
 private val M3_TEXT_BUTTON_NAMES = setOf("Action", "Confirm", "Cancel", "Undo", "Button")

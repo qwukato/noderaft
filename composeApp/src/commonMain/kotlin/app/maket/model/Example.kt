@@ -352,7 +352,7 @@ object Example {
         m.part("ios-toggle", k.x + 216f, k.y + 150f, k.id)
         m.part("oui-switch", k.x + 312f, k.y + 150f, k.id)
         m.part("oui-slider", k.x + 28f, k.y + 222f, k.id, mapOf("width" to "356", "value" to "60"))
-        m.part("oui-tabbar", k.x + 8f, k.y + 300f, k.id, mapOf("width" to "396", "items" to tr("Home,Gallery,Favourites", "Главная,Галерея,Избранное")))
+        m.part("oui-tabbar", k.x + 8f, k.y + 300f, k.id, mapOf("width" to "396", "icon1" to "Home", "icon2" to "Photo", "icon3" to "Favorite", "items" to tr("Home,Gallery,Favourites", "Главная,Галерея,Избранное")))
         // File colours
         val c = tile(5, tr("One palette", "Одна палитра"), tr("Library → Colours: pick another base, then All", "Библиотека → Цвета: выберите другую основу, затем «Всё»"), Fill(LOW), INK, SOFT)
         listOf("cookie-12" to VIOLET, "clover-4" to 0xFF625B71, "sunny" to PLUM, "pentagon" to LILAC, "puffy" to MIST, "flower" to ROSE).forEachIndexed { i, (k0, col) ->

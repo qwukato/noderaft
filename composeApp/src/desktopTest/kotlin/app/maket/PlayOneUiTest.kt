@@ -67,10 +67,10 @@ class PlayOneUiTest {
         } finally { scene.close() }
     }
 
-    private fun sheet(name: String, dark: Boolean, items: List<LibItem>) = picture(name, 1360, 1500, 1f) { fit ->
-        val bg = Node("bg", NodeType.FRAME, "Bg", null, 0f, 0f, 1360f, 1500f, fills = listOf(Fill(if (dark) 0xFF010102 else 0xFFF2F2F6)))
+    private fun sheet(name: String, dark: Boolean, items: List<LibItem>) = picture(name, 1820, 1800, 1f) { fit ->
+        val bg = Node("bg", NodeType.FRAME, "Bg", null, 0f, 0f, 1820f, 1800f, fills = if (dark) listOf(Fill(0xFF010102)) else listOf(Fill(0xFFF1F1F3)))
         val all = mutableListOf(bg)
-        val ys = floatArrayOf(20f, 20f, 20f)
+        val ys = floatArrayOf(20f, 20f, 20f, 20f)
         items.filter { !it.key.startsWith("oui-screen") }.forEach { item ->
             val c = ys.indices.minByOrNull { ys[it] }!!
             val built = fit(place(item, 20f + c * 446f, ys[c], "bg", mapOf("appearance" to if (dark) "dark" else "light"))).normalized()
@@ -83,7 +83,7 @@ class PlayOneUiTest {
     @Test
     fun oneUiLooks() {
         I18n.language = AppLanguage.EN
-        val half = OneUiLibrary.size / 2
+        val half = OneUiLibrary.indexOfFirst { it.key == "oui-list" }
         sheet("oneui_light_1", false, OneUiLibrary.take(half)); sheet("oneui_light_2", false, OneUiLibrary.drop(half))
         sheet("oneui_dark_1", true, OneUiLibrary.take(half)); sheet("oneui_dark_2", true, OneUiLibrary.drop(half))
         I18n.language = AppLanguage.RU
@@ -91,9 +91,26 @@ class PlayOneUiTest {
     }
 
     @Test
+    fun oneUiGlass() {
+        I18n.language = AppLanguage.EN
+        for (dark in listOf(false, true)) picture(if (dark) "oneui_glass_dark" else "oneui_glass_light", 1300, 1000, 1f) { fit ->
+            val all = mutableListOf(Node("bg", NodeType.FRAME, "Bg", null, 0f, 0f, 1300f, 1000f, clip = true, fills = listOf(Fill(0xFFE8DDEA))))
+            listOf(0xFFF0699B, 0xFF8C7CF0, 0xFF5FC8E8, 0xFFF4A3B8, 0xFF7A3E9A, 0xFFF07C8C).forEachIndexed { i, c -> all += Node("o$i", NodeType.ELLIPSE, "o", "bg", -100f + i * 230f, (i % 3) * 300f - 60f, 420f, 420f, fills = listOf(Fill(c))) }
+            var i = 0
+            val ys = floatArrayOf(20f, 20f, 20f)
+            listOf("oui-tabbar", "oui-tabbar-icons", "oui-bottombar", "oui-topnav", "oui-icon-btn", "oui-dialog", "oui-menu", "oui-menu-select", "oui-gallery-menu", "oui-webmenu", "oui-tile", "oui-quick", "oui-notification", "oui-player", "oui-appbar-over").forEach { k ->
+                val c = ys.indices.minByOrNull { ys[it] }!!
+                val b = fit(place(item(k), 10f + c * 430f, ys[c], "bg", mapOf("appearance" to if (dark) "dark" else "light"))).normalized()
+                all += b; ys[c] = b.maxOf { it.y + it.h } + 24f; i++
+            }
+            all
+        }
+    }
+    private fun item(k: String) = OneUiLibrary.first { it.key == k }
+
+    @Test
     fun oneUiScreens() {
         I18n.language = AppLanguage.EN
-        fun item(k: String) = OneUiLibrary.first { it.key == k }
         picture("oneui_screens", 1320, 900, 2f) { fit ->
             fun phone(i: Int, vararg parts: Triple<String, Offset, Map<String, String>>): List<Node> {
                 val x = 10f + i * 440f
@@ -101,12 +118,12 @@ class PlayOneUiTest {
                 return listOf(f) + parts.flatMap { (k, o, p) -> place(item(k), x + o.x, 4f + o.y, f.id, p) }
             }
             fit(
-                phone(0, Triple("oui-status-bar", Offset(0f, 0f), emptyMap()), Triple("oui-appbar", Offset(0f, 36f), emptyMap()), Triple("oui-list", Offset(0f, 310f), emptyMap()), Triple("oui-list-switch", Offset(0f, 614f), emptyMap()),
+                phone(0, Triple("oui-status-bar", Offset(0f, 0f), emptyMap()), Triple("oui-appbar", Offset(0f, 36f), emptyMap()), Triple("oui-list-settings", Offset(0f, 290f), emptyMap()), Triple("oui-list-arrow", Offset(0f, 650f), emptyMap()),
                     Triple("oui-tabbar", Offset(0f, 804f), emptyMap()), Triple("oui-navigation", Offset(0f, 868f), emptyMap())) +
-                    phone(1, Triple("oui-status-bar", Offset(0f, 0f), emptyMap()), Triple("oui-appbar-small", Offset(0f, 36f), emptyMap()), Triple("oui-master", Offset(10f, 110f), emptyMap()), Triple("oui-list-radio", Offset(0f, 184f), emptyMap()),
+                    phone(1, Triple("oui-status-bar", Offset(0f, 0f), emptyMap()), Triple("oui-appbar-small", Offset(0f, 36f), emptyMap()), Triple("oui-master", Offset(10f, 110f), emptyMap()), Triple("oui-list-radio", Offset(0f, 194f), emptyMap()),
                         Triple("oui-calendar", Offset(12f, 384f), emptyMap()), Triple("oui-search", Offset(16f, 800f), emptyMap()), Triple("oui-navigation", Offset(0f, 868f), emptyMap())) +
-                    phone(2, Triple("oui-status-bar", Offset(0f, 0f), emptyMap()), Triple("oui-quick", Offset(10f, 44f), emptyMap()), Triple("oui-slider-thick", Offset(10f, 272f), mapOf("width" to "392")), Triple("oui-player", Offset(10f, 340f), emptyMap()),
-                        Triple("oui-notification", Offset(10f, 526f), emptyMap()), Triple("oui-dialog", Offset(12f, 680f), emptyMap()), Triple("oui-navigation", Offset(0f, 868f), emptyMap()))
+                    phone(2, Triple("oui-status-bar", Offset(0f, 0f), emptyMap()), Triple("oui-quick", Offset(19f, 60f), emptyMap()), Triple("oui-slider-thick", Offset(19f, 252f), emptyMap()), Triple("oui-player", Offset(19f, 350f), emptyMap()),
+                        Triple("oui-notification", Offset(10f, 526f), emptyMap()), Triple("oui-dialog", Offset(20f, 680f), emptyMap()), Triple("oui-navigation", Offset(0f, 868f), emptyMap()))
             ).normalized()
         }
     }
@@ -116,8 +133,8 @@ class PlayOneUiTest {
         for (ru in listOf(false, true)) {
             I18n.language = if (ru) AppLanguage.RU else AppLanguage.EN
             try {
-                picture(if (ru) "oneui_ready_ru" else "oneui_ready", 1310, 912, 1.5f) { fit ->
-                    fit(listOf("oui-screen-settings", "oui-screen-panel", "oui-screen-app").flatMapIndexed { i, k -> OneUiLibrary.first { it.key == k }.build(Offset(10f + i * 436f, 10f)) }).normalized()
+                picture(if (ru) "oneui_ready_ru" else "oneui_ready", 2180, 913, 1.2f) { fit ->
+                    fit(listOf("oui-screen-settings", "oui-screen-app", "oui-screen-panel", "oui-screen-noti", "oui-screen-lock").flatMapIndexed { i, k -> OneUiLibrary.first { it.key == k }.build(Offset(10f + i * 436f, 10f)) }).normalized()
                 }
             } finally { I18n.language = AppLanguage.EN }
         }
@@ -154,12 +171,12 @@ class PlayOneUiTest {
         check("oui-stepper", "value", "10", "Plus", more = mapOf("value" to "10"))
         check("oui-chips", "on", "0,0,1,0", "Chip", 2)
         check("oui-chips", "on", "1,0,1,0", "Chip", 2, mapOf("multi" to "true"))
-        check("oui-tabbar", "selected", "3", "Tab", 2); check("oui-tabbar-text", "selected", "2", "Tab", 1); check("oui-subtabs", "selected", "2", "Tab", 1)
-        check("oui-list-switch", "on", "1,1,1,0,0,0,0,0", "Row", 1); check("oui-list-radio", "selected", "3", "Row", 2); check("oui-list-check", "on", "0,0,1,0,0,0,0,0", "Row", 0)
+        check("oui-tabbar", "selected", "3", "Tab", 2); check("oui-tabbar-text", "selected", "2", "Tab", 1); check("oui-subtabs", "selected", "2", "Tab", 1); check("oui-topnav", "selected", "4", "Tab", 3)
+        check("oui-list", "on", "1,1,1,0,0,0,0,0", "Row", 1); check("oui-rail", "expanded", "false", "Menu"); check("oui-rail", "selected", "2", "Item", 1); check("oui-tile", "on", "false"); check("oui-carousel", "selected", "4", "Tab", 3); check("oui-things", "on", "1,1,1", "Toggle", 1); check("oui-list-radio", "selected", "3", "Row", 2); check("oui-list-check", "on", "0,0,1,0,0,0,0,0", "Row", 0)
         check("oui-quick", "on", "1,1,0,1,0,1,1,0", "Tile", 5)
         check("oui-dropdown", "open", "true", "Field"); check("oui-dropdown", "selected", "2", "Item", 1, mapOf("open" to "true"))
         check("oui-calendar", "month", "1", "Next"); check("oui-calendar", "year", "2027", "Next"); check("oui-calendar", "day", "9", "Day", 8)
-        check("oui-player", "playing", "false", "Play"); check("oui-notification", "expanded", "false", "Expand"); check("oui-pages", "selected", "3")
+        check("oui-player", "playing", "false", "Play"); check("oui-notification", "expanded", "true", "Expand"); check("oui-pages", "selected", "3")
         for ((k, part) in listOf("oui-dialog" to "Button", "oui-sheet" to "Item", "oui-menu" to "Item", "oui-tip" to "Close", "oui-snackbar" to "Button")) {
             val (_, after, id) = tap(k, part)
             assertTrue(!after.first { it.id == id }.visible, "$k stays open")

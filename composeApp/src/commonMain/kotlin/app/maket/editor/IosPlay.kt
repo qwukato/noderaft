@@ -214,8 +214,8 @@ internal fun iosLensTrack(nodes: List<Node>, t: IosTouch): Triple<Node, Float, I
     val root = nodes.firstOrNull { it.id == t.root } ?: return null
     val p = iosProps(root)
     return when (t.key) {
-        "oui-subtabs" -> Triple(root, 4f, nodes.count { it.parentId == root.id && it.name == "Tab" }.coerceAtLeast(1))
-        "oui-tabbar" -> childNamed(nodes, root.id, "Bar")?.let { b -> Triple(b, 4f, nodes.count { it.parentId == b.id && it.name == "Tab" }.coerceAtLeast(1)) }
+        "oui-subtabs" -> Triple(root, when (p["style"]) { "inset" -> 4f; "block" -> 3f; else -> 0f }, nodes.count { it.parentId == root.id && it.name == "Tab" }.coerceAtLeast(1))
+        "oui-tabbar" -> childNamed(nodes, root.id, "Bar")?.let { b -> Triple(b, if (p["content"] == "icon") 6f else 8f, nodes.count { it.parentId == b.id && it.name == "Tab" }.coerceAtLeast(1)) }
         "ios-segmented" -> Triple(root, 2f, p["items"].orEmpty().split(',').count { it.isNotBlank() }.coerceIn(1, 6))
         "ios-tabbar" -> childNamed(nodes, root.id, "Bar")?.let { Triple(it, 4f, p.pInt("count", 4).coerceIn(2, 5)) }
         else -> null

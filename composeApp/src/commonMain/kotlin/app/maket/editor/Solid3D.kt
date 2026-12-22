@@ -221,7 +221,8 @@ private fun Path.polylines(cx: Float, cy: Float, rot: Float): List<Pts> {
                 val a0 = kotlin.math.atan2(q[3] - q[1], q[2] - q[0]); val a1 = kotlin.math.atan2(q[5] - q[3], q[4] - q[2])
                 var turn = abs(a1 - a0); if (turn > PI.toFloat()) turn = 2f * PI.toFloat() - turn
                 val steps = ceil(turn / 0.13f).toInt().coerceIn(2, 40)
-                val wt = s.weight
+                // Circular arcs come with the cosine of half their turn; a platform that loses it gives 1
+                val wt = if (abs(s.weight - 1f) < 0.001f || s.weight <= 0f) cos(turn / 2f) else s.weight
                 val x0 = q[0]; val y0 = q[1]; val x1 = q[2]; val y1 = q[3]; val x2 = q[4]; val y2 = q[5]
                 for (k in 1..steps) {
                     val u = k / steps.toFloat(); val v = 1f - u
@@ -412,6 +413,36 @@ private fun rasterOf(flat: Node, tree: Map<String?, List<Node>>, env: RenderEnv,
     return Raster(px, w, h, b.left - c.x, b.top - c.y, k)
 }
 
+/** Whole ellipses, rings and rounded rectangles straight from their geometry: exact on every platform. */
+private fun Node.roundLoops(): List<Pts>? {
+    val c = center()
+    fun Pts.put(x: Float, y: Float) { val p = rotatePoint(Offset(x, y), c, rotation); add(p.x - c.x, p.y - c.y) }
+    return when {
+        type == NodeType.ELLIPSE && arcSweep >= 359.9f -> {
+            fun oval(k: Float) = Pts().also { p ->
+                val n = (max(w, h) * k).let { ceil(sqrt(it) * 6f).toInt().coerceIn(28, 96) }
+                for (i in 0 until n) { val a = i * 2f * PI.toFloat() / n; p.put(c.x + cos(a) * w * k / 2f, c.y + sin(a) * h * k / 2f) }
+            }
+            if (arcRatio > 0.001f) listOf(oval(1f), oval(arcRatio)) else listOf(oval(1f))
+        }
+        (type == NodeType.RECT || type == NodeType.FRAME || type == NodeType.IMAGE) && cornerSmoothing <= 0f -> {
+            val lim = min(w, h) / 2f
+            val p = Pts()
+            val at = arrayOf(Offset(x, y), Offset(x + w, y), Offset(x + w, y + h), Offset(x, y + h))
+            for (i in 0..3) {
+                val r = radiusAt(i).coerceIn(0f, lim)
+                if (r < 0.05f) { p.put(at[i].x, at[i].y); continue }
+                val ox = at[i].x + if (i == 0 || i == 3) r else -r
+                val oy = at[i].y + if (i < 2) r else -r
+                val n = ceil(sqrt(r) * 1.8f).toInt().coerceIn(4, 20)
+                for (q in 0..n) { val a = (180f + i * 90f + 90f * q / n) * PI.toFloat() / 180f; p.put(ox + cos(a) * r, oy + sin(a) * r) }
+            }
+            listOf(p)
+        }
+        else -> null
+    }
+}
+
 private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, env: RenderEnv): SolidShape? {
     val c = flat.center()
     val depth = node.depth.coerceIn(0f, 2000f)
@@ -453,7 +484,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
     if (exact) {
         val path = flat.outline()
         val evenOdd = path.fillType == PathFillType.EvenOdd
-        loops = path.polylines(c.x, c.y, flat.rotation).map { it.simplified(0.04f) }.filter { it.size >= 3 && abs(it.area()) > 0.5f }
+        loops = (flat.roundLoops() ?: path.polylines(c.x, c.y, flat.rotation)).map { it.simplified(0.04f) }.filter { it.size >= 3 && abs(it.area()) > 0.5f }
         // Inside on the right: outer contours clockwise, holes the other way
         loops = loops.mapIndexed { i, l ->
             var inside = 0
@@ -601,7 +632,8 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         var o = 1f; var u = 0f
         if (part != 1) { val a = rise * up; val b = bevel * co; val l = max(1e-5f, hypot(a, b)); o = a / l; u = b / l * (if (part == 0) 1f else -1f) }
         val creased = nsx[i] != nex[prev[i]] || nsy[i] != ney[prev[i]]
-        val soft = part != 1 && d > 0.05f && (creased || d > limit[i] - melt * 3f)
+        // A dome that comes to its top level needs no help; only slopes that are cut short meet at an angle
+        val soft = part != 1 && d > 0.05f && (creased || limit[i] < bevel * 0.97f && d > limit[i] - melt * 3f)
         if (soft) slope(x, y, d)
         val p3 = i * 3; val e3 = prev[i] * 3
         fun put(to: FloatArray, at: Int, gx: Float, gy: Float) {
