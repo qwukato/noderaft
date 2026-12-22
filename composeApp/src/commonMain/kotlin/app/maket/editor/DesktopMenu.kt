@@ -61,7 +61,7 @@ internal fun DesktopContextMenu(state: EditorState, at: Offset?, maxHeight: Dp, 
     var open by remember { mutableStateOf<String?>(null) }
     fun act(a: () -> Unit): () -> Unit = { onDismiss(); a() }
     Column(
-        Modifier.width(280.dp).heightIn(max = maxHeight).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+        Modifier.width(280.dp).heightIn(max = maxHeight).verticalScroll(rememberScrollState()),
     ) {
         if (frozen == null) {
             Item(tr("Paste here", "Вставить сюда"), "Ctrl+V", onClick = act { if (at != null) state.pasteAt(at) else state.paste() })

@@ -133,6 +133,8 @@ fun DropdownMenu(
     offset: DpOffset = DpOffset(0.dp, 0.dp),
     shape: Shape = MaterialTheme.shapes.large,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    /** Expressive only: the menu has no container of its own, its [MenuGroup]s are separate cards 2 dp apart. */
+    segmented: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Grows from the anchor and fades in (scale + fade, as before), but driven by one value read only in the draw
@@ -166,10 +168,12 @@ fun DropdownMenu(
         // Material 3: the menu container is extra-small (4 dp corners) on surface container, level-2 shadow;
         // Expressive keeps the fuller, rounder menu the caller asked for
         val e = app.maket.ui.theme.isExpressive
+        val split = e && segmented
         Surface(
             shape = if (e) shape else MaterialTheme.shapes.extraSmall,
-            color = if (e) containerColor else MaterialTheme.colorScheme.surfaceContainer,
-            shadowElevation = 3.dp,
+            color = if (split) Color.Transparent else if (e) containerColor else MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shadowElevation = if (split) 0.dp else 3.dp,
             modifier = Modifier.padding(4.dp).graphicsLayer {
                 val p = progress.value
                 transformOrigin = origin[0]
@@ -188,11 +192,76 @@ fun DropdownMenu(
             Column(
                 modifier.width(IntrinsicSize.Max).widthIn(min = 112.dp)
                     .then(if (room == Int.MAX_VALUE) Modifier else Modifier.heightIn(max = with(density) { (room - 8.dp.roundToPx()).coerceAtLeast(0).toDp() }))
-                    .verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                    .verticalScroll(rememberScrollState())
+                    // The items carry their own height: a thin even edge is enough (it was a wide empty strip)
+                    .padding(vertical = if (split) 0.dp else MenuEdge),
                 content = content,
             )
         }
       }
+    }
+}
+
+/** The free strip above the first and below the last item of every menu. */
+internal val MenuEdge = 4.dp
+
+/** Expressive menu items are rounded and sit 4 dp in from the menu's edge; Material 3's run edge to edge. */
+@Composable
+internal fun Modifier.menuItemInset(): Modifier =
+    if (app.maket.ui.theme.isExpressive) padding(horizontal = 4.dp).clip(RoundedCornerShape(12.dp)) else this
+
+/** Height of one menu item: 44 dp in Expressive menus, 48 dp in Material 3. */
+@Composable
+internal fun menuItemHeight() = if (app.maket.ui.theme.isExpressive) 44.dp else 48.dp
+
+/**
+ * One card of a segmented (Expressive) menu: large corners on the menu's outer ends, small ones where cards meet.
+ * In Material 3 it is just its items.
+ */
+@Composable
+internal fun MenuGroup(first: Boolean, last: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    if (!app.maket.ui.theme.isExpressive) { Column(Modifier.fillMaxWidth(), content = content); return }
+    val top = if (first) 20.dp else 8.dp
+    val bottom = if (last) 20.dp else 8.dp
+    Surface(
+        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+        color = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 3.dp,
+        modifier = Modifier.fillMaxWidth().padding(bottom = if (last) 0.dp else 2.dp),
+    ) { Column(Modifier.padding(vertical = MenuEdge), content = content) }
+}
+
+/** Drop-in for Material's DropdownMenuItem in this app's menus: same slots, the design's own height and shape. */
+@Composable
+fun DropdownMenuItem(
+    text: @Composable () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    enabled: Boolean = true,
+) {
+    val colors = MaterialTheme.colorScheme
+    val fade = if (enabled) 1f else 0.38f
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().widthIn(max = 320.dp).menuItemInset().then(modifier).clickable(enabled = enabled, onClick = onClick)
+            .heightIn(min = menuItemHeight()).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (leadingIcon != null) {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onSurfaceVariant.copy(alpha = fade)) {
+                Box(Modifier.widthIn(min = 24.dp), contentAlignment = Alignment.Center) { leadingIcon() }
+            }
+            androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+        }
+        Box(Modifier.weight(1f)) {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onSurface.copy(alpha = fade)) {
+                androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.labelLarge) { text() }
+            }
+        }
+        if (trailingIcon != null) {
+            androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onSurfaceVariant.copy(alpha = fade)) { trailingIcon() }
+        }
     }
 }
 

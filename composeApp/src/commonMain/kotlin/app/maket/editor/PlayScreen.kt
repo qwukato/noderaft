@@ -29,7 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.DropdownMenuItem
+import app.maket.ui.components.DropdownMenuItem
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.ui.platform.LocalDensity
@@ -1817,7 +1817,7 @@ private fun PlayControls(
             Text(tr("Flows", "Потоки"), style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 4.dp))
             flows.forEach { fl ->
                 Row(
-                    Modifier.widthIn(min = 240.dp).then(if (e) Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(14.dp)) else Modifier)
+                    Modifier.widthIn(min = 240.dp).then(if (e) Modifier.padding(horizontal = 4.dp).clip(RoundedCornerShape(12.dp)) else Modifier)
                         .clickable { onFramesMenu(false); onFlow(fl) }.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1834,7 +1834,7 @@ private fun PlayControls(
         frames.forEachIndexed { i, item ->
             val on = item.id == current
             Row(
-                Modifier.widthIn(min = 240.dp).then(if (e) Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(14.dp)) else Modifier)
+                Modifier.widthIn(min = 240.dp).then(if (e) Modifier.padding(horizontal = 4.dp).clip(RoundedCornerShape(12.dp)) else Modifier)
                     .background(if (on) colors.secondaryContainer else Color.Transparent)
                     .clickable { onFramesMenu(false); onPick(item.id) }.padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,

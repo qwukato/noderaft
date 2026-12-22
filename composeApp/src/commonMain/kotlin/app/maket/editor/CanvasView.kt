@@ -297,7 +297,7 @@ private fun InlineTextEditor(state: EditorState, node: Node) {
 
 // ---------------------------------------------------------------- pointer handling
 
-private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.hoverAndScroll(state: EditorState) {
+internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.hoverAndScroll(state: EditorState) {
     awaitPointerEventScope {
         while (true) {
             val e = awaitPointerEvent()
@@ -893,7 +893,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
 /** When the last real pan / pinch ended: a "tap" right after one is a finger landing again, not an undo. */
 private var lastTransformEnd = 0L
 
-private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.transformLoop(state: EditorState, startTime: Long) {
+internal suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.transformLoop(state: EditorState, startTime: Long) {
     // Count the fingers already down: a quick tap often lifts both in the very next event,
     // which used to leave the count at zero and silently skip the undo
     var maxPointers = currentEvent.changes.count { it.pressed }
@@ -1326,8 +1326,17 @@ private fun DrawScope.drawOverlays(
     }
 
     // Gradient handles
-    state.gradientHandlesOnScreen()?.let { hs ->
-        val f = state.gradientTarget()!!.paint
+    val gradientOn = state.gradientTarget()
+    // The layer's other gradients: small quiet handles, a touch picks that gradient up
+    state.gradientTargets().forEach { t ->
+        if (t.index == gradientOn?.index) return@forEach
+        val hs = state.gradientHandlesOnScreen(t) ?: return@forEach
+        drawLine(Color.White.copy(alpha = 0.7f), hs[0], hs[1], 2f * d)
+        drawLine(primary.copy(alpha = 0.6f), hs[0], hs[1], 1f * d)
+        for (k in 0..1) { drawCircle(Color.White, 6f * d, hs[k]); drawCircle(primary.copy(alpha = 0.7f), 6f * d, hs[k], style = Stroke(1.5f * d)) }
+    }
+    state.gradientHandlesOnScreen(gradientOn)?.let { hs ->
+        val f = gradientOn!!.paint
         val stops = f.stops.sortedBy { it.pos }
         drawLine(Color.White, hs[0], hs[1], 3f * d)
         drawLine(primary, hs[0], hs[1], 1.5f * d)
@@ -1458,7 +1467,7 @@ private fun ConnectionMenu(state: EditorState, key: Pair<String, Int>, pos: Offs
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp).widthIn(max = 260.dp),
             )
-            androidx.compose.material3.DropdownMenuItem(
+            app.maket.ui.components.DropdownMenuItem(
                 text = { androidx.compose.material3.Text(tr("Edit", "Изменить")) },
                 leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Tune, null) },
                 onClick = {
@@ -1468,7 +1477,7 @@ private fun ConnectionMenu(state: EditorState, key: Pair<String, Int>, pos: Offs
                     state.dockOpen = true
                 },
             )
-            androidx.compose.material3.DropdownMenuItem(
+            app.maket.ui.components.DropdownMenuItem(
                 text = { androidx.compose.material3.Text(tr("Delete", "Удалить"), color = colors.error) },
                 leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Delete, null, tint = colors.error) },
                 trailingIcon = { if (app.maket.platform.isDesktopPlatform) androidx.compose.material3.Text("Del", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant) },

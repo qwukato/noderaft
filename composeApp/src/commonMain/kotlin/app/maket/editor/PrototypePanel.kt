@@ -73,7 +73,7 @@ import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material3.DropdownMenuItem
+import app.maket.ui.components.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -390,7 +390,6 @@ private fun <T> SelectField(
                             },
                             trailingIcon = { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(18.dp), tint = colors.primary) },
                             modifier = Modifier.widthIn(min = 240.dp)
-                                .then(if (app.maket.ui.theme.isExpressive) Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(12.dp)) else Modifier)
                                 .background(if (on) colors.secondaryContainer else Color.Transparent),
                             onClick = { open = false; Haptics.play(Haptic.TICK); onPick(opt) },
                         )

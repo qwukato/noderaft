@@ -163,7 +163,7 @@ import app.maket.model.normalized
 import app.maket.model.descendantIds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material3.DropdownMenuItem
+import app.maket.ui.components.DropdownMenuItem
 import app.maket.ui.components.DropdownMenu
 import androidx.compose.animation.animateContentSize
 import app.maket.model.allEffects
@@ -910,6 +910,9 @@ private fun PaintEditor(
     onCustom: () -> Unit,
     controls: Boolean = true,
     inline: Boolean = false,
+    /** A gradient's stop: the row removes the stop (the eye and the bin of the whole paint are in its header). */
+    stop: Boolean = false,
+    canRemove: Boolean = true,
 ) {
     val picking = state.eyedropper != null
     val ex = app.maket.ui.theme.isExpressive
@@ -938,11 +941,11 @@ private fun PaintEditor(
     }
     val tail: @Composable () -> Unit = {
         if (controls) {
-            IconButton(onClick = onToggle, modifier = Modifier.size(36.dp)) {
+            if (!stop) IconButton(onClick = onToggle, modifier = Modifier.size(36.dp)) {
                 Icon(if (visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, if (visible) tr("Hide", "Скрыть") else tr("Show", "Показать"), Modifier.size(20.dp))
             }
-            IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Outlined.Close, tr("Remove", "Убрать"), Modifier.size(20.dp))
+            IconButton(onClick = onRemove, enabled = canRemove, modifier = Modifier.size(36.dp)) {
+                Icon(if (stop) Icons.Outlined.Remove else Icons.Outlined.Close, if (stop) tr("Remove the stop", "Убрать точку") else tr("Remove", "Убрать"), Modifier.size(20.dp))
             }
         }
     }
@@ -978,6 +981,45 @@ private fun PaintEditor(
     if (inline) Box(Modifier.padding(horizontal = H)) { ColorLibraries(color) { c -> onColor(keepAlpha(c), "$keyPrefix-lib") } }
 }
 
+/**
+ * One paint in a stack (a fill, a stroke): what it is, then hide, move over the next one and remove. The paint whose
+ * gradient is being placed on the canvas is outlined; a tap on the row picks it.
+ */
+@Composable
+private fun PaintHeader(
+    state: EditorState, i: Int, count: Int, title: String, paint: Fill, visible: Boolean,
+    onToggle: () -> Unit, onUp: () -> Unit, onRemove: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val gradient = paint.type != FillType.SOLID && paint.type != FillType.IMAGE
+    val on = gradient && count > 1 && state.gradientTarget()?.index == i
+    Row(
+        Modifier.fillMaxWidth().padding(start = H - 8.dp, end = 8.dp).clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = gradient && count > 1) { Haptics.play(Haptic.TICK); state.gradientIndex = i }.height(40.dp).padding(start = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val stops = paint.stops.sortedBy { it.pos }
+        val dot = if (gradient && stops.size >= 2) Brush.linearGradient(*stops.map { it.pos.coerceIn(0f, 1f) to it.color.toColor() }.toTypedArray())
+            else androidx.compose.ui.graphics.SolidColor(paint.color.toColor())
+        if (paint.type != FillType.IMAGE) {
+            Box(Modifier.size(22.dp).clip(CircleShape).background(dot).border(if (on) 2.dp else 1.dp, if (on) colors.primary else colors.outlineVariant, CircleShape))
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(title, style = MaterialTheme.typography.titleSmall, color = if (on) colors.primary else colors.onSurface, maxLines = 1, modifier = Modifier.weight(1f))
+        if (i < count - 1) IconButton(onClick = { Haptics.play(Haptic.TICK); onUp() }, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Outlined.KeyboardArrowDown, tr("Swap with the next one", "Поменять со следующей"), Modifier.size(20.dp))
+        }
+        IconButton(onClick = onToggle, modifier = Modifier.size(40.dp)) {
+            Icon(if (visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, if (visible) tr("Hide", "Скрыть") else tr("Show", "Показать"), Modifier.size(20.dp))
+        }
+        IconButton(onClick = { Haptics.play(Haptic.CLICK); onRemove() }, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Outlined.Delete, tr("Remove", "Убрать"), Modifier.size(20.dp))
+        }
+    }
+}
+
+private fun <T> List<T>.swapped(i: Int, j: Int): List<T> = if (i !in indices || j !in indices) this else toMutableList().also { val t = it[i]; it[i] = it[j]; it[j] = t }
+
 @Composable
 private fun AddButton(label: String, onClick: () -> Unit) {
     Row(Modifier.padding(horizontal = H)) {
@@ -1012,11 +1054,22 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
     }
     n.fills.forEachIndexed { i, f ->
         fun updFill(key: String?, g: (Fill) -> Fill) {
+            // The gradient being changed is the one with handles on the canvas
+            state.gradientIndex = i
             val upd: (Node) -> Node = { nn -> nn.copy(fills = nn.fills.mapIndexed { j, ff -> if (j == i) g(ff) else ff }) }
             if (key != null) state.updateSelected(key, upd) else state.updateSelected(f = upd)
         }
         // Each paint is its own card (M3 property sheet); several are numbered
         PropGroup {
+        val many = n.fills.size > 1
+        val header = many || (f.type != FillType.SOLID && f.type != FillType.IMAGE)
+        fun removeFill() { state.updateSelected { nn -> nn.copy(fills = nn.fills.filterIndexed { j, _ -> j != i }) }; state.gradientIndex = -1 }
+        if (header) PaintHeader(
+            state, i, n.fills.size, if (many) tr("Fill ${i + 1}", "Заливка ${i + 1}") else tr("Gradient", "Градиент"), f, f.visible,
+            onToggle = { updFill(null) { it.copy(visible = !it.visible) } },
+            onUp = { state.updateSelected { nn -> nn.copy(fills = nn.fills.swapped(i, i + 1)) }; state.gradientIndex = i + 1 },
+            onRemove = { removeFill() },
+        )
         run {
             // Text takes gradients too (painted through the glyphs)
             val opts = paintTypes()
@@ -1040,7 +1093,7 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
             )
         }
         if (f.type == FillType.IMAGE) {
-            ImageFillEditor(state, n, f, { updFill(null, it) }, { state.updateSelected { nn -> nn.copy(fills = nn.fills.filterIndexed { j, _ -> j != i }) } })
+            ImageFillEditor(state, n, f, { updFill(null, it) }, remove = if (header) null else ({ removeFill() }))
         } else
         // Solid ↔ gradient swap fades and resizes instead of jumping (the whole panel used to re-layout in one frame)
         PaintSwap(f.type == FillType.SOLID) { solid ->
@@ -1049,8 +1102,9 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
                     state, f.color, f.visible, "fill$i",
                     onColor = { c, key -> updFill(key) { it.copy(color = c, varId = null) } },
                     onToggle = { updFill(null) { it.copy(visible = !it.visible) } },
-                    onRemove = { state.updateSelected { nn -> nn.copy(fills = nn.fills.filterIndexed { j, _ -> j != i }) } },
+                    onRemove = { removeFill() },
                     onCustom = { pick(ColorTarget.FillAt(i)) },
+                    controls = !header,
                     inline = i == 0,
                 )
                 VarBindRow(state, f.varId, f.color) { id -> state.bindFillVar(i, id) }
@@ -1062,7 +1116,7 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
     }
     if (n.type != NodeType.TEXT && n.type != NodeType.IMAGE) {
         Row(Modifier.padding(horizontal = 8.dp)) {
-            TextButton(onClick = { state.updateSelected { it.copy(fills = it.fills + Fill(0x33000000)) } }) {
+            TextButton(onClick = { state.updateSelected { it.copy(fills = it.fills + Fill(0x33000000)) }; state.gradientIndex = n.fills.size }) {
                 Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(tr("Add another fill", "Ещё заливка"))
@@ -1083,6 +1137,7 @@ private fun StrokeBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit)
     }
     n.strokes.forEachIndexed { i, s ->
         fun updS(key: String?, f: (StrokeStyle) -> StrokeStyle) {
+            state.gradientIndex = i
             val u: (Node) -> Node = { nn -> nn.copy(strokes = nn.strokes.mapIndexed { j, ss -> if (j == i) f(ss) else ss }) }
             if (key != null) state.updateSelected(key, u) else state.updateSelected(f = u)
         }
@@ -1090,6 +1145,15 @@ private fun StrokeBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit)
         // Paint: solid or any gradient, exactly like a fill (Figma)
         val paintType = s.paint?.type ?: FillType.SOLID
         val opts = paintTypes()
+        val header = n.strokes.size > 1 || paintType != FillType.SOLID
+        fun removeStroke() { state.updateSelected { nn -> nn.copy(strokes = nn.strokes.filterIndexed { j, _ -> j != i }) }; state.gradientIndex = -1 }
+        if (header) PaintHeader(
+            state, i, n.strokes.size, if (n.strokes.size > 1) tr("Stroke ${i + 1}", "Обводка ${i + 1}") else tr("Gradient", "Градиент"),
+            (s.paint ?: Fill(s.color)).copy(color = s.color), s.visible,
+            onToggle = { updS(null) { it.copy(visible = !it.visible) } },
+            onUp = { state.updateSelected { nn -> nn.copy(strokes = nn.strokes.swapped(i, i + 1)) }; state.gradientIndex = i + 1 },
+            onRemove = { removeStroke() },
+        )
         app.maket.ui.components.ConnectedToggle(
             opts.map { it.second }, opts.indexOfFirst { it.first == paintType }.coerceAtLeast(0),
             { k ->
@@ -1110,8 +1174,9 @@ private fun StrokeBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit)
                 state, s.color, s.visible, "stroke$i",
                 onColor = { c, key -> updS(key) { it.copy(color = c, varId = null) } },
                 onToggle = { updS(null) { it.copy(visible = !it.visible) } },
-                onRemove = { state.updateSelected { nn -> nn.copy(strokes = nn.strokes.filterIndexed { j, _ -> j != i }) } },
+                onRemove = { removeStroke() },
                 onCustom = { pick(ColorTarget.StrokeAt(i)) },
+                controls = !header,
                 inline = i == 0,
             )
             VarBindRow(state, s.varId, s.color) { id -> state.bindStrokeVar(i, id) }
@@ -1122,13 +1187,6 @@ private fun StrokeBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit)
                     val np = g((ss.paint ?: Fill(ss.color)).copy(visible = ss.visible))
                     // Visibility toggled in the gradient row belongs to the stroke itself
                     ss.copy(paint = np.copy(visible = true), visible = np.visible)
-                }
-            }
-            Row(Modifier.padding(horizontal = 8.dp)) {
-                TextButton(onClick = { state.updateSelected { nn -> nn.copy(strokes = nn.strokes.filterIndexed { j, _ -> j != i }) } }) {
-                    Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(tr("Remove stroke", "Убрать обводку"))
                 }
             }
         }
@@ -1704,6 +1762,7 @@ private fun GradientEditor(state: EditorState, f: Fill, key: String, onCustom: (
             if (f.stops.isEmpty()) update(null) { it.copy(stops = stops) }
             onCustom(sel)
         },
+        stop = true, canRemove = stops.size > 2,
     )
     if (f.type == FillType.STAR) {
         Hint(tr("On the canvas: circles — place and size, diamond — ray depth, dot — number of rays.", "На холсте: круги — место и размер, ромб — глубина лучей, точка — их число."))
@@ -3575,7 +3634,7 @@ private fun MaterialBody(state: EditorState, n: Node) {
 
 /** An image fill: the picture, how it covers the layer (Figma: Fill · Fit · Stretch · Tile), replace, hide, remove. */
 @Composable
-private fun ImageFillEditor(state: EditorState, n: Node, f: Fill, upd: ((Fill) -> Fill) -> Unit, remove: () -> Unit) {
+private fun ImageFillEditor(state: EditorState, n: Node, f: Fill, upd: ((Fill) -> Fill) -> Unit, remove: (() -> Unit)?) {
     val colors = MaterialTheme.colorScheme
     val bmp = remember(f.imageId, state.document.images.size) { state.imageCache.get(f.imageId, state.document.images) }
     Row(Modifier.fillMaxWidth().padding(horizontal = H, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -3587,10 +3646,13 @@ private fun ImageFillEditor(state: EditorState, n: Node, f: Fill, upd: ((Fill) -
             Text(tr("Image", "Изображение"), style = MaterialTheme.typography.titleSmall)
             Text(bmp?.let { "${it.width} × ${it.height}" } ?: "", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
-        IconButton(onClick = { upd { it.copy(visible = !it.visible) } }) {
-            Icon(if (f.visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, tr("Show / hide", "Показать / скрыть"))
+        // In a stack of fills the row above has these
+        if (remove != null) {
+            IconButton(onClick = { upd { it.copy(visible = !it.visible) } }) {
+                Icon(if (f.visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, tr("Show / hide", "Показать / скрыть"))
+            }
+            IconButton(onClick = remove) { Icon(Icons.Outlined.Delete, tr("Remove", "Удалить")) }
         }
-        IconButton(onClick = remove) { Icon(Icons.Outlined.Remove, tr("Remove", "Удалить")) }
     }
     app.maket.ui.components.ConnectedToggle(
         listOf(tr("Fill", "Заполнить"), tr("Fit", "Вместить"), tr("Stretch", "Растянуть"), tr("Tile", "Плитка")), f.imageMode,

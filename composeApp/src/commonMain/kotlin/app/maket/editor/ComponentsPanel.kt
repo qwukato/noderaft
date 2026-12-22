@@ -48,7 +48,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Search
 import app.maket.ui.components.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import app.maket.ui.components.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -153,7 +153,7 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                     )
                     app.maket.ui.components.DropdownMenu(kitMenu, { kitMenu = false }) {
                         kitNames.forEachIndexed { kit, name ->
-                            androidx.compose.material3.DropdownMenuItem(
+                            app.maket.ui.components.DropdownMenuItem(
                                 text = { Text(name) },
                                 leadingIcon = { if (state.libraryKit == kit) Icon(Icons.Outlined.Check, null) else Spacer(Modifier.size(24.dp)) },
                                 onClick = { kitMenu = false; if (state.libraryKit != kit) { state.libraryKit = kit; category = null; Haptics.play(Haptic.TICK) } },

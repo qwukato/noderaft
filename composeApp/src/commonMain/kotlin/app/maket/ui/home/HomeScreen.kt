@@ -79,7 +79,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import app.maket.ui.components.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import app.maket.ui.components.DropdownMenuItem
 import app.maket.ui.components.slideTarget
 import app.maket.ui.components.slideToMenu
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -305,12 +305,12 @@ fun HomeScreen(
                         }
                         Box {
                             IconButton(onClick = { overflow = true }) { Icon(Icons.Outlined.MoreVert, tr("More", "Ещё")) }
-                            androidx.compose.material3.DropdownMenu(overflow, { overflow = false }) {
-                                if (docs.isNotEmpty()) androidx.compose.material3.DropdownMenuItem(
+                            app.maket.ui.components.DropdownMenu(overflow, { overflow = false }) {
+                                if (docs.isNotEmpty()) app.maket.ui.components.DropdownMenuItem(
                                     text = { Text(tr("Select files", "Выбрать файлы")) }, leadingIcon = { Icon(Icons.Outlined.Checklist, null) },
                                     onClick = { overflow = false; selecting = true },
                                 )
-                                androidx.compose.material3.DropdownMenuItem(
+                                app.maket.ui.components.DropdownMenuItem(
                                     text = { Text(tr("Trash", "Корзина")) }, leadingIcon = { Icon(Icons.Outlined.Delete, null) },
                                     onClick = { overflow = false; trash = true },
                                 )
@@ -915,10 +915,10 @@ private fun DocCard(
                     item(Icons.Outlined.FileOpen, tr("Open", "Открыть"), go = onOpen)
                     item(Icons.Outlined.Edit, tr("Rename", "Переименовать"), go = onRename)
                     item(Icons.Outlined.ContentCopy, tr("Duplicate", "Дублировать"), go = onDuplicate)
-                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     item(Icons.Outlined.Share, tr("Share file", "Поделиться файлом")) { shareDocFile(meta.id) }
                     item(Icons.Outlined.Checklist, tr("Select", "Выбрать"), go = onStartSelect)
-                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     item(Icons.Outlined.Delete, tr("Delete", "Удалить"), danger = true, go = onDelete)
                 }
             } else Spacer(Modifier.size(40.dp))

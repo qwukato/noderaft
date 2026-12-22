@@ -17,20 +17,29 @@ data class GradientTarget(val node: Node, val stroke: Boolean, val index: Int) {
         else node.copy(fills = node.fills.mapIndexed { j, ff -> if (j == index) f else ff })
 }
 
-fun EditorState.gradientTarget(): GradientTarget? {
-    if (!dockOpen || editingPathId != null || prototypeMode) return null
-    val n = selectedNodes.singleOrNull() ?: return null
+private fun FillType.isGradient() = this != FillType.SOLID && this != FillType.IMAGE
+
+/** Every gradient of the selected layer that can be placed on the canvas now (fills, or strokes in their section). */
+fun EditorState.gradientTargets(): List<GradientTarget> {
+    if (!dockOpen || editingPathId != null || prototypeMode) return emptyList()
+    val n = selectedNodes.singleOrNull() ?: return emptyList()
     return when (dockSection) {
-        Section.FILL -> n.fills.indexOfFirst { it.visible && it.type != FillType.SOLID }.takeIf { it >= 0 }?.let { GradientTarget(n, false, it) }
+        Section.FILL -> n.fills.indices.filter { n.fills[it].visible && n.fills[it].type.isGradient() }.map { GradientTarget(n, false, it) }
         // Stroke gradients get the same two handles, so their direction can be set on the canvas too
-        Section.STROKE -> n.strokes.indexOfFirst { it.visible && it.paint != null && it.paint.type != FillType.SOLID }.takeIf { it >= 0 }?.let { GradientTarget(n, true, it) }
-        else -> null
+        Section.STROKE -> n.strokes.indices.filter { i -> n.strokes[i].visible && n.strokes[i].paint?.type?.isGradient() == true }.map { GradientTarget(n, true, it) }
+        else -> emptyList()
     }
 }
 
+/** The gradient whose handles are out: the one last touched in the panel or on the canvas, else the topmost. */
+fun EditorState.gradientTarget(): GradientTarget? {
+    val all = gradientTargets()
+    return all.firstOrNull { it.index == gradientIndex } ?: all.lastOrNull()
+}
+
 /** Gradient handle positions on screen (start/centre, end/edge). */
-fun EditorState.gradientHandlesOnScreen(): List<Offset>? {
-    val t = gradientTarget() ?: return null
+fun EditorState.gradientHandlesOnScreen(t: GradientTarget? = gradientTarget()): List<Offset>? {
+    if (t == null) return null
     val n = t.node
     val (a, b) = t.paint.handles(n)
     val c = n.center()
@@ -48,7 +57,15 @@ private fun starHandles(f: app.maket.model.Fill, c: Offset, e: Offset): List<Off
 }
 
 fun EditorState.gradientHandleAt(screen: Offset): Int? {
-    val hs = gradientHandlesOnScreen() ?: return null
+    val active = gradientTarget() ?: return null
+    handleOf(active, screen)?.let { return it }
+    // Another gradient of the same layer: touching its handle makes it the one being edited
+    for (t in gradientTargets().asReversed()) if (t.index != active.index) handleOf(t, screen)?.let { gradientIndex = t.index; return it }
+    return null
+}
+
+private fun EditorState.handleOf(t: GradientTarget, screen: Offset): Int? {
+    val hs = gradientHandlesOnScreen(t) ?: return null
     val r = 22f * density
     // The first two (centre and edge) win when handles sit on each other
     return hs.indices.minByOrNull { (hs[it] - screen).getDistance() + if (it > 1) 2f * density else 0f }?.takeIf { (hs[it] - screen).getDistance() < r }

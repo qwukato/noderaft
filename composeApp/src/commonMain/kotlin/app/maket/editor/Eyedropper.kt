@@ -41,8 +41,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.layout
+import kotlin.math.roundToInt
 import app.maket.ui.Haptic
 import app.maket.ui.Haptics
 import app.maket.ui.tr
@@ -61,6 +64,8 @@ internal fun EyedropperOverlay(state: EditorState, modifier: Modifier = Modifier
     fun close() { state.eyedropper = null; state.eyedropperRaw = false }
     Box(
         modifier.fillMaxSize()
+            // Wheel, touchpad and middle button work as on the canvas
+            .pointerInput(state) { hoverAndScroll(state) }
             .pointerInput(state) {
                 // Mouse: the loupe is there before the click
                 awaitPointerEventScope {
@@ -73,17 +78,20 @@ internal fun EyedropperOverlay(state: EditorState, modifier: Modifier = Modifier
             }
             .pointerInput(state) {
                 awaitEachGesture {
-                    var ch = awaitPointerEvent().changes.first()
-                    if (!ch.pressed) return@awaitEachGesture
+                    val first = awaitPointerEvent()
+                    var ch = first.changes.first()
+                    // The middle button moves the canvas, the wheel zooms it (handled above)
+                    if (!ch.pressed || ch.isConsumed || first.buttons.isTertiaryPressed) return@awaitEachGesture
                     at = ch.position
                     ch.consume()
+                    if (first.changes.count { it.pressed } > 1) { at = null; transformLoop(state, -1L); return@awaitEachGesture }
                     while (true) {
                         val e = awaitPointerEvent()
-                        // A second finger: not a pick (nothing is taken by accident)
+                        // A second finger: not a pick but the camera — move and zoom, then go on picking
                         if (e.changes.count { it.pressed } > 1) {
                             e.changes.forEach { it.consume() }
                             at = null
-                            while (awaitPointerEvent().changes.any { it.pressed }) Unit
+                            transformLoop(state, -1L)
                             return@awaitEachGesture
                         }
                         ch = e.changes.first()
@@ -114,6 +122,18 @@ internal fun EyedropperOverlay(state: EditorState, modifier: Modifier = Modifier
     }
 }
 
+/** The loupe's radius, dp. */
+private const val LOUPE_R = 52f
+
+/** Above the finger; under it when there is no room at the top; always wholly on screen sideways. */
+private fun loupeCenter(p: Offset, size: Size, density: Float): Offset {
+    val r = LOUPE_R * density
+    val gap = 52f * density
+    val m = r + 8f * density
+    val cy = if (p.y - r - gap - 8f * density > 0f) p.y - r - gap else p.y + r + gap
+    return Offset(p.x.coerceIn(m, (size.width - m).coerceAtLeast(m)), cy)
+}
+
 @Composable
 private fun Loupe(state: EditorState, p: Offset) {
     val px = remember(p, state.document, state.scale, state.offset) { state.pixelsAround(state.toWorld(p), LOUPE) } ?: return
@@ -121,10 +141,8 @@ private fun Loupe(state: EditorState, p: Offset) {
     val hex = "#" + mid.toString(16).padStart(6, '0').uppercase()
     val ring = Color((mid or 0xFF000000L).toInt())
     Canvas(Modifier.fillMaxSize()) {
-        val r = 52.dp.toPx()
-        // Above the finger; under it when there is no room at the top
-        val cy = if (p.y - r - 44.dp.toPx() > 0f) p.y - r - 44.dp.toPx() else p.y + r + 44.dp.toPx()
-        val c = Offset(p.x.coerceIn(r + 8.dp.toPx(), (size.width - r - 8.dp.toPx()).coerceAtLeast(r + 8.dp.toPx())), cy)
+        val r = LOUPE_R.dp.toPx()
+        val c = loupeCenter(p, size, density)
         drawCircle(Color.Black.copy(alpha = 0.22f), r + 8.dp.toPx(), c + Offset(0f, 2.dp.toPx()))
         // The ring is the colour itself, with a white edge so it reads on anything
         drawCircle(Color.White, r + 7.dp.toPx(), c)
@@ -142,13 +160,21 @@ private fun Loupe(state: EditorState, p: Offset) {
         drawCircle(Color.White, 5.dp.toPx(), p, style = Stroke(2.dp.toPx()))
         drawCircle(Color.Black.copy(alpha = 0.6f), 6.5.dp.toPx(), p, style = Stroke(1.dp.toPx()))
     }
-    Box(Modifier.fillMaxSize().padding(bottom = 96.dp), contentAlignment = Alignment.BottomCenter) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface, shadowElevation = 3.dp) {
-            Row(Modifier.padding(horizontal = 16.dp).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(20.dp).clip(CircleShape).background(ring).border(1.dp, MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.4f), CircleShape))
-                Spacer(Modifier.width(8.dp))
-                Text(hex, style = MaterialTheme.typography.labelLarge)
+    // The hex sits on the loupe's lower edge: always beside the colour, never under a panel
+    Surface(
+        shape = CircleShape, color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface, shadowElevation = 4.dp,
+        modifier = Modifier.layout { m, cons ->
+            val pl = m.measure(cons.copy(minWidth = 0, minHeight = 0))
+            layout(cons.maxWidth, cons.maxHeight) {
+                val c = loupeCenter(p, Size(cons.maxWidth.toFloat(), cons.maxHeight.toFloat()), density)
+                pl.place((c.x - pl.width / 2f).roundToInt().coerceIn(0, (cons.maxWidth - pl.width).coerceAtLeast(0)), (c.y + (LOUPE_R + 2f) * density - pl.height / 2f).roundToInt())
             }
+        },
+    ) {
+        Row(Modifier.padding(start = 6.dp, end = 12.dp).height(28.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(18.dp).clip(CircleShape).background(ring).border(1.dp, MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.4f), CircleShape))
+            Spacer(Modifier.width(6.dp))
+            Text(hex, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
         }
     }
 }

@@ -133,7 +133,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.outlined.FormatPaint
 import androidx.compose.material.icons.outlined.AutoAwesomeMotion
 import app.maket.ui.components.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import app.maket.ui.components.menuItemHeight
+import app.maket.ui.components.menuItemInset
+import app.maket.ui.components.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -715,8 +717,7 @@ private fun FloatingTopBar(
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Outlined.MoreVert, null, Modifier.size(22.dp)) }
                 DropdownMenu(
-                    expanded = more, onDismissRequest = { more = false },
-                    shape = MaterialTheme.shapes.large, containerColor = colors.surfaceContainerHigh,
+                    expanded = more, onDismissRequest = { more = false }, segmented = true,
                 ) {
                     app.maket.ui.components.DragMenuScope(slide) {
                         EditorOverflowPages(state, expanded, settings, onSettingsChange, onRename, onPages, onShortcuts, onInsertImage) { more = false }
@@ -821,59 +822,77 @@ private fun EditorOverflowPages(
 ) {
     fun act(a: () -> Unit): () -> Unit = { Haptics.play(Haptic.CLICK); close(); a() }
     var page by remember { mutableStateOf(0) }
-                        MenuPages(page, Modifier.width(280.dp)) { p ->
-                            when (p) {
-                                0 -> {
-                                    // Find any command or setting by name (the palette, on every device)
-                                    MenuRow(Icons.Outlined.Search, tr("Find a command…", "Найти команду…"), onClick = act { state.quickActionsOpen = true }) { Shortcut("Ctrl+/") }
-                                    MenuDivider()
-                                    MenuRow(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), onClick = act { state.play() }) { Shortcut("Ctrl+Alt+↵") }
-                                    MenuRow(
-                                        Icons.Outlined.TouchApp,
-                                        if (state.prototypeMode) tr("Back to design", "Вернуться к дизайну") else tr("Prototype", "Прототип"),
-                                        onClick = act { state.setPrototypeMode(!state.prototypeMode) },
-                                    ) { Shortcut(if (state.prototypeMode) "Alt+8" else "Alt+9") }
-                                    MenuDivider()
-                                    if (!expanded) {
-                                        MenuRow(MaketIcons.Layers, tr("Layers & pages", "Слои и страницы"), onClick = act { onPages() })
-                                        MenuRow(MaketIcons.Components, tr("Components", "Компоненты"), onClick = act { state.libraryOpen = true; state.dockOpen = false })
-                                    }
-                                    SubmenuRow(Icons.Outlined.ZoomIn, tr("Zoom", "Масштаб"), "${(state.scale * 100).roundToInt()}%") { page = 1 }
-                                    MenuDivider()
-                                    SubmenuRow(Icons.Outlined.Description, tr("File", "Файл")) { page = 2 }
-                                    SubmenuRow(Icons.Outlined.Settings, tr("Canvas settings", "Настройки холста")) { page = 3 }
-                                }
-                                1 -> {
-                                    SubmenuBack(tr("Zoom", "Масштаб")) { page = 0 }
-                                    MenuRow(Icons.Outlined.Add, tr("Zoom in", "Увеличить"), onClick = { state.zoomByAnimated(1.5f) })
-                                    MenuRow(Icons.Outlined.Remove, tr("Zoom out", "Уменьшить"), onClick = { state.zoomByAnimated(1 / 1.5f) })
-                                    MenuRow(MaketIcons.Size, tr("Zoom to fit", "Показать всё"), onClick = act { state.zoomToFit() })
-                                    if (state.selection.isNotEmpty()) MenuRow(Icons.Outlined.CenterFocusStrong, tr("Zoom to selection", "К выделенному"), onClick = act { state.zoomToSelection() })
-                                    MenuRow(Icons.Outlined.FitScreen, "100%", onClick = act { state.zoomTo100() })
-                                }
-                                2 -> {
-                                    SubmenuBack(tr("File", "Файл")) { page = 0 }
-                                    MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { onRename() })
-                                    MenuRow(MaketIcons.Image, tr("Place image", "Картинка"), onClick = act { onInsertImage() })
-                                    MenuRow(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() })
-                                    MenuRow(Icons.Outlined.Contrast, tr("Variations", "Вариации"), onClick = act { state.variationsOpen = true })
-                                    MenuRow(Icons.Outlined.History, tr("Version history", "История версий"), onClick = act { state.versionsOpen = true })
-                                    if (isDesktopPlatform) MenuRow(Icons.Outlined.Keyboard, tr("Keyboard shortcuts", "Горячие клавиши"), onClick = act { onShortcuts() })
-                                }
-                                else -> {
-                                    SubmenuBack(tr("Canvas settings", "Настройки холста")) { page = 0 }
-                                    CheckItem(tr("Select several", "Выбрать несколько"), state.multiSelect) { state.multiSelect = it; if (it) close() }
-                                    CheckItem(tr("Snap to pixels", "Привязка к пикселям"), settings.snapToPixels) { onSettingsChange(settings.copy(snapToPixels = it)) }
-                                    CheckItem(tr("Magnet (snapping)", "Магнит"), settings.smartGuides) { onSettingsChange(settings.copy(smartGuides = it)) }
-                                    CheckItem(tr("Frame names", "Названия фреймов"), settings.showFrameNames) { onSettingsChange(settings.copy(showFrameNames = it)) }
-                                    CheckItem(tr("Dev mode", "Режим разработчика"), state.devMode) { v ->
-                                        state.devMode = v
-                                        if (v) { state.dockSection = Section.CODE; if (state.selection.isNotEmpty()) state.dockOpen = true }
-                                    }
-                                    CheckItem(tr("Tips", "Подсказки"), settings.showHints) { onSettingsChange(settings.copy(showHints = it)) }
-                                }
-                            }
-                        }
+    val e = app.maket.ui.theme.isExpressive
+    // Expressive: the groups are separate cards (the gap parts them); Material 3: one sheet with dividers
+    @Composable fun part(first: Boolean, last: Boolean, rows: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+        app.maket.ui.components.MenuGroup(first, last, rows)
+        if (!e && !last) MenuDivider()
+    }
+    MenuPages(page, Modifier.width(if (e) 256.dp else 280.dp), clip = !e) { p ->
+        when (p) {
+            0 -> {
+                // Find any command or setting by name (the palette, on every device)
+                part(first = true, last = false) {
+                    MenuRow(Icons.Outlined.Search, tr("Find a command…", "Найти команду…"), onClick = act { state.quickActionsOpen = true }) { Shortcut("Ctrl+/") }
+                }
+                part(first = false, last = false) {
+                    MenuRow(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), onClick = act { state.play() }) { Shortcut("Ctrl+Alt+↵") }
+                    MenuRow(
+                        Icons.Outlined.TouchApp,
+                        if (state.prototypeMode) tr("Back to design", "Вернуться к дизайну") else tr("Prototype", "Прототип"),
+                        onClick = act { state.setPrototypeMode(!state.prototypeMode) },
+                    ) { Shortcut(if (state.prototypeMode) "Alt+8" else "Alt+9") }
+                }
+                // Layers, components and zoom have their own buttons over the canvas in the Expressive design
+                if (!e) part(first = false, last = false) {
+                    if (!expanded) {
+                        MenuRow(MaketIcons.Layers, tr("Layers & pages", "Слои и страницы"), onClick = act { onPages() })
+                        MenuRow(MaketIcons.Components, tr("Components", "Компоненты"), onClick = act { state.libraryOpen = true; state.dockOpen = false })
+                    }
+                    SubmenuRow(Icons.Outlined.ZoomIn, tr("Zoom", "Масштаб"), "${(state.scale * 100).roundToInt()}%") { page = 1 }
+                }
+                part(first = false, last = true) {
+                    SubmenuRow(Icons.Outlined.Description, tr("File", "Файл")) { page = 2 }
+                    SubmenuRow(Icons.Outlined.Settings, tr("Canvas settings", "Настройки холста")) { page = 3 }
+                }
+            }
+            1 -> {
+                part(first = true, last = false) { SubmenuBack(tr("Zoom", "Масштаб")) { page = 0 } }
+                part(first = false, last = true) {
+                    MenuRow(Icons.Outlined.Add, tr("Zoom in", "Увеличить"), onClick = { state.zoomByAnimated(1.5f) })
+                    MenuRow(Icons.Outlined.Remove, tr("Zoom out", "Уменьшить"), onClick = { state.zoomByAnimated(1 / 1.5f) })
+                    MenuRow(MaketIcons.Size, tr("Zoom to fit", "Показать всё"), onClick = act { state.zoomToFit() })
+                    if (state.selection.isNotEmpty()) MenuRow(Icons.Outlined.CenterFocusStrong, tr("Zoom to selection", "К выделенному"), onClick = act { state.zoomToSelection() })
+                    MenuRow(Icons.Outlined.FitScreen, "100%", onClick = act { state.zoomTo100() })
+                }
+            }
+            2 -> {
+                part(first = true, last = false) { SubmenuBack(tr("File", "Файл")) { page = 0 } }
+                part(first = false, last = true) {
+                    MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { onRename() })
+                    MenuRow(MaketIcons.Image, tr("Place image", "Картинка"), onClick = act { onInsertImage() })
+                    MenuRow(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() })
+                    MenuRow(Icons.Outlined.Contrast, tr("Variations", "Вариации"), onClick = act { state.variationsOpen = true })
+                    MenuRow(Icons.Outlined.History, tr("Version history", "История версий"), onClick = act { state.versionsOpen = true })
+                    if (isDesktopPlatform) MenuRow(Icons.Outlined.Keyboard, tr("Keyboard shortcuts", "Горячие клавиши"), onClick = act { onShortcuts() })
+                }
+            }
+            else -> {
+                part(first = true, last = false) { SubmenuBack(tr("Canvas settings", "Настройки холста")) { page = 0 } }
+                part(first = false, last = true) {
+                    CheckItem(tr("Select several", "Выбрать несколько"), state.multiSelect) { state.multiSelect = it; if (it) close() }
+                    CheckItem(tr("Snap to pixels", "Привязка к пикселям"), settings.snapToPixels) { onSettingsChange(settings.copy(snapToPixels = it)) }
+                    CheckItem(tr("Magnet (snapping)", "Магнит"), settings.smartGuides) { onSettingsChange(settings.copy(smartGuides = it)) }
+                    CheckItem(tr("Frame names", "Названия фреймов"), settings.showFrameNames) { onSettingsChange(settings.copy(showFrameNames = it)) }
+                    CheckItem(tr("Dev mode", "Режим разработчика"), state.devMode) { v ->
+                        state.devMode = v
+                        if (v) { state.dockSection = Section.CODE; if (state.selection.isNotEmpty()) state.dockOpen = true }
+                    }
+                    CheckItem(tr("Tips", "Подсказки"), settings.showHints) { onSettingsChange(settings.copy(showHints = it)) }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -889,32 +908,27 @@ private fun MenuHeader(text: String) {
 
 @Composable
 private fun CheckItem(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    run {
-        // M3 / M3 Expressive menu item that toggles: a leading check when on (the label keeps its place either way)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).slideTarget(label) { onChange(!checked) }.clickable { app.maket.ui.components.toggleHaptic(!checked); onChange(!checked) }
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // A fixed 24 dp slot: the check fades in and out inside it, so the row never changes width
-            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                androidx.compose.animation.AnimatedVisibility(checked, enter = fadeIn(Motion.fastEffects()) + scaleIn(Motion.fastEffects(), initialScale = 0.6f), exit = fadeOut(Motion.fastEffects()) + scaleOut(Motion.fastEffects(), targetScale = 0.6f)) {
-                    Icon(Icons.Outlined.Check, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
-        }
-        return
-    }
+    val e = app.maket.ui.theme.isExpressive
+    val colors = MaterialTheme.colorScheme
+    // A menu item that toggles: a leading check when on (the label keeps its place either way).
+    // Expressive also fills the chosen items with the tertiary container, as its menus do
+    val fill by androidx.compose.animation.animateColorAsState(if (e && checked) colors.tertiaryContainer else colors.tertiaryContainer.copy(alpha = 0f), Motion.fastEffects(), label = "check-item")
+    val ink = if (e && checked) colors.onTertiaryContainer else colors.onSurface
     Row(
-        Modifier.fillMaxWidth().height(48.dp).slideTarget(label) { onChange(!checked) }.clickable { app.maket.ui.components.toggleHaptic(!checked); onChange(!checked) }
-            // Material 3: the label lines up with the labels of the items that have icons (12 + 24 + 12 dp)
-            .padding(start = if (app.maket.ui.theme.isExpressive) 20.dp else 48.dp, end = 12.dp),
+        Modifier.fillMaxWidth().then(if (e) Modifier.padding(vertical = 1.dp) else Modifier).menuItemInset().background(fill)
+            .slideTarget(label) { onChange(!checked) }.clickable { app.maket.ui.components.toggleHaptic(!checked); onChange(!checked) }
+            .heightIn(min = menuItemHeight()).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        app.maket.ui.components.AppSwitch(checked = checked, onCheckedChange = { onChange(it) })
+        // A fixed slot: the check fades in and out inside it, so the row never changes width
+        val icon = if (e) 20.dp else 24.dp
+        Box(Modifier.size(icon), contentAlignment = Alignment.Center) {
+            androidx.compose.animation.AnimatedVisibility(checked, enter = fadeIn(Motion.fastEffects()) + scaleIn(Motion.fastEffects(), initialScale = 0.6f), exit = fadeOut(Motion.fastEffects()) + scaleOut(Motion.fastEffects(), targetScale = 0.6f)) {
+                Icon(Icons.Outlined.Check, null, Modifier.size(icon), tint = if (e) ink else colors.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(label, style = if (e) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge, color = ink, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
     }
 }
 
@@ -923,7 +937,7 @@ private fun CheckItem(label: String, checked: Boolean, onChange: (Boolean) -> Un
  * (shared axis X) while the menu's height follows without a bounce.
  */
 @Composable
-internal fun MenuPages(page: Int, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.(Int) -> Unit) {
+internal fun MenuPages(page: Int, modifier: Modifier = Modifier, clip: Boolean = true, content: @Composable androidx.compose.foundation.layout.ColumnScope.(Int) -> Unit) {
     androidx.compose.animation.AnimatedContent(
         page,
         transitionSpec = {
@@ -932,13 +946,13 @@ internal fun MenuPages(page: Int, modifier: Modifier = Modifier, content: @Compo
                 androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) { dir * it / 8 })
                 .togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90)) +
                     androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f))) { -dir * it / 8 })
-                .using(androidx.compose.animation.SizeTransform(clip = true) { _, _ ->
+                .using(androidx.compose.animation.SizeTransform(clip = clip) { _, _ ->
                     androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 650f, visibilityThreshold = androidx.compose.ui.unit.IntSize.VisibilityThreshold)
                 })
         },
         label = "menu-pages",
         modifier = modifier,
-    ) { p -> Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) { content(p) } }
+    ) { p -> Column(Modifier.fillMaxWidth()) { content(p) } }
 }
 
 /** A menu item that opens a nested page: its current value (if any) and a chevron at the end. */
@@ -947,7 +961,7 @@ internal fun SubmenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, l
     val colors = MaterialTheme.colorScheme
     MenuRow(icon, label, onClick = { Haptics.play(Haptic.TICK); onOpen() }, opensPage = true) {
         if (value != null) Text(value, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(if (app.maket.ui.theme.isExpressive) 20.dp else 24.dp), tint = colors.onSurfaceVariant)
     }
 }
 
@@ -956,19 +970,18 @@ internal fun SubmenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 internal fun SubmenuBack(title: String, onBack: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().height(48.dp).slideTarget("back:$title", opensPage = true, onPick = onBack).clickable { Haptics.play(Haptic.TICK); onBack() }.padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().menuItemInset().height(menuItemHeight()).slideTarget("back:$title", opensPage = true, onPick = onBack).clickable { Haptics.play(Haptic.TICK); onBack() }.padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back", "Назад"), Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+        Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back", "Назад"), Modifier.size(if (app.maket.ui.theme.isExpressive) 20.dp else 24.dp), tint = colors.onSurfaceVariant)
         Spacer(Modifier.width(12.dp))
         Text(title, style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
     }
-    MenuDivider()
 }
 
 @Composable
 internal fun MenuDivider() {
-    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable
@@ -987,7 +1000,7 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
     val hasSel = frozen != null
     val colors = MaterialTheme.colorScheme
     fun act(a: () -> Unit): () -> Unit = { Haptics.play(Haptic.CLICK); onDismiss(); a() }
-    Column(Modifier.width(264.dp).padding(vertical = 4.dp)) {
+    Column(Modifier.width(264.dp)) {
         if (!hasSel) {
             val at = state.contextMenuAt
             MenuRow(Icons.Outlined.ContentPaste, tr("Paste here", "Вставить сюда"), onClick = act { if (at != null) state.pasteAt(at) else state.paste() }) { Shortcut("Ctrl+V") }
@@ -1028,7 +1041,7 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
                 app.maket.ui.components.ConnectedIcon(Icons.Outlined.LibraryAdd, tr("Duplicate", "Дублировать"), onClick = act { state.duplicate() }),
                 app.maket.ui.components.ConnectedIcon(if (hidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, if (hidden) tr("Show", "Показать") else tr("Hide", "Скрыть"), onClick = act { state.toggleVisible() }),
                 app.maket.ui.components.ConnectedIcon(Icons.Outlined.Delete, tr("Delete", "Удалить"), danger = true, onClick = act { state.deleteSelection() }),
-            ), Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), height = 48.dp)
+            ), Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), height = 48.dp)
             HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
             // Structure as plain rows (the rarer ones live under "More")
             val canUngroup = sel.any { it.type == NodeType.GROUP || (it.type == NodeType.FRAME && state.nodes.any { c -> c.parentId == it.id }) }
@@ -1153,16 +1166,17 @@ internal fun MenuRow(
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    // M3 menu item (both designs): 48 dp, 12 dp in, a 24 dp leading icon, 12 dp to the label
+    val e = app.maket.ui.theme.isExpressive
+    // M3 menu item: 48 dp, 12 dp in, a 24 dp leading icon, 12 dp to the label. Expressive: 44 dp, rounded, 20 dp icon
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        Modifier.fillMaxWidth().menuItemInset().heightIn(min = menuItemHeight())
             .then(if (onClick != null) Modifier.slideTarget(label, opensPage = opensPage, onPick = onClick).clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+        Icon(icon, null, Modifier.size(if (e) 20.dp else 24.dp), tint = colors.onSurfaceVariant)
         Spacer(Modifier.width(12.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 2, modifier = Modifier.weight(1f))
+        Text(label, style = if (e) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge, maxLines = 2, modifier = Modifier.weight(1f))
         trailing?.invoke(this)
     }
 }
@@ -1727,7 +1741,7 @@ private fun CanvasControls(state: EditorState, onLayers: () -> Unit, layersOn: B
                     app.maket.ui.components.ConnectedIcons(listOf(
                         app.maket.ui.components.ConnectedIcon(Icons.Outlined.Remove, tr("Zoom out", "Уменьшить"), onClick = { state.zoomByAnimated(1 / 1.5f) }),
                         app.maket.ui.components.ConnectedIcon(Icons.Outlined.Add, tr("Zoom in", "Увеличить"), onClick = { state.zoomByAnimated(1.5f) }),
-                    ), Modifier.width(220.dp).padding(horizontal = 10.dp, vertical = 6.dp), height = 44.dp)
+                    ), Modifier.width(220.dp).padding(horizontal = 8.dp, vertical = 4.dp), height = 44.dp)
                     MenuRow(MaketIcons.Size, tr("Zoom to fit", "Показать всё"), onClick = { zoomMenu = false; state.zoomToFit() })
                     MenuRow(Icons.Outlined.CenterFocusStrong, tr("Zoom to selection", "К выделенному"), onClick = { zoomMenu = false; state.zoomToSelection() })
                     MenuRow(Icons.Outlined.FitScreen, "100%", onClick = { zoomMenu = false; state.zoomTo100() })

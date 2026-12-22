@@ -739,6 +739,9 @@ class EditorState(initial: Document) {
         return visit(t[null].orEmpty(), world) ?: page.background.takeIf { it != 0L } ?: if (canvasIsDark) 0xFF1E1E1E else 0xFFF0F0F0
     }
 
+    /** Which of the layer's paints (fills or strokes) shows its gradient handles on the canvas. */
+    var gradientIndex by mutableStateOf(-1)
+
     /** Active eyedropper: the next tap on the canvas picks a colour and hands it here. */
     var eyedropper by mutableStateOf<((Long) -> Unit)?>(null)
     /** While picking a background to remove: photos show (and give) their own pixels, not the keyed ones. */

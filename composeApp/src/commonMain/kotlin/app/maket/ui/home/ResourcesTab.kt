@@ -153,8 +153,8 @@ fun ResourcesTab(bottom: Dp, onCreate: (app.maket.model.DocTemplate) -> Unit = {
                                     Box(Modifier.width(92.dp)) {
                                         app.maket.editor.StyleTile(st.name, st.look, enabled = true, onLongClick = { styleMenu = st.id }) { styleMenu = st.id }
                                         app.maket.ui.components.DropdownMenu(styleMenu == st.id, { styleMenu = null }, shape = RoundedCornerShape(16.dp)) {
-                                            androidx.compose.material3.DropdownMenuItem(text = { Text(tr("Rename", "Переименовать")) }, onClick = { styleMenu = null; renamingStyle = st })
-                                            androidx.compose.material3.DropdownMenuItem(
+                                            app.maket.ui.components.DropdownMenuItem(text = { Text(tr("Rename", "Переименовать")) }, onClick = { styleMenu = null; renamingStyle = st })
+                                            app.maket.ui.components.DropdownMenuItem(
                                                 text = { Text(tr("Remove", "Удалить"), color = colors.error) },
                                                 onClick = { styleMenu = null; app.maket.editor.StyleLibrary.remove(st.id) },
                                             )

@@ -74,7 +74,7 @@ import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import app.maket.ui.components.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import app.maket.ui.components.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -839,7 +839,7 @@ private fun LayerMenu(state: EditorState, n: Node, expanded: Boolean, onDismiss:
                     if (n.locked) tr("Unlock", "Открепить") else tr("Lock", "Закрепить"), onClick = act { state.toggleLocked(listOf(n.id)) },
                 ),
                 app.maket.ui.components.ConnectedIcon(androidx.compose.material.icons.Icons.Outlined.Delete, tr("Delete", "Удалить"), danger = true, onClick = only { state.deleteSelection() }),
-            ), Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), height = 48.dp)
+            ), Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), height = 48.dp)
             HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = colors.outlineVariant)
             if (n.type == NodeType.GROUP) MenuRow(androidx.compose.material.icons.Icons.Outlined.LayersClear, tr("Ungroup", "Разгруппировать"), onClick = only { state.ungroup() })
             else MenuRow(MaketIcons.Group, tr("Group", "Сгруппировать"), onClick = act { if (n.id !in state.selection) state.selection = setOf(n.id); state.group() })

@@ -366,8 +366,8 @@ fun ColorPickerContent(
                             androidx.compose.material3.Icon(Icons.Outlined.MoreVert, app.maket.ui.tr("Palette menu", "Меню палитры"), Modifier.size(18.dp))
                         }
                         app.maket.ui.components.DropdownMenu(menu, { menu = false }, shape = MaterialTheme.shapes.large) {
-                            androidx.compose.material3.DropdownMenuItem(text = { Text(app.maket.ui.tr("Rename", "Переименовать")) }, onClick = { menu = false; renaming = pi })
-                            androidx.compose.material3.DropdownMenuItem(text = { Text(app.maket.ui.tr("Delete palette", "Удалить палитру")) }, onClick = { menu = false; PaletteStore.delete(pi) })
+                            app.maket.ui.components.DropdownMenuItem(text = { Text(app.maket.ui.tr("Rename", "Переименовать")) }, onClick = { menu = false; renaming = pi })
+                            app.maket.ui.components.DropdownMenuItem(text = { Text(app.maket.ui.tr("Delete palette", "Удалить палитру")) }, onClick = { menu = false; PaletteStore.delete(pi) })
                         }
                     }
                 }
