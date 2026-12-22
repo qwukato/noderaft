@@ -518,7 +518,9 @@ private class SmoothInset(n: Int, px: FloatArray, py: FloatArray, next: IntArray
                 if (own <= 0f || flatTop && own >= bevel) continue
                 // (a figure without a flat face keeps its very top soft too)
                 val q = if (flatTop) ((own / bevel - 0.72f) / 0.28f).coerceIn(0f, 1f) else 0f
-                val rr = own / cell * 0.42f * (1f - q * q * (3f - 2f * q))
+                // (never less than about a cell: on a thin spike the ridge would alternate from cell to cell)
+                val steps = own / cell
+                val rr = max(steps * 0.42f, min(1.5f, steps * 0.85f)) * (1f - q * q * (3f - 2f * q))
                 if (rr < 0.2f) continue
                 var sum = a[y * w + x]
                 for (k in 0 until 6) sum += line(a, x + inner[k * 2] * rr, y + inner[k * 2 + 1] * rr)
@@ -977,7 +979,7 @@ private fun Color.over(b: Color): Color {
 // ------------------------------------------------------------------------------------------------- turned
 
 /** A solid as it shows now: its rings projected, which sides are seen, and its outline on screen (world units). */
-internal class SolidView(val node: Node, val s: SolidShape, bleed: Float = 0f) {
+internal class SolidView(val node: Node, val s: SolidShape, val bleed: Float = 0f) {
     /** What was built to paint it, kept while it stands still. */
     val painted = HashMap<String, Any?>()
     val x = FloatArray(s.x.size)
@@ -1311,7 +1313,14 @@ private fun DrawScope.drawSides(v: SolidView, light: Light) {
     layer(if (opaque) 1f else a) {
         // The mesh has hard edges; the same area drawn under it as a shape gives them their smooth outline
         if (under != null) drawPath(v.sides, under)
-        if (app.maket.platform.meshSupported) clipPath(v.sides) { near.forEach { paint(it) } } else near.forEach { paint(it) }
+        if (app.maket.platform.meshSupported) clipPath(v.sides) {
+            near.forEach {
+                // Where columns and grid meet, a pixel now and then belongs to neither: the same skin half a pixel
+                // aside lies under it, so what shows there is its neighbour
+                if (v.bleed > 0f && v.s.grain > 0f) translate(v.bleed * 0.8f, v.bleed * 0.8f) { paint(it) }
+                paint(it)
+            }
+        } else near.forEach { paint(it) }
     }
 }
 
@@ -1404,6 +1413,20 @@ private fun SolidView.glassMask(light: Light): app.maket.platform.GlassMask? {
     // Softened, so the facets of the mesh never show in what is seen through. Only the body itself counts: what is beside
     // it would weaken the bend at the very edge, where glass bends the most
     val out = IntArray(w * h)
+    // A pixel no piece covered (or a sliver did) stands out from all around it: it takes the middle of its neighbours
+    val mx = vx.copyOf(); val my = vy.copyOf(); val eight = FloatArray(8)
+    fun middle(a: FloatArray, i: Int): Float {
+        var k = 0
+        for (dy in -1..1) for (dx in -1..1) if (dx != 0 || dy != 0) eight[k++] = a[i + dy * w + dx]
+        eight.sort()
+        return (eight[3] + eight[4]) / 2f
+    }
+    for (yy in 1 until h - 1) for (xx in 1 until w - 1) {
+        val i = yy * w + xx
+        if (body[i] <= 0f || body[i - 1] <= 0f || body[i + 1] <= 0f || body[i - w] <= 0f || body[i + w] <= 0f) continue
+        val ax = (mx[i - 1] + mx[i + 1] + mx[i - w] + mx[i + w]) / 4f - mx[i]; val ay = (my[i - 1] + my[i + 1] + my[i - w] + my[i + w]) / 4f - my[i]
+        if (ax * ax + ay * ay > 0.01f) { vx[i] = middle(mx, i); vy[i] = middle(my, i) }
+    }
     for (i in body.indices) { vx[i] *= body[i]; vy[i] *= body[i] }
     fun soften(a: FloatArray) {
         val o = FloatArray(a.size)
