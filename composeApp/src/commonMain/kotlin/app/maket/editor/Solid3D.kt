@@ -555,6 +555,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
     }
     // How far in each point may go: until something else of the outline is as near as its own edge
     val limit = FloatArray(n) { Float.MAX_VALUE }
+    val lift = FloatArray(n) { 1f }
     if (rounded) {
         fun clear(i: Int, d: Float): Boolean {
             val x = px[i] + ix[i] * d; val y = py[i] + iy[i] * d
@@ -580,10 +581,27 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         // A corner's own point could run the whole ridge, along which its neighbours stop one after another: that only
         // makes slivers without width. It stops where they do
         val free = limit.copyOf()
-        for (i in 0 until n) if (ex[prev[i]] * ex[i] + ey[prev[i]] * ey[i] <= crease) {
+        // (only corners that point outwards: an inner corner has the whole slope to itself)
+        val far = FloatArray(n) { Float.MAX_VALUE }
+        for (i in 0 until n) if (ex[prev[i]] * ex[i] + ey[prev[i]] * ey[i] <= crease && ex[prev[i]] * ey[i] - ey[prev[i]] * ex[i] > 0f) {
             val near = max(free[prev[i]], free[next[i]])
             if (near < bevel) limit[i] = min(limit[i], near)
+            far[i] = 0f
         }
+        // Towards such a corner the rounding runs out to a point instead of standing up as a thin blade, which would
+        // stick out of the outline as soon as the figure turns
+        fun gap(i: Int): Float { val j = next[i]; return hypot(px[j] - px[i], py[j] - py[i]) }
+        for (li in starts.indices) {
+            val a = starts[li]; val e = if (li + 1 < starts.size) starts[li + 1] else n
+            repeat(2) {
+                for (i in a until e) if (far[i] < Float.MAX_VALUE) far[next[i]] = min(far[next[i]], far[i] + gap(i))
+                for (i in e - 1 downTo a) if (far[next[i]] < Float.MAX_VALUE) far[i] = min(far[i], far[next[i]] + gap(i))
+            }
+        }
+        val reach = max(0.5f, limit.maxOf { min(it, bevel) })
+        for (i in 0 until n) if (far[i] < reach) lift[i] = sqrt(far[i] / reach)
+        // The corner itself ends where its neighbours' slopes meet
+        for (i in 0 until n) if (far[i] == 0f) lift[i] = max(lift[prev[i]], lift[next[i]])
     }
     // Rings: how far inside, and which part of the solid (0 = the face's rounding, 1 = the straight side, 2 = the back's)
     val ringD = ArrayList<Float>(); val ringPart = ArrayList<Int>(); val ringT = ArrayList<Float>()
@@ -634,7 +652,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         val part = ringPart[r]
         val up = if (part == 1 || !rounded) 0f else (1f - d / bevel).coerceIn(0f, 1f) // sine of the profile's angle
         val co = if (part == 1 || !rounded) 0f else sqrt(max(0f, 1f - up * up))
-        zs[r][i] = when (part) { 0 -> -rise * (1f - co); 1 -> -rise - max(0f, wall) * ringT[r]; else -> -depth + rise * (1f - co) }
+        zs[r][i] = when (part) { 0 -> -rise * (1f - co * lift[i]); 1 -> -rise - max(0f, wall) * ringT[r]; else -> -depth + rise * (1f - co * lift[i]) }
         // The ellipse's normal: outward and up parts
         var o = 1f; var u = 0f
         if (part != 1) { val a = rise * up; val b = bevel * co; val l = max(1e-5f, hypot(a, b)); o = a / l; u = b / l * (if (part == 0) 1f else -1f) }
