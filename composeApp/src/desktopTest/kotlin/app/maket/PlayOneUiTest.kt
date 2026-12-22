@@ -83,7 +83,7 @@ class PlayOneUiTest {
     @Test
     fun oneUiLooks() {
         I18n.language = AppLanguage.EN
-        val half = OneUiLibrary.indexOfFirst { it.key == "oui-list" }
+        val half = OneUiLibrary.indexOfFirst { it.key == "oui-gallery-menu" }
         sheet("oneui_light_1", false, OneUiLibrary.take(half)); sheet("oneui_light_2", false, OneUiLibrary.drop(half))
         sheet("oneui_dark_1", true, OneUiLibrary.take(half)); sheet("oneui_dark_2", true, OneUiLibrary.drop(half))
         I18n.language = AppLanguage.RU
@@ -193,7 +193,7 @@ class PlayOneUiTest {
             val comp = item.param ?: continue
             for (m in listOf(emptyMap(), mapOf("appearance" to "dark"), mapOf("_w" to "300"), mapOf("_w" to "700"))) {
                 val b = comp.build(Offset.Zero, item.startProps() + m).normalized()
-                assertTrue(b.isNotEmpty() && b.all { it.w > 0f && it.h > 0f && it.x.isFinite() && it.y.isFinite() }, "${item.key} $m")
+                assertTrue(b.isNotEmpty() && b.all { (it.type == NodeType.LINE || it.w > 0f && it.h > 0f) && it.x.isFinite() && it.y.isFinite() }, "${item.key} $m")
             }
         }
         assertEquals(OneUiLibrary.size, OneUiLibrary.map { it.key }.distinct().size)

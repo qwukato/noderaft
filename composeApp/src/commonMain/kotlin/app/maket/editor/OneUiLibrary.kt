@@ -118,10 +118,31 @@ internal fun B.oIcon(name: String?, parent: String?, color: Long, size: Float = 
     return icon(v, x, y, parent, color, size)
 }
 
-/** What fits on one line of [width] at [size]; longer text ends in "…" instead of wrapping under its neighbours. */
+/** Letter widths of the app's face in hundredths of the size (its bold cut, rounded up), narrow to wide. */
+private val oGlyphs: Map<Char, Int> = buildMap {
+    listOf(
+        24 to " '", 28 to "ijl", 32 to "!,.:;I|", 36 to "()/\\{}", 40 to "\"[]f", 44 to "rtг•", 48 to "*-1`", 52 to "?^_szзть",
+        56 to "27<>LakxГавкхчя", 60 to "$+3569=EFJSTcehnuvy~ЕТелпсуэЁё", 64 to "48PRYZbdgopqБЗРЬЯбийнорцъ–", 68 to "#&0BВКУЧд",
+        72 to "KUVXЛХ", 76 to "ACDHNАДИЙНПСЦЪЭмфы", 80 to "ж…", 84 to "GOQwОФшю", 88 to "%Ыщ", 92 to "@MmМ", 96 to "Ш—", 100 to "WЖЩ", 112 to "Ю",
+    ).forEach { (w, chars) -> chars.forEach { put(it, w) } }
+}
+
+/** How wide [text] is on one line at [size]. */
+internal fun oWidth(text: String, size: Float): Float = text.sumOf { oGlyphs[it] ?: 70 } * size / 100f
+
+/** The size at which [text] fits [width]: the given one, or down to 7/10 of it. */
+internal fun oSize(text: String, width: Float, size: Float): Float {
+    val w = oWidth(text, size) + 1f
+    return if (w <= width) size else (size * width / w).coerceAtLeast(size * 0.7f)
+}
+
+/** One line in [width]: the text gets a little smaller first ([oSize]); only what still doesn't fit ends in "…". */
 internal fun oFit(text: String, width: Float, size: Float): String {
-    val n = (width / (size * 0.54f)).toInt().coerceAtLeast(2)
-    return if (text.length <= n) text else text.take(n - 1).trimEnd() + "…"
+    val at = oSize(text, width, size)
+    if (oWidth(text, at) <= width) return text
+    var n = text.length - 1
+    while (n > 1 && oWidth(text.take(n).trimEnd() + "…", at) > width) n--
+    return text.take(n).trimEnd() + "…"
 }
 /** The end of a typed line (the caret's side). */
 internal fun oTail(text: String, width: Float, size: Float): String {
@@ -380,7 +401,7 @@ val OneTabBar = oui(
         if (v["content"] != "text") oIcon(v["icon${i + 1}"], tab, col, if (only) 24f else 21f, filled = oFills(v["icon${i + 1}"]))
         if (v["content"] != "icon") {
             val fs = if (both) 11f else 16f
-            oText("Label", oFit(s, iw, fs), tab, fs, if (on) 700 else 400, col, width = iw, align = TextAlignment.CENTER)
+            oText("Label", oFit(s, iw, fs), tab, oSize(s, iw, fs), if (on) 700 else 400, col, width = iw, align = TextAlignment.CENTER)
         }
         val b = badges.getOrNull(i).orEmpty()
         if (b.isNotEmpty()) {
@@ -404,7 +425,7 @@ val OneSubTabs = oui(
         ToggleProp("showIcon", t("Icons", "Иконки")),
         IconProp("icon1", t("Icon 1", "Иконка 1")), IconProp("icon2", t("Icon 2", "Иконка 2")), IconProp("icon3", t("Icon 3", "Иконка 3")), IconProp("icon4", t("Icon 4", "Иконка 4")), IconProp("icon5", t("Icon 5", "Иконка 5")), IconProp("icon6", t("Icon 6", "Иконка 6")), widthP(),
     ),
-    mapOf("style" to "slide", "items" to "Receive,Send", "selected" to "1", "showIcon" to "true", "icon1" to "ph:download-simple", "icon2" to "ph:map-pin", "icon3" to "Star", "icon4" to "Photo", "icon5" to "Bookmark", "icon6" to "Settings", "width" to "353"),
+    mapOf("style" to "slide", "items" to "Receive,Send", "selected" to "1", "showIcon" to "true", "icon1" to "ph:arrow-line-down", "icon2" to "ph:map-pin", "icon3" to "Star", "icon4" to "Photo", "icon5" to "Bookmark", "icon6" to "Settings", "width" to "353"),
     visibleIf = { p, v -> if (p.key.startsWith("icon")) v["style"] == "icons" || v["style"] != "inset" && v.obool("showIcon") && (p.key.last() - '0') <= v.olist("items").size else p.key != "showIcon" || v["style"] == "slide" || v["style"] == "block" },
 ) { v ->
     val c = v.oui()
@@ -431,7 +452,7 @@ val OneSubTabs = oui(
             val ic = style != "inset" && v.obool("showIcon")
             if (ic) oIcon(v["icon${i + 1}"], tab, col, 24f)
             val fs = if (style == "inset") 14f else 18f
-            oText("Label", oFit(s, iw - (if (ic) 44f else 10f), fs), tab, fs, if (on && style == "inset") 600 else 400, col)
+            oText("Label", oFit(s, iw - (if (ic) 44f else 10f), fs), tab, oSize(s, iw - (if (ic) 44f else 10f), fs), if (on && style == "inset") 600 else 400, col)
         }
     }
 }
@@ -518,8 +539,8 @@ val OneAppBar = oui(
         val x = if (back) (if (over) 78f else 58f) else 24f
         val tw = (sw - x - 16f - na * 50f).coerceAtLeast(40f)
         val box = frame("Header", x, 0f, tw, 54f, f, layout = oCol(1f, justify = LayoutAlign.CENTER))
-        oText("Title", oFit(title, tw, 20f), box, 20f, 700, c.text, width = tw)
-        if (sub.isNotBlank()) oText("Subtitle", oFit(sub, tw, 14f), box, 14f, 400, c.sub, width = tw)
+        oText("Title", oFit(title, tw, 20f), box, oSize(title, tw, 20f), 700, c.text, width = tw)
+        if (sub.isNotBlank()) oText("Subtitle", oFit(sub, tw, 14f), box, oSize(sub, tw, 14f), 400, if (over && c.dark) 0xB3FFFFFFL else c.sub, width = tw)
     }
 }
 
@@ -543,7 +564,7 @@ val OneBottomBar = oui(
     items.forEachIndexed { i, s ->
         val a = frame("Action", 6f + i * iw, 3f, iw, 47f, bar, radius = 23f, layout = oCol(1f, align = LayoutAlign.CENTER, justify = LayoutAlign.CENTER))
         oIcon(v["icon${i + 1}"], a, c.text, 22f)
-        if (s.isNotEmpty()) oText("Label", oFit(s, iw, 10.5f), a, 10.5f, 500, c.text, width = iw, align = TextAlignment.CENTER)
+        if (s.isNotEmpty()) oText("Label", oFit(s, iw, 10.5f), a, oSize(s, iw, 10.5f), 500, c.text, width = iw, align = TextAlignment.CENTER)
     }
 }
 
@@ -568,7 +589,7 @@ val OneSearch = oui(
     val tw = w - x - (if (tail) 58f else 20f)
     val fs = if (fl) 20f else 16f
     val box = oCell("Input", x, 0f, tw, 58f, f, justify = LayoutAlign.START)
-    if (value.isEmpty()) oText("Placeholder", oFit(v["placeholder"].orEmpty(), tw, fs), box, fs, if (fl) 500 else 600, if (fl) c.sub else c.text, width = tw)
+    if (value.isEmpty()) oText("Placeholder", oFit(v["placeholder"].orEmpty(), tw, fs), box, oSize(v["placeholder"].orEmpty(), tw, fs), if (fl) 500 else 600, if (fl) c.sub else c.text, width = tw)
     else oText("Value", oTail(value, tw, fs), box, fs, 500, c.text, width = tw)
     val glow = listOf(Fill(type = FillType.LINEAR, angle = 0f, stops = listOf(GradientStop(0f, if (c.dark) 0xFF6BA0F2L else 0xFF3B73D9L), GradientStop(1f, if (c.dark) 0xFF35C8B0L else 0xFF159C86L))))
     if (ai) nodes[nodes.lastIndex] = nodes.last().copy(fills = glow)
@@ -597,11 +618,11 @@ val OneTextField = oui(
     val clear = focus && value.isNotEmpty()
     val tw = w - 8f - (if (clear) 36f else 0f)
     val box = oCell("Input", 4f, 0f, tw, 40f, f, justify = LayoutAlign.START)
-    if (value.isEmpty()) oText("Placeholder", oFit(v["placeholder"].orEmpty(), tw, 18f), box, 18f, 400, c.hint, width = tw)
+    if (value.isEmpty()) oText("Placeholder", oFit(v["placeholder"].orEmpty(), tw, 18f), box, oSize(v["placeholder"].orEmpty(), tw, 18f), 400, c.hint, width = tw)
     else oText("Value", oTail(value, tw, 18f), box, 18f, 400, c.text, width = tw)
     if (clear) { val x = oCell("Clear", w - 36f, 4f, 32f, 32f, f, radius = 16f); oIcon("Close", x, c.sub, 20f) }
     rect("Line", 0f, 41f, w, if (focus || err) 2f else 1f, f, if (err) c.error else if (focus) c.accent else c.controlStrong, 1f)
-    if (err) oText("Supporting", oFit(v["supporting"].orEmpty(), w, 13f), f, 13f, 400, c.error, width = w - 8f, x = 4f, y = 47f)
+    if (err) oText("Supporting", oFit(v["supporting"].orEmpty(), w, 13f), f, oSize(v["supporting"].orEmpty(), w, 13f), 400, c.error, width = w - 8f, x = 4f, y = 47f)
 }
 
 // ------------------------------------------------------------------ focus blocks
@@ -665,8 +686,8 @@ val OneList = oui(
         val end = when (acc) { "switch" -> 86f; "chevron" -> 52f; else -> 20f }
         val tw = w - x - end
         val texts = frame("Texts", 0f, 0f, tw, h, row, layout = oCol(3f, justify = LayoutAlign.CENTER))
-        oText("Title", oFit(s, tw, 18f), texts, 18f, 400, c.text, width = tw)
-        if (d.isNotEmpty()) oText("Detail", oFit(d, tw, 14f), texts, 14f, 400, c.sub, width = tw)
+        oText("Title", oFit(s, tw, 18f), texts, oSize(s, tw, 18f), 400, c.text, width = tw)
+        if (d.isNotEmpty()) oText("Detail", oFit(d, tw, 14f), texts, oSize(d, tw, 14f), 400, c.sub, width = tw)
         if (acc == "switch") {
             val tail = oCell("Tail", 0f, 0f, 66f, h, row, justify = LayoutAlign.END, gap = 20f)
             rect("Divider", 0f, 0f, 1f, 24f, tail, c.divider)
@@ -723,7 +744,7 @@ val OneSpinner = oui(
     val open = v.obool("open")
     val f = frame(tr("Dropdown", "Выпадающий список"), 0f, 0f, w, if (open) 56f + items.size * 50f + 16f else 48f)
     val field = oCell("Field", 0f, 0f, w, 48f, f, fill = c.control, radius = 24f, justify = LayoutAlign.START, padH = 18f, gap = 4f)
-    oText("Label", oFit(items[sel], w - 64f, 16f), field, 16f, 600, c.text, width = w - 36f - 28f)
+    oText("Label", oFit(items[sel], w - 64f, 16f), field, oSize(items[sel], w - 64f, 16f), 600, c.text, width = w - 36f - 28f)
     oIcon(if (open) "ExpandLess" else "ExpandMore", field, c.text, 24f)
     if (open) oneMenu(this, f, 56f, w, items, sel, c)
 }
@@ -739,7 +760,7 @@ private fun oneMenu(b: B, parent: String?, y: Float, w: Float, items: List<Strin
         val it0 = oCell("Item", 4f, top, w - 8f, 50f, m, radius = 22f, justify = LayoutAlign.START, padH = 18f, gap = 7f)
         val tw = w - 8f - 36f - (if (sel >= 0) 30f else 0f) - (if (ic != null) 29f else 0f)
         if (ic != null) oIcon(ic, it0, c.text, 22f, filled = ic == O_DOTS)
-        oText("Label", oFit(s, tw, 18f), it0, 18f, 400, if (i == sel) c.accent else c.text, width = tw)
+        oText("Label", oFit(s, tw, 18f), it0, oSize(s, tw, 18f), 400, if (i == sel) c.accent else c.text, width = tw)
         if (i == sel) oIcon("Check", it0, c.accent, 22f)
     }
     if (cut) line(8f + split * 50f + 12f)
@@ -772,11 +793,11 @@ val OneMenu = oui(
         val w = v.owide(354f, 160f)
         val m = frame(tr("Selection menu", "Меню выбора"), 0f, 0f, w, 70f + items.size * 46f + 16f, fill = c.pop, radius = 26f, effects = popShadow)
         val hd = oCell("Header", 25f, 16f, w - 50f, 46f, m, justify = LayoutAlign.START)
-        oText("Title", oFit(title, w - 50f, 20f), hd, 20f, 600, c.text, width = w - 50f)
+        oText("Title", oFit(title, w - 50f, 20f), hd, oSize(title, w - 50f, 20f), 600, c.text, width = w - 50f)
         items.forEachIndexed { i, s ->
             val q = oCell("Item", 7f, 70f + i * 46f, w - 14f, 46f, m, radius = 20f, justify = LayoutAlign.START, padH = 18f, gap = 8f)
             val tw = w - 50f - if (sel >= 0) 30f else 0f
-            oText("Label", oFit(s, tw, 20f), q, 20f, 400, if (i == sel) c.accent else c.text, width = tw)
+            oText("Label", oFit(s, tw, 20f), q, oSize(s, tw, 20f), 400, if (i == sel) c.accent else c.text, width = tw)
             if (i == sel) oIcon("Check", q, c.accent, 22f)
         }
     }
@@ -813,7 +834,7 @@ val OneDialog = oui(
     btns.forEachIndexed { i, s ->
         val last = i == btns.lastIndex
         val b = oCell("Button", i * (bw + gap), 0f, bw, 48f, row, fill = if (pill) (if (c.dark) 0x33FFFFFFL else 0x14000000L) else null, radius = 24f)
-        oText("Label", oFit(s, bw - 12f, fs), b, fs, 600, if (last && v.obool("danger")) c.error else if (v["accent"] == null || v["accent"] == "blue" || v["accent"] == "mono" || !last) c.text else c.button, width = bw - 8f, align = TextAlignment.CENTER)
+        oText("Label", oFit(s, bw - 12f, fs), b, oSize(s, bw - 12f, fs), 600, if (last && v.obool("danger")) c.error else if (v["accent"] == null || v["accent"] == "blue" || v["accent"] == "mono" || !last) c.text else c.button, width = bw - 8f, align = TextAlignment.CENTER)
         if (!pill && !last) rect("Hairline", (i + 1) * bw - 0.5f, 16f, 1f, 16f, row, if (c.dark) 0x99FFFFFFL else 0x40000000L)
     }
 }
@@ -844,7 +865,7 @@ val OneSheet = oui(
             val look = rowLooks[i % rowLooks.size]
             val ic = oCell("Icon", 0f, 0f, 48f, 48f, cell, fill = look.color, radius = 17f)
             oIcon(icons[i].let { if (it == "Send") "NearMe" else it }, ic, c.white, 24f, filled = true)
-            oText("Label", oFit(s, cw - 4f, 13f), cell, 13f, 500, c.text, width = cw - 2f, align = TextAlignment.CENTER)
+            oText("Label", oFit(s, cw - 4f, 13f), cell, oSize(s, cw - 4f, 13f), 500, c.text, width = cw - 2f, align = TextAlignment.CENTER)
         }
     }
     if (v["label"].orEmpty().isNotBlank()) {
@@ -1078,7 +1099,7 @@ val OneUiLibrary: List<LibItem> by lazy {
         o("oui-dialog", pops, "Dialog", "Диалог", "Frosted glass", "Матовое стекло", OneDialog),
         o("oui-menu", pops, "Drop-down menu", "Выпадающее меню", "More options", "Дополнительные действия", OneMenu),
         o("oui-menu-select", pops, "Selection menu", "Меню выбора", "With a title", "С заголовком", OneMenu, mapOf("title" to "This is a menu title", "items" to "This is a menu slot,Put whatever you want here,Literally whatever", "width" to "354")),
-        o("oui-gallery-menu", pops, "Gallery menu", "Меню галереи", "Buttons on glass", "Кнопки на стекле", OneButtonGrid, mapOf("style" to "glass", "columns" to "4", "items" to "Videos,Favourites,Recent,Locations,Private album,Trash,Settings,Studio", "icon1" to "ph:play-circle", "icon2" to "Favorite", "icon3" to "ph:clock", "icon4" to "PhotoCamera", "icon5" to "Lock", "icon6" to "Delete", "icon7" to "Settings", "icon8" to "ph:film-slate")),
+        o("oui-gallery-menu", pops, "Gallery menu", "Меню галереи", "Buttons on glass", "Кнопки на стекле", OneButtonGrid, mapOf("style" to "glass", "columns" to "4", "items" to "Videos,Favourites,Recent,Locations,Private album,Trash,Settings,Studio", "icon1" to "ph:monitor-play", "icon2" to "Favorite", "icon3" to "ph:clock", "icon4" to "PhotoCamera", "icon5" to "Lock", "icon6" to "Delete", "icon7" to "Settings", "icon8" to "ph:film-slate")),
         o("oui-webmenu", pops, "Internet menu", "Меню браузера", "Page, actions, tools", "Страница, действия, инструменты", OneWebMenu),
         o("oui-sheet", pops, "Bottom sheet", "Нижняя панель", "Swipe down to close", "Смахните вниз", OneSheet),
         o("oui-toast", pops, "Toast", "Тост", "Short message", "Короткое сообщение", OneToast),
@@ -1123,11 +1144,11 @@ val OneUiLibrary: List<LibItem> by lazy {
         oneScreen("oui-screen-app", "App screen", "Экран приложения", "Header, cards and a glass bar", "Шапка, карточки, стеклянная панель", listOf(
             OnePart(OneAppBar, 0f, 44f, mapOf("logo" to "true", "title" to "Reminder", "subtitle" to "Three things today", "label" to "Add", "actions" to "0")),
             OnePart(OneMasterSwitch, 10f, 340f, mapOf("label" to "On")),
-            OnePart(OneList, 0f, 424f, mapOf("accessory" to "check", "items" to "Buy flowers,Call mum,Water the plants", "details" to "18:00,,", "on" to "1,0,0")),
-            OnePart(OneTipCard, 10f, 657f), OnePart(OneTabBar, 0f, 806f),
+            OnePart(OneList, 0f, 424f, mapOf("accessory" to "check", "items" to "Buy flowers,Call mum", "details" to "18:00,", "on" to "1,0")),
+            OnePart(OneTipCard, 10f, 593f), OnePart(OneTabBar, 0f, 806f),
         )),
         oneScreen("oui-screen-panel", "Quick panel", "Быстрая панель", "One UI 9 layout", "Как в One UI 9", listOf(
-            OnePart(OneTile, 20f, 110f, mapOf("on" to "true")), OnePart(OneTile, 215f, 110f, mapOf("title" to "Bluetooth", "subtitle" to "Off", "icon" to "Bluetooth")),
+            OnePart(OneTile, 20f, 110f, mapOf("on" to "true")), OnePart(OneTile, 215f, 110f, mapOf("title" to "Bluetooth", "subtitle" to "Galaxy Buds", "icon" to "Bluetooth")),
             OnePart(OneQuickPanel, 20f, 207f, mapOf("columns" to "2", "items" to "Sound,Auto rotate,Flight mode,Torch", "on" to "1,1,0,0", "width" to "177")), OnePart(OnePlayer, 215f, 207f, mapOf("size" to "small", "width" to "177")),
             OnePart(OneSlider, 19f, 402f, mapOf("style" to "thick", "value" to "62", "width" to "374")), OnePart(OneSlider, 19f, 500f, mapOf("style" to "thick", "value" to "40", "icon" to "Speaker", "width" to "374")),
             OnePart(OneSim, 19f, 598f), OnePart(OneThings, 19f, 696f),
@@ -1135,7 +1156,7 @@ val OneUiLibrary: List<LibItem> by lazy {
         ), night = true),
         oneScreen("oui-screen-noti", "Notifications", "Уведомления", "One UI 9 layout", "Как в One UI 9", listOf(
             OnePart(OneSlider, 19f, 120f, mapOf("style" to "thick", "value" to "55", "width" to "374")), OnePart(OnePlayer, 19f, 226f), OnePart(OneLive, 16f, 422f, mapOf("width" to "380")),
-            OnePart(OneNotification, 16f, 622f), OnePart(OneNotification, 16f, 712f, mapOf("title" to "Clock", "message" to "Alarm at 7:00", "icon" to "Alarm", "accent" to "purple")),
+            OnePart(OneNotification, 16f, 640f), OnePart(OneNotification, 16f, 730f, mapOf("title" to "Clock", "message" to "Alarm at 7:00", "icon" to "Alarm", "accent" to "purple")),
         ), night = true),
         oneScreen("oui-screen-lock", "Lock screen", "Экран блокировки", "Clock, notifications, Now Bar", "Часы, уведомления, Now Bar", listOf(
             OnePart(OneNotification, 32f, 436f, mapOf("width" to "348")), OnePart(OneNotification, 32f, 524f, mapOf("title" to "Clock", "message" to "Alarm at 7:00", "icon" to "Alarm", "accent" to "purple", "width" to "348")),
@@ -1171,7 +1192,7 @@ private fun oneScreen(key: String, en: String, ru: String, nEn: String, nRu: Str
         if (night && !lock && key == "oui-screen-panel") listOf("Edit", "ph:power", "Settings").forEachIndexed { i, n -> val b = oCell("Panel button", 240f + i * 53f, 55f, 46f, 46f, f, radius = 23f); oIcon(n, b, c.text, 24f, filled = true) }
         if (key == "oui-screen-noti") {
             oText("Clock", "8:21", f, 26f, 700, c.text, x = 30f, y = 60f); oText("Date", tr("Tue 22 Dec", "Вт, 22 дек."), f, 18f, 500, c.text, x = 96f, y = 67f)
-            oText("Section", tr("Other notifications", "Другие уведомления"), f, 14f, 400, c.text, x = 26f, y = 600f)
+            oText("Section", tr("Other notifications", "Другие уведомления"), f, 14f, 400, c.text, x = 30f, y = 614f)
         }
         if (lock) {
             oText("Date", tr("Tue, December 22", "Вт, 22 декабря"), f, 22f, 500, c.text, width = 412f, align = TextAlignment.CENTER, y = 116f)
@@ -1194,7 +1215,8 @@ internal val oneUiRu: Map<String, String> = mapOf(
     "Light,Dark" to "Светлая,Тёмная", "One UI version" to "Версия One UI", "Edit,Select,Sort by,Slideshow,Settings" to "Изменить,Выбрать,Порядок,Слайд-шоу,Настройки",
     "This is a menu title" to "Заголовок меню", "This is a menu slot,Put whatever you want here,Literally whatever" to "Первый пункт,Здесь может быть что угодно,Совсем что угодно",
     "Videos,Favourites,Recent,Locations,Private album,Trash,Settings,Studio" to "Видео,Избранное,Недавние,Места,Личное,Корзина,Настройки,Студия", "Call,Message,Video,Mail,Map,Share" to "Звонок,Сообщение,Видео,Почта,Карта,Отправить",
-    "Today,Scheduled,Starred,Places,Done,All" to "Сегодня,По плану,Важные,Места,Готово,Все", "Sound,Auto rotate,Flight mode,Torch" to "Звук,Автоповорот,Авиарежим,Фонарик", "Off" to "Выключено",
+    "Today,Scheduled,Starred,Places,Done,All" to "Сегодня,По плану,Важные,Места,Готово,Все", "Sound,Auto rotate,Flight mode,Torch" to "Звук,Автоповорот,Авиарежим,Фонарик", "Off" to "Выключено", "Carrier" to "Оператор", "History,Downloads,AI,Add to,Settings" to "История,Загрузки,ИИ,Добавить,Настройки",
+    "Desktop,Add-ons,Ad block,Privacy,Dark mode,Find,Text size,Save PDF" to "Версия ПК,Дополнения,Без рекламы,Защита,Тёмный,Найти,Размер,PDF",
     "Lights" to "Свет", "2 on" to "2 включено", "Contacts" to "Контакты", "Three things today" to "Три дела на сегодня", "Add" to "Добавить", "Drive 1 min (500 m)" to "Ехать 1 мин (500 м)", "Arrival: 8:22" to "Прибытие: 8:22", "Lenina street, 12" to "улица Ленина, 12", "End trip" to "Завершить",
     "8 min away" to "Через 8 мин", "Arrives 9:45–9:50" to "Приедет в 9:45–9:50", "Text" to "Текст", "Album" to "Альбом", "Note" to "Заметка", "28 Aug" to "28 авг.", "App" to "Приложение", "This page" to "Эта страница", "Calls,Messages,Data" to "Звонки,Сообщения,Данные",
     "Sounds and vibration,Notifications,Display" to "Звуки и вибрация,Уведомления,Дисплей", "Sound mode • Ringtone,Status bar • Do not disturb,Brightness • Dark mode" to "Режим звука • Рингтон,Строка состояния • Не беспокоить,Яркость • Тёмный режим",
@@ -1202,13 +1224,13 @@ internal val oneUiRu: Map<String, String> = mapOf(
     "Settings" to "Настройки", "Share,Edit,Delete,More" to "Поделиться,Изменить,Удалить,Ещё", "Enter a name" to "Введите имя",
     "Connections,Sounds and vibration,Notifications,Display" to "Подключения,Звуки и вибрация,Уведомления,Дисплей",
     "Wi-Fi • Bluetooth,Sound mode • Ringtone,Status bar • Do not disturb,Brightness • Dark mode" to "Wi-Fi • Bluetooth,Режим звука • Рингтон,Строка состояния • Не беспокоить,Яркость • Тёмный режим",
-    "Home,," to "Дом,,", "Light,Dark,Automatic" to "Светлая,Тёмная,Автоматически", "Pictures,Videos,Documents" to "Изображения,Видео,Документы", "On" to "Включено", 
+    "Home,," to "Дом,,", "Home" to "Дом", "18:00," to "18:00,", "Light,Dark,Automatic" to "Светлая,Тёмная,Автоматически", "Pictures,Videos,Documents" to "Изображения,Видео,Документы", "On" to "Включено", 
     "Back up your photos" to "Сохраните свои фото", "Keep your pictures safe if you lose your phone." to "Снимки останутся с вами, даже если телефон потеряется.", "Turn on" to "Включить",
     "Date,Name,Size" to "Дата,Имя,Размер", "Edit,Select,Sort by,Settings" to "Изменить,Выбрать,Сортировка,Настройки",
     "Delete 3 pictures?" to "Удалить 3 изображения?", "They'll stay in the Recycle bin for 30 days." to "Они останутся в корзине на 30 дней.", "Cancel,Delete" to "Отмена,Удалить",
     "Quick Share,Messages,Email,Bluetooth" to "Quick Share,Сообщения,Почта,Bluetooth", "Copied to clipboard" to "Скопировано в буфер обмена", "Moved to Recycle bin" to "Перемещено в корзину", "Undo" to "Отменить",
     "Wi-Fi,Sound,Bluetooth,Auto rotate,Flight mode,Torch,Mobile data,Power saving" to "Wi-Fi,Звук,Bluetooth,Автоповорот,Авиарежим,Фонарик,Моб. данные,Экономия",
     "Dark mode,Battery protection" to "Тёмный режим,Защита батареи", "Clock" to "Часы", "Alarm at 7:00" to "Будильник на 7:00", "Every weekday" to "По будням", "Reminder" to "Напоминания", "Today" to "Сегодня",
-    "Buy flowers,Call mum,Water the plants" to "Купить цветы,Позвонить маме,Полить растения", "Messages" to "Сообщения", "Anna" to "Анна", "Search" to "Поиск",
+    "Buy flowers,Call mum" to "Купить цветы,Позвонить маме", "Messages" to "Сообщения", "Anna" to "Анна", "Search" to "Поиск",
     "See you at 7 by the river" to "Увидимся в 7 у реки", "Reply,Mark as read" to "Ответить,Прочитано", "Night drive" to "Ночная дорога", "Timer" to "Таймер",
 )

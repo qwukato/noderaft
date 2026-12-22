@@ -54,7 +54,7 @@ val OneBigChips = oui(
         val q = frame("Tile", (i % cols) * (cw + 13f), (i / cols) * 92f, cw, 79f, f, fill = c.card, radius = 22f)
         oIcon(v["icon${i + 1}"], q, c.text, 24f, x = 13f, y = 15f, filled = true)
         val line = oCell("Line", 12f, 51f, cw - 24f, 20f, q, justify = LayoutAlign.START)
-        oText("Label", oFit(s, cw - 48f, 13f), line, 13f, 400, c.text, width = cw - 52f)
+        oText("Label", oFit(s, cw - 48f, 13f), line, oSize(s, cw - 48f, 13f), 400, c.text, width = cw - 52f)
         oText("Count", counts.getOrNull(i).orEmpty().ifEmpty { "0" }, line, 13f, 700, c.text, width = 28f, align = TextAlignment.RIGHT)
     }
 }
@@ -70,7 +70,7 @@ val OneActionPill = oui(
     val bw = w / items.size
     items.forEachIndexed { i, s ->
         val b = oCell("Button", i * bw + 3f, 3f, bw - 6f, 47f, f, radius = 23.5f)
-        oText("Label", oFit(s, bw - 14f, 18f), b, 18f, 600, c.text)
+        oText("Label", oFit(s, bw - 14f, 18f), b, oSize(s, bw - 14f, 18f), 600, c.text)
         if (i < items.lastIndex) rect("Divider", (i + 1) * bw - 0.5f, 19f, 1f, 15f, f, if (c.dark) 0x59FFFFFFL else 0x26000000L)
     }
 }
@@ -83,7 +83,7 @@ val OneLowerBar = oui(
     val w = v.owide(368f, 140f)
     val f = frame(tr("Lower bar", "Нижняя строка"), 0f, 0f, w, 60f)
     val b = oCell("Field", 0f, 6f, w - 81f, 48f, f, fill = if (c.dark) c.control else c.card, radius = 24f, justify = LayoutAlign.START, padH = 15f)
-    oText("Placeholder", oFit(v["placeholder"].orEmpty(), w - 111f, 14f), b, 14f, 400, c.sub, width = w - 111f)
+    oText("Placeholder", oFit(v["placeholder"].orEmpty(), w - 111f, 14f), b, oSize(v["placeholder"].orEmpty(), w - 111f, 14f), 400, c.sub, width = w - 111f)
     val p = oCell("Button", w - 60f, 0f, 60f, 60f, f, fill = if (c.dark) c.control else c.card, radius = 30f)
     oIcon(v["icon"], p, c.text, 32f)
 }
@@ -95,7 +95,7 @@ val OneRail = oui(
         NumberProp("split", t("Divider after row", "Разделитель после строки"), 0f, 7f), ToggleProp("badge", t("Dot on the menu", "Точка на меню")),
     ) + iconProps(8) + NumberProp("height", t("Height", "Высота"), 200f, 1200f),
     mapOf("items" to "Home,Downloads,Trash", "selected" to "1", "expanded" to "true", "glass" to "false", "split" to "2", "badge" to "true", "height" to "480",
-        "icon1" to "Home", "icon2" to "ph:download-simple", "icon3" to "Delete", "icon4" to "Star", "icon5" to "Bookmark", "icon6" to "ph:bell", "icon7" to "Person", "icon8" to "Info"),
+        "icon1" to "Home", "icon2" to "ph:arrow-line-down", "icon3" to "Delete", "icon4" to "Star", "icon5" to "Bookmark", "icon6" to "ph:bell", "icon7" to "Person", "icon8" to "Info"),
     visibleIf = ::shown, accent = false,
 ) { v ->
     val c = v.oui()
@@ -116,7 +116,7 @@ val OneRail = oui(
         val on = i == sel
         val q = oCell("Item", 17f, y, w - 34f, 50f, f, fill = if (on) (if (glassy) 0x40000000L else c.control) else null, radius = 10f, justify = LayoutAlign.START, padH = if (open) 14f else 14f, gap = 18f)
         oIcon(v["icon${i + 1}"], q, c.text, 26f, filled = on)
-        if (open) oText("Label", oFit(s, w - 110f, 20f), q, 20f, 400, c.text)
+        if (open) oText("Label", oFit(s, w - 110f, 20f), q, oSize(s, w - 110f, 20f), 400, c.text)
         y += 66f
         if (split == i + 1 && i < items.lastIndex) {
             node(Node(newId(), NodeType.LINE, "Divider", null, 0f, 0f, w - 34f, 0f, points = listOf(app.maket.model.Pt(0f, 0f), app.maket.model.Pt(w - 34f, 0f)), strokes = listOf(StrokeStyle(0xFF9A999EL, 1.5f, dash = 1.5f, gap = 5f, cap = 0))), 17f, y + 2f, f)
@@ -148,7 +148,7 @@ val OneButtonGrid = oui(
         val q = frame("Tile", side + (i % cols) * cw, 14f + (i / cols) * rh, cw, rh - 6f, f, radius = 22f, layout = oCol(if (gl) 7f else 10f, padV = if (gl) 7f else 6f, align = LayoutAlign.CENTER))
         val b = oCell("Spot", 0f, 0f, d, d, q, fill = if (gl) (if (c.dark) 0xFF17171AL else 0xFFFCFCFFL) else c.control, radius = d / 2f)
         oIcon(v["icon${i + 1}"], b, c.text, if (gl) 24f else 28f)
-        if (s.isNotEmpty()) oText("Label", oFit(s, cw, 14f), q, 14f, 400, c.text, width = cw, align = TextAlignment.CENTER)
+        if (s.isNotEmpty()) oText("Label", oFit(s, cw, 14f), q, oSize(s, cw, 14f), 400, c.text, width = cw, align = TextAlignment.CENTER)
     }
 }
 
@@ -163,23 +163,23 @@ val OneWebMenu = oui(
     val th = oCell("Thumbnail", 24f, 24f, 50f, 50f, f, fill = 0xFFF4F4F6L, radius = 12f)
     oIcon("ph:globe", th, 0xFF848487L, 26f)
     val tx = frame("Texts", 89f, 24f, 226f, 50f, f, layout = oCol(3f, justify = LayoutAlign.CENTER))
-    oText("Title", oFit(v["title"].orEmpty(), 226f, 18f), tx, 18f, 600, c.text, width = 226f)
-    oText("Address", oFit(v["subtitle"].orEmpty(), 226f, 14f), tx, 14f, 400, c.sub, width = 226f)
+    oText("Title", oFit(v["title"].orEmpty(), 226f, 18f), tx, oSize(v["title"].orEmpty(), 226f, 18f), 600, c.text, width = 226f)
+    oText("Address", oFit(v["subtitle"].orEmpty(), 226f, 14f), tx, oSize(v["subtitle"].orEmpty(), 226f, 14f), 400, c.sub, width = 226f)
     val spot = if (c.dark) 0xFF17171AL else 0xFFFCFCFFL
     val sh = oCell("Button", 326f, 28f, 42f, 42f, f, fill = spot, radius = 13f)
     oIcon("Share", sh, c.text, 22f, filled = true)
     rect("Line", 24f, 94f, w - 48f, 1f, f, if (c.dark) 0x40FFFFFFL else 0x99FFFFFFL)
-    listOf("ph:clock", "ph:download-simple", "ph:sparkle", "Add", "Settings").forEachIndexed { i, ic ->
+    listOf("ph:clock", "ph:arrow-line-down", "ph:sparkle", "Add", "Settings").forEachIndexed { i, ic ->
         val q = frame("Tile", 15f + i * 72.4f, 112f, 72.4f, 90f, f, radius = 20f, layout = oCol(9f, padV = 3f, align = LayoutAlign.CENTER))
         val b = oCell("Spot", 0f, 0f, 54f, 54f, q, fill = spot, radius = 27f, effects = listOf(Effect(EffectType.DROP_SHADOW, color = 0x1F000000L, y = 2f, blur = 6f)))
         oIcon(ic, b, if (i == 2) c.text else c.sub, 24f, filled = i == 2)
-        oText("Label", oFit(v.olist("items").getOrNull(i).orEmpty(), 72f, 13f), q, 13f, 400, c.text, width = 72f, align = TextAlignment.CENTER)
+        oText("Label", oFit(v.olist("items").getOrNull(i).orEmpty(), 72f, 13f), q, oSize(v.olist("items").getOrNull(i).orEmpty(), 72f, 13f), 400, c.text, width = 72f, align = TextAlignment.CENTER)
     }
     val inner = frame("Tools", 16f, 216f, 360f, 202f, f, fill = if (c.dark) 0x8017171AL else 0xA6FCFCFFL, radius = 28f)
     listOf("ph:devices", "ph:puzzle-piece", "ph:prohibit", "ph:shield-check", "WbSunny", "Search", "ph:text-t", "ph:file-pdf").forEachIndexed { i, ic ->
         val q = frame("Tile", 9f + (i % 4) * 85.5f, 17f + (i / 4) * 77f, 85.5f, 60f, inner, radius = 18f, layout = oCol(8f, padV = 5f, align = LayoutAlign.CENTER))
         oIcon(ic, q, c.text, 26f, filled = i == 1 || i == 3 || i == 4)
-        oText("Label", oFit(v.olist("details").getOrNull(i).orEmpty(), 84f, 13f), q, 13f, 400, c.text, width = 84f, align = TextAlignment.CENTER)
+        oText("Label", oFit(v.olist("details").getOrNull(i).orEmpty(), 84f, 13f), q, oSize(v.olist("details").getOrNull(i).orEmpty(), 84f, 13f), 400, c.text, width = 84f, align = TextAlignment.CENTER)
     }
     dot("Page", 170f, 175f, 6f, inner, c.text); dot("Page", 182f, 175f, 6f, inner, c.nav)
 }
@@ -197,8 +197,8 @@ val OneAlbum = oui(
     val i = nodes.indexOfFirst { it.id == sh }
     nodes[i] = nodes[i].copy(fills = listOf(Fill(type = FillType.LINEAR, angle = 90f, stops = listOf(GradientStop(0f, 0x00000000L), GradientStop(1f, 0x8C000000L)))))
     val tx = frame("Texts", 0f, h - 60f, w, 50f, f, layout = oCol(3f, align = LayoutAlign.CENTER, justify = LayoutAlign.CENTER))
-    oText("Title", oFit(v["title"].orEmpty(), w - 20f, 18f), tx, 18f, 500, 0xFFFFFFFFL, width = w - 20f, align = TextAlignment.CENTER)
-    oText("Subtitle", oFit(v["subtitle"].orEmpty(), w - 20f, 14f), tx, 14f, 400, 0xB3FFFFFFL, width = w - 20f, align = TextAlignment.CENTER)
+    oText("Title", oFit(v["title"].orEmpty(), w - 20f, 18f), tx, oSize(v["title"].orEmpty(), w - 20f, 18f), 500, 0xFFFFFFFFL, width = w - 20f, align = TextAlignment.CENTER)
+    oText("Subtitle", oFit(v["subtitle"].orEmpty(), w - 20f, 14f), tx, oSize(v["subtitle"].orEmpty(), w - 20f, 14f), 400, 0xB3FFFFFFL, width = w - 20f, align = TextAlignment.CENTER)
 }
 
 val OneNote = oui("oui-note", t("One UI note", "Заметка One UI"), listOf(TextProp("title", t("Name", "Название")), TextProp("subtitle", t("Date", "Дата"))), mapOf("title" to "Note", "subtitle" to "28 Aug"), accent = false) { v ->
@@ -208,8 +208,8 @@ val OneNote = oui("oui-note", t("One UI note", "Заметка One UI"), listOf(
     for (i in 0..5) rect("Line", 0f, 19f + i * 26f, 117f, 1f, p, 0xFFB9C3D6L)
     rect("Margin", 34f, 0f, 1f, 165f, p, 0xFFF0A8A0L); rect("Margin", 37f, 0f, 1f, 165f, p, 0xFFF0A8A0L)
     val tx = frame("Texts", 0f, 176f, 117f, 46f, f, layout = oCol(4f, align = LayoutAlign.CENTER, justify = LayoutAlign.CENTER))
-    oText("Title", oFit(v["title"].orEmpty(), 117f, 16f), tx, 16f, 600, c.text, width = 117f, align = TextAlignment.CENTER)
-    oText("Date", oFit(v["subtitle"].orEmpty(), 117f, 14f), tx, 14f, 400, c.sub, width = 117f, align = TextAlignment.CENTER)
+    oText("Title", oFit(v["title"].orEmpty(), 117f, 16f), tx, oSize(v["title"].orEmpty(), 117f, 16f), 600, c.text, width = 117f, align = TextAlignment.CENTER)
+    oText("Date", oFit(v["subtitle"].orEmpty(), 117f, 14f), tx, oSize(v["subtitle"].orEmpty(), 117f, 14f), 400, c.sub, width = 117f, align = TextAlignment.CENTER)
 }
 
 // ------------------------------------------------------------------ home screen
@@ -228,7 +228,7 @@ val OneAppIcon = oui("oui-appicon", t("One UI app icon", "Иконка прил�
     val f = frame(tr("App icon", "Иконка приложения"), 0f, 0f, 88f, if (label.isBlank()) 74f else 100f)
     val ic = squircle("Tile", 7f, 0f, 74f, f, Fill(c.accent))
     oIcon(v["icon"], ic, c.white, 42f, filled = true)
-    if (label.isNotBlank()) oText("Label", oFit(label, 88f, 13f), f, 13f, 500, c.text, width = 88f, align = TextAlignment.CENTER, y = 81f)
+    if (label.isNotBlank()) oText("Label", oFit(label, 88f, 13f), f, oSize(label, 88f, 13f), 500, c.text, width = 88f, align = TextAlignment.CENTER, y = 81f)
     val b = v["badges"].orEmpty()
     if (b.isNotBlank()) { val q = oCell("Badge", 62f, 0f, max(20f, b.length * 8f + 10f), 20f, f, fill = 0xFFEF5E16L, radius = 10f); oText("Count", b.take(3), q, 12f, 700, c.white) }
 }
@@ -259,7 +259,7 @@ val OneWidget = oui("oui-widget", t("One UI widget", "Виджет One UI"),
     val b = oCell("Spot", 0f, 0f, if (flat) h - 20f else 60f, if (flat) h - 20f else 60f, f, fill = c.accent, radius = 40f)
     oIcon(v["icon"], b, c.white, 32f, filled = true)
     val tw = if (flat) w - h - 14f else w - 24f
-    oText("Title", oFit(v["title"].orEmpty(), tw, 16f), f, 16f, 500, c.text, width = tw, align = if (flat) TextAlignment.LEFT else TextAlignment.CENTER)
+    oText("Title", oFit(v["title"].orEmpty(), tw, 16f), f, oSize(v["title"].orEmpty(), tw, 16f), 500, c.text, width = tw, align = if (flat) TextAlignment.LEFT else TextAlignment.CENTER)
 }
 
 // ------------------------------------------------------------------ quick panel
@@ -283,8 +283,8 @@ val OneTile = oui("oui-tile", t("One UI quick panel tile", "Плитка што�
         oIcon(v["icon"], b, if (on) c.white else c.text, 26f, filled = true)
         val tw = w - 90f
         val tx = frame("Texts", if (plain) 66f else 75f, 0f, tw, 80f, f, layout = oCol(2f, justify = LayoutAlign.CENTER))
-        oText("Title", oFit(v["title"].orEmpty(), tw, 15f), tx, 15f, 600, c.text, width = tw)
-        if (v["subtitle"].orEmpty().isNotBlank()) oText("Subtitle", oFit(v["subtitle"].orEmpty(), tw, 13f), tx, 13f, 400, if (c.dark) 0xB3FFFFFFL else c.sub, width = tw)
+        oText("Title", oFit(v["title"].orEmpty(), tw, 15f), tx, oSize(v["title"].orEmpty(), tw, 15f), 600, c.text, width = tw)
+        if (v["subtitle"].orEmpty().isNotBlank()) oText("Subtitle", oFit(v["subtitle"].orEmpty(), tw, 13f), tx, oSize(v["subtitle"].orEmpty(), tw, 13f), 400, if (c.dark) 0xB3FFFFFFL else c.sub, width = tw)
     }
 }
 
@@ -312,7 +312,7 @@ val OneQuickPanel = oui(
         val tile = frame("Tile", side + (i % cols) * cw, 16f + (i / cols) * rh, cw, rh, f, layout = oCol(5f, padV = 6f, align = LayoutAlign.CENTER))
         val b = oCell("Toggle", 0f, 0f, 52f, 52f, tile, fill = if (o) c.accent else c.spot, radius = 26f)
         oIcon(icons[s.lowercase()] ?: order[i % order.size], b, if (o) c.white else c.text, 25f, filled = true)
-        if (lab && s.isNotEmpty()) oText("Label", oFit(s, cw, 12f), tile, 12f, 500, c.text, width = cw, align = TextAlignment.CENTER)
+        if (lab && s.isNotEmpty()) oText("Label", oFit(s, cw, 12f), tile, oSize(s, cw, 12f), 500, c.text, width = cw, align = TextAlignment.CENTER)
     }
     rect("Grip", w / 2f - 22f, rows * rh + 24f, 44f, 3.5f, f, if (c.dark) 0x99FFFFFFL else 0x66000000L, 1.75f)
 }
@@ -328,8 +328,8 @@ val OneThings = oui("oui-things", t("One UI SmartThings", "SmartThings One UI"),
     val l = oCell("Mark", 14f, 14f, 40f, 52f, f); oIcon(O_DOTS, l, c.text, 28f, filled = true)
     val tw = w - 250f
     val tx = frame("Texts", 58f, 0f, tw, 80f, f, layout = oCol(2f, justify = LayoutAlign.CENTER))
-    oText("Title", oFit(v["title"].orEmpty(), tw, 15f), tx, 15f, 600, c.text, width = tw)
-    oText("Subtitle", oFit(v["subtitle"].orEmpty(), tw, 13f), tx, 13f, 400, if (c.dark) 0xB3FFFFFFL else c.sub, width = tw)
+    oText("Title", oFit(v["title"].orEmpty(), tw, 15f), tx, oSize(v["title"].orEmpty(), tw, 15f), 600, c.text, width = tw)
+    oText("Subtitle", oFit(v["subtitle"].orEmpty(), tw, 13f), tx, oSize(v["subtitle"].orEmpty(), tw, 13f), 400, if (c.dark) 0xB3FFFFFFL else c.sub, width = tw)
     for (i in 0..2) { val o = on.getOrElse(i) { false }; val b = oCell("Toggle", w - 181f + i * 58f, 15f, 50f, 50f, f, fill = if (o) c.accent else c.spot, radius = 25f); oIcon(v["icon${i + 1}"], b, if (o) c.white else c.text, 25f, filled = true) }
 }
 
@@ -344,9 +344,9 @@ val OneSim = oui("oui-sim", t("One UI SIM manager", "Управление SIM On
         val q = frame("Column", 10f + i * cw, 0f, cw, 80f, f, layout = oCol(3f, align = LayoutAlign.CENTER, justify = LayoutAlign.CENTER))
         val r = frame("Line", 0f, 0f, 10f, 16f, q, layout = oRow(6f, hug = true))
         val s = oCell("SIM", 0f, 0f, 13f, 15f, r, fill = c.accent, radius = 3f); oText("Number", "1", s, 10f, 700, c.white)
-        oText("Label", oFit(v.olist("items").getOrNull(i).orEmpty(), cw - 26f, 12f), r, 12f, 600, c.text)
-        oText("Name", oFit(v["title"].orEmpty(), cw - 8f, 12f), q, 12f, 600, c.text, width = cw - 8f, align = TextAlignment.CENTER)
-        oText("Carrier", oFit(v["subtitle"].orEmpty(), cw - 8f, 11f), q, 11f, 400, if (c.dark) 0x99FFFFFFL else c.sub, width = cw - 8f, align = TextAlignment.CENTER)
+        oText("Label", oFit(v.olist("items").getOrNull(i).orEmpty(), cw - 26f, 12f), r, oSize(v.olist("items").getOrNull(i).orEmpty(), cw - 26f, 12f), 600, c.text)
+        oText("Name", oFit(v["title"].orEmpty(), cw - 8f, 12f), q, oSize(v["title"].orEmpty(), cw - 8f, 12f), 600, c.text, width = cw - 8f, align = TextAlignment.CENTER)
+        oText("Carrier", oFit(v["subtitle"].orEmpty(), cw - 8f, 11f), q, oSize(v["subtitle"].orEmpty(), cw - 8f, 11f), 400, if (c.dark) 0x99FFFFFFL else c.sub, width = cw - 8f, align = TextAlignment.CENTER)
         if (i < 2) rect("Divider", 10f + (i + 1) * cw, 21f, 1f, 40f, f, if (c.dark) 0x59FFFFFFL else 0x26000000L)
     }
 }
@@ -373,7 +373,7 @@ val OnePlayer = oui(
     val sub = v["subtitle"].orEmpty()
     val line = v["title"].orEmpty() + if (sub.isNotBlank()) " • $sub" else ""
     val tw = w - 32f
-    oText("Title", oFit(line, tw, 14f), f, 14f, 600, c.white, width = tw, align = TextAlignment.CENTER, x = 16f, y = 43f)
+    oText("Title", oFit(line, tw, 14f), f, oSize(line, tw, 14f), 600, c.white, width = tw, align = TextAlignment.CENTER, x = 16f, y = 43f)
     val k = v.onum("value", 35f).coerceIn(0f, 100f) / 100f
     val x0 = inset; val tl = w - inset * 2f
     val px = x0 + tl * k
@@ -425,14 +425,14 @@ val OneNotification = oui(
     val tw = w - 75f - 58f
     val box = frame("Texts", 75f, 0f, tw, 80f, f, layout = oCol(3f, justify = LayoutAlign.CENTER))
     val hd = frame("Heading", 0f, 0f, tw, 18f, box, layout = oRow(8f))
-    oText("Title", oFit(v["title"].orEmpty(), tw - 44f, 15f), hd, 15f, 700, c.text)
+    oText("Title", oFit(v["title"].orEmpty(), tw - 44f, 15f), hd, oSize(v["title"].orEmpty(), tw - 44f, 15f), 700, c.text)
     oText("Time", v["time"].orEmpty(), hd, 12f, 400, if (c.dark) 0xB3FFFFFFL else c.sub)
-    oText("Message", oFit(v["message"].orEmpty(), tw, 14f), box, 14f, 400, if (c.dark) 0xCCFFFFFFL else 0xB3000000L, width = tw)
+    oText("Message", oFit(v["message"].orEmpty(), tw, 14f), box, oSize(v["message"].orEmpty(), tw, 14f), 400, if (c.dark) 0xCCFFFFFFL else 0xB3000000L, width = tw)
     val ex = oCell("Expand", w - 52f, 22f, 36f, 36f, f, radius = 18f)
     oIcon(if (open) "ExpandLess" else "ExpandMore", ex, c.text, 18f)
     if (hasBtns) {
         val bw = (w - 48f) / btns.size
-        btns.forEachIndexed { i, s -> val b = oCell("Button", 24f + i * bw, 78f, bw, 36f, f, radius = 18f); oText("Label", oFit(s, bw - 8f, 14f), b, 14f, 600, c.text) }
+        btns.forEachIndexed { i, s -> val b = oCell("Button", 24f + i * bw, 78f, bw, 36f, f, radius = 18f); oText("Label", oFit(s, bw - 8f, 14f), b, oSize(s, bw - 8f, 14f), 600, c.text) }
     }
 }
 
@@ -449,9 +449,9 @@ val OneLive = oui("oui-live", t("One UI live notification", "Живое увед
     val tw = w - 87f - 24f
     val dim = if (c.dark) 0x99FFFFFFL else c.sub
     val tx = frame("Texts", 87f, 20f, tw, 72f, f, layout = oCol(4f))
-    oText("Title", oFit(v["title"].orEmpty(), tw, 18f), tx, 18f, 600, c.text, width = tw)
-    oText("Subtitle", oFit(v["subtitle"].orEmpty(), tw, 14f), tx, 14f, 500, c.text, width = tw)
-    if (v["body"].orEmpty().isNotBlank()) oText("Body", oFit(v["body"].orEmpty(), tw, 14f), tx, 14f, 400, dim, width = tw)
+    oText("Title", oFit(v["title"].orEmpty(), tw, 18f), tx, oSize(v["title"].orEmpty(), tw, 18f), 600, c.text, width = tw)
+    oText("Subtitle", oFit(v["subtitle"].orEmpty(), tw, 14f), tx, oSize(v["subtitle"].orEmpty(), tw, 14f), 500, c.text, width = tw)
+    if (v["body"].orEmpty().isNotBlank()) oText("Body", oFit(v["body"].orEmpty(), tw, 14f), tx, oSize(v["body"].orEmpty(), tw, 14f), 400, dim, width = tw)
     val k = v.onum("value", 53f).coerceIn(0f, 100f) / 100f
     val tl = w - 84f - 42f
     rect("Track", 84f, 111f, tl, 8f, f, if (c.dark) 0x8CFFFFFFL else 0x26000000L, 4f)
@@ -459,7 +459,7 @@ val OneLive = oui("oui-live", t("One UI live notification", "Живое увед
     val m = oCell("Marker", 84f + tl * k - 13f, 102f, 26f, 26f, f, fill = col, radius = 13f, stroke = StrokeStyle(0xFFFFFFFFL, 2f, align = 1))
     oIcon(v["icon1"], m, c.white, 16f, filled = true)
     val btns = v.olist("items").filter { it.isNotEmpty() }.take(3)
-    if (btns.isNotEmpty()) { val bw = (w - 40f) / btns.size; btns.forEachIndexed { i, s -> val b = oCell("Button", 20f + i * bw, 134f, bw, 38f, f, radius = 19f); oText("Label", oFit(s, bw - 8f, 15f), b, 15f, 600, c.text) } }
+    if (btns.isNotEmpty()) { val bw = (w - 40f) / btns.size; btns.forEachIndexed { i, s -> val b = oCell("Button", 20f + i * bw, 134f, bw, 38f, f, radius = 19f); oText("Label", oFit(s, bw - 8f, 15f), b, oSize(s, bw - 8f, 15f), 600, c.text) } }
 }
 
 val OneNowBar = oui(
@@ -486,21 +486,21 @@ val OneNowBar = oui(
         "media" -> {
             spot("ph:music-note", 0x40FFFFFFL)
             val tw = w - 76f
-            oText("Title", oFit(title, tw, 14f), f, 14f, 600, c.white, width = tw, align = TextAlignment.CENTER, x = 60f, y = 9f)
+            oText("Title", oFit(title, tw, 14f), f, oSize(title, tw, 14f), 600, c.white, width = tw, align = TextAlignment.CENTER, x = 60f, y = 9f)
             listOf("Skip back" to "SkipPrevious", "Play" to "Pause", "Skip forward" to "SkipNext").forEachIndexed { i, (n, ic) -> val b = oCell(n, 60f + tw / 2f + (i - 1) * 39f - 15f, 28f, 30f, 30f, f, radius = 15f); oIcon(ic, b, c.white, 20f, filled = true) }
         }
         "timer" -> {
             spot(v["icon"], 0xFF5B55C8L)
             val tw = w - 110f
-            oText("Time", oFit(title, tw, 24f), f, 25f, 500, c.white, width = tw, x = 64f, y = 16f)
+            oText("Time", oFit(title, tw, 24f), f, oSize(title, tw, 24f), 500, c.white, width = tw, x = 64f, y = 16f)
             val b = oCell("Play", w - 46f, 14f, 35f, 35f, f, radius = 17f); oIcon("Pause", b, c.white, 22f, filled = true)
         }
         else -> {
             spot("ph:shopping-bag", 0xFF2FBF62L)
             val tw = w - 112f
             val tx = frame("Texts", 64f, 0f, tw, 63f, f, layout = oCol(3f, justify = LayoutAlign.CENTER))
-            oText("Title", oFit(title, tw, 15f), tx, 15f, 600, c.white, width = tw)
-            if (v["subtitle"].orEmpty().isNotBlank()) oText("Subtitle", oFit(v["subtitle"].orEmpty(), tw, 12f), tx, 12f, 500, 0xE6FFFFFFL, width = tw)
+            oText("Title", oFit(title, tw, 15f), tx, oSize(title, tw, 15f), 600, c.white, width = tw)
+            if (v["subtitle"].orEmpty().isNotBlank()) oText("Subtitle", oFit(v["subtitle"].orEmpty(), tw, 12f), tx, oSize(v["subtitle"].orEmpty(), tw, 12f), 500, 0xE6FFFFFFL, width = tw)
             val e = oCell("Mark", w - 44f, 14f, 32f, 35f, f); oIcon(v["icon"], e, c.white, 22f, filled = true)
         }
     }

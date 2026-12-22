@@ -232,6 +232,19 @@ class PlayPrototypeTest {
 
     private fun shot(name: String, w: Int, h: Int, density: Float, dark: Boolean = false, ru: Boolean = false, expressive: Boolean = false, actions: (ImageComposeScene, () -> Unit) -> Unit = { _, _ -> }, content: @Composable () -> Unit) {
         I18n.language = if (ru) AppLanguage.RU else AppLanguage.EN
+        // Stuck for a minute: say where, instead of only running into the time limit
+        val me = Thread.currentThread()
+        val watch = kotlin.concurrent.thread(isDaemon = true) {
+            try {
+                Thread.sleep(60_000)
+                repeat(3) {
+                    File(out, "stuck_$name.txt").appendText(me.stackTrace.joinToString("\n", "== $name\n", "\n"))
+                    Thread.sleep(700)
+                }
+                File(out, "stuck_$name.txt").appendText(Thread.getAllStackTraces().filter { it.key != me && it.value.any { f -> f.className.startsWith("app.maket") } }.map { (t, st) -> t.name + "\n" + st.joinToString("\n") }.joinToString("\n\n"))
+            } catch (_: InterruptedException) {
+            }
+        }
         val scene = ImageComposeScene(w, h, Density(density)) {
             MaketTheme(mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT, expressive = expressive) {
                 Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) { content() }
@@ -250,6 +263,7 @@ class PlayPrototypeTest {
             val data = scene.render(t).encodeToData(EncodedImageFormat.PNG) ?: return
             File(out, "$name.png").writeBytes(data.bytes)
         } finally {
+            watch.interrupt()
             scene.close()
             I18n.language = AppLanguage.EN
         }
