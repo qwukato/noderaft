@@ -56,29 +56,36 @@ import kotlin.math.sqrt
 // ------------------------------------------------------------------------------------------------- the outline
 
 /**
- * The solid of one layer, relative to the layer's centre, before it is turned. Contours run with the inside on their
- * right (clockwise on screen; holes the other way). Its edges are rounded by the distance to the outline: a point goes
- * inside until it meets the one coming from the other side, and no further. So the rounding can never fold the figure
- * over itself, however big it is, and the outline (with its own corner radius) stays exactly as it was drawn.
+ * The solid of one layer, relative to the layer's centre, before it is turned: a closed skin of four-cornered pieces.
+ * Contours run with the inside on their right (clockwise on screen; holes the other way). Its edges are rounded by the
+ * distance to the outline: columns of points go inside from it, and where slopes from different sides meet in a tangle
+ * (the middle of a cookie, the lobes of a flower) an even grid laid on the very same surface takes over from them. So
+ * the rounding never folds or tears, however big it is, and the outline (with its own corner radius) stays as drawn.
  */
 internal class SolidShape(
+    /** The outline's points, closed contours one after another. */
     val n: Int,
     val px: FloatArray, val py: FloatArray,
-    val next: IntArray,
     val starts: IntArray,
-    /** Rings from the face's rim to the back's rim, ring × point. */
-    val x: Array<FloatArray>, val y: Array<FloatArray>, val z: Array<FloatArray>,
-    /** Normals (x, y, z) at the start and at the end of the edge that starts at each point: ring × (point × 3). */
-    val start: Array<FloatArray>, val end: Array<FloatArray>,
-    /** Rings 0..[dome] are the rounding of the face, which wears the layer's own picture. */
-    val dome: Int,
+    /** Places of the skin. */
+    val x: FloatArray, val y: FloatArray, val z: FloatArray,
+    /** Corners: the place each is at, its normal (x, y, z), and where it looks in [picture] (x, y in its pixels). */
+    val at: IntArray, val normal: FloatArray, val uv: FloatArray?,
+    /** Four corners per piece, clockwise seen from outside. */
+    val quad: IntArray,
+    /** What a piece belongs to: 0 = the face's rounding (wears the layer's picture), 1 = the back's, 2 and up = the side, slab by slab from the face. */
+    val part: IntArray,
+    /** The flat face and the flat back: contours of places. Empty when rounded off completely. */
+    val face: List<IntArray>, val back: List<IntArray>,
+    /** For each place on the rim of the face or the back: the next one down its side, else -1. */
+    val under: IntArray,
     val depth: Float,
-    /** The layer's picture and where each ring's points look in it (x, y pairs, in its pixels); null = [plain]. */
-    val picture: ImageBitmap?, val u: Array<FloatArray>?,
+    /** The layer's picture; null = [plain]. */
+    val picture: ImageBitmap?,
     /** The picture has see-through parts of its own. */
     val soft: Boolean,
-    /** Colours per point where meshes can't carry a picture. */
-    val colors: Array<IntArray>?,
+    /** Colours per corner where meshes can't carry a picture. */
+    val colors: IntArray?,
     /** The layer's own colour (the mean of its picture). */
     val plain: Int,
     /** A colour chosen for the sides, or 0. */
@@ -92,7 +99,7 @@ internal class SolidShape(
     /** One simple convex contour: its visible sides never cover each other, no sorting needed. */
     val convex: Boolean,
 ) {
-    val rings get() = x.size
+    val quads get() = part.size
 }
 
 /** Everything a solid is made from; equal inputs (whatever the turn, light and place) reuse it. */
@@ -449,14 +456,14 @@ private fun Node.roundLoops(): List<Pts>? {
  */
 private class SmoothInset(n: Int, px: FloatArray, py: FloatArray, next: IntArray, bevel: Float) {
     val cell: Float
-    private val left: Float; private val top: Float
-    private val w: Int; private val h: Int
+    val left: Float; val top: Float
+    val w: Int; val h: Int
     private val v: FloatArray
 
     init {
         var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
         for (i in 0 until n) { l = min(l, px[i]); r = max(r, px[i]); t = min(t, py[i]); b = max(b, py[i]) }
-        cell = max(max(0.15f, bevel / 28f), sqrt((r - l) * (b - t) / 60000f))
+        cell = max(max(0.15f, bevel / 18f), sqrt((r - l) * (b - t) / 60000f))
         left = l - cell * 3f; top = t - cell * 3f
         w = ceil((r - l) / cell).toInt() + 7; h = ceil((b - t) / cell).toInt() + 7
         val reach = bevel * 1.5f + cell * 3f
@@ -530,6 +537,9 @@ private class SmoothInset(n: Int, px: FloatArray, py: FloatArray, next: IntArray
         b[1] = (3f * t * t * t - 6f * t * t + 4f) / 6f; b[2] = (3f * s * s * s - 6f * s * s + 4f) / 6f
         g[0] = -s * s / 2f; g[3] = t * t / 2f; g[1] = (3f * t * t - 4f * t) / 2f; g[2] = -(3f * s * s - 4f * s) / 2f
     }
+
+    /** The distance at a point of the grid; negative outside. */
+    fun node(x: Int, y: Int) = v[y * w + x]
 
     /** The distance at a place and which way it grows (cubic splines: neither has steps). */
     fun at(x: Float, y: Float, to: FloatArray) {
@@ -623,22 +633,33 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         }
     }
 
-    val n = loops.sumOf { it.size }
-    val px = FloatArray(n); val py = FloatArray(n); val next = IntArray(n); val prev = IntArray(n)
+    // The outline's points with the directions they go inside. At an inner corner the slope is a fan: several columns
+    // leave the same point, or a single one would have to cover the whole turn
+    val qx = ArrayList<Float>(); val qy = ArrayList<Float>(); val edgeX = ArrayList<Float>(); val edgeY = ArrayList<Float>()
     val starts = IntArray(loops.size)
-    var o = 0
     loops.forEachIndexed { li, l ->
-        starts[li] = o
-        for (i in 0 until l.size) { px[o + i] = l.x[i]; py[o + i] = l.y[i]; next[o + i] = o + (i + 1) % l.size; prev[o + (i + 1) % l.size] = o + i }
-        o += l.size
+        starts[li] = qx.size
+        fun edge(i: Int): Offset { val j = (i + 1) % l.size; val dx = l.x[j] - l.x[i]; val dy = l.y[j] - l.y[i]; val q = max(1e-5f, hypot(dx, dy)); return Offset(dy / q, -dx / q) }
+        for (i in 0 until l.size) {
+            val a = edge((i + l.size - 1) % l.size); val b = edge(i)
+            val turn = kotlin.math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y)
+            val fan = if (rounded && turn < -0.3f) ceil(-turn / 0.2f).toInt() else 0
+            // (an extra point's own "edge" has no length; its normal is the fan's there)
+            for (k in 0 until fan) {
+                val t = turn * (k + 0.5f) / fan
+                qx += l.x[i]; qy += l.y[i]; edgeX += a.x * cos(t) - a.y * sin(t); edgeY += a.x * sin(t) + a.y * cos(t)
+            }
+            qx += l.x[i]; qy += l.y[i]; edgeX += b.x; edgeY += b.y
+        }
+    }
+    val n = qx.size
+    val px = qx.toFloatArray(); val py = qy.toFloatArray(); val next = IntArray(n); val prev = IntArray(n)
+    for (li in starts.indices) {
+        val a = starts[li]; val e = if (li + 1 < starts.size) starts[li + 1] else n
+        for (i in a until e) { val j = if (i + 1 == e) a else i + 1; next[i] = j; prev[j] = i }
     }
     // Outward normal of each edge (inside on the right of the travel)
-    val ex = FloatArray(n); val ey = FloatArray(n)
-    for (i in 0 until n) {
-        val dx = px[next[i]] - px[i]; val dy = py[next[i]] - py[i]
-        val l = max(1e-5f, hypot(dx, dy))
-        ex[i] = dy / l; ey[i] = -dx / l
-    }
+    val ex = edgeX.toFloatArray(); val ey = edgeY.toFloatArray()
     val nsx = FloatArray(n); val nsy = FloatArray(n); val nex = FloatArray(n); val ney = FloatArray(n)
     val ix = FloatArray(n); val iy = FloatArray(n)
     val crease = cos(38f * PI.toFloat() / 180f)
@@ -646,10 +667,12 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
     for (i in 0 until n) {
         val p = prev[i]
         val dot = ex[p] * ex[i] + ey[p] * ey[i]
+        val outer = ex[p] * ey[i] - ey[p] * ex[i] >= 0f
         var mx = ex[p] + ex[i]; var my = ey[p] + ey[i]
         val ml = hypot(mx, my)
         if (ml < 1e-3f) { mx = ex[i]; my = ey[i] } else { mx /= ml; my /= ml }
-        val miter = 1f / max(0.34f, mx * ex[i] + my * ey[i])
+        // At an outer corner the way in is longer than the distance to the sides; at an inner one the corner itself is the nearest
+        val miter = if (outer) 1f / max(0.34f, mx * ex[i] + my * ey[i]) else 1f
         ix[i] = -mx * miter; iy[i] = -my * miter
         if (dot > crease) { nsx[i] = mx; nsy[i] = my; nex[p] = mx; ney[p] = my }
         else { nsx[i] = ex[i]; nsy[i] = ey[i]; nex[p] = ex[p]; ney[p] = ey[p] }
@@ -658,6 +681,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
     // How far in each point may go: until something else of the outline is as near as its own edge
     val limit = FloatArray(n) { Float.MAX_VALUE }
     val corners = ArrayList<Int>()
+    var flatTop = true
     if (rounded) {
         fun clear(i: Int, d: Float): Boolean {
             val x = px[i] + ix[i] * d; val y = py[i] + iy[i] * d
@@ -691,7 +715,8 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         }
         // Rounder than the figure is wide: the rounding ends where the figure does, so its top is a dome and not a roof
         val widest = max(0.5f, free.max())
-        if (widest < bevel) {
+        if (widest < bevel * 0.999f) {
+            flatTop = false
             bevel = widest
             rise = min(rise, bevel * 1.2f)
             for (i in 0 until n) limit[i] = min(limit[i], bevel)
@@ -715,8 +740,9 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         if (rounded) for (k in 1..curve) { ringD += bevel * (1f - cos(k / curve.toFloat() * PI.toFloat() / 2f)); ringPart += 2; ringT += 1f }
     }
     val rings = ringD.size
-    val xs = Array(rings) { FloatArray(n) }; val ys = Array(rings) { FloatArray(n) }; val zs = Array(rings) { FloatArray(n) }
-    val sn = Array(rings) { FloatArray(n * 3) }; val en = Array(rings) { FloatArray(n * 3) }
+    // The skin's places and corners, growing as pieces are added
+    val vx = Floats(); val vy = Floats(); val vz = Floats()
+    val at = Ints(); val normal = Floats(); val tx = Floats(); val quad = Ints(); val parts = Ints(); val under = Ints()
     // Where slopes from different sides meet, their directions melt into each other: a soft ridge, not a scratch
     val melt = max(0.6f, bevel * 0.16f)
     val g = FloatArray(2)
@@ -742,60 +768,180 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         g[0] = sx * k; g[1] = sy * k
     }
     val f3 = FloatArray(3)
-    for (r in 0 until rings) for (i in 0 until n) {
-        val along = min(ringD[r], limit[i])
-        var d = along
-        val x = px[i] + ix[i] * d; val y = py[i] + iy[i] * d
-        xs[r][i] = x; ys[r][i] = y
-        val part = ringPart[r]
-        // Close to the outline the point's own distance is exact; further in the smooth one takes over
-        var w = 0f
-        if (part != 1 && field != null && along > field.cell) {
-            field.at(x, y, f3)
-            w = ((along - field.cell) / (field.cell * 2f)).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
-            d += (f3[0].coerceIn(0f, bevel) - d) * w
-        }
+    val out = FloatArray(4)
+    /** The height and the normal of the rounded surface ([back] = the one behind) at a place [d] inside, [w] of it by the smooth distance; [gx], [gy] = straight outward. */
+    fun surface(x: Float, y: Float, along: Float, w: Float, back: Boolean, gx: Float, gy: Float) {
+        val d = if (w > 0f) along + (f3[0].coerceIn(0f, bevel) - along) * w else along
+        val up = (1f - d / bevel).coerceIn(0f, 1f) // sine of the profile's angle
+        val co = sqrt(max(0f, 1f - up * up))
         // Towards a sharp corner the rounding runs out to a point instead of standing up as a thin blade, which would
         // stick out of the outline as soon as the figure turns
         var lift = 1f; var lx = 0f; var ly = 0f
-        if (part != 1 && corners.isNotEmpty()) {
-            var best = bevel; var at = -1
-            for (k in corners) { val q = hypot(px[k] - x, py[k] - y); if (q < best) { best = q; at = k } }
-            if (at >= 0) {
+        if (corners.isNotEmpty()) {
+            var best = bevel; var c0 = -1
+            for (k in corners) { val q = hypot(px[k] - x, py[k] - y); if (q < best) { best = q; c0 = k } }
+            if (c0 >= 0) {
                 val t = best / bevel
                 lift = max(0.05f, sqrt(t * (2f - t)))
                 val q = (1f - t) / lift / bevel / max(1e-3f, best)
-                lx = (x - px[at]) * q; ly = (y - py[at]) * q
+                lx = (x - px[c0]) * q; ly = (y - py[c0]) * q
             }
         }
-        val up = if (part == 1 || !rounded) 0f else (1f - d / bevel).coerceIn(0f, 1f) // sine of the profile's angle
-        val co = if (part == 1 || !rounded) 0f else sqrt(max(0f, 1f - up * up))
-        zs[r][i] = when (part) { 0 -> -rise * (1f - co * lift); 1 -> -rise - max(0f, wall) * ringT[r]; else -> -depth + rise * (1f - co * lift) }
-        // The ellipse's normal: outward and up parts
-        var o = 1f; var u = 0f
-        if (part != 1) { val a = rise * up; val b = bevel * co; val l = max(1e-5f, hypot(a, b)); o = a / l; u = b / l * (if (part == 0) 1f else -1f) }
+        out[0] = if (back) -depth + rise * (1f - co * lift) else -rise * (1f - co * lift)
+        // The ellipse's normal: outward and up parts, and how the surface falls towards a corner
+        val a = rise * up; val b = bevel * co; val l = max(1e-5f, hypot(a, b))
+        val o = a / l * lift; val fall = if (lift >= 1f) 0f else rise * bevel * co * co / l
+        val nx = (gx + (-f3[1] - gx) * w) * o - lx * fall; val ny = (gy + (-f3[2] - gy) * w) * o - ly * fall; val nz = b / l
+        val q = max(1e-5f, sqrt(nx * nx + ny * ny + nz * nz))
+        out[1] = nx / q; out[2] = ny / q; out[3] = if (back) -nz / q else nz / q
+    }
+    fun place(x: Float, y: Float, z: Float): Int { vx.add(x); vy.add(y); vz.add(z); under.add(-1); return vx.size - 1 }
+    fun corner(place: Int, tx0: Float, ty0: Float): Int { at.add(place); normal.add(out[1]); normal.add(out[2]); normal.add(out[3]); tx.add(tx0); tx.add(ty0); return at.size - 1 }
+
+    // Columns: every point of the outline, ring by ring
+    val spot = Array(rings) { IntArray(n) }
+    val first = Array(rings) { IntArray(n) }; val second = Array(rings) { IntArray(n) }
+    // Grain, gradients and photos go on round the corner (mirrored, as on a stretched canvas); a stroke or
+    // something inside doesn't: there the very edge runs down the side
+    val wraps = exact && !strokes && kids.isEmpty() && flat.type != NodeType.FRAME
+    val hair = raster?.let { 1.4f / it.k } ?: 0f
+    for (r in 0 until rings) for (i in 0 until n) {
+        val along = min(ringD[r], limit[i])
+        val x = px[i] + ix[i] * along; val y = py[i] + iy[i] * along
+        val part = ringPart[r]
+        val inside = min(when (part) { 1 -> if (wraps) hair + max(0f, wall) * min(ringT[r], 1f - ringT[r]) else hair; else -> max(hair, ringD[r]) }, max(hair, limit[i]))
+        val ux = px[i] + ix[i] * inside; val uy = py[i] + iy[i] * inside
+        if (part == 1 || !rounded) {
+            val z = if (part == 1) -rise - max(0f, wall) * ringT[r] else if (part == 0) 0f else -depth
+            spot[r][i] = if (i > 0 && prev[i] == i - 1 && px[i] == px[i - 1] && py[i] == py[i - 1]) spot[r][i - 1] else place(x, y, z)
+            out[3] = 0f
+            out[1] = nsx[i]; out[2] = nsy[i]; first[r][i] = corner(spot[r][i], ux, uy)
+            out[1] = nex[prev[i]]; out[2] = ney[prev[i]]; second[r][prev[i]] = corner(spot[r][i], ux, uy)
+            continue
+        }
+        // Close to the outline the point's own distance is exact; further in the smooth one takes over
+        var w = 0f
+        if (field != null && along > field.cell) {
+            field.at(x, y, f3)
+            w = ((along - field.cell) / (field.cell * 2f)).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+        }
         val creased = nsx[i] != nex[prev[i]] || nsy[i] != ney[prev[i]]
         // A dome that comes to its top level needs no help; only slopes that are cut short meet at an angle
-        val soft = part != 1 && along > 0.05f && w < 1f && (creased || limit[i] < bevel * 0.97f && along > limit[i] - melt * 3f)
+        val soft = along > 0.05f && w < 1f && (creased || limit[i] < bevel * 0.97f && along > limit[i] - melt * 3f)
         if (soft) slope(x, y, along)
-        val p3 = i * 3; val e3 = prev[i] * 3
-        // (how the surface falls towards a corner, on the same scale as the normal's other parts)
-        val side = if (part == 1 || lift >= 1f) 0f else rise * bevel * co * co / max(1e-5f, hypot(rise * up, bevel * co))
-        fun put(to: FloatArray, at: Int, gx: Float, gy: Float) {
-            val a = (gx + (-f3[1] - gx) * w) * o * lift - lx * side; val b = (gy + (-f3[2] - gy) * w) * o * lift - ly * side
-            val l = max(1e-5f, sqrt(a * a + b * b + u * u))
-            to[at] = a / l; to[at + 1] = b / l; to[at + 2] = u / l
+        surface(x, y, along, w, part == 2, if (soft) g[0] else nsx[i], if (soft) g[1] else nsy[i])
+        // Rings that ran into the middle of the figure lie on each other there: one place
+        val old = if (r > 0 && abs(min(ringD[r - 1], limit[i]) - along) < 1e-4f && ringPart[r - 1] == part) spot[r - 1][i] else -1
+        val twin = if (along == 0f && i > 0 && prev[i] == i - 1 && px[i] == px[i - 1] && py[i] == py[i - 1]) spot[r][i - 1] else -1
+        // (the side starts where the rounding ends)
+        val seam = if (along == 0f && r > 0 && ringD[r - 1] == 0f && abs(vz.a[spot[r - 1][i]] - out[0]) < 1e-3f) spot[r - 1][i] else -1
+        spot[r][i] = if (old >= 0) old else if (seam >= 0) seam else if (twin >= 0) twin else place(x, y, out[0])
+        first[r][i] = corner(spot[r][i], ux, uy)
+        if (creased && !soft && w < 1f) surface(x, y, along, w, part == 2, nex[prev[i]], ney[prev[i]])
+        second[r][prev[i]] = corner(spot[r][i], ux, uy)
+    }
+    // Which points of the grid the columns cover well: there the grid isn't needed
+    val covered = if (field != null) BooleanArray(field.w * field.h) else null
+    fun cover(ax: Float, ay: Float, bx: Float, by: Float, cx: Float, cy: Float) {
+        val f = field ?: return; val to = covered ?: return
+        val area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+        if (area < 1e-7f) return
+        val x0 = max(0, ((min(ax, min(bx, cx)) - f.left) / f.cell).toInt()); val x1 = min(f.w - 1, ((max(ax, max(bx, cx)) - f.left) / f.cell).toInt() + 1)
+        val y0 = max(0, ((min(ay, min(by, cy)) - f.top) / f.cell).toInt()); val y1 = min(f.h - 1, ((max(ay, max(by, cy)) - f.top) / f.cell).toInt() + 1)
+        for (yy in y0..y1) for (xx in x0..x1) {
+            val qX = f.left + xx * f.cell; val qY = f.top + yy * f.cell
+            val u = ((qX - ax) * (cy - ay) - (qY - ay) * (cx - ax)) / area
+            val t = ((bx - ax) * (qY - ay) - (by - ay) * (qX - ax)) / area
+            if (u >= -1e-3f && t >= -1e-3f && u + t <= 1.001f) to[yy * f.w + xx] = true
         }
-        put(sn[r], p3, if (soft) g[0] else nsx[i], if (soft) g[1] else nsy[i])
-        put(en[r], e3, if (soft) g[0] else nex[prev[i]], if (soft) g[1] else ney[prev[i]])
+    }
+    for (r in 0 until rings - 1) {
+        val part = if (rounded && ringPart[r + 1] == 0) 0 else if (rounded && ringPart[r] == 2 || rounded && ringPart[r + 1] == 2) 1 else 2 + r
+        for (i in 0 until n) {
+            val j = next[i]
+            val a = second[r][i]; val b = first[r][i]; val c = first[r + 1][i]; val d = second[r + 1][i]
+            if (part < 2 && field != null) {
+                val pa = at.a[a]; val pb = at.a[b]; val pc = at.a[c]; val pd = at.a[d]
+                if (pa == pd && pb == pc || pa == pb && pc == pd) continue
+                // Seen from above on both sides alike: the back's pieces run the other way round
+                val s2 = ((vx.a[pa] - vx.a[pc]) * (vy.a[pb] - vy.a[pd]) - (vy.a[pa] - vy.a[pc]) * (vx.a[pb] - vx.a[pd])) * (if (part == 0) -1f else 1f)
+                val deep = max(min(ringD[r], limit[i]), max(min(ringD[r + 1], limit[i]), max(min(ringD[r], limit[j]), min(ringD[r + 1], limit[j]))))
+                if (s2 > 1e-3f) continue
+                if (deep > field.cell * 1.5f && (limit[i] < bevel * 0.98f || limit[j] < bevel * 0.98f)) {
+                    // A piece that spans a fold stays above or below the surface it should lie on
+                    val mx = (vx.a[pa] + vx.a[pb] + vx.a[pc] + vx.a[pd]) / 4f; val my = (vy.a[pa] + vy.a[pb] + vy.a[pc] + vy.a[pd]) / 4f
+                    val mz = (vz.a[pa] + vz.a[pb] + vz.a[pc] + vz.a[pd]) / 4f
+                    field.at(mx, my, f3)
+                    surface(mx, my, f3[0].coerceIn(0f, bevel), 1f, part == 1, 0f, 0f)
+                    var nx = 0f; var ny = 0f; var nz = 0f
+                    for (q in intArrayOf(a, b, c, d)) { nx += normal.a[q * 3]; ny += normal.a[q * 3 + 1]; nz += normal.a[q * 3 + 2] }
+                    val l = max(1e-5f, sqrt(nx * nx + ny * ny + nz * nz))
+                    if (f3[0] > field.cell && (abs(mz - out[0]) > rise * 0.03f || (nx * out[1] + ny * out[2] + nz * out[3]) / l < 0.985f)) continue
+                }
+                if (part == 0) { cover(vx.a[pa], vy.a[pa], vx.a[pb], vy.a[pb], vx.a[pc], vy.a[pc]); cover(vx.a[pa], vy.a[pa], vx.a[pc], vy.a[pc], vx.a[pd], vy.a[pd]) }
+            }
+            quad.add(a); quad.add(b); quad.add(c); quad.add(d); parts.add(part)
+        }
+    }
+    // The flat face: the innermost ring, without the points that met a slope before they got to the top
+    fun flatOf(r: Int, reach: (Int) -> Boolean): List<IntArray> = starts.indices.mapNotNull { li ->
+        val a = starts[li]; val e = if (li + 1 < starts.size) starts[li + 1] else n
+        val l = Ints()
+        for (i in a until e) if (reach(i) && (l.size == 0 || l.a[l.size - 1] != spot[r][i])) l.add(spot[r][i])
+        if (l.size < 3) null else l.a.copyOf(l.size)
+    }
+    val face = if (!flatTop) emptyList() else flatOf(0) { !rounded || limit[it] >= bevel * 0.985f }
+    val back = if (!flatTop || rings < 2) emptyList() else flatOf(rings - 1) { !rounded || limit[it] >= bevel * 0.985f }
+    if (rings > 1) for (i in 0 until n) {
+        if (spot[0][i] != spot[1][i]) under.a[spot[0][i]] = spot[1][i]
+        if (spot[rings - 1][i] != spot[rings - 2][i]) under.a[spot[rings - 1][i]] = spot[rings - 2][i]
+    }
+    // The grid where the columns left something open, a step wider on every side
+    if (field != null && covered != null && !(flatTop && limit.all { it >= bevel * 0.985f })) {
+        val f = field; val w = f.w; val h = f.h
+        for (yy in 0 until h) {
+            // Under the flat face there is nothing to fill
+            val y0 = f.top + yy * f.cell
+            val turns = IntArray(w + 1)
+            for (l in face) for (q in l.indices) {
+                val a = l[q]; val b = l[(q + 1) % l.size]
+                val ya = vy.a[a]; val yb = vy.a[b]
+                if ((ya <= y0) == (yb <= y0)) continue
+                val cx = vx.a[a] + (vx.a[b] - vx.a[a]) * (y0 - ya) / (yb - ya)
+                turns[ceil((cx - f.left) / f.cell).toInt().coerceIn(0, w)] += if (yb > ya) 1 else -1
+            }
+            var k = 0
+            for (xx in 0 until w) { k += turns[xx]; if (k != 0) covered[yy * w + xx] = true }
+        }
+        val open = BooleanArray(w * h)
+        for (yy in 1 until h - 1) for (xx in 1 until w - 1) if (!covered[yy * w + xx] && f.node(xx, yy) > f.cell * 0.2f) for (dy in -1..1) for (dx in -1..1) open[(yy + dy) * w + xx + dx] = true
+        val front = IntArray(w * h) { -1 }; val rear = IntArray(w * h) { -1 }
+        fun node(xx: Int, yy: Int) {
+            val q = yy * w + xx
+            if (front[q] >= 0) return
+            val x = f.left + xx * f.cell; val y = f.top + yy * f.cell
+            f.at(x, y, f3)
+            val d = f3[0].coerceIn(0f, bevel)
+            surface(x, y, d, 1f, false, 0f, 0f); front[q] = corner(place(x, y, out[0]), x, y)
+            if (depth > 0f) { surface(x, y, d, 1f, true, 0f, 0f); rear[q] = corner(place(x, y, out[0]), x, y) }
+        }
+        var left = 14000
+        for (yy in 1 until h - 2) for (xx in 1 until w - 2) {
+            val q = yy * w + xx
+            if (!(open[q] || open[q + 1] || open[q + w] || open[q + w + 1])) continue
+            if (min(min(f.node(xx, yy), f.node(xx + 1, yy)), min(f.node(xx, yy + 1), f.node(xx + 1, yy + 1))) <= 0f || left-- <= 0) continue
+            node(xx, yy); node(xx + 1, yy); node(xx + 1, yy + 1); node(xx, yy + 1)
+            quad.add(front[q]); quad.add(front[q + 1]); quad.add(front[q + w + 1]); quad.add(front[q + w]); parts.add(0)
+            if (depth > 0f) { quad.add(rear[q + 1]); quad.add(rear[q]); quad.add(rear[q + w]); quad.add(rear[q + w + 1]); parts.add(1) }
+        }
     }
     val own = node.depthColor
     val r0 = raster
     var plainColor: Int
     var alpha: Int
     var picture: ImageBitmap? = null
-    var uv: Array<FloatArray>? = null
-    var colors: Array<IntArray>? = null
+    var uv: FloatArray? = null
+    var colors: IntArray? = null
     var soft = false
     if (r0 == null) {
         // Solid fills over each other
@@ -806,30 +952,27 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
     } else {
         plainColor = r0.mean
         alpha = plainColor ushr 24
-        // Grain, gradients and photos go on round the corner (mirrored, as on a stretched canvas); a stroke or
-        // something inside doesn't: there the very edge runs down the side
-        val wraps = exact && !strokes && kids.isEmpty() && flat.type != NodeType.FRAME
-        val hair = 1.4f / r0.k
-        fun inside(r: Int, i: Int): Float = when (ringPart[r]) {
-            1 -> if (wraps) hair + max(0f, wall) * min(ringT[r], 1f - ringT[r]) else hair
-            else -> max(hair, ringD[r])
-        }.let { min(it, max(hair, limit[i])) }
         if (app.maket.platform.meshSupported) {
             val (px8, sf) = r0.material(alpha)
             soft = sf
             picture = app.maket.platform.imageFromArgb(r0.w, r0.h, px8)
-            uv = Array(rings) { r -> FloatArray(n * 2).also { a -> for (i in 0 until n) { val d = inside(r, i); a[i * 2] = (px[i] + ix[i] * d - r0.left) * r0.k; a[i * 2 + 1] = (py[i] + iy[i] * d - r0.top) * r0.k } } }
+            uv = FloatArray(at.size * 2) { (tx.a[it] - (if (it % 2 == 0) r0.left else r0.top)) * r0.k }
         }
-        if (picture == null) colors = Array(rings) { r -> IntArray(n) { i -> val d = inside(r, i); r0.at(px[i] + ix[i] * d, py[i] + iy[i] * d) } }
+        if (picture == null) colors = IntArray(at.size) { r0.at(tx.a[it * 2], tx.a[it * 2 + 1]) }
     }
     var flatArea = 0f
-    for (i in 0 until n) { val j = next[i]; flatArea += xs[0][i] * ys[0][j] - xs[0][j] * ys[0][i] }
+    for (l in face) for (q in l.indices) { val a = l[q]; val b = l[(q + 1) % l.size]; flatArea += vx.a[a] * vy.a[b] - vx.a[b] * vy.a[a] }
     if (r0 == null && alpha == 0 && own != 0L) alpha = (own.toInt() ushr 24)
+    fun Floats.cut() = a.copyOf(size); fun Ints.cut() = a.copyOf(size)
     return SolidShape(
-        n, px, py, next, starts, xs, ys, zs, sn, en, if (rounded) curve else 0, depth, picture, uv, soft, colors, plainColor,
+        n, px, py, starts, vx.cut(), vy.cut(), vz.cut(), at.cut(), normal.cut(), uv, quad.cut(), parts.cut(), face, back, under.cut(), depth, picture, soft, colors, plainColor,
         own.toInt(), alpha, max(0f, flatArea / 2f), rounded, convex,
     )
 }
+
+/** Growing arrays without boxes. */
+private class Floats { var a = FloatArray(256); var size = 0; fun add(v: Float) { if (size == a.size) a = a.copyOf(size * 2); a[size++] = v } }
+private class Ints { var a = IntArray(256); var size = 0; fun add(v: Int) { if (size == a.size) a = a.copyOf(size * 2); a[size++] = v } }
 
 private fun Color.over(b: Color): Color {
     val a = alpha + b.alpha * (1f - alpha)
@@ -844,21 +987,21 @@ private fun Color.over(b: Color): Color {
 internal class SolidView(val node: Node, val s: SolidShape, bleed: Float = 0f) {
     /** What was built to paint it, kept while it stands still. */
     val painted = HashMap<String, Any?>()
-    val x = Array(s.rings) { FloatArray(s.n) }
-    val y = Array(s.rings) { FloatArray(s.n) }
-    val z = Array(s.rings) { FloatArray(s.n) }
+    val x = FloatArray(s.x.size)
+    val y = FloatArray(s.x.size)
+    val z = FloatArray(s.x.size)
     /** The viewer sees the layer's face (not its back). */
     val facing: Boolean
-    /** Sides seen: ring × edge. */
-    val seen = Array(max(0, s.rings - 1)) { BooleanArray(s.n) }
-    val cap: Int
+    /** Pieces seen. */
+    val seen = BooleanArray(s.quads)
     private val up: Float
-    /** How near the viewer the place on the ground under a point is. */
-    fun ground(r: Int, i: Int) = z[r][i] - up * s.z[r][i]
+    /** The flat face that shows: contours of places. */
+    val cap: List<IntArray>
     /** The flat face as it shows (area on screen); 0 when it is turned away or rounded off completely. */
     val capArea: Float
-    private val rimX: FloatArray
-    private val rimY: FloatArray
+    /** The places as the sides are painted: a hair under the flat face. */
+    val sideX: FloatArray
+    val sideY: FloatArray
 
     init {
         val m = node.matrix3dValues(0f)
@@ -868,15 +1011,12 @@ internal class SolidView(val node: Node, val s: SolidShape, bleed: Float = 0f) {
             val w = max(0.02f, m[3] * px + m[7] * py + m[11] * zz + m[15])
             return Offset((m[0] * px + m[4] * py + m[8] * zz + m[12]) / w, (m[1] * px + m[5] * py + m[9] * zz + m[13]) / w)
         }
-        for (r in 0 until s.rings) {
-            val xr = x[r]; val yr = y[r]; val zr = z[r]
-            for (i in 0 until s.n) {
-                val px = c.x + s.x[r][i]; val py = c.y + s.y[r][i]; val zz = s.z[r][i]
-                val w = max(0.02f, m[3] * px + m[7] * py + m[11] * zz + m[15])
-                xr[i] = (m[0] * px + m[4] * py + m[8] * zz + m[12]) / w
-                yr[i] = (m[1] * px + m[5] * py + m[9] * zz + m[13]) / w
-                zr[i] = m[2] * px + m[6] * py + m[10] * zz + m[14]
-            }
+        for (i in x.indices) {
+            val px = c.x + s.x[i]; val py = c.y + s.y[i]; val zz = s.z[i]
+            val w = max(0.02f, m[3] * px + m[7] * py + m[11] * zz + m[15])
+            x[i] = (m[0] * px + m[4] * py + m[8] * zz + m[12]) / w
+            y[i] = (m[1] * px + m[5] * py + m[9] * zz + m[13]) / w
+            z[i] = m[2] * px + m[6] * py + m[10] * zz + m[14]
         }
         // Which way a plane of the layer shows: a small square on it, projected
         fun shows(zz: Float): Float {
@@ -886,32 +1026,30 @@ internal class SolidView(val node: Node, val s: SolidShape, bleed: Float = 0f) {
         }
         val front = shows(0f)
         facing = front >= 0f
-        cap = if (facing) 0 else s.rings - 1
+        cap = if (facing) s.face else s.back
         val scale = if (facing) front else -shows(-s.depth)
         capArea = if (scale <= 0f || s.flatArea < 0.5f) 0f else scale * s.flatArea
-        // The solid is a closed surface: a side is seen when it turns the same way as a face that is seen
-        for (r in 0 until s.rings - 1) for (i in 0 until s.n) {
-            val j = s.next[i]
-            val x0 = x[r]; val y0 = y[r]; val x1 = x[r + 1]; val y1 = y[r + 1]
-            // b(r) → a(r) → a(r+1) → b(r+1)
-            val area = (x0[j] - x1[i]) * (y0[i] - y1[j]) - (y0[j] - y1[i]) * (x0[i] - x1[j])
-            seen[r][i] = area > 1e-4f
+        // The solid is a closed surface: a piece is seen when it turns the same way as a face that is seen
+        for (q in 0 until s.quads) {
+            val a = place(q, 0); val b = place(q, 1); val d = place(q, 2); val e = place(q, 3)
+            seen[q] = (x[a] - x[d]) * (y[b] - y[e]) - (y[a] - y[d]) * (x[b] - x[e]) > 1e-4f
         }
         // A hair of the sides goes under the face, so no light leaks between them
-        if (bleed > 0f && s.rings > 1 && capArea > 0f) {
-            val o = if (facing) 1 else s.rings - 2
-            rimX = FloatArray(s.n); rimY = FloatArray(s.n)
-            for (i in 0 until s.n) {
-                val dx = x[cap][i] - x[o][i]; val dy = y[cap][i] - y[o][i]
-                val l = hypot(dx, dy)
-                val k = if (l > 0.01f) bleed / l else 0f
-                rimX[i] = x[cap][i] + dx * k; rimY[i] = y[cap][i] + dy * k
+        if (bleed > 0f && capArea > 0f) {
+            sideX = x.copyOf(); sideY = y.copyOf()
+            for (l in cap) for (i in l) {
+                val o = s.under[i]
+                if (o < 0) continue
+                val dx = x[i] - x[o]; val dy = y[i] - y[o]
+                val q = hypot(dx, dy)
+                val k = if (q > 0.01f) bleed / q else 0f
+                sideX[i] = x[i] + dx * k; sideY[i] = y[i] + dy * k
             }
-        } else { rimX = x[cap]; rimY = y[cap] }
+        } else { sideX = x; sideY = y }
     }
 
-    fun sideX(r: Int) = if (r == cap) rimX else x[r]
-    fun sideY(r: Int) = if (r == cap) rimY else y[r]
+    /** The place of corner [k] of piece [q]. */
+    fun place(q: Int, k: Int) = s.at[s.quad[q * 4 + k]]
 
     /** The rounded sides that are seen, as one area. */
     val sides: Path by lazy { border(false) }
@@ -924,64 +1062,63 @@ internal class SolidView(val node: Node, val s: SolidShape, bleed: Float = 0f) {
      * of them would leave a hairline through which the background shows.
      */
     private fun border(withCap: Boolean): Path {
-        val n = s.n; val last = s.rings - 1
-        val face = withCap && capArea > 0f
-        fun px(r: Int, i: Int) = if (withCap) x[r][i] else sideX(r)[i]
-        fun py(r: Int, i: Int) = if (withCap) y[r][i] else sideY(r)[i]
-        // Rings that ran into the middle of the figure lie on each other there: one point
-        val rep = IntArray((last + 1) * n)
-        for (i in 0 until n) for (r in 0..last) {
-            rep[r * n + i] = if (r > 0 && abs(px(r, i) - px(r - 1, i)) + abs(py(r, i) - py(r - 1, i)) < 0.02f) rep[(r - 1) * n + i] else r * n + i
-        }
-        fun nothing(r: Int, i: Int) = !seen[r][i] && rep[r * n + i] == rep[(r + 1) * n + i] && rep[r * n + s.next[i]] == rep[(r + 1) * n + s.next[i]]
-        fun above(r: Int, i: Int): Boolean { var k = r - 1; while (k >= 0 && nothing(k, i)) k--; return if (k < 0) face && facing else seen[k][i] }
-        fun below(r: Int, i: Int): Boolean { var k = r + 1; while (k < last && nothing(k, i)) k++; return if (k >= last) face && !facing else seen[k][i] }
-        // Directed edges by the point they leave from
+        val bx = if (withCap) x else sideX; val by = if (withCap) y else sideY
+        // Directed edges by the place they leave from; an edge and the same one backwards cancel out
         var from = IntArray(256); var to = IntArray(256); var after = IntArray(256); var count = 0
-        val head = IntArray(rep.size) { -1 }
-        fun edge(a0: Int, b0: Int) {
-            val a = rep[a0]; val b = rep[b0]
+        val head = IntArray(x.size) { -1 }
+        val gone = -2
+        fun edge(a: Int, b: Int) {
             if (a == b) return
+            var k = head[b]
+            while (k >= 0) { if (to[k] == a) { to[k] = gone; return }; k = after[k] }
             if (count == from.size) { from = from.copyOf(count * 2); to = to.copyOf(count * 2); after = after.copyOf(count * 2) }
             from[count] = a; to[count] = b; after[count] = head[a]; head[a] = count++
         }
-        val prev = IntArray(n).also { for (i in 0 until n) it[s.next[i]] = i }
-        for (r in 0 until last) for (i in 0 until n) {
-            if (!seen[r][i]) continue
-            val j = s.next[i]
-            if (!above(r, i)) edge(r * n + j, r * n + i)
-            if (!seen[r][prev[i]]) edge(r * n + i, (r + 1) * n + i)
-            if (!below(r, i)) edge((r + 1) * n + i, (r + 1) * n + j)
-            if (!seen[r][j]) edge((r + 1) * n + j, r * n + j)
+        for (q in 0 until s.quads) if (seen[q]) {
+            val a = place(q, 0); val b = place(q, 1); val c = place(q, 2); val d = place(q, 3)
+            edge(a, b); edge(b, c); edge(c, d); edge(d, a)
         }
-        if (face) for (i in 0 until n) {
-            val j = s.next[i]
-            if (facing) { var k = 0; while (k < last && nothing(k, i)) k++; if (k >= last || !seen[k][i]) edge(i, j) }
-            else { var k = last - 1; while (k >= 0 && nothing(k, i)) k--; if (k < 0 || !seen[k][i]) edge(last * n + j, last * n + i) }
-        }
-        val used = BooleanArray(count)
+        if (withCap && capArea > 0f) for (l in cap) for (i in l.indices) { val a = l[i]; val b = l[(i + 1) % l.size]; if (facing) edge(a, b) else edge(b, a) }
         val p = Path()
         for (e in 0 until count) {
-            if (used[e]) continue
+            if (to[e] < 0) continue
             var k = e
-            p.moveTo(px(from[e] / n, from[e] % n), py(from[e] / n, from[e] % n))
+            p.moveTo(bx[from[e]], by[from[e]])
             while (k >= 0) {
-                used[k] = true
                 val v = to[k]
-                p.lineTo(px(v / n, v % n), py(v / n, v % n))
+                to[k] = gone
+                p.lineTo(bx[v], by[v])
                 k = head[v]
-                while (k >= 0 && used[k]) k = after[k]
+                while (k >= 0 && to[k] < 0) k = after[k]
             }
             p.close()
         }
         return p
     }
 
+    /**
+     * The pieces that are [front] (or turned away) in painting order: slabs of the side from the farthest, and inside a slab
+     * farther pieces first. A rounded face is a landscape seen from above: whatever its heights, what lies farther away
+     * on the ground goes first, so a near hill covers the valley behind it. [dome]: only the face's rounding, only the rest, or all.
+     */
+    fun order(front: Boolean, faceLast: Boolean, dome: Boolean? = null): IntArray {
+        val slabs = 4096
+        val keys = LongArray(s.quads); var k = 0
+        for (q in 0 until s.quads) {
+            val part = s.part[q]
+            if (seen[q] != front || dome != null && dome != (part == 0)) continue
+            val rank = when (part) { 0 -> slabs; 1 -> 0; else -> slabs + 1 - part }.let { if (faceLast) it else slabs - it }
+            var near = 0f
+            if (!s.convex) for (c in 0..3) { val i = place(q, c); near += if (part < 2) z[i] - up * s.z[i] else z[i] }
+            keys[k++] = (rank.toLong() shl 48) or (((near * 32f).toLong().coerceIn(-8_000_000L, 8_000_000L) + 8_388_608L) shl 24) or q.toLong()
+        }
+        keys.sort(0, k)
+        return IntArray(k) { (keys[it] and 0xFFFFFF).toInt() }
+    }
+
     val bounds: Rect by lazy {
         var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
-        for (k in 0 until s.rings) for (i in 0 until s.n) {
-            l = min(l, x[k][i]); r = max(r, x[k][i]); t = min(t, y[k][i]); b = max(b, y[k][i])
-        }
+        for (i in x.indices) { l = min(l, x[i]); r = max(r, x[i]); t = min(t, y[i]); b = max(b, y[i]) }
         Rect(l, t, r, b)
     }
 
@@ -989,18 +1126,9 @@ internal class SolidView(val node: Node, val s: SolidShape, bleed: Float = 0f) {
     val rim: Path? by lazy {
         if (!s.rounded) null else Path().apply {
             val c = node.center()
-            for (l in s.starts.indices) {
-                val a = s.starts[l]
-                val e = if (l + 1 < s.starts.size) s.starts[l + 1] else s.n
-                // Points that ran into a ridge on the way lie lower than the flat face: they aren't part of it
-                val top = if (cap == 0) 0f else -s.depth
-                val near = 0.05f + s.depth * 0.003f
-                var k = 0
-                for (i in a until e) {
-                    if (abs(s.z[cap][i] - top) > near) continue
-                    if (k++ == 0) moveTo(c.x + s.x[cap][i], c.y + s.y[cap][i]) else lineTo(c.x + s.x[cap][i], c.y + s.y[cap][i])
-                }
-                if (k > 0) close()
+            for (l in cap) {
+                l.forEachIndexed { k, i -> if (k == 0) moveTo(c.x + s.x[i], c.y + s.y[i]) else lineTo(c.x + s.x[i], c.y + s.y[i]) }
+                close()
             }
         }
     }
@@ -1085,40 +1213,6 @@ private class Mesh {
     fun quad() { val b = pos.size - 4; idx += b; idx += b + 1; idx += b + 2; idx += b; idx += b + 2; idx += b + 3 }
 }
 
-/**
- * Runs over the quads in painting order: slabs of the sides from the farthest, and inside a slab farther pieces first.
- * A rounded face is a landscape seen from above: whatever its heights, what lies farther away on the ground goes first,
- * so a near hill covers the valley behind it.
- */
-private inline fun SolidView.quads(front: Boolean, bands: Iterable<Int>, f: (r: Int, i: Int) -> Unit) {
-    for (q in paintingOrder(front, bands.toList())) f(q / s.n, q % s.n)
-}
-
-private fun SolidView.paintingOrder(front: Boolean, list: List<Int>): List<Int> {
-    val n = s.n
-    val out = ArrayList<Int>()
-    fun hill(r: Int) = if (r < s.dome) 0 else if (r >= s.rings - 1 - s.dome) 1 else 2 + r
-    val key = if (s.convex) FloatArray(0) else FloatArray(s.rings * n)
-    var k = 0
-    while (k < list.size) {
-        var e = k + 1
-        while (e < list.size && hill(list[e]) == hill(list[k])) e++
-        val land = hill(list[k]) < 2
-        val part = ArrayList<Int>()
-        for (b in k until e) for (i in 0 until n) if (seen[list[b]][i] == front) part += list[b] * n + i
-        if (!s.convex) {
-            for (q in part) {
-                val r = q / n; val i = q % n; val j = s.next[i]
-                key[q] = if (land) ground(r, i) + ground(r, j) + ground(r + 1, i) + ground(r + 1, j) else z[r][i] + z[r][j] + z[r + 1][i] + z[r + 1][j]
-            }
-            part.sortBy { key[it] }
-        }
-        out += part
-        k = e
-    }
-    return out
-}
-
 private fun DrawScope.paintMesh(pos: List<Offset>, tex: List<Offset>, col: List<Color>, idx: List<Int>, shader: androidx.compose.ui.graphics.Shader?) = drawIntoCanvas {
     it.drawVertices(Vertices(VertexMode.Triangles, pos, tex, col, idx), BlendMode.Modulate, Paint().apply { color = Color.White; isAntiAlias = false; if (shader != null) this.shader = shader })
 }
@@ -1126,34 +1220,29 @@ private fun DrawScope.paintMesh(pos: List<Offset>, tex: List<Offset>, col: List<
 /** The sides and the rounded edges, smoothly lit, with a clean anti-aliased outline; the face's rounding wears the layer's picture. */
 private fun DrawScope.drawSides(v: SolidView, light: Light) {
     val s = v.s
-    if (s.rings < 2 || v.sides.isEmpty || s.alpha < 3) return
-    val bands = if (v.facing) (s.rings - 2 downTo 0) else (0..s.rings - 2)
+    if (s.quads == 0 || v.sides.isEmpty || s.alpha < 3) return
     val opaque = s.alpha >= 250
     val sideArgb = if (s.sideColor != 0) s.sideColor else s.plain
     // The face's rounding and the rest are separate meshes (one may have a picture, the other a colour)
     fun build(front: Boolean, dome: Boolean): Mesh = v.painted.getOrPut("$front$dome") {
         val m = Mesh()
-        val part = bands.filter { (it < s.dome) == dome }
         val pictured = s.picture != null && (dome || s.sideColor == 0)
-        v.quads(front, part) { r, i ->
-            if (m.pos.size > 64000) return@quads
-            val j = s.next[i]
-            for (q in 0..3) {
-                val ring = if (q < 2) r else r + 1
-                val at = if (q == 0 || q == 3) i else j
-                m.pos += Offset(v.sideX(ring)[at], v.sideY(ring)[at])
-                val nn = if (at == i) s.start[ring] else s.end[ring]
-                val nx = nn[i * 3]; val ny = nn[i * 3 + 1]; val nz = nn[i * 3 + 2]
+        for (q in v.order(front, v.facing, dome)) {
+            if (m.pos.size > 64000) break
+            for (k in 0..3) {
+                val c = s.quad[q * 4 + k]
+                val at = s.at[c]
+                m.pos += Offset(v.sideX[at], v.sideY[at])
+                val nx = s.normal[c * 3]; val ny = s.normal[c * 3 + 1]; val nz = s.normal[c * 3 + 2]
                 if (pictured) {
-                    val uv = s.u!![ring]
-                    m.tex += Offset(uv[at * 2], uv[at * 2 + 1])
+                    m.tex += Offset(s.uv!![c * 2], s.uv[c * 2 + 1])
                     val l = light.level(nx, ny, nz)
                     val g = min(1f, l)
                     m.col += Color(g, g, g, 1f)
                     val w = light.white(l, nx, ny, nz)
                     if (w > 0.004f) m.shines = true
                     m.over += Color.White.copy(alpha = w)
-                } else m.col += light.lit(if (dome || s.sideColor == 0) s.colors?.get(ring)?.get(at) ?: s.plain else sideArgb, nx, ny, nz)
+                } else m.col += light.lit(if (dome || s.sideColor == 0) s.colors?.get(c) ?: s.plain else sideArgb, nx, ny, nz)
             }
             m.quad()
         }
@@ -1209,20 +1298,17 @@ private fun DrawScope.drawSides(v: SolidView, light: Light) {
 private fun DrawScope.drawGlassLight(v: SolidView, light: Light, amount: Float) {
     val s = v.s
     if (amount <= 0.01f || !app.maket.platform.meshSupported) return
-    if (s.rings >= 2) for (front in booleanArrayOf(false, true)) {
+    if (s.quads > 0) for (front in booleanArrayOf(false, true)) {
         val m = v.painted.getOrPut("glass$front$amount") { Mesh().also { m ->
-        v.quads(front, if (v.facing == front) (s.rings - 2 downTo 0) else (0..s.rings - 2)) { r, i ->
-            if (m.pos.size > 64000) return@quads
-            val j = s.next[i]
-            for (q in 0..3) {
-                val ring = if (q < 2) r else r + 1
-                val at = if (q == 0 || q == 3) i else j
-                m.pos += Offset(v.x[ring][at], v.y[ring][at])
-                val nn = if (at == i) s.start[ring] else s.end[ring]
-                m.col += light.glass(nn[i * 3], nn[i * 3 + 1], nn[i * 3 + 2], if (front) amount else amount * 0.4f)
+            for (q in v.order(front, v.facing == front)) {
+                if (m.pos.size > 64000) break
+                for (k in 0..3) {
+                    val c = s.quad[q * 4 + k]
+                    m.pos += Offset(v.x[s.at[c]], v.y[s.at[c]])
+                    m.col += light.glass(s.normal[c * 3], s.normal[c * 3 + 1], s.normal[c * 3 + 2], if (front) amount else amount * 0.4f)
+                }
+                m.quad()
             }
-            m.quad()
-        }
         } } as Mesh
         if (!m.empty) clipPath(v.silhouette) { paintMesh(m.pos, m.pos, m.col, m.idx, null) }
     }
@@ -1259,11 +1345,11 @@ private fun SolidView.glassMask(light: Light): app.maket.platform.GlassMask? {
         for (yy in 0 until h) {
             turns.fill(0)
             val at = b.top + (yy + 0.5f - pad) * p
-            for (i in 0 until s.n) {
-                val j = s.next[i]
-                val y0 = y[cap][i]; val y1 = y[cap][j]
+            for (l in cap) for (i in l.indices) {
+                val g = l[i]; val j = l[(i + 1) % l.size]
+                val y0 = y[g]; val y1 = y[j]
                 if ((y0 <= at) == (y1 <= at)) continue
-                val cx = x[cap][i] + (x[cap][j] - x[cap][i]) * (at - y0) / (y1 - y0)
+                val cx = x[g] + (x[j] - x[g]) * (at - y0) / (y1 - y0)
                 turns[ceil((cx - b.left) / p + pad - 0.5f).toInt().coerceIn(0, w)] += if (y1 > y0) 1 else -1
             }
             var k = 0
@@ -1287,14 +1373,11 @@ private fun SolidView.glassMask(light: Light): app.maket.platform.GlassMask? {
             body[y * w + x] = 1f
         }
     }
-    if (s.rings >= 2) quads(true, if (facing) (s.rings - 2 downTo 0) else (0..s.rings - 2)) { r, i ->
-        val j = s.next[i]
-        for (q in 0..3) {
-            val ring = if (q < 2) r else r + 1
-            val at = if (q == 0 || q == 3) i else j
-            qx[q] = (x[ring][at] - b.left) / p + pad; qy[q] = (y[ring][at] - b.top) / p + pad
-            val nn = if (at == i) s.start[ring] else s.end[ring]
-            light.screen(nn[i * 3], nn[i * 3 + 1], nn[i * 3 + 2]) { a, c, _ -> nx[q] = a; ny[q] = c }
+    for (q in order(true, facing)) {
+        for (k in 0..3) {
+            val c = s.quad[q * 4 + k]
+            qx[k] = (x[s.at[c]] - b.left) / p + pad; qy[k] = (y[s.at[c]] - b.top) / p + pad
+            light.screen(s.normal[c * 3], s.normal[c * 3 + 1], s.normal[c * 3 + 2]) { a, d, _ -> nx[k] = a; ny[k] = d }
         }
         triangle(0, 1, 2); triangle(0, 2, 3)
     }

@@ -372,15 +372,17 @@ actual fun strokeOutline(path: androidx.compose.ui.graphics.Path, width: Float, 
     val src = path.asSkiaPath()
     // Skiko moved this API between versions; find whichever one is there
     val out = runCatching {
-        paint.javaClass.methods.firstOrNull { it.name == "getFillPath" && it.parameterCount >= 1 }
-            ?.let { m ->
+        // (the JVM lists overloads in any order: the shortest that works is taken, not the first)
+        paint.javaClass.methods.filter { it.name == "getFillPath" && it.parameterCount >= 1 }.sortedBy { it.parameterCount }.firstNotNullOfOrNull { m ->
+            runCatching {
                 val args: Array<Any?> = Array(m.parameterCount) { i -> if (i == 0) src else if (m.parameterTypes[i] == java.lang.Float.TYPE) 1f else null }
-                m.invoke(paint, *args)
-            }
+                (m.invoke(paint, *args) as? org.jetbrains.skia.Path)?.takeIf { !it.isEmpty }
+            }.getOrNull()
+        }
     }.getOrNull() ?: runCatching {
         val utils = Class.forName("org.jetbrains.skia.PathUtils")
         val inst = utils.getField("INSTANCE").get(null)
-        utils.methods.firstOrNull { it.name == "fillPathWithPaint" }?.let { m ->
+        utils.methods.filter { it.name == "fillPathWithPaint" }.sortedBy { it.parameterCount }.firstNotNullOfOrNull { m -> runCatching {
             val dst = org.jetbrains.skia.Path()
             val args = m.parameterTypes.map { t ->
                 when {
@@ -396,8 +398,8 @@ actual fun strokeOutline(path: androidx.compose.ui.graphics.Path, width: Float, 
             pathIdx.getOrNull(1)?.let { args[it] = dst }
             val argArr: Array<Any?> = args.toTypedArray()
             val r = m.invoke(inst, *argArr)
-            (r as? org.jetbrains.skia.Path) ?: dst
-        }
+            ((r as? org.jetbrains.skia.Path) ?: dst).takeIf { !it.isEmpty }
+        }.getOrNull() }
     }.getOrNull()
     (out as? org.jetbrains.skia.Path)?.asComposePath()
 }.getOrNull()
