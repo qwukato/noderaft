@@ -227,7 +227,7 @@ fun AppSettings.selectionButtons(): List<BarButton> = pick(barActions, Selection
 
 private fun pick(ids: List<String>, defaults: List<String>, all: List<BarButton>): List<BarButton> {
     val by = all.associateBy { it.id }
-    return ids.mapNotNull { by[it] }.ifEmpty { defaults.mapNotNull { by[it] } }
+    return ids.distinct().mapNotNull { by[it] }.ifEmpty { defaults.mapNotNull { by[it] } }
 }
 
 // ------------------------------------------------------------------------------------------------- the setup sheet
@@ -245,6 +245,15 @@ fun BarSetupSheet(state: EditorState?, settings: AppSettings, onChange: (AppSett
     val all = if (set == 0) ToolBarButtons else SelectionBarButtons
     val on = if (set == 0) settings.toolButtons(isDesktopPlatform) else settings.selectionButtons()
     fun save(ids: List<String>) = onChange(if (set == 0) latest.copy(barTools = ids) else latest.copy(barActions = ids))
+    // From the settings as they are at the tap, so quick taps never add the same button twice
+    fun toggle(b: BarButton) {
+        val now = (if (set == 0) latest.toolButtons(isDesktopPlatform) else latest.selectionButtons()).map { it.id }
+        when {
+            b.id !in now -> { Haptics.play(Haptic.CONFIRM); save(now + b.id) }
+            now.size > 1 -> { Haptics.play(Haptic.CLICK); save(now.filter { it != b.id }) }
+            else -> Haptics.play(Haptic.REJECT)
+        }
+    }
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow, halfFraction = 0.7f) {
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Bottom bar", "Нижняя панель"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -256,40 +265,23 @@ fun BarSetupSheet(state: EditorState?, settings: AppSettings, onChange: (AppSett
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), height = 44.dp,
         )
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            // How it will look
+            // The bar itself: its buttons in their order, moved by dragging, taken off by their minus
+            SetupLabel(tr("The bar", "Панель"), if (isDesktopPlatform) tr("Drag to change the order", "Тяните, чтобы поменять порядок") else tr("Hold and drag to change the order", "Удержите и тяните, чтобы поменять порядок"))
             Surface(
-                shape = if (app.maket.ui.theme.isExpressive) CircleShape else RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(if (app.maket.ui.theme.isExpressive) 28.dp else 16.dp),
                 color = if (set == 1 && app.maket.ui.theme.isExpressive) colors.primaryContainer else colors.surfaceContainerHighest,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().height(56.dp),
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
             ) {
-                val ss = rememberScrollState()
-                Row(
-                    Modifier.fillMaxWidth().fadingEdges(if (ss.canScrollBackward) 1f else 0f, if (ss.canScrollForward) 1f else 0f).horizontalScroll(ss).padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    on.forEach { b -> Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(b.icon(st), null, Modifier.size(24.dp), tint = if (set == 1) colors.onPrimaryContainer else colors.onSurfaceVariant) } }
-                }
+                key(set) { ReorderGrid(on, st, onOrder = { save(it) }, onRemove = { b -> toggle(b) }) }
             }
-            SetupLabel(tr("On the bar", "На панели"), if (isDesktopPlatform) tr("drag to move, click to take off", "тяните — порядок, клик — убрать") else tr("hold and drag to move, tap to take off", "удержите и тяните — порядок, нажмите — убрать"))
-            key(set) {
-                ReorderGrid(
-                    on, st,
-                    onOrder = { save(it) },
-                    onRemove = { b ->
-                        if (on.size > 1) { Haptics.play(Haptic.CLICK); save(on.map { it.id } - b.id) } else Haptics.play(Haptic.REJECT)
-                    },
-                )
-            }
-            val rest = all.filter { b -> on.none { it.id == b.id } }
-            if (rest.isNotEmpty()) {
-                SetupLabel(tr("Can be added", "Можно добавить"), tr("as many as you like: the bar scrolls", "сколько угодно: панель прокручивается"))
-                BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                    val cols = (maxWidth / 80.dp).toInt().coerceAtLeast(3)
-                    val w = maxWidth / cols
-                    Column {
-                        rest.chunked(cols).forEach { line ->
-                            Row { line.forEach { b -> key(b.id) { SetupTile(b, st, on = false, Modifier.width(w).clickableTile { Haptics.play(Haptic.CONFIRM); save(on.map { it.id } + b.id) }) } } }
-                        }
+            // Everything there is: a tap puts a button on the bar, another takes it off
+            SetupLabel(tr("All buttons", "Все кнопки"), tr("Tap to add, tap again to take off", "Нажмите — добавится, ещё раз — уберётся"))
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                val cols = (maxWidth / 80.dp).toInt().coerceAtLeast(3)
+                val w = maxWidth / cols
+                Column {
+                    all.chunked(cols).forEach { line ->
+                        Row { line.forEach { b -> key(b.id) { SetupTile(b, st, on = on.any { it.id == b.id }, Modifier.width(w).clickableTile { toggle(b) }) } } }
                     }
                 }
             }
@@ -309,23 +301,39 @@ private fun SetupLabel(title: String, hint: String) {
 }
 
 private val TileHeight: Dp = 88.dp
+/** A button on the bar: its icon alone, as on the bar. */
+private val BarTile: Dp = 56.dp
 
 @Composable
-private fun SetupTile(b: BarButton, state: EditorState, on: Boolean, modifier: Modifier, lifted: Boolean = false) {
+private fun SetupTile(b: BarButton, state: EditorState, on: Boolean, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
-    val bg by animateColorAsState(if (lifted) colors.primary else if (on) colors.secondaryContainer else colors.surfaceContainerHighest, Motion.fastEffects(), label = "tile")
-    val fg = if (lifted) colors.onPrimary else if (on) colors.onSecondaryContainer else colors.onSurfaceVariant
+    val bg by animateColorAsState(if (on) colors.primary else colors.surfaceContainerHighest, Motion.fastEffects(), label = "tile")
+    val fg by animateColorAsState(if (on) colors.onPrimary else colors.onSurfaceVariant, Motion.fastEffects(), label = "tileInk")
+    // Expressive: a chosen button rounds into a circle
+    val r by androidx.compose.animation.core.animateDpAsState(if (on && app.maket.ui.theme.isExpressive) 24.dp else 14.dp, Motion.fastSpatial(), label = "tileShape")
     Column(modifier.height(TileHeight).padding(horizontal = 2.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(56.dp, 48.dp)) {
-            Box(Modifier.align(Alignment.Center).size(48.dp).clip(RoundedCornerShape(16.dp)).background(bg), contentAlignment = Alignment.Center) {
-                Icon(b.icon(state), b.label(), Modifier.size(24.dp), tint = fg)
-            }
-            // What a tap does, on the tile itself
-            Box(Modifier.align(Alignment.TopEnd).size(18.dp).clip(CircleShape).background(if (on) colors.inverseSurface else colors.primary), contentAlignment = Alignment.Center) {
-                Icon(if (on) Icons.Outlined.Remove else Icons.Outlined.Add, if (on) tr("Take off", "Убрать") else tr("Add", "Добавить"), Modifier.size(14.dp), tint = if (on) colors.inverseOnSurface else colors.onPrimary)
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(r)).background(bg), contentAlignment = Alignment.Center) {
+            Icon(b.icon(state), null, Modifier.size(24.dp), tint = fg)
+        }
+        Text(b.label(), style = MaterialTheme.typography.labelSmall, color = if (on) colors.onSurface else colors.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+/** A button lying on the bar, with a minus that takes it off. */
+@Composable
+private fun BarItem(b: BarButton, state: EditorState, lifted: Boolean, expressiveInk: Boolean, modifier: Modifier, onRemove: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val bg by animateColorAsState(if (lifted) colors.primary else androidx.compose.ui.graphics.Color.Transparent, Motion.fastEffects(), label = "barItem")
+    Box(modifier.height(BarTile), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+            Icon(b.icon(state), b.label(), Modifier.size(24.dp), tint = if (lifted) colors.onPrimary else if (expressiveInk) colors.onPrimaryContainer else colors.onSurfaceVariant)
+        }
+        // A finger-sized target around the small minus
+        Box(Modifier.align(Alignment.TopEnd).size(28.dp).clip(CircleShape).clickable(onClick = onRemove), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(16.dp).clip(CircleShape).background(colors.inverseSurface), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Remove, tr("Take off", "Убрать") + ": " + b.label(), Modifier.size(12.dp), tint = colors.inverseOnSurface)
             }
         }
-        Text(b.label(), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -335,12 +343,12 @@ private fun SetupTile(b: BarButton, state: EditorState, on: Boolean, modifier: M
  */
 @Composable
 private fun ReorderGrid(items: List<BarButton>, state: EditorState, onOrder: (List<String>) -> Unit, onRemove: (BarButton) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
         val density = LocalDensity.current
-        val cols = (maxWidth / 80.dp).toInt().coerceAtLeast(3)
+        val cols = (maxWidth / 60.dp).toInt().coerceAtLeast(4)
         val cellW = maxWidth / cols
         val wPx = with(density) { cellW.toPx() }
-        val hPx = with(density) { TileHeight.toPx() }
+        val hPx = with(density) { BarTile.toPx() }
         // The order while dragging; settings get it on release
         var order by remember { mutableStateOf(items.map { it.id }) }
         var held by remember { mutableStateOf<String?>(null) }
@@ -349,7 +357,7 @@ private fun ReorderGrid(items: List<BarButton>, state: EditorState, onOrder: (Li
         val shown = order.mapNotNull { by[it] } + items.filter { it.id !in order }
         val latestOrder by rememberUpdatedState(onOrder)
         val rows = (shown.size + cols - 1) / cols
-        val boxH by androidx.compose.animation.core.animateDpAsState(TileHeight * rows.coerceAtLeast(1), Motion.smooth(), label = "grid")
+        val boxH by androidx.compose.animation.core.animateDpAsState(BarTile * rows.coerceAtLeast(1), Motion.smooth(), label = "grid")
         Box(Modifier.fillMaxWidth().height(boxH)) {
             shown.forEachIndexed { i, b ->
                 key(b.id) {
@@ -372,17 +380,16 @@ private fun ReorderGrid(items: List<BarButton>, state: EditorState, onOrder: (Li
                         }
                     }
                     fun drop() { held = null; Haptics.play(Haptic.CLICK); latestOrder(order) }
-                    SetupTile(
-                        b, state, on = true, lifted = held == b.id,
+                    BarItem(
+                        b, state, lifted = held == b.id, expressiveInk = false,
                         modifier = Modifier.width(cellW).zIndex(if (held == b.id) 1f else 0f)
                             .offset { IntOffset(at.value.x.roundToInt(), at.value.y.roundToInt()) }
                             .graphicsLayer { scaleX = lift; scaleY = lift }
                             .pointerInput(b.id) {
                                 if (isDesktopPlatform) detectDragGestures(onDragStart = { start() }, onDragEnd = { drop() }, onDragCancel = { drop() }) { ch, d -> ch.consume(); move(d) }
                                 else detectDragGesturesAfterLongPress(onDragStart = { start() }, onDragEnd = { drop() }, onDragCancel = { drop() }) { ch, d -> ch.consume(); move(d) }
-                            }
-                            // Letting go after a hold is not a tap
-                            .clickableTile { if (held == null) onRemove(b) },
+                            },
+                        onRemove = { if (held == null) onRemove(b) },
                     )
                 }
             }

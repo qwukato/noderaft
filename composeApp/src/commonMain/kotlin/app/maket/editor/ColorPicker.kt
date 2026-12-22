@@ -15,6 +15,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
@@ -196,6 +197,10 @@ fun ColorPickerContent(
     onChange: (Color) -> Unit,
     documentColors: List<Long>,
     modifier: Modifier = Modifier,
+    /** The open file: its scheme, variables and the eyedropper. */
+    state: EditorState? = null,
+    onVariable: ((String) -> Unit)? = null,
+    onEyedropper: (() -> Unit)? = null,
 ) {
     var hsv by remember { mutableStateOf(initial.toHsv()) }
     val onChangeLatest by rememberUpdatedState(onChange)
@@ -205,14 +210,14 @@ fun ColorPickerContent(
     }
     val colors = MaterialTheme.colorScheme
     LaunchedEffect(Unit) { PaletteStore.ensure() }
-    Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Saturation / value area
         val hueColor = Color.hsv(hsv.h.coerceIn(0f, 359.99f), 1f, 1f)
         val currentHsv by rememberUpdatedState(hsv)
         Canvas(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.6f)
+                .height(152.dp)
                 .clip(MaterialTheme.shapes.large)
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -256,11 +261,14 @@ fun ColorPickerContent(
             brush = Brush.horizontalGradient(listOf(opaque.copy(alpha = 0f), opaque)),
             checker = true,
         )
-        // Value entry: HEX / RGB / HSB
-        var mode by remember { mutableStateOf(0) }
-        app.maket.ui.components.ConnectedToggle(listOf("HEX", "RGB", "HSB"), mode, { mode = it }, height = 40.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ColorSwatch(hsv.toColor(), size = 44.dp)
+        // Value entry in one line; its name switches HEX → RGB → HSB
+        var mode by remember { mutableStateOf(ColorHub.mode) }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.height(44.dp).width(48.dp).clip(MaterialTheme.shapes.medium).background(colors.secondaryContainer)
+                    .clickable { mode = (mode + 1) % 3; ColorHub.mode = mode; app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK) },
+                contentAlignment = Alignment.Center,
+            ) { Text(listOf("HEX", "RGB", "HSB")[mode], style = MaterialTheme.typography.labelMedium, color = colors.onSecondaryContainer, maxLines = 1, softWrap = false) }
             when (mode) {
                 0 -> {
                     var hex by remember { mutableStateOf(hsv.toColor().toHex()) }
@@ -311,48 +319,59 @@ fun ColorPickerContent(
                 value = (hsv.a * 100f).roundToInt().toFloat(),
                 onValue = { update(currentHsv.copy(a = it / 100f)) },
                 min = 0f, max = 100f, suffix = "%",
-                modifier = Modifier.width(if (mode == 0) 96.dp else 76.dp),
+                modifier = Modifier.width(if (mode == 0) 88.dp else 72.dp),
             )
-        }
-        // Tones of the current colour
-        SwatchSection(app.maket.ui.tr("Tones", "Тона")) {
-            tonesOf(hsv.copy(a = 1f).toColor()).forEach { c ->
-                ColorSwatch(c.toColor(), size = 30.dp) { update(c.toColor().toHsv().copy(a = currentHsv.a)) }
+            if (onEyedropper != null) app.maket.ui.components.Tip(app.maket.ui.tr("Take from the canvas", "Взять с холста")) {
+                androidx.compose.material3.FilledIconButton(onClick = onEyedropper, modifier = Modifier.size(44.dp)) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Colorize, app.maket.ui.tr("Eyedropper", "Пипетка"), Modifier.size(20.dp))
+                }
             }
         }
-        // Wallpaper (Material You)
-        val wallpaper = app.maket.platform.dynamicColorScheme(false)?.let { l ->
-            val d = app.maket.platform.dynamicColorScheme(true)
-            listOfNotNull(l.primary, l.secondary, l.tertiary, l.primaryContainer, l.secondaryContainer, l.tertiaryContainer, l.surfaceContainerHigh, d?.primary, d?.secondary, d?.tertiary, d?.primaryContainer, d?.surfaceContainerHigh)
-                .map { it.toArgbLong() }.distinct()
-        }.orEmpty()
-        if (wallpaper.isNotEmpty()) {
-            SwatchSection(
-                if (app.maket.platform.isDesktopPlatform) app.maket.ui.tr("Windows accent", "Акцент Windows")
-                else app.maket.ui.tr("From your wallpaper", "Цвета обоев")
-            ) {
-                wallpaper.forEach { c -> ColorSwatch(c.toColor(), size = 30.dp) { update(c.toColor().toHsv().copy(a = currentHsv.a)) } }
+        // Tones of the current colour: one strip, dark to pale
+        val now = hsv.toColor().toArgbLong()
+        fun take(c: Long) = update(c.toColor().toHsv().let { n -> if ((c ushr 24) >= 0xFF) n.copy(a = currentHsv.a) else n })
+        TonalStrip(tonesOf(hsv.copy(a = 1f).toColor()), now, ::take)
+        // Every other colour there is, in three places: this file, ready-made sets, your own
+        var tab by remember { mutableStateOf(ColorHub.tab) }
+        app.maket.ui.components.ConnectedToggle(
+            listOf(app.maket.ui.tr("This file", "В файле"), app.maket.ui.tr("Sets", "Наборы"), app.maket.ui.tr("Mine", "Мои")), tab, { tab = it; ColorHub.tab = it }, height = 40.dp,
+        )
+        if (tab == 0) {
+            if (documentColors.isNotEmpty()) SwatchSection(app.maket.ui.tr("Used here", "Уже есть здесь")) {
+                documentColors.take(24).forEach { c -> HubSwatch(c, now) { update(c.toColor().toHsv()) } }
+            }
+            if (state != null) {
+                val vars = state.document.colorVars
+                val first = state.document.varModes.firstOrNull()?.id
+                if (vars.isNotEmpty()) SwatchSection(app.maket.ui.tr("Variables", "Переменные")) {
+                    vars.forEach { v ->
+                        val c = v.values[first] ?: v.values.values.firstOrNull() ?: 0xFF000000
+                        app.maket.ui.components.TonalChip(false, { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); if (onVariable != null) { hsv = c.toColor().toHsv(); onVariable(v.id) } else take(c) },
+                            label = { Text(v.name, maxLines = 1, softWrap = false) }, leadingIcon = { ColorSwatch(c.toColor(), size = 18.dp) })
+                    }
+                }
+                var scheme by remember { mutableStateOf(false) }
+                if (scheme) FileColorsSheet(state) { scheme = false }
+                val roles = DesignColors.roles
+                SwatchSection(app.maket.ui.tr("Colour scheme", "Цветовая схема")) {
+                    listOf(M3.primary, M3.primaryContainer, M3.secondary, M3.secondaryContainer, M3.tertiaryContainer, M3.surface, M3.surfaceContainer, M3.surfaceHighest, M3.outlineVariant, M3.outline, M3.onSurfaceVariant, M3.onSurface, M3.error)
+                        .map { roles[it] ?: it }.distinct().forEach { c -> HubSwatch(c, now) { take(c) } }
+                }
+                FileColorsRow(state) { scheme = true }
             }
         }
-        // Material 3 roles (the lavender baseline): primary, containers, surfaces, outline
-        SwatchSection(app.maket.ui.tr("Material 3", "Material 3")) {
-            listOf(
-                0xFF6750A4, 0xFFEADDFF, 0xFF4F378B, 0xFF625B71, 0xFFE8DEF8, 0xFF7D5260, 0xFFFFD8E4,
-                0xFFFEF7FF, 0xFFF3EDF7, 0xFFE6E0E9, 0xFF1D1B20, 0xFF49454F, 0xFF79747E, 0xFFCAC4D0, 0xFFB3261E,
-            ).forEach { c -> ColorSwatch(c.toColor(), size = 30.dp) { update(c.toColor().toHsv().copy(a = currentHsv.a)) } }
+        if (tab == 1) {
+            val wallpaper = app.maket.platform.dynamicColorScheme(false)?.let { l ->
+                val d = app.maket.platform.dynamicColorScheme(true)
+                listOfNotNull(l.primary, l.secondary, l.tertiary, l.primaryContainer, l.secondaryContainer, l.tertiaryContainer, l.surfaceContainerHigh, d?.primary, d?.secondary, d?.tertiary, d?.primaryContainer, d?.surfaceContainerHigh)
+                    .map { it.toArgbLong() }.distinct()
+            }.orEmpty()
+            if (wallpaper.isNotEmpty()) SwatchSection(
+                if (app.maket.platform.isDesktopPlatform) app.maket.ui.tr("Windows accent", "Акцент Windows") else app.maket.ui.tr("From your wallpaper", "Цвета обоев"),
+            ) { wallpaper.forEach { c -> HubSwatch(c, now) { take(c) } } }
+            ColorLibraries(now, ::take)
         }
-        // iOS system colours (light appearance) for the iOS kit
-        SwatchSection("iOS") {
-            listOf(
-                0xFFFF383C, 0xFFFF8D28, 0xFFFFCC00, 0xFF34C759, 0xFF00C8B3, 0xFF00C3D0, 0xFF00C0E8, 0xFF0088FF,
-                0xFF6155F5, 0xFFCB30E0, 0xFFFF2D55, 0xFFAC7F5E, 0xFF8E8E93, 0xFFF2F2F7, 0xFF1C1C1E,
-            ).forEach { c -> ColorSwatch(c.toColor(), size = 30.dp) { update(c.toColor().toHsv().copy(a = currentHsv.a)) } }
-        }
-        if (documentColors.isNotEmpty()) {
-            SwatchSection(app.maket.ui.tr("In this file", "В документе")) {
-                documentColors.take(24).forEach { c -> ColorSwatch(c.toColor(), size = 30.dp) { update(c.toColor().toHsv()) } }
-            }
-        }
+        if (tab == 2) {
         // User palettes
         var renaming by remember { mutableStateOf<Int?>(null) }
         var creating by remember { mutableStateOf(false) }
@@ -403,7 +422,6 @@ fun ColorPickerContent(
             androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
             Text(app.maket.ui.tr("New palette", "Новая палитра"))
         }
-        ColorLibraries(hsv.toColor().toArgbLong()) { c -> update(c.toColor().toHsv().copy(a = currentHsv.a)) }
         renaming?.let { i ->
             app.maket.ui.components.RenameDialog(
                 app.maket.ui.tr("Rename palette", "Переименовать палитру"), PaletteStore.palettes.getOrNull(i)?.name ?: "",
@@ -416,7 +434,23 @@ fun ColorPickerContent(
                 onConfirm = { PaletteStore.create(it); creating = false }, onDismiss = { creating = false },
             )
         }
+        }
     }
+}
+
+/** What the colour sheet remembers between openings: the page of colours and how a value is written. */
+private object ColorHub { var tab = 0; var mode = 0 }
+
+/** A colour to take, ringed when it is the current one. */
+@Composable
+private fun HubSwatch(c: Long, current: Long, onClick: () -> Unit) {
+    val on = (c and 0xFFFFFF) == (current and 0xFFFFFF)
+    val ring by androidx.compose.animation.core.animateDpAsState(if (on) 3.dp else 0.dp, app.maket.ui.Motion.fastSpatial(), label = "hub")
+    Box(
+        Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
+            .clickable { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); onClick() }.padding(ring.coerceAtLeast(0.dp)),
+        contentAlignment = Alignment.Center,
+    ) { ColorSwatch(c.toColor(), size = 36.dp - ring.coerceAtLeast(0.dp) * 2) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -480,12 +514,16 @@ fun ColorPickerHost(
     compact: Boolean,
     documentColors: List<Long>,
     onChange: (Color) -> Unit,
+    state: EditorState? = null,
+    onVariable: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
+    // The eyedropper needs the canvas: the sheet steps aside and the picked colour goes to the same place
+    val eyedropper: (() -> Unit)? = state?.let { s -> { app.maket.ui.Haptics.play(app.maket.ui.Haptic.CLICK); s.eyedropperRaw = false; s.eyedropper = { c -> onChange(c.toColor()) }; onDismiss() } }
     if (compact) {
         app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
-            ColorPickerContent(initial, onChange, documentColors, Modifier.padding(bottom = 16.dp).androidx_verticalScroll())
+            ColorPickerContent(initial, onChange, documentColors, Modifier.androidx_verticalScroll(), state, onVariable, eyedropper)
         }
     } else {
         Dialog(onDismissRequest = onDismiss) {
@@ -496,7 +534,7 @@ fun ColorPickerHost(
             ) {
                 Column {
                     Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp))
-                    ColorPickerContent(initial, onChange, documentColors, Modifier.padding(horizontal = 8.dp).heightIn(max = 560.dp).androidx_verticalScroll())
+                    ColorPickerContent(initial, onChange, documentColors, Modifier.padding(horizontal = 8.dp).heightIn(max = 560.dp).androidx_verticalScroll(), state, onVariable, eyedropper)
                     Row(Modifier.fillMaxWidth().padding(end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = onDismiss) { Text(app.maket.ui.tr("Done", "Готово")) }
                     }
@@ -618,6 +656,15 @@ private val IosColors = ColorLibrary({ "iOS" }, listOf(
     "Fills" to ramp(0x33787880, 0x29787880, 0x1F767680, 0x14747480),
 ))
 
+/** One UI: accent, its light and dark surfaces, text, states. */
+private val OneUiColors = ColorLibrary({ "One UI" }, listOf(
+    "Accent" to tonalRamp(0xFF387AFF),
+    "Primary" to ramp(0xFF0072DE, 0xFF387AFF, 0xFF0381FE),
+    "Light" to ramp(0xFF000000, 0xFF848487, 0xFFEAEAEA, 0xFFF1F1F3, 0xFFFCFCFF),
+    "Dark" to ramp(0xFF010102, 0xFF17171A, 0xFF2E2E30, 0xFF5F5F61, 0xFF848487, 0xFFFFFFFF),
+    "States" to ramp(0xFFD93E36, 0xFFFFCB0C, 0xFF3BCD61),
+))
+
 private val Greys = ColorLibrary({ app.maket.ui.tr("Greys", "Серые") }, listOf(
     "Grey" to (0..10).map { k -> val v = (k * 25.5f).toInt().coerceIn(0, 255).toLong(); 0xFF000000 or (v shl 16) or (v shl 8) or v },
     "Warm" to (0..10).map { k -> Color.hsv(30f, 0.06f, (k / 10f).coerceIn(0.04f, 1f)).toArgbLong() },
@@ -634,7 +681,7 @@ private fun tonalRamp(c: Long): List<Long> {
     }
 }
 
-val ColorLibraries: List<ColorLibrary> = listOf(M3Baseline, M3Accents, IosColors, Material2, Greys)
+val ColorLibraries: List<ColorLibrary> = listOf(M3Baseline, M3Accents, IosColors, OneUiColors, Material2, Greys)
 
 /**
  * Colour libraries: a chip row to switch, then compact tonal strips — each ramp is one connected bar,
@@ -643,40 +690,11 @@ val ColorLibraries: List<ColorLibrary> = listOf(M3Baseline, M3Accents, IosColors
 @Composable
 fun ColorLibraries(current: Long, onPick: (Long) -> Unit) {
     var lib by remember { mutableStateOf(0) }
-    var open by remember { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
-    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "lib-chevron")
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Collapsed by default: a single row with a preview strip; tap to unfold the libraries
-        Row(
-            Modifier.fillMaxWidth().height(48.dp).openerRow(16.dp)
-                .clickable { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); open = !open }.padding(start = 16.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(app.maket.ui.tr("Colour libraries", "Библиотеки цветов"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-            if (!open) Row(Modifier.clip(RoundedCornerShape(6.dp))) {
-                M3Baseline.ramps.first().second.drop(2).take(7).forEach { c -> Box(Modifier.size(12.dp, 20.dp).background(c.toColor())) }
-            }
-            androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
-            androidx.compose.material3.Icon(
-                androidx.compose.material.icons.Icons.Outlined.KeyboardArrowDown, null,
-                Modifier.size(22.dp).graphicsLayer { rotationZ = turn }, tint = colors.onSurfaceVariant,
-            )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ColorLibraries.forEachIndexed { i, l -> app.maket.ui.components.TonalChip(selected = i == lib, onClick = { lib = i }, label = { Text(l.title()) }) }
         }
-        androidx.compose.animation.AnimatedVisibility(
-            visible = open,
-            enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
-            exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ColorLibraries.forEachIndexed { i, l ->
-                        app.maket.ui.components.TonalChip(selected = i == lib, onClick = { lib = i }, label = { Text(l.title()) })
-                    }
-                }
-                ColorLibraries[lib].ramps.forEach { (_, tones) -> TonalStrip(tones, current, onPick) }
-            }
-        }
+        ColorLibraries[lib].ramps.forEach { (_, tones) -> TonalStrip(tones, current, onPick) }
     }
 }
 

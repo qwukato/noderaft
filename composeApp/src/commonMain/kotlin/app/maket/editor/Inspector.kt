@@ -3329,6 +3329,13 @@ fun ColorPickerFor(state: EditorState, target: ColorTarget?, compact: Boolean, o
         initial = initial,
         compact = compact,
         documentColors = documentColors(state),
+        // The scheme's own base is picked from inside the scheme: no way round in circles
+        state = state.takeIf { target != ColorTarget.SchemeSeed },
+        onVariable = when (target) {
+            is ColorTarget.FillAt -> { id -> state.bindFillVar(target.index, id) }
+            is ColorTarget.StrokeAt -> { id -> state.bindStrokeVar(target.index, id) }
+            else -> null
+        },
         onChange = { c ->
             val v = c.toArgbLong()
             when (target) {

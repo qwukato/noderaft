@@ -136,16 +136,8 @@ fun EditorState.placeIcon(path24: Path, name: String) {
 
 @Composable
 fun IconsTab(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit) {
-    // Starts with the pack that goes with the kit chosen for components; any pack is one tap away
-    val kit = state.iconKit ?: state.libraryKit
-    Column {
-        ConnectedToggle(
-            listOf("Material", "iOS", tr("Basic", "Базовые")), kit.coerceIn(0, 2),
-            { k -> if (k != kit) { state.iconKit = k; Haptics.play(Haptic.TICK) } },
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), height = 36.dp,
-        )
-        when (kit) { 1 -> IosIconsTab(state, query, compact, onClose); 2 -> BasicIconsTab(state, query, compact, onClose); else -> MaterialIconsTab(state, query, compact, onClose) }
-    }
+    // The pack follows the style chosen at the top of the library
+    when (state.iconKit ?: state.libraryKit) { 1 -> IosIconsTab(state, query, compact, onClose); 2 -> BasicIconsTab(state, query, compact, onClose); else -> MaterialIconsTab(state, query, compact, onClose) }
 }
 
 /** The basic pack: plain icons that fit any design (and the One UI kit), outlined or filled, by category. */

@@ -492,7 +492,9 @@ internal fun ComponentTile(
 
 @Composable
 private fun ShapesGrid(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit, measurer: androidx.compose.ui.text.TextMeasurer) {
-    val list = ExpressiveShapes.filter { matches(query, it.title(), it.key) }
+    val kit = state.libraryKit
+    // Browsing shows the chosen style's shapes; searching looks through all of them
+    val list = (if (query.isBlank()) shapesOf(kit) else ExpressiveShapes + IosShapes + OneUiShapes).filter { matches(query, it.title(), it.key) }
     if (list.isEmpty()) {
         EmptyNote(tr("Nothing found", "Ничего не найдено"), tr("Try another word.", "Попробуйте другое слово."))
         return
@@ -505,7 +507,11 @@ private fun ShapesGrid(state: EditorState, query: String, compact: Boolean, onCl
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Text(
-                tr("The 35 Material 3 Expressive shapes, built from Google's own definitions. They land as vector paths you can edit point by point.", "35 фигур Material 3 Expressive по определениям Google. Вставляются как векторы — их можно править по точкам."),
+                when (kit) {
+                    1 -> tr("What iOS is built of: continuous corners, capsules, the island, widgets, bubbles. Corners stay editable.", "Из чего собрана iOS: плавные углы, капсулы, остров, виджеты, сообщения. Углы можно менять.")
+                    2 -> tr("One UI: the app icon, widget outlines and quick panel tiles. Corners stay editable.", "One UI: иконка приложения, формы виджетов и плитки шторки. Углы можно менять.")
+                    else -> tr("The 35 Material 3 Expressive shapes, built from Google's own definitions. They land as vector paths you can edit point by point.", "35 фигур Material 3 Expressive по определениям Google. Вставляются как векторы — их можно править по точкам.")
+                },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             )
         }
