@@ -299,7 +299,7 @@ class ScreenshotTest {
 
     @Test
     fun eyedropperLoupe() = shot("eyedropper", 412 * 2, 900 * 2, 2f, actions = {
-        it.sendPointerEvent(PointerEventType.Move, Offset(400f, 900f))
+        it.sendPointerEvent(PointerEventType.Press, Offset(220f, 870f))
     }) {
         Themed {
             val doc = fitted()

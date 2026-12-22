@@ -111,17 +111,17 @@ object Example {
 
         // ---- Place
         val place = m.frame(tr("Lake page", "Страница озера"), x2, y2, W, H, fills = listOf(Fill(0xFFFEF7FF)), clip = true)
-        m.scene(lakeTag, x2, y2, W, 452f, place.id, 0f, dusk, 0xFFFFE3C2, duskHills)
+        m.scene(lakeTag, x2, y2, W, 524f, place.id, 0f, dusk, 0xFFFFE3C2, duskHills)
         val back = m.part("p-icon-button", x2 + 12f, y2 + 48f, place.id, mapOf("icon" to "Close", "style" to "filled"))
         m.part("p-icon-button", x2 + W - 60f, y2 + 48f, place.id, mapOf("icon" to "Favorite", "toggle" to "true"))
-        m.rect(tr("Sheet", "Лист"), x2, y2 + 412f, W, H - 412f, place.id, 0xFFFEF7FF, 32f)
-        val about = m.stack(tr("About", "Описание"), x2 + 24f, y2 + 444f, W - 48f, place.id, gap = 10f)
+        m.rect(tr("Sheet", "Лист"), x2, y2 + 484f, W, H - 484f, place.id, 0xFFFEF7FF, 32f)
+        val about = m.stack(tr("About", "Описание"), x2 + 24f, y2 + 512f, W - 48f, place.id, gap = 10f)
         m.text(tr("Place", "Место"), 0f, 0f, tr("Quiet lake", "Тихое озеро"), about.id, 32f, INK, 600, w = W - 48f)
         m.text(tr("Way", "Дорога"), 0f, 0f, tr("2 hours by train", "2 часа на поезде"), about.id, 15f, VIOLET, 500, w = W - 48f)
         m.text(tr("Text", "Текст"), 0f, 0f, tr("A path around the water, a wooden pier and a small café with the best view of the sunset. Come in the evening and take a sweater.",
             "Тропа вокруг воды, деревянный пирс и маленькое кафе с лучшим видом на закат. Приезжайте к вечеру и возьмите свитер."), about.id, 16f, SOFT, w = W - 48f)
-        m.text(tr("Guests label", "Подпись гостей"), x2 + 24f, y2 + 716f, tr("Remind me the day before", "Напомнить за день"), place.id, 16f, INK, 500)
-        m.part("p-switch", x2 + W - 76f, y2 + 711f, place.id, mapOf("checked" to "true"))
+        m.text(tr("Guests label", "Подпись гостей"), x2 + 24f, y2 + 732f, tr("Remind me the day before", "Напомнить за день"), place.id, 16f, INK, 500)
+        m.part("p-switch", x2 + W - 76f, y2 + 727f, place.id, mapOf("checked" to "true"))
         val book = m.frame(tr("Book button", "Кнопка «Поехали»"), x2 + 24f, y2 + H - 112f, W - 48f, 64f, place.id, listOf(Fill(VIOLET)), 32f,
             AutoLayout(LayoutDirection.HORIZONTAL, 0f, 0f, 0f, LayoutAlign.CENTER, hug = false, justify = LayoutAlign.CENTER))
         m.text(tr("Label", "Подпись"), 0f, 0f, tr("Let's go", "Поехали"), book.id, 18f, 0xFFFFFFFF, 600)

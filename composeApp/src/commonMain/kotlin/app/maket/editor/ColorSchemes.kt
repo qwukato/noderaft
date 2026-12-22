@@ -363,7 +363,7 @@ private fun SourceSwatch(label: String, maps: Pair<Map<Long, Long>, Map<Long, Lo
     val colors = MaterialTheme.colorScheme
     val l = maps.first
     Column(
-        Modifier.width(72.dp).clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(vertical = 6.dp),
+        Modifier.width(76.dp).clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -403,13 +403,24 @@ fun FileColorsSheet(state: EditorState, onDismiss: () -> Unit) {
     ColorPickerFor(state, if (pickSeed) ColorTarget.SchemeSeed else null, compact = true) { pickSeed = false }
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow) {
         Text(tr("File colours", "Цвета файла"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 24.dp))
-        Text(tr("New components take these colours. What's already on the canvas changes only when you apply.", "Новые компоненты берут эти цвета. Уже добавленные меняются, только если нажать «Применить»."),
+        Text(tr("New components take these colours.", "Эти цвета берут новые компоненты."),
             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp))
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             // 1. What it looks like, light and dark side by side
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SchemePreview(DesignColors.roles, false, Modifier.weight(1f))
                 SchemePreview(DesignColors.darkRoles, true, Modifier.weight(1f))
+            }
+            // Apply, right under the preview: never automatic, so nothing already made changes by surprise
+            Text(tr("Recolour what's already added", "Перекрасить уже добавленное"), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.OutlinedButton(onClick = { state.applyFileColors(true) }, enabled = state.selection.isNotEmpty(), modifier = Modifier.weight(1f)) {
+                    Text(tr("Selection", "Выделенное"), maxLines = 1)
+                }
+                androidx.compose.material3.Button(onClick = { state.applyFileColors(false) }, modifier = Modifier.weight(1f)) {
+                    Text(tr("Whole file", "Весь файл"), maxLines = 1)
+                }
             }
             // 2. The base
             Text(tr("Base", "Основа"), style = MaterialTheme.typography.titleSmall, color = colors.primary, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp))
@@ -423,7 +434,7 @@ fun FileColorsSheet(state: EditorState, onDismiss: () -> Unit) {
                 SchemePresets.forEach { p -> src(p.key, p.title(), p.seed, doc.colorScheme == p.key) }
                 doc.schemeSeeds.forEach { sd -> src(SCHEME_CUSTOM, schemeTitle(SCHEME_CUSTOM, sd), sd, doc.colorScheme == SCHEME_CUSTOM && doc.colorSeed == sd) }
                 Column(
-                    Modifier.width(72.dp).clip(MaterialTheme.shapes.medium).clickable { pickSeed = true }.padding(vertical = 6.dp),
+                    Modifier.width(76.dp).clip(MaterialTheme.shapes.medium).clickable { pickSeed = true }.padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(Modifier.size(52.dp).padding(5.dp).clip(CircleShape).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
@@ -497,17 +508,6 @@ fun FileColorsSheet(state: EditorState, onDismiss: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-        }
-        // 4. Apply: never automatic, so nothing already made changes by surprise
-        Text(tr("Recolour what's already added", "Перекрасить уже добавленное"), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.OutlinedButton(onClick = { state.applyFileColors(true) }, enabled = state.selection.isNotEmpty(), modifier = Modifier.weight(1f)) {
-                Text(tr("Selection", "Выделенное"), maxLines = 1)
-            }
-            androidx.compose.material3.Button(onClick = { state.applyFileColors(false) }, modifier = Modifier.weight(1f)) {
-                Text(tr("Whole file", "Весь файл"), maxLines = 1)
-            }
         }
     }
     editRole?.let { (r, night) -> RoleValueDialog(state, r, night) { editRole = null } }
