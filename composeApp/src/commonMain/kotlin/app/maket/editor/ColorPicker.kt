@@ -222,7 +222,6 @@ fun ColorPickerContent(
             Modifier
                 .fillMaxWidth()
                 .height(if (embedded) 120.dp else 152.dp)
-                .clip(MaterialTheme.shapes.large)
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
@@ -243,8 +242,10 @@ fun ColorPickerContent(
                     }
                 }
         ) {
-            drawRect(Brush.horizontalGradient(listOf(Color.White, hueColor)))
-            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+            // The gradients have the rounded corners; the knob isn't clipped, so it stays whole at the edges
+            val r = CornerRadius(20.dp.toPx())
+            drawRoundRect(Brush.horizontalGradient(listOf(Color.White, hueColor)), cornerRadius = r)
+            drawRoundRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)), cornerRadius = r)
             val p = Offset(hsv.s * size.width, (1f - hsv.v) * size.height)
             drawCircle(hsv.copy(a = 1f).toColor(), 8.dp.toPx(), p)
             drawCircle(Color.White, 10.dp.toPx(), p, style = Stroke(3.dp.toPx()))
