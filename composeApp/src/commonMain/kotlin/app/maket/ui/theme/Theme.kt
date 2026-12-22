@@ -107,7 +107,7 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 @Composable
 fun isDark(mode: ThemeMode): Boolean = when (mode) {
-    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.SYSTEM -> app.maket.platform.systemDark()
     ThemeMode.LIGHT -> false
     ThemeMode.DARK -> true
 }

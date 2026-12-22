@@ -48,6 +48,14 @@ kotlin {
     jvm("desktop") {
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
     }
+    // iPhone and iPad: a static framework that iosApp/ (a few lines of Swift) puts into an app
+    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+        target.binaries.framework {
+            baseName = "ComposeApp"
+            isStatic = true
+            binaryOption("bundleId", "io.github.qwukato.noderaft.kit")
+        }
+    }
 
     compilerOptions {
         freeCompilerArgs.add("-Xexpect-actual-classes")
@@ -66,6 +74,14 @@ kotlin {
         // Code for both JVM targets (Android and desktop), e.g. the Wi-Fi link between phone and computer
         androidMain.configure { kotlin.srcDir("src/jvmShared/kotlin") }
         desktopMain.kotlin.srcDir("src/jvmShared/kotlin")
+        // Code for both targets that draw with Skia (computers and iPhone): blurs, glass, outlines
+        desktopMain.kotlin.srcDir("src/skikoShared/kotlin")
+        iosMain.configure { kotlin.srcDir("src/skikoShared/kotlin") }
+        iosMain.dependencies {
+            // The swipe back from the edge of the screen
+            implementation("org.jetbrains.compose.ui:ui-backhandler:1.8.2")
+        }
+        iosTest.dependencies { implementation(kotlin("test")) }
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation(compose.foundation)
@@ -179,4 +195,6 @@ compose.desktop {
 tasks.withType<Test>().configureEach {
     testLogging { events("started", "passed", "failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     timeout.set(Duration.ofMinutes(15))
+    // The address of a phone with Noderaft open on "Phone and computer" (see LanPhoneTest)
+    (findProperty("phone") as String?)?.let { (this as Test).systemProperty("phone", it) }
 }

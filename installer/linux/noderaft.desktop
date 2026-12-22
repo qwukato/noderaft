@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Noderaft
+GenericName=Interface design editor
+GenericName[ru]=Редактор интерфейсов
+Comment=Design interfaces on your phone, finish them on your desktop
+Comment[ru]=Рисуйте интерфейсы на телефоне, доделывайте на компьютере
+Exec=noderaft %f
+Icon=noderaft
+Terminal=false
+Categories=Graphics;VectorGraphics;2DGraphics;Development;
+MimeType=application/x-noderaft;
+Keywords=design;figma;ui;prototype;vector;material;
+StartupNotify=true
+StartupWMClass=app-maket-MainKt

@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
+package app.maket.platform
+
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.asComposeCanvas
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.asSkiaPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.FilterBlurMode
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.MaskFilter
+
+/*
+ * Everything Skia draws the same way on a computer and on an iPhone: pictures, blurs, Liquid Glass, glyph and stroke
+ * outlines. Both source sets compile this very file, so what is designed on one looks the same on the other.
+ */
+
+actual fun decodeImage(bytes: ByteArray): ImageBitmap? = try {
+    Image.makeFromEncoded(bytes).toComposeImageBitmap()
+} catch (e: Throwable) {
+    null
+}
+
+// Skia draws runtime shaders and blurs on a plain bitmap too
+actual fun renderAccelerated(width: Int, height: Int, draw: (androidx.compose.ui.graphics.Canvas) -> Unit): ImageBitmap? = null
+
+actual fun encodePng(bitmap: ImageBitmap): ByteArray {
+    val image = Image.makeFromBitmap(bitmap.asSkiaBitmap())
+    return image.encodeToData(EncodedImageFormat.PNG)?.bytes ?: ByteArray(0)
+}
+
+
+actual fun applyBlur(paint: Paint, radius: Float): Boolean {
+    if (radius > 0.5f) {
+        paint.asFrameworkPaint().maskFilter = MaskFilter.makeBlur(FilterBlurMode.NORMAL, radius / 2f)
+    }
+    return true
+}
+
+
+actual fun drawNativeShadow(
+    canvas: androidx.compose.ui.graphics.Canvas,
+    path: androidx.compose.ui.graphics.Path,
+    color: androidx.compose.ui.graphics.Color,
+    blur: Float,
+    dx: Float,
+    dy: Float,
+): Boolean = false // Skia mask filter blur is used instead (see applyBlur)
+
+
+/** A recording of what is behind a layer, kept while it stays the same (see [BackdropSlot]). */
+private class Recorded(val key: Any, val r: org.jetbrains.skia.Rect, val picture: org.jetbrains.skia.Picture)
+private val recordings = LinkedHashMap<String, Recorded>()
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.record(r: org.jetbrains.skia.Rect, content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit): org.jetbrains.skia.Picture {
+    val recorder = org.jetbrains.skia.PictureRecorder()
+    val rc = recorder.beginRecording(r)
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection, rc.asComposeCanvas(), size) { content() }
+    return recorder.finishRecordingAsPicture()
+}
+
+/** What is behind, as a picture: the kept one for [slot] if nothing changed, else recorded now (and kept when there's a slot). */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.behindPicture(slot: BackdropSlot?, tag: String, r: org.jetbrains.skia.Rect, content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit): Pair<org.jetbrains.skia.Picture, Boolean> {
+    if (slot == null) return record(r, content) to false
+    val id = tag + slot.id
+    // (the one just used goes to the end of the line: what hasn't been asked for longest is dropped first)
+    recordings.remove(id)?.let {
+        if (it.r == r && it.key == slot.key) { recordings[id] = it; return it.picture to true }
+        it.picture.close()
+    }
+    val pic = record(r, content)
+    recordings[id] = Recorded(slot.key, r, pic)
+    while (recordings.size > 96) {
+        val k = recordings.keys.first()
+        recordings.remove(k)?.picture?.close()
+    }
+    return pic to true
+}
+
+actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
+    bounds: androidx.compose.ui.geometry.Rect,
+    radius: Float,
+    pixelScale: Float,
+    slot: BackdropSlot?,
+    clampEdges: Boolean,
+    content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
+): Boolean {
+    val sigma = (radius / 2f).coerceAtLeast(0.01f)
+    val pad = if (clampEdges) 0f else radius * 1.5f + 2f
+    val r = org.jetbrains.skia.Rect.makeLTRB(bounds.left - pad, bounds.top - pad, bounds.right + pad, bounds.bottom + pad)
+    drawIntoCanvas { c ->
+        val sk = c.nativeCanvas
+        val paint = org.jetbrains.skia.Paint().apply {
+            imageFilter = org.jetbrains.skia.ImageFilter.makeBlur(sigma, sigma, if (clampEdges) org.jetbrains.skia.FilterTileMode.CLAMP else org.jetbrains.skia.FilterTileMode.DECAL)
+        }
+        sk.saveLayer(r, paint)
+        if (slot == null) content()
+        else {
+            val (pic, kept) = behindPicture(slot, "blur:", r, content)
+            sk.drawPicture(pic)
+            if (!kept) pic.close()
+        }
+        sk.restore()
+        paint.close()
+    }
+    return true
+}
+
+
+actual fun fontFromBytes(key: String, bytes: ByteArray, weight: Int, italic: Boolean): androidx.compose.ui.text.font.Font? = runCatching {
+    androidx.compose.ui.text.platform.Font(
+        identity = key, data = bytes,
+        weight = androidx.compose.ui.text.font.FontWeight(weight.coerceIn(1, 1000)),
+        style = if (italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+    )
+}.getOrNull()
+
+
+private val glyphResolver by lazy { androidx.compose.ui.text.font.createFontFamilyResolver() }
+
+actual fun textRunPath(
+    text: String, family: FontFamily?, weight: Int, italic: Boolean, size: Float, letterSpacing: Float,
+): androidx.compose.ui.graphics.Path? = runCatching {
+    val style = org.jetbrains.skia.FontStyle(weight.coerceIn(100, 900), 5, if (italic) org.jetbrains.skia.FontSlant.ITALIC else org.jetbrains.skia.FontSlant.UPRIGHT)
+    val resolved = runCatching {
+        glyphResolver.resolve(
+            family ?: FontFamily.Default, FontWeight(weight.coerceIn(1, 1000)),
+            if (italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+        ).value
+    }.getOrNull()
+    val tf = (resolved as? androidx.compose.ui.text.platform.FontLoadResult)?.typeface
+        ?: org.jetbrains.skia.FontMgr.default.matchFamilyStyle("Roboto", style)
+        ?: org.jetbrains.skia.FontMgr.default.matchFamilyStyle(null, style)
+        ?: return@runCatching null
+    val font = org.jetbrains.skia.Font(tf, size)
+    val glyphs = font.getStringGlyphs(text)
+    val widths = font.getWidths(glyphs)
+    val paths = font.getPaths(glyphs)
+    val out = org.jetbrains.skia.Path()
+    var x = 0f
+    glyphs.indices.forEach { i ->
+        paths.getOrNull(i)?.let { out.addPath(it, x, 0f, false) }
+        x += widths[i] + letterSpacing
+    }
+    out.asComposePath()
+}.getOrNull()
+
+actual fun strokeOutline(path: androidx.compose.ui.graphics.Path, width: Float, cap: Int, join: Int): androidx.compose.ui.graphics.Path? = runCatching {
+    val paint = org.jetbrains.skia.Paint().apply {
+        mode = org.jetbrains.skia.PaintMode.STROKE
+        strokeWidth = width
+        strokeCap = when (cap) { 1 -> org.jetbrains.skia.PaintStrokeCap.ROUND; 2 -> org.jetbrains.skia.PaintStrokeCap.SQUARE; else -> org.jetbrains.skia.PaintStrokeCap.BUTT }
+        strokeJoin = when (join) { 1 -> org.jetbrains.skia.PaintStrokeJoin.ROUND; 2 -> org.jetbrains.skia.PaintStrokeJoin.BEVEL; else -> org.jetbrains.skia.PaintStrokeJoin.MITER }
+    }
+    org.jetbrains.skia.PathUtils.fillPathWithPaint(path.asSkiaPath(), paint).takeIf { !it.isEmpty }?.asComposePath()
+}.getOrNull()
+
+
+actual fun imageFromArgb(width: Int, height: Int, pixels: IntArray): androidx.compose.ui.graphics.ImageBitmap? = runCatching<androidx.compose.ui.graphics.ImageBitmap> {
+    val bytes = ByteArray(pixels.size * 4)
+    for (i in pixels.indices) {
+        val p = pixels[i]
+        bytes[i * 4] = p.toByte()
+        bytes[i * 4 + 1] = (p shr 8).toByte()
+        bytes[i * 4 + 2] = (p shr 16).toByte()
+        bytes[i * 4 + 3] = (p ushr 24).toByte()
+    }
+    val info = org.jetbrains.skia.ImageInfo(width, height, org.jetbrains.skia.ColorType.BGRA_8888, org.jetbrains.skia.ColorAlphaType.UNPREMUL)
+    val img = org.jetbrains.skia.Image.makeRaster(info, bytes, width * 4)
+    img.toComposeImageBitmap()
+}.getOrNull()
+
+actual fun readPixelsArgb(bitmap: androidx.compose.ui.graphics.ImageBitmap, out: IntArray, x: Int, y: Int, w: Int, h: Int) {
+    bitmap.readPixels(out, x, y, w, h)
+}
+
+private val glassEffect: org.jetbrains.skia.RuntimeEffect? by lazy {
+    runCatching { org.jetbrains.skia.RuntimeEffect.makeForShader(GLASS_SHADER) }
+        .onFailure { println("Glass shader: ${it.message}") }.getOrNull()
+}
+private val glassRRectEffect: org.jetbrains.skia.RuntimeEffect? by lazy {
+    runCatching { org.jetbrains.skia.RuntimeEffect.makeForShader(GLASS_RRECT_SHADER) }
+        .onFailure { println("Glass shader: ${it.message}") }.getOrNull()
+}
+
+private fun GlassMask.skiaImage(): org.jetbrains.skia.Image {
+    (native as? org.jetbrains.skia.Image)?.let { return it }
+    val bytes = ByteArray(w * h * 4)
+    for (i in 0 until w * h) {
+        val v = argb[i]
+        bytes[i * 4] = (v shr 16).toByte()
+        bytes[i * 4 + 1] = (v shr 8).toByte()
+        bytes[i * 4 + 2] = v.toByte()
+        bytes[i * 4 + 3] = (v ushr 24).toByte()
+    }
+    val info = org.jetbrains.skia.ImageInfo(w, h, org.jetbrains.skia.ColorType.RGBA_8888, org.jetbrains.skia.ColorAlphaType.OPAQUE)
+    return Image.makeRaster(info, bytes, w * 4).also { native = it }
+}
+
+actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
+    region: androidx.compose.ui.geometry.Rect,
+    glass: GlassSpec,
+    pixelScale: Float,
+    slot: BackdropSlot?,
+    content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
+): Boolean {
+    val effect = glassEffect ?: return false
+    val g = glass
+    val pad = g.frost * 1.5f + 2f
+    val r = org.jetbrains.skia.Rect.makeLTRB(region.left - pad, region.top - pad, region.right + pad, region.bottom + pad)
+    // What is behind, recorded in world coordinates (kept while it doesn't change), then frosted
+    val (raw, kept) = behindPicture(slot, "glass:", r, content)
+    val recorder = org.jetbrains.skia.PictureRecorder()
+    val rc = recorder.beginRecording(r)
+    if (g.frost > 0.5f) {
+        val sigma = g.frost / 2f
+        rc.saveLayer(r, org.jetbrains.skia.Paint().apply { imageFilter = org.jetbrains.skia.ImageFilter.makeBlur(sigma, sigma, org.jetbrains.skia.FilterTileMode.CLAMP) })
+    }
+    rc.drawPicture(raw)
+    if (g.frost > 0.5f) rc.restore()
+    val picture = recorder.finishRecordingAsPicture()
+    if (!kept) raw.close()
+    // A picture shader puts its tile (the recording's bounds) at (0, 0): move it back to where it was recorded.
+    // (Passing the tile rectangle explicitly paints nothing on this Skia.)
+    val behind = picture.makeShader(org.jetbrains.skia.FilterTileMode.DECAL, org.jetbrains.skia.FilterTileMode.DECAL, org.jetbrains.skia.FilterMode.LINEAR, org.jetbrains.skia.Matrix33.makeTranslate(r.left, r.top), null)
+    val rr = g.rrect
+    val m = g.mask
+    val maskShader = if (rr == null && m != null) m.skiaImage().makeShader(org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.SamplingMode.LINEAR, null) else null
+    val b = org.jetbrains.skia.RuntimeShaderBuilder(if (rr != null) (glassRRectEffect ?: return false) else effect)
+    b.uniform("coordScale", 1f)
+    b.uniform("coordOffset", 0f, 0f)
+    b.uniform("center", g.centerX, g.centerY)
+    b.uniform("rot", g.cos, g.sin)
+    if (rr != null) {
+        b.uniform("halfSize", rr[0], rr[1])
+        b.uniform("cornerRadii", rr[2], rr[3], rr[4], rr[5])
+        b.uniform("refractionHeight", g.bevel)
+        b.uniform("refractionAmount", g.refraction)
+        b.uniform("chromaticAberration", g.chromatic)
+        b.uniform("saturation", g.saturation)
+        b.uniform("lightDir", g.lightX, g.lightY)
+        b.uniform("lightAmount", g.light)
+    } else {
+        b.uniform("maskOrigin", g.maskX, g.maskY)
+        b.uniform("maskScale", g.maskSX, g.maskSY)
+        b.uniform("bevel", g.bevel)
+        b.uniform("refraction", g.refraction)
+        b.uniform("dispersion", g.dispersion)
+        b.uniform("lightDir", g.lightX, g.lightY)
+        b.uniform("lightAmount", g.light)
+        b.child("mask", maskShader!!)
+    }
+    b.uniform("highlight", g.highlight)
+    b.uniform("rimWidth", g.rimWidth)
+    b.uniform("glow", g.glow)
+    b.child("content", behind)
+    val lens = b.makeShader(null)
+    drawIntoCanvas { c ->
+        val paint = org.jetbrains.skia.Paint()
+        paint.shader = lens
+        c.nativeCanvas.drawRect(org.jetbrains.skia.Rect.makeLTRB(region.left, region.top, region.right, region.bottom), paint)
+        paint.close()
+    }
+    lens.close(); behind.close(); maskShader?.close(); picture.close(); b.close()
+    return true
+}
+
+actual val meshSupported: Boolean = true

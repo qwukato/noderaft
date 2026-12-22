@@ -28,8 +28,10 @@ import kotlin.math.sqrt
  * and rounds sharp corners the way liquid does. Masks are cached by geometry, so moving a layer never rebuilds one.
  */
 object GlassMasks {
-    private val cache = LinkedHashMap<Any, GlassMask>(16, 0.75f, true)
+    private val cache = LinkedHashMap<Any, GlassMask>()
     private var pixels = 0
+    /** The kept mask, moved to the end of the line: what hasn't been asked for longest is dropped first. */
+    private fun used(key: Any): GlassMask? = cache.remove(key)?.also { cache[key] = it }
 
     /** A mask built for a [w0] × [h0] layer. */
     class Sized(val mask: GlassMask, val w0: Float, val h0: Float)
@@ -44,7 +46,7 @@ object GlassMasks {
      * the size holds still for a frame the exact one is built, so what's seen at rest is unchanged.
      */
     fun getLive(id: String, key: Any, w: Float, h: Float, bevel: Float, amount: Float, silhouette: DrawScope.() -> Unit): Sized? {
-        cache[key]?.let { m -> live[id]?.let { it.w = w; it.h = h }; return Sized(m, w, h) }
+        used(key)?.let { m -> live[id]?.let { it.w = w; it.h = h }; return Sized(m, w, h) }
         val l = live[id]
         if (l != null) {
             val moving = l.w != w || l.h != h
@@ -61,7 +63,7 @@ object GlassMasks {
     }
 
     fun get(key: Any, w: Float, h: Float, bevel: Float, amount: Float, silhouette: DrawScope.() -> Unit): GlassMask? {
-        cache[key]?.let { return it }
+        used(key)?.let { return it }
         val m = build(w, h, bevel, amount, silhouette) ?: return null
         cache[key] = m
         pixels += m.w * m.h

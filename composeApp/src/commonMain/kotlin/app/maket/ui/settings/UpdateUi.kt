@@ -153,7 +153,7 @@ fun UpdateCard(onOpen: () -> Unit = {}) {
                 } else {
                     if (app.maket.ui.theme.isExpressive) {
                         val uri = androidx.compose.ui.platform.LocalUriHandler.current
-                        val mb = if (u.apkSize > 0 && !app.maket.platform.isDesktopPlatform) "${(u.apkSize / 1_048_576.0 * 10).toInt() / 10.0} MB" else null
+                        val mb = if (u.fileSize > 0) "${(u.fileSize / 1_048_576.0 * 10).toInt() / 10.0} MB" else null
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             app.maket.ui.components.HeroButton(tr("Update", "Обновить"), Icons.Outlined.Download, Modifier.weight(1f), line = mb) { Haptics.play(Haptic.CONFIRM); scope.launch { Updates.install() } }
                             app.maket.ui.components.HeroTile(Icons.Outlined.OpenInBrowser, tr("On GitHub", "На GitHub")) { runCatching { uri.openUri(u.pageUrl) } }
@@ -165,7 +165,7 @@ fun UpdateCard(onOpen: () -> Unit = {}) {
                         }) {
                             Icon(Icons.Outlined.Download, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            val mb = if (u.apkSize > 0 && !app.maket.platform.isDesktopPlatform) " · ${(u.apkSize / 1_048_576.0 * 10).toInt() / 10.0} MB" else ""
+                            val mb = if (u.fileSize > 0) " · ${(u.fileSize / 1_048_576.0 * 10).toInt() / 10.0} MB" else ""
                             Text(tr("Update", "Обновить") + mb)
                         }
                         val uri = androidx.compose.ui.platform.LocalUriHandler.current

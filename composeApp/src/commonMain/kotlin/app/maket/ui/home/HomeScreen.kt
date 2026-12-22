@@ -190,10 +190,10 @@ fun HomeScreen(
     opening: String? = null,
 ) {
     var trash by remember { mutableStateOf(false) }
-    var nearby by remember { mutableStateOf(false) }
+    var nearby by remember { mutableStateOf("nearby" in app.maket.StartAt) }
     if (nearby) NearbySheet(onDismiss = { nearby = false }, onFilesChanged = onFilesChanged)
     app.maket.editor.FullScreenPage(trash, onBack = { trash = false }) { TrashScreen(onBack = { trash = false }, onChanged = onFilesChanged) }
-    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(if ("resources" in app.maket.StartAt) 1 else if ("settings" in app.maket.StartAt) 2 else 0) }
     app.maket.platform.PlatformBackHandler(tab != 0) { tab = 0 }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var creating by remember { mutableStateOf(false) }

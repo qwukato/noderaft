@@ -192,7 +192,7 @@ fun AboutScreen(onBack: () -> Unit) {
                     }
                 }
                 SegmentedGroup(title = tr("Made with", "Сделано с помощью"), color = colors.surfaceBright) {
-                    item { SegmentedItem("Kotlin · Compose Multiplatform", supporting = tr("One codebase for Android and desktop", "Одна кодовая база для Android и ПК"), icon = Icons.Outlined.Widgets) }
+                    item { SegmentedItem("Kotlin · Compose Multiplatform", supporting = tr("One codebase for Android, iPhone, Windows and Linux", "Одна кодовая база: Android, iPhone, Windows и Linux"), icon = Icons.Outlined.Widgets) }
                     item { SegmentedItem("Material 3", supporting = tr("Components, motion and Material Symbols icons", "Компоненты, анимации и иконки Material Symbols"), icon = Icons.Outlined.Palette) }
                     item { SegmentedItem("Google Fonts", supporting = tr("Fonts you can download in Resources", "Шрифты, которые можно скачать в «Ресурсах»"), icon = Icons.Outlined.FontDownload, onClick = { open("https://fonts.google.com") }) }
                 }

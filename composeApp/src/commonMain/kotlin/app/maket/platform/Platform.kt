@@ -12,7 +12,17 @@ import kotlinx.coroutines.CoroutineDispatcher
 /** True on PC (Windows / macOS / Linux). */
 expect val isDesktopPlatform: Boolean
 
-/** Dynamic (wallpaper) color is only available on Android 12+. */
+/** The system the app runs on, as people call it: Android, iOS, Windows, macOS, Linux. */
+expect val systemName: String
+
+/** Whether the system is in its dark theme now (kept up to date while the app is open). */
+@Composable
+expect fun systemDark(): Boolean
+
+/** The endings of the release files this installation updates from, best first; empty = it can't update itself. */
+expect fun updateFiles(): List<String>
+
+/** Dynamic color: the wallpaper on Android 12+, the accent colour on Windows and on Linux desktops that have one. */
 expect val supportsDynamicColor: Boolean
 
 expect fun nowMillis(): Long
@@ -160,8 +170,8 @@ expect fun HtmlPreview(html: String, modifier: androidx.compose.ui.Modifier)
 expect suspend fun httpGetText(url: String): String?
 
 /**
- * Gets an update: on Android downloads the APK (reporting 0..1) and opens the system installer;
- * on desktop opens the installer's download in the browser.
+ * Gets an update: on Android downloads the APK (reporting 0..1) and opens the system installer; on a computer
+ * downloads the new version, puts it in place and starts it; on an iPhone opens the release's page.
  */
 expect suspend fun downloadAndInstall(url: String, onProgress: (Float) -> Unit): Boolean
 
@@ -171,7 +181,7 @@ expect fun deflateBytes(data: ByteArray): ByteArray
 /** Undoes [deflateBytes]; null if the data is broken. */
 expect fun inflateBytes(data: ByteArray): ByteArray?
 
-/** Desktop: colours the native window title bar like the app (Windows 11). No-op elsewhere. */
+/** Colours what the system draws around the app: the window title bar (Windows 11), the status bar (iPhone). No-op elsewhere. */
 expect fun onWindowColors(background: Long, foreground: Long, dark: Boolean)
 
 /** A Noderaft on another device in the same Wi-Fi. */

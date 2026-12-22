@@ -21,6 +21,9 @@ data class UpdateInfo(
     val msiUrl: String?,
     val pageUrl: String,
     val apkSize: Long,
+    /** The file for the system this app runs on (null = not in this release), and its size in bytes. */
+    val fileUrl: String? = null,
+    val fileSize: Long = 0L,
 )
 
 /**
@@ -62,6 +65,7 @@ object Updates {
         val assets = (o["assets"] as? JsonArray)?.map { it.jsonObject } ?: emptyList()
         fun asset(ext: String): JsonObject? = assets.firstOrNull { it["name"]?.jsonPrimitive?.content?.endsWith(ext, ignoreCase = true) == true }
         val apk = asset(".apk")
+        val mine = app.maket.platform.updateFiles().firstNotNullOfOrNull { asset(it) }
         return UpdateInfo(
             version = version,
             notes = notesFrom(o["body"]?.jsonPrimitive?.content.orEmpty()),
@@ -69,6 +73,8 @@ object Updates {
             msiUrl = (asset(".exe") ?: asset(".msi"))?.get("browser_download_url")?.jsonPrimitive?.content,
             pageUrl = o["html_url"]?.jsonPrimitive?.content ?: "https://github.com/${AppInfo.REPO}/releases/latest",
             apkSize = apk?.get("size")?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
+            fileUrl = mine?.get("browser_download_url")?.jsonPrimitive?.content,
+            fileSize = mine?.get("size")?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
         )
     }
 
@@ -97,10 +103,10 @@ object Updates {
         return false
     }
 
-    /** Android: downloads and opens the installer. Desktop: opens the installer download in the browser. */
+    /** Downloads the file for this system and installs it; without one (or where apps can't do that) opens the release's page. */
     suspend fun install(): Boolean {
         val u = latest ?: return false
-        val url = (if (app.maket.platform.isDesktopPlatform) u.msiUrl else u.apkUrl) ?: return false
+        val url = u.fileUrl ?: u.pageUrl
         progress = 0f
         return try {
             app.maket.platform.downloadAndInstall(url) { progress = it }

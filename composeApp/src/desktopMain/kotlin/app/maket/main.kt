@@ -68,6 +68,8 @@ private var focusWindow: (() -> Unit)? = null
 
 fun main(args: Array<String>) {
     if (SingleInstance.handOver(args)) return
+    // (started here, the window carries the app's own class name: Linux docks find its icon by it)
+    if (app.maket.platform.Os.linux) runCatching { java.awt.Toolkit.getDefaultToolkit() }
     readDesignArg(args)?.let { app.maket.ui.home.IncomingFiles.offer(it) }
     SingleInstance.listen { path ->
         java.awt.EventQueue.invokeLater {
@@ -112,6 +114,10 @@ private fun runApp() = application {
             restyle()
             onDispose { app.maket.platform.WindowChrome.apply = null }
         }
-        App()
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalUriHandler provides object : androidx.compose.ui.platform.UriHandler {
+                override fun openUri(uri: String) { app.maket.platform.openLink(uri) }
+            },
+        ) { App() }
     }
 }

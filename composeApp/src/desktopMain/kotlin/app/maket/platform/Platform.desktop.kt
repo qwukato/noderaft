@@ -2,27 +2,16 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.platform
 
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.asSkiaBitmap
-import androidx.compose.ui.graphics.asSkiaPath
-import androidx.compose.ui.graphics.asComposeCanvas
-import androidx.compose.ui.graphics.asComposePath
-import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.jetbrains.skia.EncodedImageFormat
-import org.jetbrains.skia.FilterBlurMode
-import org.jetbrains.skia.Image
-import org.jetbrains.skia.MaskFilter
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
@@ -31,7 +20,23 @@ import androidx.compose.foundation.layout.height
 
 actual val isDesktopPlatform: Boolean = true
 
-actual val supportsDynamicColor: Boolean = System.getProperty("os.name").orEmpty().lowercase().contains("win")
+actual val systemName: String = if (Os.windows) "Windows" else if (Os.mac) "macOS" else "Linux"
+
+actual val supportsDynamicColor: Boolean get() = Os.windows || LinuxDesktop.accent != null
+
+/** Linux desktops tell it in their own way: asked at the start and each time the window comes to the front. */
+@Composable
+actual fun systemDark(): Boolean {
+    val own = androidx.compose.foundation.isSystemInDarkTheme()
+    if (!Os.linux) return own
+    val focused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    var dark by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(linuxDark) }
+    androidx.compose.runtime.LaunchedEffect(focused) { withContext(Dispatchers.IO) { LinuxDesktop.dark() }?.let { dark = it } }
+    return dark ?: own
+}
+private val linuxDark: Boolean? by lazy { LinuxDesktop.dark() }
+
+actual fun updateFiles(): List<String> = if (Os.windows) listOf(".exe", ".msi") else listOfNotNull(LinuxDesktop.packageEnding)
 
 actual fun nowMillis(): Long = System.currentTimeMillis()
 
@@ -43,7 +48,7 @@ private val dataDir: File by lazy {
     fun dirFor(name: String) = when {
         os.contains("win") -> File(System.getenv("APPDATA") ?: home, name)
         os.contains("mac") -> File(home, "Library/Application Support/$name")
-        else -> File(home, ".local/share/${name.lowercase()}")
+        else -> File(System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotEmpty() } ?: "$home/.local/share", name.lowercase())
     }
     val base = dirFor("Makeit")
     // Carry over designs saved under the old name
@@ -77,20 +82,6 @@ actual fun deleteFile(path: String) {
 }
 
 actual fun listFileNames(dir: String): List<String> = File(dir).list()?.toList() ?: emptyList()
-
-actual fun decodeImage(bytes: ByteArray): ImageBitmap? = try {
-    Image.makeFromEncoded(bytes).toComposeImageBitmap()
-} catch (e: Throwable) {
-    null
-}
-
-// Skia draws runtime shaders and blurs on a plain bitmap too
-actual fun renderAccelerated(width: Int, height: Int, draw: (androidx.compose.ui.graphics.Canvas) -> Unit): ImageBitmap? = null
-
-actual fun encodePng(bitmap: ImageBitmap): ByteArray {
-    val image = Image.makeFromBitmap(bitmap.asSkiaBitmap())
-    return image.encodeToData(EncodedImageFormat.PNG)?.bytes ?: ByteArray(0)
-}
 
 actual suspend fun pickImagesBytes(): List<ByteArray> {
     val files = withContext(Dispatchers.Main) {
@@ -134,6 +125,7 @@ actual fun shareFile(fileName: String, bytes: ByteArray, mime: String): Boolean 
 
 actual fun openLastExport(): Boolean {
     val f = lastExportFile ?: return false
+    if (Os.linux) return LinuxDesktop.show(f)
     return runCatching {
         val d = java.awt.Desktop.getDesktop()
         // Show the file in its folder where the system can; otherwise open the folder
@@ -144,7 +136,7 @@ actual fun openLastExport(): Boolean {
 
 actual fun exportFile(fileName: String, bytes: ByteArray, mime: String): String? = try {
     val home = File(System.getProperty("user.home"))
-    val pictures = File(home, "Pictures")
+    val pictures = (if (Os.linux) LinuxDesktop.pictures else null) ?: File(home, "Pictures")
     val dir = File(if (pictures.exists()) pictures else home, "noderaft").apply { mkdirs() }
     val f = File(dir, fileName)
     f.writeBytes(bytes)
@@ -154,22 +146,15 @@ actual fun exportFile(fileName: String, bytes: ByteArray, mime: String): String?
     null
 }
 
-actual fun applyBlur(paint: Paint, radius: Float): Boolean {
-    if (radius > 0.5f) {
-        paint.asFrameworkPaint().maskFilter = MaskFilter.makeBlur(FilterBlurMode.NORMAL, radius / 2f)
-    }
-    return true
-}
-
 @Composable
 actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
     // Desktop uses Esc, handled by the screens' key handlers.
 }
 
 @Composable
-/** Windows has no wallpaper palette, but it has an accent colour: the lavender scheme turned to its hue. */
+/** A computer has no wallpaper palette, but it may have an accent colour: the lavender scheme turned to its hue. */
 actual fun dynamicColorScheme(dark: Boolean): ColorScheme? =
-    androidx.compose.runtime.remember(dark) { Dwm.accent()?.let { app.maket.ui.theme.accentScheme(it, dark) } }
+    androidx.compose.runtime.remember(dark) { (Dwm.accent() ?: LinuxDesktop.accent)?.let { app.maket.ui.theme.accentScheme(it, dark) } }
 
 private val roboto: FontFamily by lazy {
     fun load(name: String, weight: FontWeight): androidx.compose.ui.text.font.Font? {
@@ -192,71 +177,6 @@ actual fun appFontFamily(): FontFamily = roboto
 actual fun platformHaptic(kind: app.maket.ui.Haptic) {
     // No vibration motor on PC.
 }
-
-actual fun drawNativeShadow(
-    canvas: androidx.compose.ui.graphics.Canvas,
-    path: androidx.compose.ui.graphics.Path,
-    color: androidx.compose.ui.graphics.Color,
-    blur: Float,
-    dx: Float,
-    dy: Float,
-): Boolean = false // Skia mask filter blur is used instead (see applyBlur)
-
-
-/** A recording of what is behind a layer, kept while it stays the same (see [BackdropSlot]). */
-private class Recorded(val key: Any, val r: org.jetbrains.skia.Rect, val picture: org.jetbrains.skia.Picture)
-private val recordings = LinkedHashMap<String, Recorded>(64, 0.75f, true)
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.record(r: org.jetbrains.skia.Rect, content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit): org.jetbrains.skia.Picture {
-    val recorder = org.jetbrains.skia.PictureRecorder()
-    val rc = recorder.beginRecording(r)
-    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection, rc.asComposeCanvas(), size) { content() }
-    return recorder.finishRecordingAsPicture()
-}
-
-/** What is behind, as a picture: the kept one for [slot] if nothing changed, else recorded now (and kept when there's a slot). */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.behindPicture(slot: BackdropSlot?, tag: String, r: org.jetbrains.skia.Rect, content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit): Pair<org.jetbrains.skia.Picture, Boolean> {
-    if (slot == null) return record(r, content) to false
-    val id = tag + slot.id
-    recordings[id]?.let { if (it.r == r && it.key == slot.key) return it.picture to true }
-    val pic = record(r, content)
-    recordings.put(id, Recorded(slot.key, r, pic))?.picture?.close()
-    while (recordings.size > 96) {
-        val k = recordings.keys.first()
-        recordings.remove(k)?.picture?.close()
-    }
-    return pic to true
-}
-
-actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
-    bounds: androidx.compose.ui.geometry.Rect,
-    radius: Float,
-    pixelScale: Float,
-    slot: BackdropSlot?,
-    clampEdges: Boolean,
-    content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
-): Boolean {
-    val sigma = (radius / 2f).coerceAtLeast(0.01f)
-    val pad = if (clampEdges) 0f else radius * 1.5f + 2f
-    val r = org.jetbrains.skia.Rect.makeLTRB(bounds.left - pad, bounds.top - pad, bounds.right + pad, bounds.bottom + pad)
-    drawIntoCanvas { c ->
-        val sk = c.nativeCanvas
-        val paint = org.jetbrains.skia.Paint().apply {
-            imageFilter = org.jetbrains.skia.ImageFilter.makeBlur(sigma, sigma, if (clampEdges) org.jetbrains.skia.FilterTileMode.CLAMP else org.jetbrains.skia.FilterTileMode.DECAL)
-        }
-        sk.saveLayer(r, paint)
-        if (slot == null) content()
-        else {
-            val (pic, kept) = behindPicture(slot, "blur:", r, content)
-            sk.drawPicture(pic)
-            if (!kept) pic.close()
-        }
-        sk.restore()
-        paint.close()
-    }
-    return true
-}
-
 
 actual suspend fun httpGet(url: String): ByteArray? = kotlinx.coroutines.withContext(ioDispatcher) {
     runCatching {
@@ -309,100 +229,11 @@ actual suspend fun pickAnyFiles(mimeTypes: List<String>): List<Pair<String, Byte
     dialog.files.orEmpty().mapNotNull { f -> runCatching { f.name to f.readBytes() }.getOrNull() }
 }
 
-actual fun fontFromBytes(key: String, bytes: ByteArray, weight: Int, italic: Boolean): androidx.compose.ui.text.font.Font? = runCatching {
-    androidx.compose.ui.text.platform.Font(
-        identity = key, data = bytes,
-        weight = androidx.compose.ui.text.font.FontWeight(weight.coerceIn(1, 1000)),
-        style = if (italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
-    )
-}.getOrNull()
-
 @androidx.compose.runtime.Composable
 actual fun DialogNoDim() {}
 
 @androidx.compose.runtime.Composable
 actual fun deviceCornerRadius(): androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(28f)
-
-private val glyphResolver by lazy { androidx.compose.ui.text.font.createFontFamilyResolver() }
-
-/** Finds the Skia typeface behind whatever the font resolver hands back. */
-private fun skiaTypeface(v: Any?): org.jetbrains.skia.Typeface? {
-    if (v is org.jetbrains.skia.Typeface) return v
-    if (v == null) return null
-    return runCatching {
-        v.javaClass.methods.firstOrNull { it.parameterCount == 0 && org.jetbrains.skia.Typeface::class.java.isAssignableFrom(it.returnType) }
-            ?.invoke(v) as? org.jetbrains.skia.Typeface
-    }.getOrNull()
-}
-
-actual fun textRunPath(
-    text: String, family: FontFamily?, weight: Int, italic: Boolean, size: Float, letterSpacing: Float,
-): androidx.compose.ui.graphics.Path? = runCatching {
-    val style = org.jetbrains.skia.FontStyle(weight.coerceIn(100, 900), 5, if (italic) org.jetbrains.skia.FontSlant.ITALIC else org.jetbrains.skia.FontSlant.UPRIGHT)
-    val resolved = runCatching {
-        glyphResolver.resolve(
-            family ?: FontFamily.Default, FontWeight(weight.coerceIn(1, 1000)),
-            if (italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
-        ).value
-    }.getOrNull()
-    val tf = skiaTypeface(resolved)
-        ?: org.jetbrains.skia.FontMgr.default.matchFamilyStyle("Roboto", style)
-        ?: org.jetbrains.skia.FontMgr.default.matchFamilyStyle(null, style)
-        ?: return@runCatching null
-    val font = org.jetbrains.skia.Font(tf, size)
-    val glyphs = font.getStringGlyphs(text)
-    val widths = font.getWidths(glyphs)
-    val paths = font.getPaths(glyphs)
-    val out = org.jetbrains.skia.Path()
-    var x = 0f
-    glyphs.indices.forEach { i ->
-        paths.getOrNull(i)?.let { out.addPath(it, x, 0f, false) }
-        x += widths[i] + letterSpacing
-    }
-    out.asComposePath()
-}.getOrNull()
-
-actual fun strokeOutline(path: androidx.compose.ui.graphics.Path, width: Float, cap: Int, join: Int): androidx.compose.ui.graphics.Path? = runCatching {
-    val paint = org.jetbrains.skia.Paint().apply {
-        mode = org.jetbrains.skia.PaintMode.STROKE
-        strokeWidth = width
-        strokeCap = when (cap) { 1 -> org.jetbrains.skia.PaintStrokeCap.ROUND; 2 -> org.jetbrains.skia.PaintStrokeCap.SQUARE; else -> org.jetbrains.skia.PaintStrokeCap.BUTT }
-        strokeJoin = when (join) { 1 -> org.jetbrains.skia.PaintStrokeJoin.ROUND; 2 -> org.jetbrains.skia.PaintStrokeJoin.BEVEL; else -> org.jetbrains.skia.PaintStrokeJoin.MITER }
-    }
-    val src = path.asSkiaPath()
-    // Skiko moved this API between versions; find whichever one is there
-    val out = runCatching {
-        // (the JVM lists overloads in any order: the shortest that works is taken, not the first)
-        paint.javaClass.methods.filter { it.name == "getFillPath" && it.parameterCount >= 1 }.sortedBy { it.parameterCount }.firstNotNullOfOrNull { m ->
-            runCatching {
-                val args: Array<Any?> = Array(m.parameterCount) { i -> if (i == 0) src else if (m.parameterTypes[i] == java.lang.Float.TYPE) 1f else null }
-                (m.invoke(paint, *args) as? org.jetbrains.skia.Path)?.takeIf { !it.isEmpty }
-            }.getOrNull()
-        }
-    }.getOrNull() ?: runCatching {
-        val utils = Class.forName("org.jetbrains.skia.PathUtils")
-        val inst = utils.getField("INSTANCE").get(null)
-        utils.methods.filter { it.name == "fillPathWithPaint" }.sortedBy { it.parameterCount }.firstNotNullOfOrNull { m -> runCatching {
-            val dst = org.jetbrains.skia.Path()
-            val args = m.parameterTypes.map { t ->
-                when {
-                    t == org.jetbrains.skia.Path::class.java -> null
-                    t == org.jetbrains.skia.Paint::class.java -> paint
-                    t == java.lang.Float.TYPE -> 1f
-                    else -> null
-                }
-            }.toMutableList()
-            // First Path parameter is the source, the second (if any) the destination
-            val pathIdx = m.parameterTypes.indices.filter { m.parameterTypes[it] == org.jetbrains.skia.Path::class.java }
-            pathIdx.getOrNull(0)?.let { args[it] = src }
-            pathIdx.getOrNull(1)?.let { args[it] = dst }
-            val argArr: Array<Any?> = args.toTypedArray()
-            val r = m.invoke(inst, *argArr)
-            ((r as? org.jetbrains.skia.Path) ?: dst).takeIf { !it.isEmpty }
-        }.getOrNull() }
-    }.getOrNull()
-    (out as? org.jetbrains.skia.Path)?.asComposePath()
-}.getOrNull()
 
 @androidx.compose.runtime.Composable
 actual fun HtmlPreview(html: String, modifier: androidx.compose.ui.Modifier) {
@@ -422,14 +253,12 @@ actual fun HtmlPreview(html: String, modifier: androidx.compose.ui.Modifier) {
             )
             androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(16.dp))
             androidx.compose.material3.FilledTonalButton(onClick = {
-                runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(LivePreviewServer.url())) }
-                    .onFailure {
-                        runCatching {
-                            val f = java.io.File.createTempFile("noderaft-preview", ".html")
-                            f.writeText(html)
-                            java.awt.Desktop.getDesktop().browse(f.toURI())
-                        }
-                    }
+                val shown = runCatching { openLink(LivePreviewServer.url()) }.getOrDefault(false)
+                if (!shown) runCatching {
+                    val f = java.io.File.createTempFile("noderaft-preview", ".html")
+                    f.writeText(html)
+                    openLink(f.toURI().toString())
+                }
             }) { androidx.compose.material3.Text(app.maket.ui.tr("Open in browser", "Открыть в браузере")) }
         }
     }
@@ -492,11 +321,13 @@ actual suspend fun httpGetText(url: String): String? = withContext(Dispatchers.I
 }
 
 actual suspend fun downloadAndInstall(url: String, onProgress: (Float) -> Unit): Boolean {
-    // The setup .exe is fetched here (with progress) and started; it closes the app itself to update it
-    if (!url.endsWith(".exe", ignoreCase = true)) return runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)); true }.getOrDefault(false)
+    // The setup .exe is fetched here (with progress) and started; it closes the app itself to update it. On Linux the
+    // new package or AppImage takes this one's place. Anything else is a page: the browser shows it
+    val ending = url.substringAfterLast('.', "").takeIf { it.equals("exe", true) || it in listOf("AppImage", "deb", "rpm") } ?: return openLink(url)
+    val folder = if (ending == "AppImage") System.getenv("APPIMAGE")?.let { File(it).absoluteFile.parentFile } else null
     val file = withContext(Dispatchers.IO) {
         runCatching {
-            val f = File(System.getProperty("java.io.tmpdir"), "noderaft-setup.exe")
+            val f = File(folder ?: File(System.getProperty("java.io.tmpdir")), if (ending.equals("exe", true)) "noderaft-setup.exe" else ".noderaft-update.$ending")
             var c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
             c.instanceFollowRedirects = true
             c.setRequestProperty("User-Agent", "noderaft-app")
@@ -525,6 +356,13 @@ actual suspend fun downloadAndInstall(url: String, onProgress: (Float) -> Unit):
             f
         }.getOrNull()
     } ?: return false
+    if (Os.linux) {
+        val next = withContext(Dispatchers.IO) { LinuxDesktop.install(file).also { runCatching { file.delete() } } }
+            ?: return openLink("https://github.com/${app.maket.AppInfo.REPO}/releases/latest")
+        runCatching { app.maket.data.AppLifecycle.flush() }
+        LinuxDesktop.startLater(next)
+        kotlin.system.exitProcess(0)
+    }
     // The installer updates in place with a small progress window and opens Noderaft again when done
     val started = runCatching { ProcessBuilder(file.absolutePath, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RELAUNCH=1").start(); true }.getOrDefault(false)
     if (started) {
@@ -629,108 +467,3 @@ actual fun wifiLink(on: Boolean) {}
 
 actual val resizeHorizontalPointer: androidx.compose.ui.input.pointer.PointerIcon =
     androidx.compose.ui.input.pointer.PointerIcon(java.awt.Cursor(java.awt.Cursor.E_RESIZE_CURSOR))
-
-actual fun imageFromArgb(width: Int, height: Int, pixels: IntArray): androidx.compose.ui.graphics.ImageBitmap? = runCatching<androidx.compose.ui.graphics.ImageBitmap> {
-    val bytes = java.nio.ByteBuffer.allocate(pixels.size * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-    for (p in pixels) bytes.putInt(p)
-    val info = org.jetbrains.skia.ImageInfo(width, height, org.jetbrains.skia.ColorType.BGRA_8888, org.jetbrains.skia.ColorAlphaType.UNPREMUL)
-    val img = org.jetbrains.skia.Image.makeRaster(info, bytes.array(), width * 4)
-    img.toComposeImageBitmap()
-}.getOrNull()
-
-actual fun readPixelsArgb(bitmap: androidx.compose.ui.graphics.ImageBitmap, out: IntArray, x: Int, y: Int, w: Int, h: Int) {
-    bitmap.readPixels(out, x, y, w, h)
-}
-
-private val glassEffect: org.jetbrains.skia.RuntimeEffect? by lazy {
-    runCatching { org.jetbrains.skia.RuntimeEffect.makeForShader(GLASS_SHADER) }
-        .onFailure { System.err.println("Glass shader: ${it.message}") }.getOrNull()
-}
-private val glassRRectEffect: org.jetbrains.skia.RuntimeEffect? by lazy {
-    runCatching { org.jetbrains.skia.RuntimeEffect.makeForShader(GLASS_RRECT_SHADER) }
-        .onFailure { System.err.println("Glass shader: ${it.message}") }.getOrNull()
-}
-
-private fun GlassMask.skiaImage(): org.jetbrains.skia.Image {
-    (native as? org.jetbrains.skia.Image)?.let { return it }
-    val bytes = ByteArray(w * h * 4)
-    for (i in 0 until w * h) {
-        val v = argb[i]
-        bytes[i * 4] = (v shr 16).toByte()
-        bytes[i * 4 + 1] = (v shr 8).toByte()
-        bytes[i * 4 + 2] = v.toByte()
-        bytes[i * 4 + 3] = (v ushr 24).toByte()
-    }
-    val info = org.jetbrains.skia.ImageInfo(w, h, org.jetbrains.skia.ColorType.RGBA_8888, org.jetbrains.skia.ColorAlphaType.OPAQUE)
-    return Image.makeRaster(info, bytes, w * 4).also { native = it }
-}
-
-actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
-    region: androidx.compose.ui.geometry.Rect,
-    glass: GlassSpec,
-    pixelScale: Float,
-    slot: BackdropSlot?,
-    content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
-): Boolean {
-    val effect = glassEffect ?: return false
-    val g = glass
-    val pad = g.frost * 1.5f + 2f
-    val r = org.jetbrains.skia.Rect.makeLTRB(region.left - pad, region.top - pad, region.right + pad, region.bottom + pad)
-    // What is behind, recorded in world coordinates (kept while it doesn't change), then frosted
-    val (raw, kept) = behindPicture(slot, "glass:", r, content)
-    val recorder = org.jetbrains.skia.PictureRecorder()
-    val rc = recorder.beginRecording(r)
-    if (g.frost > 0.5f) {
-        val sigma = g.frost / 2f
-        rc.saveLayer(r, org.jetbrains.skia.Paint().apply { imageFilter = org.jetbrains.skia.ImageFilter.makeBlur(sigma, sigma, org.jetbrains.skia.FilterTileMode.CLAMP) })
-    }
-    rc.drawPicture(raw)
-    if (g.frost > 0.5f) rc.restore()
-    val picture = recorder.finishRecordingAsPicture()
-    if (!kept) raw.close()
-    // A picture shader puts its tile (the recording's bounds) at (0, 0): move it back to where it was recorded.
-    // (Passing the tile rectangle explicitly paints nothing on this Skia.)
-    val behind = picture.makeShader(org.jetbrains.skia.FilterTileMode.DECAL, org.jetbrains.skia.FilterTileMode.DECAL, org.jetbrains.skia.FilterMode.LINEAR, org.jetbrains.skia.Matrix33.makeTranslate(r.left, r.top), null)
-    val rr = g.rrect
-    val m = g.mask
-    val maskShader = if (rr == null && m != null) m.skiaImage().makeShader(org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.SamplingMode.LINEAR, null) else null
-    val b = org.jetbrains.skia.RuntimeShaderBuilder(if (rr != null) (glassRRectEffect ?: return false) else effect)
-    b.uniform("coordScale", 1f)
-    b.uniform("coordOffset", 0f, 0f)
-    b.uniform("center", g.centerX, g.centerY)
-    b.uniform("rot", g.cos, g.sin)
-    if (rr != null) {
-        b.uniform("halfSize", rr[0], rr[1])
-        b.uniform("cornerRadii", rr[2], rr[3], rr[4], rr[5])
-        b.uniform("refractionHeight", g.bevel)
-        b.uniform("refractionAmount", g.refraction)
-        b.uniform("chromaticAberration", g.chromatic)
-        b.uniform("saturation", g.saturation)
-        b.uniform("lightDir", g.lightX, g.lightY)
-        b.uniform("lightAmount", g.light)
-    } else {
-        b.uniform("maskOrigin", g.maskX, g.maskY)
-        b.uniform("maskScale", g.maskSX, g.maskSY)
-        b.uniform("bevel", g.bevel)
-        b.uniform("refraction", g.refraction)
-        b.uniform("dispersion", g.dispersion)
-        b.uniform("lightDir", g.lightX, g.lightY)
-        b.uniform("lightAmount", g.light)
-        b.child("mask", maskShader!!)
-    }
-    b.uniform("highlight", g.highlight)
-    b.uniform("rimWidth", g.rimWidth)
-    b.uniform("glow", g.glow)
-    b.child("content", behind)
-    val lens = b.makeShader(null)
-    drawIntoCanvas { c ->
-        val paint = org.jetbrains.skia.Paint()
-        paint.shader = lens
-        c.nativeCanvas.drawRect(org.jetbrains.skia.Rect.makeLTRB(region.left, region.top, region.right, region.bottom), paint)
-        paint.close()
-    }
-    lens.close(); behind.close(); maskShader?.close(); picture.close(); b.close()
-    return true
-}
-
-actual val meshSupported: Boolean = true

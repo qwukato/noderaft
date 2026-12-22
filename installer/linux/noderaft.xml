@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-noderaft">
+    <comment>Noderaft design</comment>
+    <comment xml:lang="ru">Дизайн Noderaft</comment>
+    <sub-class-of type="application/json"/>
+    <icon name="noderaft"/>
+    <glob pattern="*.noderaft" weight="80"/>
+  </mime-type>
+</mime-info>

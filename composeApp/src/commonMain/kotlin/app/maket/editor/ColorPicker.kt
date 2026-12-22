@@ -412,7 +412,7 @@ fun ColorChoices(
                     .map { it.toArgbLong() }.distinct()
             }.orEmpty()
             if (wallpaper.isNotEmpty()) SwatchSection(
-                if (app.maket.platform.isDesktopPlatform) app.maket.ui.tr("Windows accent", "Акцент Windows") else app.maket.ui.tr("From your wallpaper", "Цвета обоев"),
+                if (app.maket.platform.isDesktopPlatform) app.maket.ui.tr("${app.maket.platform.systemName} accent", "Акцент ${app.maket.platform.systemName}") else app.maket.ui.tr("From your wallpaper", "Цвета обоев"),
             ) { wallpaper.forEach { c -> HubSwatch(c, now) { take(c) } } }
             ColorLibraries(now, ::take)
         }

@@ -42,6 +42,20 @@ import app.maket.editor.withFittedTexts
 import androidx.compose.ui.text.rememberTextMeasurer
 import kotlinx.coroutines.launch
 
+/**
+ * Where the app starts, for pictures of it made by the build: words like "editor", "nearby", "settings", "resources",
+ * "ru", "dark", "m3". Empty for everyone else.
+ */
+object StartAt {
+    var words: Set<String> = emptySet()
+    operator fun contains(w: String) = w in words
+    internal fun dress(s: AppSettings): AppSettings = if (words.isEmpty()) s else s.copy(
+        language = if ("ru" in this) app.maket.ui.AppLanguage.RU else s.language,
+        theme = if ("dark" in this) app.maket.ui.theme.ThemeMode.DARK else s.theme,
+        expressiveUi = "m3" !in this,
+    )
+}
+
 sealed interface Screen {
     data object Home : Screen
     data object Settings : Screen
@@ -51,7 +65,7 @@ sealed interface Screen {
 @Composable
 fun App() {
     remember { app.maket.editor.FontRegistry.ensure(); 0 }
-    var settings by remember { mutableStateOf(Repository.loadSettings()) }
+    var settings by remember { mutableStateOf(StartAt.dress(Repository.loadSettings())) }
     val scope = rememberCoroutineScope()
     val switcher = app.maket.ui.rememberThemeSwitcher()
     val updateSettings: (AppSettings) -> Unit = { s ->
@@ -109,6 +123,7 @@ fun App() {
                     }
                     updateSettings(settings.copy(seeded = true))
                 }
+                if ("editor" in StartAt) docs.firstOrNull()?.let { m -> Repository.load(m.id)?.let { screen = Screen.Editor(it) } }
             }
 
             // A .noderaft file opened from outside: save it and open it right away

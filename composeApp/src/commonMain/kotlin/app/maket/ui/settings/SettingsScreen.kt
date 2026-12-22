@@ -145,7 +145,7 @@ fun SettingsScreen(
                             SwitchRowItem(
                                 Icons.Outlined.Palette,
                                 if (app.maket.platform.isDesktopPlatform) tr("Accent colour", "Акцентный цвет") else tr("Wallpaper colors", "Цвета обоев"),
-                                if (app.maket.platform.isDesktopPlatform) tr("Use the Windows accent colour for the app and new layers instead of lavender", "Брать акцентный цвет Windows для приложения и новых объектов вместо лавандового")
+                                if (app.maket.platform.isDesktopPlatform) tr("Use the ${app.maket.platform.systemName} accent colour for the app and new layers instead of lavender", "Брать акцентный цвет ${app.maket.platform.systemName} для приложения и новых объектов вместо лавандового")
                                 else tr("Use Material You colors from your wallpaper for the app and new layers instead of lavender", "Брать цвета из обоев (Material You) для приложения и новых объектов вместо лавандовой темы"),
                                 settings.dynamicColor,
                             ) { onChange(settings.copy(dynamicColor = it)) }
@@ -218,7 +218,7 @@ fun SettingsScreen(
                     item {
                         SegmentedItem(
                             tr("Where files are stored", "Где хранятся файлы"),
-                            supporting = if (app.maket.platform.isDesktopPlatform) tr("Designs save automatically on this computer. Exports go to the Pictures\\noderaft folder.", "Макеты сохраняются автоматически на компьютере. Экспорт — в папку Изображения\\noderaft.") else tr("Designs save automatically on this device. Exports go to Pictures/noderaft or Downloads/noderaft.", "Макеты сохраняются автоматически на устройстве. Экспорт — в Pictures/noderaft или Загрузки/noderaft."),
+                            supporting = if (app.maket.platform.isDesktopPlatform) (if (app.maket.platform.systemName == "Windows") tr("Designs save automatically on this computer. Exports go to the Pictures\\noderaft folder.", "Макеты сохраняются автоматически на компьютере. Экспорт — в папку Изображения\\noderaft.") else tr("Designs save automatically on this computer. Exports go to the noderaft folder in Pictures.", "Макеты сохраняются автоматически на компьютере. Экспорт — в папку noderaft в «Изображениях».")) else if (app.maket.platform.systemName == "iOS") tr("Designs save automatically on this device. Exports go to the Files app, folder Noderaft; pictures also to Photos.", "Макеты сохраняются автоматически на устройстве. Экспорт — в приложении «Файлы», папка Noderaft; картинки ещё и в «Фото».") else tr("Designs save automatically on this device. Exports go to Pictures/noderaft or Downloads/noderaft.", "Макеты сохраняются автоматически на устройстве. Экспорт — в Pictures/noderaft или Загрузки/noderaft."),
                             icon = Icons.Outlined.Info,
                         )
                     }

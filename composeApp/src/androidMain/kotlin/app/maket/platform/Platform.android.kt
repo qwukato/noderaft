@@ -86,6 +86,13 @@ object AndroidBridge {
 
 actual val isDesktopPlatform: Boolean = false
 
+actual val systemName: String = "Android"
+
+@Composable
+actual fun systemDark(): Boolean = androidx.compose.foundation.isSystemInDarkTheme()
+
+actual fun updateFiles(): List<String> = listOf(".apk")
+
 actual val supportsDynamicColor: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 actual fun nowMillis(): Long = System.currentTimeMillis()
