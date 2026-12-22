@@ -405,7 +405,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     // The device the screens are shown in (Prototype settings): its screen's proportions; taller frames scroll
     // "Auto": the device whose screen is the size of the first screen (an iPhone frame plays in an iPhone)
     val device = app.maket.model.PlayDevice.of(state.page.protoDevice) ?: if (state.page.protoDevice == app.maket.model.PlayDevice.AUTO)
-        setup.second.firstOrNull { it.id == setup.third }?.let { app.maket.model.PlayDevice.matching(it.w, it.h) } else null
+        setup.second.firstOrNull { it.id == setup.third }?.let { app.maket.model.PlayDevice.matching(it.w, it.h, it.name) } else null
     fun viewH(f: Node) = if (device != null && f.parentId == null) f.w * device.aspect else f.h
     val flows = remember(state.pageId) { state.liveFlows().filter { f -> setup.second.any { it.id == f.frameId } } }
     var nodes by remember { mutableStateOf(setup.first) }
@@ -552,7 +552,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         val vh = viewH(f).coerceAtLeast(1f)
         // Room for the device's bezel around the screen
         val bez = if (device != null) device.bezel * vw else 0f
-        val s = min(aw / (vw + bez * 2f), ah / (vh + bez * 2f)).coerceAtMost(4f)
+        val bezY = if (device != null) device.bezelY * vw else 0f
+        val s = min(aw / (vw + bez * 2f), ah / (vh + bezY * 2f)).coerceAtMost(4f)
         return Placement(s, (size.width - vw * s) / 2f, top + (ah - vh * s) / 2f, vw, vh)
     }
 
@@ -925,7 +926,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         if (recording) { recording = false; return }
         val list = nodesNow.value
         val surf0 = surfaces(list).firstOrNull() ?: return
-        val bz = if (device != null) device.bezel * surf0.pl.vw * surf0.pl.s else 0f
+        val bz = if (device != null) device.bezelY * surf0.pl.vw * surf0.pl.s else 0f
         val area = surf0.rect.inflate(bz + 4f * dens.density)
         val cx0 = area.left.toInt().coerceIn(0, (canvasSize.width - 2).toInt().coerceAtLeast(0))
         val cy0 = area.top.toInt().coerceIn(0, (canvasSize.height - 2).toInt().coerceAtLeast(0))
@@ -1620,15 +1621,15 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                 val basePl = placement(baseNow, size)
                 val bRect = Rect(basePl.ox, basePl.oy, basePl.ox + basePl.vw * basePl.s, basePl.oy + basePl.vh * basePl.s)
                 // The device around the screen: body, then everything clipped to its rounded screen
-                val screenR = if (device != null) device.corner * basePl.vw * basePl.s else 0f
-                if (device != null) {
-                    val bz = device.bezel * basePl.vw * basePl.s
-                    val body = bRect.inflate(bz)
-                    drawRoundRect(Color(0xFF1B1A1F), body.topLeft, body.size, CornerRadius(screenR + bz))
-                    drawRoundRect(Color.White.copy(alpha = 0.10f), body.topLeft, body.size, CornerRadius(screenR + bz), style = Stroke(1.5f * dens.density))
-                    if (!device.phone) drawRoundRect(Color(0xFF2B2A30), Offset(body.left, body.bottom - bz * 0.5f), Size(body.width, bz * 0.5f), CornerRadius(screenR + bz))
+                // Points of the device → where its screen is here (the shown part of a page may be a little off its height)
+                val onDevice: androidx.compose.ui.graphics.drawscope.DrawTransform.() -> Unit = {
+                    translate(bRect.left, bRect.top)
+                    if (device != null) scale(bRect.width / device.w, bRect.height / device.h, Offset.Zero)
                 }
-                val screenClip = if (device != null) Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(bRect, CornerRadius(screenR))) } else null
+                if (device != null) withTransform(onDevice) { drawDevice(device, MockFinish.GRAPHITE, hole = false, cuts = false, stand = false) }
+                val screenClip = if (device != null) device.screenPath().apply {
+                    transform(androidx.compose.ui.graphics.Matrix().apply { translate(bRect.left, bRect.top); scale(bRect.width / device.w, bRect.height / device.h) })
+                } else null
                 fun inScreen(block: DrawScope.() -> Unit) {
                     if (screenClip != null) clipPath(screenClip) { block() } else block()
                 }
@@ -1725,6 +1726,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                     }
                 }
                 }
+                // The camera lies over everything the screen shows
+                if (device != null) withTransform(onDevice) { drawCuts(device) }
             }
         }
 

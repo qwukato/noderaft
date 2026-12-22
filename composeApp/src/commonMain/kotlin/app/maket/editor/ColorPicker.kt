@@ -375,7 +375,7 @@ fun ColorChoices(
     val colors = MaterialTheme.colorScheme
     LaunchedEffect(Unit) { PaletteStore.ensure() }
     // An opaque colour keeps the opacity already set
-    fun take(c: Long) = onPick(if ((c ushr 24) >= 0xFF) (c and 0x00FFFFFF) or (now and 0xFF000000) else c)
+    fun take(c: Long) = onPick(if ((c ushr 24) >= 0xFF && (now ushr 24) != 0L) (c and 0x00FFFFFF) or (now and 0xFF000000) else c)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         var tab by remember { mutableStateOf(ColorHub.tab) }
         app.maket.ui.components.ConnectedToggle(

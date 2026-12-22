@@ -111,6 +111,14 @@ object DesignColors {
         }
     }
 
+    /** The maps a component's own palette ("_colors": a scheme's key or "custom:rrggbb") gives; the file's without one. */
+    fun mapsOf(tag: String?): Pair<Map<Long, Long>, Map<Long, Long>> {
+        if (tag.isNullOrEmpty()) return roles to darkRoles
+        val seed = tag.removePrefix("$SCHEME_CUSTOM:").takeIf { it != tag }?.toLongOrNull(16)?.let { it or 0xFF000000L }
+        return ownMaps.getOrPut(tag + "|" + (monetLight?.primary?.value ?: 0uL)) { if (seed != null) mapsFor(SCHEME_CUSTOM, seed) else mapsFor(tag, M3.primary) }
+    }
+    private val ownMaps = HashMap<String, Pair<Map<Long, Long>, Map<Long, Long>>>()
+
     private fun recompute() {
         val (l0, d0) = mapsFor(docSource, docSeed)
         // colors.xml / colors-night.xml on top of the scheme
@@ -170,9 +178,9 @@ private fun Long.role(m: Map<Long, Long>): Long {
     return (hit and 0xFFFFFFL) or a
 }
 
-/** Library pieces in the current scheme's colours. */
-fun List<Node>.themed(): List<Node> {
-    val m = DesignColors.roles
+/** Library pieces in the current scheme's colours, or in their own palette ([colors], see [DesignColors.mapsOf]). */
+fun List<Node>.themed(colors: String? = null): List<Node> {
+    val m = DesignColors.mapsOf(colors).first
     if (m.isEmpty()) return this
     // iOS components keep Apple's colours
     if (firstOrNull()?.let { ownKit(it.libKey) || it.libProps["kit"] == "ios" || it.libProps["kit"] == "oneui" } == true) return this
@@ -199,10 +207,9 @@ val M3Dark: Map<Long, Long> = mapOf(
  * the other scheme, in one pass (so a colour is never mapped twice). Works on the baseline colours and on the ones
  * the current scheme (wallpaper / accent) gave them.
  */
-fun List<Node>.m3Appearance(dark: Boolean): List<Node> {
+fun List<Node>.m3Appearance(dark: Boolean, colors: String? = null): List<Node> {
     // The same accent in both: the file's own light and dark schemes (not the baseline lavender)
-    val roles = DesignColors.roles
-    val darks = DesignColors.darkRoles
+    val (roles, darks) = DesignColors.mapsOf(colors)
     val m = HashMap<Long, Long>()
     for (k in M3Dark.keys) {
         val d = darks[k] ?: M3Dark.getValue(k)

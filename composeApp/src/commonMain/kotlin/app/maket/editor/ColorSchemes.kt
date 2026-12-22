@@ -224,31 +224,19 @@ fun EditorState.setRoleValue(role: String, night: Boolean, value: String?, recor
  * baseline, light or dark) becomes the same role now. Other colours stay. Returns how many layers changed.
  */
 fun EditorState.applyFileColors(selectionOnly: Boolean): Int {
-    val target = DesignColors.roles to DesignColors.darkRoles
-    // colour → (role, dark?) from every scheme known; the current one last so it wins ties
-    val roleOf = HashMap<Long, Pair<Long, Boolean>>()
-    for ((l, d) in DesignColors.knownMaps(document.schemeSeeds)) {
-        for (k in M3Dark.keys) {
-            roleOf[(l[k] ?: k) or 0xFF000000L] = k to false
-            (d[k] ?: M3Dark[k])?.let { roleOf[it or 0xFF000000L] = k to true }
-        }
-    }
-    fun c(x: Long): Long {
-        val (k, dark) = roleOf[x or 0xFF000000L] ?: return x
-        val now = if (dark) target.second[k] ?: M3Dark[k] ?: return x else target.first[k] ?: k
-        return (now and 0xFFFFFF) or (x and 0xFF000000L)
-    }
+    val c = roleSwap(DesignColors.knownMaps(document.schemeSeeds), DesignColors.roles to DesignColors.darkRoles)
     val ids: Set<String>? = if (selectionOnly) selection.flatMap { nodes.descendantIds(it) + it }.toSet() else null
     var changed = 0
-    fun recolour(list: List<Node>) = list.map { n ->
-        if ((ids != null && n.id !in ids) || ownKit(n.libKey)) n
-        else {
-            val r = n.copy(
-                fills = n.fills.map { f -> f.copy(color = c(f.color), stops = f.stops.map { s -> s.copy(color = c(s.color)) }) },
-                strokes = n.strokes.map { s -> s.copy(color = c(s.color)) },
-            )
-            if (r != n) changed++
-            r
+    fun recolour(list: List<Node>): List<Node> {
+        // The whole file: components with a palette of their own keep it. Picked by hand, they go back to the file's
+        val own = if (ids != null) emptySet() else list.filter { !it.libProps["_colors"].isNullOrEmpty() }.flatMap { list.descendantIds(it.id) + it.id }.toSet()
+        return list.map { n ->
+            if ((ids != null && n.id !in ids) || n.id in own || ownKit(n.libKey)) n
+            else {
+                val r = n.recoloured(c).let { if (it.libProps.containsKey("_colors")) it.copy(libProps = it.libProps - "_colors") else it }
+                if (r != n) changed++
+                r
+            }
         }
     }
     checkpoint()
@@ -257,6 +245,129 @@ fun EditorState.applyFileColors(selectionOnly: Boolean): Int {
     app.maket.ui.Haptics.play(app.maket.ui.Haptic.CONFIRM)
     toast(if (changed == 0) tr("Already in these colours", "Уже в этих цветах") else tr("Recoloured: $changed", "Перекрашено слоёв: $changed"))
     return changed
+}
+
+private fun Node.recoloured(c: (Long) -> Long): Node = copy(
+    fills = fills.map { f -> f.copy(color = c(f.color), stops = f.stops.map { s -> s.copy(color = c(s.color)) }) },
+    strokes = strokes.map { s -> s.copy(color = c(s.color)) },
+)
+
+/** Any colour that is a role in one of the [known] schemes → the same role in [target]; a later scheme wins ties. */
+private fun roleSwap(known: List<Pair<Map<Long, Long>, Map<Long, Long>>>, target: Pair<Map<Long, Long>, Map<Long, Long>>): (Long) -> Long {
+    val roleOf = HashMap<Long, Pair<Long, Boolean>>()
+    for ((l, d) in known) for (k in M3Dark.keys) {
+        roleOf[(l[k] ?: k) or 0xFF000000L] = k to false
+        (d[k] ?: M3Dark[k])?.let { roleOf[it or 0xFF000000L] = k to true }
+    }
+    return fun(x: Long): Long {
+        val (k, dark) = roleOf[x or 0xFF000000L] ?: return x
+        val now = if (dark) target.second[k] ?: M3Dark[k] ?: return x else target.first[k] ?: k
+        return (now and 0xFFFFFF) or (x and 0xFF000000L)
+    }
+}
+
+/** Material components in the selection: the ones whose palette [setComponentColors] changes. */
+fun EditorState.paletteTargets(): List<Node> = selectedNodes.filter { it.libKey != null && !ownKit(it.libKey) }
+
+/**
+ * Gives placed Material components a palette of their own: [tag] is a scheme's key, "custom:rrggbb" or "" (the
+ * file's). Their colours swap role for role — colours painted by hand stay — and every later change of their
+ * settings is built in that palette.
+ */
+fun EditorState.setComponentColors(ids: List<String>, tag: String, record: Boolean = true) {
+    val swaps = HashMap<String, (Long) -> Long>()
+    for (id in ids) {
+        val root = nodeMap[id] ?: continue
+        // Read with the palette it has now last, so its own roles win ties
+        val c = roleSwap(DesignColors.knownMaps(document.schemeSeeds) + DesignColors.mapsOf(root.libProps["_colors"]), DesignColors.mapsOf(tag))
+        (nodes.descendantIds(id) + id).forEach { swaps[it] = c }
+    }
+    if (swaps.isEmpty()) return
+    if (record) checkpoint()
+    commit(nodes.map { n ->
+        val c = swaps[n.id] ?: return@map n
+        n.recoloured(c).let { if (n.id in ids) it.copy(libProps = if (tag.isEmpty()) it.libProps - "_colors" else it.libProps + ("_colors" to tag)) else it }
+    }, record = false)
+    if (record) app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK)
+}
+
+private fun tagOf(key: String, seed: Long) = if (key == SCHEME_CUSTOM) "$SCHEME_CUSTOM:" + (seed and 0xFFFFFF).toString(16).padStart(6, '0') else key
+
+/** What a component's palette is called: a scheme, an own colour, or the file's. */
+fun paletteTitle(tag: String?): String = when {
+    tag.isNullOrEmpty() -> tr("Like the file", "Как в файле")
+    tag.startsWith("$SCHEME_CUSTOM:") -> "#" + tag.substringAfter(':').uppercase()
+    else -> schemeTitle(tag, 0L)
+}
+
+/** The line in a component's settings that shows its palette and opens [ComponentColorsSheet]. */
+@Composable
+fun ComponentColorsRow(state: EditorState, n: Node, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    val tag = n.libProps["_colors"]
+    val (l, d) = DesignColors.mapsOf(tag)
+    PaletteRow(tr("Colours", "Цвета"), paletteTitle(tag), l, d, modifier) { open = true }
+    if (open) ComponentColorsSheet(state) { open = false }
+}
+
+/** The palette of the selected Material components: the same sources as the file's colours, for these alone. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ComponentColorsSheet(state: EditorState, onDismiss: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val doc = state.document
+    val picked = state.paletteTargets()
+    val ids = picked.map { it.id }
+    val tag = picked.firstOrNull()?.libProps?.get("_colors").orEmpty()
+    val (light, dark) = DesignColors.mapsOf(tag)
+    var own by remember { mutableStateOf(false) }
+    if (own) {
+        var first by remember { mutableStateOf(true) }
+        ColorPickerHost(
+            title = tr("Component colour", "Цвет компонента"), initial = Color(((light[M3.primary] ?: M3.primary)).toInt()), compact = true, documentColors = emptyList(),
+            onChange = { c -> state.setComponentColors(ids, tagOf(SCHEME_CUSTOM, c.toArgbLong()), record = first); first = false },
+        ) { own = false }
+    }
+    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow, halfFraction = 0.6f) {
+        Text(tr("Component colours", "Цвета компонента"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
+        Text(if (picked.size > 1) tr("For the ${picked.size} selected ones", "Для выбранных: ${picked.size}") else tr("Only this one changes", "Меняется только он"),
+            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp))
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SchemePreview(light, false, Modifier.weight(1f))
+                SchemePreview(dark, true, Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp)) {
+                Text(tr("Palette", "Палитра"), style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+                Spacer(Modifier.width(8.dp))
+                Text(paletteTitle(tag), style = MaterialTheme.typography.titleSmall, color = colors.primary, maxLines = 1)
+            }
+            val named = listOf("", SCHEME_BASELINE, SCHEME_MONET)
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                named.forEach { key ->
+                    val (l, d) = DesignColors.mapsOf(key)
+                    TonalChip(tag == key, { if (tag != key) state.setComponentColors(ids, key) },
+                        label = { Text(paletteTitle(key), maxLines = 1, softWrap = false) }, leadingIcon = { Dots(l, d, 16) })
+                }
+            }
+            FlowRow(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val mine = tag.takeIf { it.startsWith("$SCHEME_CUSTOM:") }
+                (SchemePresets.filter { it.key !in named }.map { it.key to it.title() } +
+                    (doc.schemeSeeds.map { tagOf(SCHEME_CUSTOM, it) } + listOfNotNull(mine)).distinct().map { it to paletteTitle(it) }).forEach { (t, label) ->
+                    SourceSwatch(label, DesignColors.mapsOf(t), tag == t, onRemove = null) { if (tag != t) state.setComponentColors(ids, t) else if (t == mine) own = true }
+                }
+                app.maket.ui.components.Tip(tr("Own colour", "Свой цвет")) {
+                    Box(
+                        Modifier.size(52.dp).padding(6.dp).clip(CircleShape).background(colors.surfaceContainerHighest).clickable { own = true },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Outlined.Add, tr("Own colour", "Свой цвет"), Modifier.size(22.dp), tint = colors.onSurfaceVariant) }
+                }
+            }
+        }
+    }
 }
 
 /** Saves the current custom seed as one of the file's own schemes. */
@@ -295,19 +406,28 @@ private fun Dots(l: Map<Long, Long>, d: Map<Long, Long>, size: Int = 14) {
  */
 @Composable
 fun FileColorsRow(state: EditorState, modifier: Modifier = Modifier, onOpen: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
     val doc = state.document
+    PaletteRow(
+        tr("Colours", "Цвета"), schemeTitle(doc.colorScheme, doc.colorSeed) + if (doc.roleValues.isNotEmpty()) " · colors.xml" else "",
+        DesignColors.roles, DesignColors.darkRoles, modifier, onOpen,
+    )
+}
+
+/** A palette in one line: its colours, what it is for and its name. */
+@Composable
+private fun PaletteRow(title: String, name: String, l: Map<Long, Long>, d: Map<Long, Long>, modifier: Modifier, onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     Row(
-        modifier.fillMaxWidth().height(44.dp).clip(if (app.maket.ui.theme.isExpressive) CircleShape else MaterialTheme.shapes.medium).background(colors.surfaceContainerHigh)
+        modifier.fillMaxWidth().height(48.dp).clip(if (app.maket.ui.theme.isExpressive) CircleShape else MaterialTheme.shapes.medium).background(colors.surfaceContainerHighest)
             .clickable { app.maket.ui.Haptics.play(app.maket.ui.Haptic.CLICK); onOpen() }.padding(start = 14.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Dots(DesignColors.roles, DesignColors.darkRoles, 18)
+        Dots(l, d, 18)
         Spacer(Modifier.width(10.dp))
-        Text(tr("Colours", "Цвета"), style = MaterialTheme.typography.labelLarge, color = colors.onSurface, maxLines = 1, softWrap = false)
+        Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onSurface, maxLines = 1, softWrap = false)
         Spacer(Modifier.width(8.dp))
         app.maket.ui.components.FitText(
-            schemeTitle(doc.colorScheme, doc.colorSeed) + if (doc.roleValues.isNotEmpty()) " · colors.xml" else "",
+            name,
             MaterialTheme.typography.bodyMedium, colors.onSurfaceVariant, Modifier.weight(1f),
         )
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)

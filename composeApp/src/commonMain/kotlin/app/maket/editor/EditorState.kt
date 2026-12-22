@@ -53,6 +53,7 @@ import app.maket.model.withoutPage
 import app.maket.model.displayName
 import app.maket.model.flipped
 import app.maket.model.hitSelf
+import app.maket.model.withCopiedMockups
 import app.maket.model.isEffectivelyLocked
 import app.maket.model.isEffectivelyVisible
 import app.maket.model.newId
@@ -662,6 +663,9 @@ class EditorState(initial: Document) {
         return Rect(frame.x, frame.y - h, frame.x + max(frame.w, 48f * density / scale), frame.y)
     }
 
+    /** A device mockup is only its body: what is inside the screen is touched through it. */
+    private fun throughMockup(n: Node, world: Offset): Boolean = n.mockOf?.let { nodeMap[it] }?.hitSelf(world, 0f) == true
+
     /** Deepest visible, unlocked node under [world]. */
     fun hitTest(world: Offset, touch: Boolean): Node? {
         val tol = hitTolerance(touch)
@@ -691,7 +695,7 @@ class EditorState(initial: Document) {
                         val c = visit(t[n.id].orEmpty(), n.childWorld(world))
                         if (c != null) return c
                     }
-                    else -> if (n.hitSelf(world, tol)) return n
+                    else -> if (n.hitSelf(world, tol) && !throughMockup(n, world)) return n
                 }
             }
             return null
@@ -822,7 +826,7 @@ class EditorState(initial: Document) {
                         if (inside && !(n.parentId == null && t[n.id].orEmpty().isNotEmpty())) out += n
                     }
                     NodeType.GROUP -> visit(t[n.id].orEmpty(), n.childWorld(world))
-                    else -> if (n.hitSelf(world, tol)) out += n
+                    else -> if (n.hitSelf(world, tol) && !throughMockup(n, world)) out += n
                 }
             }
         }
@@ -2094,7 +2098,7 @@ class EditorState(initial: Document) {
         val roots = nodeMap.topLevelOf(selection)
         if (roots.isEmpty()) return
         // Each copy right after its original (in auto layout it lands next to it, like Figma)
-        val (list, newRoots) = nodes.duplicatedAfter(roots, 16f, 16f)
+        val (list, newRoots) = nodes.duplicatedAfter(roots, 16f, 16f).withCopiedMockups(roots)
         commit(list)
         selection = newRoots.toSet()
     }
@@ -2103,7 +2107,7 @@ class EditorState(initial: Document) {
     fun duplicateInPlace() {
         val roots = nodeMap.topLevelOf(selection)
         if (roots.isEmpty()) return
-        val (list, newRoots) = nodes.duplicatedAfter(roots, 0f, 0f)
+        val (list, newRoots) = nodes.duplicatedAfter(roots, 0f, 0f).withCopiedMockups(roots)
         commit(list)
         selection = newRoots.toSet()
     }

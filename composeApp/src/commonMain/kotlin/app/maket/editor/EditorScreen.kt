@@ -129,6 +129,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.outlined.FormatPaint
 import androidx.compose.material.icons.outlined.AutoAwesomeMotion
@@ -831,8 +832,38 @@ private fun EditorOverflowPages(
         app.maket.ui.components.MenuGroup(first, last, rows)
         if (!e && !last) MenuDivider()
     }
-    MenuPages(page, Modifier.width(if (e) 256.dp else 280.dp), clip = !e) { p ->
-        when (p) {
+    MenuPages(page, Modifier.width(280.dp), clip = !e) { p ->
+        if (e && p == 0) {
+            // Expressive: Play is the menu's hero button, the prototype beside it; then search as a field and the two
+            // pages as list items with their shapes
+            part(first = true, last = false) {
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HeroPlay(Modifier.weight(1f), act { state.play() })
+                    HeroSide(
+                        if (state.prototypeMode) Icons.Outlined.Edit else Icons.Outlined.TouchApp,
+                        if (state.prototypeMode) tr("Back to design", "Вернуться к дизайну") else tr("Prototype", "Прототип"),
+                        act { state.setPrototypeMode(!state.prototypeMode) },
+                    )
+                }
+            }
+            part(first = false, last = false) {
+                Row(
+                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth().height(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .slideTarget("find", onPick = act { state.quickActionsOpen = true }).clickable(onClick = act { state.quickActionsOpen = true }).padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(12.dp))
+                    Text(tr("Find a command", "Найти команду"), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f))
+                    Shortcut("Ctrl+/")
+                }
+            }
+            part(first = false, last = true) {
+                val c = MaterialTheme.colorScheme
+                ShapedMenuRow(Icons.Outlined.Description, tr("File", "Файл"), tr("Name, versions, variations", "Имя, версии, вариации"), app.maket.ui.components.UiShapes.Cookie9, c.secondaryContainer, c.onSecondaryContainer) { page = 2 }
+                ShapedMenuRow(Icons.Outlined.Settings, tr("Canvas settings", "Настройки холста"), tr("Snapping, bottom bar, tips", "Магнит, нижняя панель"), app.maket.ui.components.UiShapes.Flower, c.tertiaryContainer, c.onTertiaryContainer) { page = 3 }
+            }
+        } else when (p) {
             0 -> {
                 // Find any command or setting by name (the palette, on every device)
                 part(first = true, last = false) {
@@ -896,6 +927,66 @@ private fun EditorOverflowPages(
                 }
             }
         }
+    }
+}
+
+/** The menu's hero: a tall primary button whose icon sits in a cookie; pressed, its corners tighten and the cookie turns. */
+@Composable
+private fun HeroPlay(modifier: Modifier, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val r by androidx.compose.animation.core.animateDpAsState(if (pressed) 16.dp else 32.dp, Motion.fastSpatial(), label = "hero")
+    Row(
+        modifier.height(64.dp).clip(RoundedCornerShape(r)).background(c.primary)
+            .slideTarget("play", onPick = onClick).clickable(interactionSource = source, indication = ripple(), onClick = onClick)
+            .padding(start = 10.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.Cookie9, c.onPrimary, pressed, size = 44.dp) {
+            Icon(androidx.compose.material.icons.Icons.Filled.PlayArrow, null, Modifier.size(26.dp), tint = c.primary)
+        }
+        Spacer(Modifier.width(12.dp))
+        app.maket.ui.components.FitText(tr("Play", "Запустить"), MaterialTheme.typography.titleMedium, c.onPrimary, Modifier.weight(1f))
+    }
+}
+
+/** The hero's neighbour: a tonal square that rounds out while pressed. */
+@Composable
+private fun HeroSide(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val r by androidx.compose.animation.core.animateDpAsState(if (pressed) 32.dp else 20.dp, Motion.fastSpatial(), label = "side")
+    app.maket.ui.components.Tip(label) {
+        Box(
+            Modifier.size(64.dp).clip(RoundedCornerShape(r)).background(c.tertiaryContainer)
+                .slideTarget(label, onPick = onClick).clickable(interactionSource = source, indication = ripple(), onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, Modifier.size(26.dp), tint = c.onTertiaryContainer) }
+    }
+}
+
+/** A page of the menu as an Expressive list item: its icon in a shape that rounds out under the finger, name and a line. */
+@Composable
+private fun ShapedMenuRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, line: String, shape: (Float) -> Float, box: Color, ink: Color, onOpen: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val open = { Haptics.play(Haptic.TICK); onOpen() }
+    Row(
+        Modifier.fillMaxWidth().menuItemInset().slideTarget(label, opensPage = true, onPick = open).clickable(interactionSource = source, indication = ripple(), onClick = open)
+            .heightIn(min = 60.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        app.maket.ui.components.ShapeAvatar(shape, box, pressed, size = 44.dp) { Icon(icon, null, Modifier.size(22.dp), tint = ink) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+            Text(line, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+        }
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp), tint = c.onSurfaceVariant)
     }
 }
 

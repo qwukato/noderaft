@@ -239,48 +239,12 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
                     }
                 }
             }
-            // Frames: device group (filter chips), then its sizes as list rows
-            Section(tr("Frames", "Фреймы"), divider = !e)
-            var group by remember { mutableStateOf(app.maket.model.PresetGroup.PHONE) }
-            val groups = app.maket.model.PresetGroup.entries
-            // The chip row runs to the sheet's edges (out of the 16 dp page margin) and starts 16 dp in, so chips
-            // scroll out at the edge of the sheet instead of being cut at the margin
-            LazyRow(
-                modifier = Modifier
-                    .layout { m, c ->
-                        val extra = 16.dp.roundToPx()
-                        val p = m.measure(c.copy(minWidth = 0, maxWidth = c.maxWidth + extra * 2))
-                        layout(c.maxWidth, p.height) { p.place(-extra, 0) }
-                    }
-                    .fadingEdges(horizontal = true, start = 12.dp, end = 28.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-            ) {
-                items(groups, key = { it.name }) { g ->
-                    app.maket.ui.components.TonalChip(group == g, { group = g; Haptics.play(Haptic.TICK) }, label = { Text(g.title()) })
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            val presets = FramePresets.filter { it.group == group }
-            androidx.compose.animation.AnimatedContent(
-                group,
-                transitionSpec = {
-                    androidx.compose.animation.fadeIn(Motion.effects()).togetherWith(androidx.compose.animation.fadeOut(Motion.fastEffects()))
-                        .using(androidx.compose.animation.SizeTransform(clip = false) { _, _ -> Motion.intSizeSpatial })
-                },
-                label = "presets",
-            ) { _ ->
-                app.maket.ui.components.SegmentedGroup(topDivider = false) {
-                    presets.forEach { p ->
-                        item {
-                            app.maket.ui.components.SegmentedItem(
-                                p.title(),
-                                onClick = { Haptics.play(Haptic.CLICK); done { state.insertPresetFrame(p.w, p.h, p.title()) } },
-                                trailing = { Text("${fmt(p.w)} × ${fmt(p.h)}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) },
-                            )
-                        }
-                    }
-                }
+            // Frames and device mockups: two lists that drop down in place, one open at a time
+            Section(tr("Screens", "Экраны"), divider = !e)
+            var openList by remember { mutableStateOf(0) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FramesDrop(openList == 1, { openList = if (openList == 1) 0 else 1 }) { p -> done { state.insertPresetFrame(p.w, p.h, p.title()) } }
+                MockupsDrop(state, openList == 2, { openList = if (openList == 2) 0 else 2 }) { onDismiss() }
             }
             // Import and page actions
             Spacer(Modifier.height(if (e) 24.dp else 8.dp))

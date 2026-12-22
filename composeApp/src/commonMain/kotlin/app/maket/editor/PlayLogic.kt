@@ -577,7 +577,10 @@ private fun pressedLookUpright(nodes: List<Node>, hit: PlayHit, p: Float, morph:
 // ------------------------------------------------------------------ taps
 
 /** M3 role colours, in the current scheme (wallpaper / accent / lavender). */
-private fun role(c: Long): Long = DesignColors.roles[c] ?: c
+private fun role(c: Long): Long = DesignColors.mapsOf(tappedColors).first[c] ?: c
+
+/** The palette of the component being tapped (its own "_colors"), for the parts repainted by hand. */
+private var tappedColors: String? = null
 
 private fun toggleSwitch(nodes: List<Node>, sw: Node): List<Node> {
     val tree = buildTree(nodes)
@@ -1013,7 +1016,7 @@ fun List<Node>.withComponentProps(rootId: String, props: Map<String, String>, fi
 
 /** The component as its settings alone make it, laid out, at [root]'s place, upright, each part named by its key. */
 private fun pristineBuild(root: Node, comp: ParamComponent, props: Map<String, String>, fit: (List<Node>) -> List<Node>): List<Node> {
-    val built = comp.build(Offset(root.x, root.y), props.buildProps(comp)).themed().let { if (props["_dark"] == "true") it.m3Appearance(true) else it }
+    val built = comp.build(Offset(root.x, root.y), props.buildProps(comp)).themed(props["_colors"]).let { if (props["_dark"] == "true") it.m3Appearance(true, props["_colors"]) else it }
     if (built.isEmpty()) return built
     val rootNew = built.first { r -> built.none { it.id == r.parentId } }
     var adjusted = built.map {
@@ -1183,7 +1186,8 @@ fun tapComponent(nodes: List<Node>, hit: PlayHit, w: Offset, fit: (List<Node>) -
 }
 
 private fun tapComponentUpright(nodes: List<Node>, hit: PlayHit, w: Offset, fit: (List<Node>) -> List<Node>): TapOutcome {
-    val out = tapComponentRaw(nodes, hit, w, fit)
+    tappedColors = hit.root?.libProps?.get("_colors")
+    val out = try { tapComponentRaw(nodes, hit, w, fit) } finally { tappedColors = null }
     if (out.nodes === nodes) return out
     // Something went away inside an auto-layout frame (a dismissed dialog, a FAB menu's items): that
     // frame keeps its layout as it is, so nothing around it slides into the gap later

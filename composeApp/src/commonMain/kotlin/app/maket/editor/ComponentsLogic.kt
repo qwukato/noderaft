@@ -108,13 +108,13 @@ fun EditorState.switchVariant(rootId: String, item: LibItem) {
     val root = nodeMap[rootId] ?: return
     val ids = setOf(rootId) + nodes.descendantIds(rootId)
     val oldTexts = nodes.filter { it.id in ids && it.type == NodeType.TEXT }.map { it.text }
-    val built = item.build(Offset(root.x, root.y)).themed()
+    val built = item.build(Offset(root.x, root.y)).themed(root.libProps["_colors"])
     var ti = 0
     val withTexts = built.map { n ->
         if (n.type == NodeType.TEXT && ti < oldTexts.size) n.copy(text = oldTexts[ti++]) else n
     }
     val rootNew = withTexts.first { r -> withTexts.none { it.id == r.parentId } }
-    val adjusted = withTexts.map { if (it.id == rootNew.id) it.copy(parentId = root.parentId, libKey = item.key, rotation = root.rotation, opacity = root.opacity) else it }
+    val adjusted = withTexts.map { if (it.id == rootNew.id) it.copy(parentId = root.parentId, libKey = item.key, libProps = it.libProps + root.libProps.filterKeys { k -> k == "_colors" }, rotation = root.rotation, opacity = root.opacity) else it }
     val prepared = fitTexts(adjusted).normalized()
     val idx = nodes.indexOfFirst { it.id == rootId }
     val rest = nodes.filter { it.id !in ids }.toMutableList()

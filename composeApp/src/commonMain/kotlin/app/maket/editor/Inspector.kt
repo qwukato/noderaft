@@ -108,6 +108,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.RotateRight
 import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Visibility
@@ -742,9 +743,11 @@ fun SectionBody(section: Section, state: EditorState, compact: Boolean, onPickCo
     when (section) {
         Section.CODE -> DevCodeBody(state, n)
         Section.COMPONENT -> {
+            // How it looks comes first: light or dark and its palette
+            val library = n.libKey != null && !n.isComponent && n.mainId == null
+            if (library && !ownKit(n.libKey)) AppearanceBody(state, n)
             ComponentBody(state, n)
-            if (n.libKey != null && !n.isComponent && n.mainId == null) {
-                if (!ownKit(n.libKey)) AppearanceBody(state, n)
+            if (library) {
                 MotionBody(state, n)
             }
         }
@@ -1323,7 +1326,7 @@ private fun ParamBody(state: EditorState, n: Node, comp: ParamComponent) {
     fun set(k: String, v: String, coalesce: Boolean = false) =
         state.setComponentProps(n.id, comp, values + (k to v), if (coalesce) "prop-${n.id}-$k" else null)
     var iconFor by remember { mutableStateOf<String?>(null) }
-    Row(Modifier.padding(horizontal = H), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.propStart().padding(horizontal = H), verticalAlignment = Alignment.CenterVertically) {
         Text(comp.title(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         Text(if (isOneUi(comp.id)) "One UI" else if (comp.id.startsWith("ios-") || n.libKey?.startsWith("ios-") == true) "iOS 26" else "Material 3", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
     }
@@ -1465,11 +1468,12 @@ private fun AppearanceBody(state: EditorState, n: Node) {
         if (comp != null) state.setComponentProps(n.id, comp, comp.defaults + n.libProps + ("_dark" to want.toString()), null)
         else {
             val ids = state.nodes.descendantIds(n.id).toSet() + n.id
-            val inside = state.nodes.filter { it.id in ids }.m3Appearance(want).associateBy { it.id }
+            val inside = state.nodes.filter { it.id in ids }.m3Appearance(want, n.libProps["_colors"]).associateBy { it.id }
             state.checkpoint()
             state.commit(state.nodes.map { x -> (inside[x.id] ?: x).let { if (it.id == n.id) it.copy(libProps = it.libProps + ("_dark" to want.toString())) else it } }, record = false)
         }
     }, Modifier.padding(horizontal = H), height = 40.dp)
+    ComponentColorsRow(state, n, Modifier.padding(horizontal = H))
 }
 
 /**
@@ -2105,6 +2109,24 @@ private fun LayoutBody(state: EditorState, n: Node, count: Int) {
         PropGroup(tr("Resize to device", "Размер устройства")) {
             ChipRow(FramePresets.map { it to it.name }, FramePresets.firstOrNull { it.w == n.w && it.h == n.h }) { p ->
                 state.setGeometry(w = p.w, h = p.h)
+            }
+            // A body around this very screen, when it is a device's
+            val device = app.maket.model.DeviceSpec.matching(n.w, n.h, n.name)
+            if (device != null && n.parentId == null) {
+                val scope = rememberCoroutineScope()
+                var busy by remember { mutableStateOf(false) }
+                val has = state.nodes.any { it.mockOf == n.id }
+                Row(Modifier.padding(horizontal = H)) {
+                    FilledTonalButton(onClick = {
+                        Haptics.play(Haptic.CLICK)
+                        if (has) state.commit(state.nodes.filter { it.mockOf != n.id })
+                        else { busy = true; scope.launch { state.addMockup(device, lastMockFinish); busy = false } }
+                    }, enabled = !busy) {
+                        Icon(Icons.Outlined.Smartphone, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (has) tr("Remove the mockup", "Убрать рамку") else tr("Add a mockup", "Добавить рамку"))
+                    }
+                }
             }
             SwitchRow(tr("Clip content", "Обрезать содержимое"), n.clip) { v -> state.updateSelected { it.copy(clip = v) } }
         }
@@ -3293,17 +3315,10 @@ private fun PageSection(state: EditorState, pick: (ColorTarget) -> Unit) {
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = H, vertical = 4.dp),
     )
-    PresetGroup.entries.forEach { group ->
-        Text(group.title(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = H, top = 12.dp, bottom = 4.dp))
-        FramePresets.filter { it.group == group }.forEach { p ->
-            Row(
-                Modifier.fillMaxWidth().clickable { state.insertPresetFrame(p.w, p.h, p.title()) }.padding(horizontal = H, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(p.title(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Text("${fmt(p.w)} × ${fmt(p.h)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+    var openList by remember { mutableStateOf(1) }
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FramesDrop(openList == 1, { openList = if (openList == 1) 0 else 1 }) { p -> state.insertPresetFrame(p.w, p.h, p.title()) }
+        MockupsDrop(state, openList == 2, { openList = if (openList == 2) 0 else 2 }) {}
     }
 }
 

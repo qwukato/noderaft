@@ -158,13 +158,38 @@ fun Map<String, Node>.topLevelOf(ids: Collection<String>): List<String> {
 fun List<Node>.translateSubtrees(ids: Collection<String>, dx: Float, dy: Float): List<Node> {
     if (dx == 0f && dy == 0f) return this
     val all = mutableSetOf<String>()
-    ids.forEach { all += it; all += descendantIds(it) }
+    withMockups(ids).forEach { all += it; all += descendantIds(it) }
     return map { if (it.id in all) it.copy(x = it.x + dx, y = it.y + dy) else it }
+}
+
+/** [ids] with the mockups around those screens, and the screens inside those mockups. */
+fun List<Node>.withMockups(ids: Collection<String>): Set<String> {
+    val set = ids.toMutableSet()
+    for (m in this) { val s = m.mockOf ?: continue; if (s in ids) set += m.id else if (m.id in ids && any { it.id == s }) set += s }
+    return set
+}
+
+/** After copying [roots]: the mockup around a copied screen is copied too and frames the copy. */
+fun Pair<List<Node>, List<String>>.withCopiedMockups(roots: List<String>): Pair<List<Node>, List<String>> {
+    val (list, fresh) = this
+    if (fresh.size != roots.size || list.none { it.mockOf != null && it.mockOf in roots }) return this
+    val by = list.associateBy { it.id }
+    val to = roots.zip(fresh).toMap()
+    val out = list.toMutableList()
+    for (m in list) {
+        val old = by[m.mockOf ?: continue] ?: continue
+        val now = by[to[old.id] ?: continue] ?: continue
+        val done = to[m.id]
+        if (done != null) out[out.indexOfFirst { it.id == done }] = by.getValue(done).copy(mockOf = now.id)
+        else out += m.copy(id = newId(), twin = null, mockOf = now.id, x = m.x + now.x - old.x, y = m.y + now.y - old.y)
+    }
+    return out to fresh
 }
 
 fun List<Node>.removeWithDescendants(ids: Collection<String>): List<Node> {
     val all = mutableSetOf<String>()
-    ids.forEach { all += it; all += descendantIds(it) }
+    // A screen takes its mockup along; a mockup can go alone
+    (ids + filter { it.mockOf != null && it.mockOf in ids }.map { it.id }).forEach { all += it; all += descendantIds(it) }
     return filterNot { it.id in all }
 }
 
@@ -179,6 +204,7 @@ fun List<Node>.copySubtrees(rootIds: Collection<String>, dx: Float = 0f, dy: Flo
             parentId = n.parentId?.let { mapping[it] ?: it },
             // A copy is a new layer of its own, not the mirror of the original's twin
             twin = null,
+            mockOf = n.mockOf?.let { mapping[it] },
             x = n.x + dx,
             y = n.y + dy,
             // Interactions that point inside what's copied point at the copies (like Figma)
