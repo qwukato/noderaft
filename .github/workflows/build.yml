@@ -207,6 +207,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Memory for the linker
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.jvmargs=-Xmx6g -XX:+UseParallelGC -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
+          sysctl -n hw.memsize hw.ncpu
+
       - uses: actions/cache@v4
         with:
           path: ~/.konan
@@ -259,6 +265,12 @@ jobs:
           java-version: 17
 
       - uses: gradle/actions/setup-gradle@v4
+
+      - name: Memory for the linker
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.jvmargs=-Xmx6g -XX:+UseParallelGC -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
+          sysctl -n hw.memsize hw.ncpu
 
       - uses: actions/cache@v4
         with:

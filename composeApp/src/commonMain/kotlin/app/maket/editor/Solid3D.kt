@@ -944,7 +944,13 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
             var any = false; var all = true
             for (yy in y0..y0 + step) for (xx in x0..x0 + step) { if (open[yy * w + xx]) any = true; if (f.node(xx, yy) <= 0f) all = false }
             if (!any) continue
-            if (all) { piece(x0, y0, step); continue }
+            if (all) {
+                // Over a ridge a large piece would cut its crest into steps: small ones follow it
+                val a = f.node(x0, y0); val b = f.node(x0 + step, y0); val c = f.node(x0 + step, y0 + step); val d = f.node(x0, y0 + step)
+                val m = step / 2
+                val sag = max(abs(f.node(x0 + m, y0 + m) - (a + b + c + d) / 4f), max(max(abs(f.node(x0 + m, y0) - (a + b) / 2f), abs(f.node(x0 + m, y0 + step) - (d + c) / 2f)), max(abs(f.node(x0, y0 + m) - (a + d) / 2f), abs(f.node(x0 + step, y0 + m) - (b + c) / 2f))))
+                if (step < 2 || sag < f.cell * (if (step % 2 == 0) 0.35f else 0.85f)) { piece(x0, y0, step); continue }
+            }
             for (yy in y0 until y0 + step) for (xx in x0 until x0 + step) {
                 val q = yy * w + xx
                 if ((open[q] || open[q + 1] || open[q + w] || open[q + w + 1]) && min(min(f.node(xx, yy), f.node(xx + 1, yy)), min(f.node(xx, yy + 1), f.node(xx + 1, yy + 1))) > 0f) piece(xx, yy, 1)

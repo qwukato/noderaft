@@ -177,6 +177,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Memory for the linker
+        run: |
+          mkdir -p ~/.gradle
+          echo "org.gradle.jvmargs=-Xmx6g -XX:+UseParallelGC -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
+          sysctl -n hw.memsize hw.ncpu
+
       - name: Build
         run: |
           chmod +x gradlew
