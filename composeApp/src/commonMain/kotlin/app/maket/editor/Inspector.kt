@@ -2145,14 +2145,14 @@ private fun ConstraintPicker(h: Int, v: Int, onH: (Int) -> Unit, onV: (Int) -> U
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val hs = listOf(tr("Left", "Слева"), tr("Right", "Справа"), tr("Both", "Растянуть"), tr("Centre", "Центр"), tr("Scale", "Масштаб"))
             val vs = listOf(tr("Top", "Сверху"), tr("Bottom", "Снизу"), tr("Both", "Растянуть"), tr("Centre", "Центр"), tr("Scale", "Масштаб"))
-            ConstraintMenu("↔", hs, h, onH)
-            ConstraintMenu("↕", vs, v, onV)
+            ConstraintMenu(Icons.Outlined.SwapHoriz, hs, h, onH)
+            ConstraintMenu(Icons.Outlined.SwapVert, vs, v, onV)
         }
     }
 }
 
 @Composable
-private fun ConstraintMenu(axis: String, labels: List<String>, value: Int, onPick: (Int) -> Unit) {
+private fun ConstraintMenu(axis: androidx.compose.ui.graphics.vector.ImageVector, labels: List<String>, value: Int, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     Box {
@@ -2161,7 +2161,7 @@ private fun ConstraintMenu(axis: String, labels: List<String>, value: Int, onPic
                 .clickable { open = true }.padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(axis, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+            Icon(axis, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
             Spacer(Modifier.width(8.dp))
             Text(labels.getOrElse(value) { labels[0] }, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1)
             Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
@@ -2210,8 +2210,8 @@ private fun DistortBody(state: EditorState, sel: List<Node>) {
         SliderRow(tr("Horizontal", "По горизонтали"), ses.skewX, -60f..60f, "°") { v -> change { it.skewX = v } }
         SliderRow(tr("Vertical", "По вертикали"), ses.skewY, -60f..60f, "°") { v -> change { it.skewY = v } }
         Text(tr("Perspective", "Перспектива"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = H))
-        SliderRow(tr("Left ↔ right", "Влево ↔ вправо"), ses.perspH * 100f, -90f..90f, "%") { v -> change { it.perspH = v / 100f } }
-        SliderRow(tr("Top ↕ bottom", "Вверх ↕ вниз"), ses.perspV * 100f, -90f..90f, "%") { v -> change { it.perspV = v / 100f } }
+        SliderRow(tr("Left – right", "Влево – вправо"), ses.perspH * 100f, -90f..90f, "%") { v -> change { it.perspH = v / 100f } }
+        SliderRow(tr("Up – down", "Вверх – вниз"), ses.perspV * 100f, -90f..90f, "%") { v -> change { it.perspV = v / 100f } }
     }
     Text(tr("Isometric", "Изометрия"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = H))
     val c30 = 0.8660254f
@@ -2285,10 +2285,10 @@ private fun ThreeDBody(state: EditorState, sel: List<Node>) {
     }
     if (n.has3d() && (n.tiltX != 0f || n.tiltY != 0f)) Hint(tr("Drag the round knob beside the layer to turn it", "Тяните кружок рядом со слоем, чтобы вращать его"))
     PropGroup(tr("Turn", "Поворот")) {
-        CompactSlider(tr("Back ↕", "Назад ↕"), n.tiltX, -180f..180f, "°", stops = listOf(-90f, -45f, 45f, 90f)) { v -> upd("t3-x") { it.copy(tiltX = v) } }
-        CompactSlider(tr("Sideways ↔", "В сторону ↔"), n.tiltY, -180f..180f, "°", stops = listOf(-90f, -45f, 45f, 90f)) { v -> upd("t3-y") { it.copy(tiltY = v) } }
-        CompactSlider(tr("Around ↻", "По кругу ↻"), ((n.rotation + 540f) % 360f) - 180f, -180f..180f, "°", stops = listOf(-90f, -45f, 45f, 90f)) { v -> upd("t3-z") { it.copy(rotation = v) } }
-        CompactSlider(tr("Perspective", "Перспектива"), if (n.camera <= 0f) 0f else (3000f - n.camera).coerceIn(0f, 2800f) / 28f, 0f..100f, "%", default = 79f) { v ->
+        CompactSlider(tr("Up – down", "Вверх – вниз"), n.tiltX, -180f..180f, "°", stops = listOf(-90f, -45f, 45f, 90f)) { v -> upd("t3-x") { it.copy(tiltX = v) } }
+        CompactSlider(tr("Left – right", "Влево – вправо"), n.tiltY, -180f..180f, "°", stops = listOf(-90f, -45f, 45f, 90f)) { v -> upd("t3-y") { it.copy(tiltY = v) } }
+        CompactSlider(tr("Around", "По кругу"), ((n.rotation + 540f) % 360f) - 180f, -180f..180f, "°", stops = listOf(-90f, -45f, 45f, 90f)) { v -> upd("t3-z") { it.copy(rotation = v) } }
+        CompactSlider(tr("Perspective", "Перспектива"), if (n.camera <= 0f) 0f else ((3000f - n.camera).coerceIn(0f, 2800f) / 28f).roundToInt().toFloat(), 0f..100f, "%", default = 79f) { v ->
             upd("t3-cam") { it.copy(camera = if (v <= 0.5f) 0f else 3000f - v * 28f) }
         }
     }
@@ -3088,8 +3088,8 @@ private fun ArrangeBody(state: EditorState, count: Int) {
     ))
     if (count >= 3) {
         ConnectedActions(listOf(
-            Triple(Icons.Outlined.SwapHoriz, tr("Spread horizontally", "Распределить ↔")) { state.distribute(true) },
-            Triple(Icons.Outlined.SwapVert, tr("Spread vertically", "Распределить ↕")) { state.distribute(false) },
+            Triple(Icons.Outlined.SwapHoriz, tr("Spread horizontally", "По горизонтали")) { state.distribute(true) },
+            Triple(Icons.Outlined.SwapVert, tr("Spread vertically", "По вертикали")) { state.distribute(false) },
         ))
     }
     if (count >= 2) {
@@ -3129,8 +3129,8 @@ private fun ArrangeBody(state: EditorState, count: Int) {
     val locked = sel.all { it.locked }
     ConnectedActions(
         listOf(
-            Triple(Icons.Outlined.Flip, tr("Flip H", "Отразить ↔")) { state.flip(true) },
-            Triple(Icons.Outlined.Flip, tr("Flip V", "Отразить ↕")) { state.flip(false) },
+            Triple(Icons.Outlined.Flip, tr("Flip H", "Отразить вбок")) { state.flip(true) },
+            Triple(Icons.Outlined.Flip, tr("Flip V", "Отразить вверх")) { state.flip(false) },
             Triple(if (hidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, if (hidden) tr("Show", "Показать") else tr("Hide", "Скрыть")) { state.toggleVisible() },
             Triple(if (locked) Icons.Outlined.LockOpen else Icons.Outlined.Lock, if (locked) tr("Unlock", "Открепить") else tr("Lock", "Закрепить")) { state.toggleLocked() },
         ),

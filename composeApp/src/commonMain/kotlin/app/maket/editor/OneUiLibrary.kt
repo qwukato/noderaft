@@ -351,7 +351,8 @@ val OneTabBar = oui(
     val side = v.obool("search")
     val room = sw - 32f - (if (side) h + 8f else 0f)
     // Compact: as wide as its tabs need, at most the screen
-    val iw = min((room - 8f) / n, if (v["content"] == "icon") 64f else 92f)
+    val longest = items.maxOf { it.length } * (if (both) 12f else 15f) * 0.66f + 26f
+    val iw = min((room - 8f) / n, if (v["content"] == "icon") 64f else max(92f, longest))
     val bw = iw * n + 8f
     val x0 = (sw - bw - (if (side) h + 8f else 0f)) / 2f
     val root = frame(tr("Tab bar", "Панель вкладок"), 0f, 0f, sw, h)

@@ -1282,14 +1282,26 @@ val ParamToolbar = ParamComponent(
         NumberProp("count", t("Buttons", "Кнопок"), 2f, 6f),
         NumberProp("selected", t("Selected button", "Выбранная кнопка"), 0f, 6f),
         ToggleProp("fab", t("With FAB", "С FAB")),
+        IconProp("icon1", t("Icon 1", "Иконка 1")), IconProp("icon2", t("Icon 2", "Иконка 2")), IconProp("icon3", t("Icon 3", "Иконка 3")),
+        IconProp("icon4", t("Icon 4", "Иконка 4")), IconProp("icon5", t("Icon 5", "Иконка 5")), IconProp("icon6", t("Icon 6", "Иконка 6")),
+        IconProp("fabIcon", t("FAB icon", "Иконка FAB")),
     ),
-    mapOf("color" to "standard", "type" to "floating", "orientation" to "h", "count" to "4", "selected" to "1", "fab" to "true"),
-    visibleIf = { p, v -> p.key != "orientation" || v["type"] == "floating" },
+    mapOf("color" to "standard", "type" to "floating", "orientation" to "h", "count" to "4", "selected" to "1", "fab" to "true",
+        "icon1" to "Edit", "icon2" to "Mic", "icon3" to "Share", "icon4" to "Search", "icon5" to "Star", "icon6" to "MoreVert", "fabIcon" to "Add"),
+    visibleIf = { p, v ->
+        when {
+            p.key == "orientation" -> v["type"] == "floating"
+            p.key == "fabIcon" -> v.on("fab")
+            p.key.startsWith("icon") -> (p.key.last() - '0') <= v.num("count", 4f).toInt()
+            else -> true
+        }
+    },
 ) { v ->
     val vibrant = v["color"] == "vibrant"
     val bg = if (vibrant) M3.primaryContainer else M3.surfaceContainer
     val fg = if (vibrant) M3.onPrimaryContainer else M3.onSurfaceVariant
     val icons = listOf(Icons.Outlined.Edit, Icons.Outlined.Mic, Icons.Outlined.Share, Icons.Outlined.Search, Icons.Outlined.Star, Icons.Outlined.MoreVert)
+        .mapIndexed { i, d -> iconByName(v["icon${i + 1}"], d) }
     val n = v.num("count", 4f).toInt().coerceIn(2, 6)
     val sel = v.num("selected", 1f).toInt()
     val docked = v["type"] == "docked"
@@ -1309,7 +1321,7 @@ val ParamToolbar = ParamComponent(
         val parent = if (docked) bar else outer
         val x = if (docked) 412f - 72f else 0f
         val fab = frame("FAB", x, if (docked) 4f else 0f, 56f, 56f, parent, fill = fb, radius = 16f, layout = hug(ph = 16f, pv = 16f), effects = if (docked) emptyList() else elevation(3))
-        icon(Icons.Outlined.Add, 0f, 0f, fab, ff)
+        icon(iconByName(v["fabIcon"], Icons.Outlined.Add), 0f, 0f, fab, ff)
     }
 }
 
@@ -1388,8 +1400,19 @@ val ParamButtonGroup = ParamComponent(
         NumberProp("count", t("Buttons", "Кнопок"), 2f, 5f),
         NumberProp("selected", t("Selected", "Выбрана"), 0f, 5f),
         ToggleProp("icons", t("Icons", "Иконки")),
+        TextProp("labels", t("Labels (comma separated)", "Подписи (через запятую)")),
+        IconProp("icon1", t("Icon 1", "Иконка 1")), IconProp("icon2", t("Icon 2", "Иконка 2")), IconProp("icon3", t("Icon 3", "Иконка 3")),
+        IconProp("icon4", t("Icon 4", "Иконка 4")), IconProp("icon5", t("Icon 5", "Иконка 5")),
     ),
-    mapOf("type" to "connected", "size" to "s", "count" to "3", "selected" to "2", "icons" to "false"),
+    mapOf("type" to "connected", "size" to "s", "count" to "3", "selected" to "2", "icons" to "false", "labels" to "",
+        "icon1" to "Home", "icon2" to "Star", "icon3" to "Search", "icon4" to "Person", "icon5" to "Settings"),
+    visibleIf = { p, v ->
+        when {
+            p.key == "labels" -> !v.on("icons")
+            p.key != "icons" && p.key.startsWith("icon") -> v.on("icons") && (p.key.last() - '0') <= v.num("count", 3f).toInt()
+            else -> true
+        }
+    },
 ) { v ->
     val i = sizeIndex[v["size"]] ?: 1
     val h = listOf(32f, 40f, 56f, 96f)[i]
@@ -1397,8 +1420,11 @@ val ParamButtonGroup = ParamComponent(
     val n = v.num("count", 3f).toInt().coerceIn(2, 5)
     val sel = v.num("selected", 2f).toInt()
     val connected = v["type"] == "connected"
+    val own = v["labels"].orEmpty().split(',').map { it.trim() }
     val labels = listOf(tr("Day", "День"), tr("Week", "Неделя"), tr("Month", "Месяц"), tr("Year", "Год"), tr("All", "Всё"))
+        .mapIndexed { i, d -> own.getOrNull(i)?.ifEmpty { null } ?: d }
     val icons = listOf(Icons.Outlined.Home, Icons.Outlined.Star, Icons.Outlined.Search, Icons.Outlined.Person, Icons.Outlined.Settings)
+        .mapIndexed { i, d -> iconByName(v["icon${i + 1}"], d) }
     val row = frame(tr("Button group", "Группа кнопок"), 0f, 0f, 10f, 10f, layout = hug(gap = if (connected) 2f else 8f, ph = 0f, pv = 0f))
     for (k in 0 until n) {
         val on = k + 1 == sel

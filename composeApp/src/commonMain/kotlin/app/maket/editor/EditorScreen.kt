@@ -176,6 +176,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -719,7 +720,7 @@ private fun FloatingTopBar(
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Outlined.MoreVert, null, Modifier.size(22.dp)) }
                 DropdownMenu(
-                    expanded = more, onDismissRequest = { more = false }, segmented = true,
+                    expanded = more, onDismissRequest = { more = false }, segmented = true, offset = DpOffset(0.dp, 6.dp),
                 ) {
                     app.maket.ui.components.DragMenuScope(slide) {
                         EditorOverflowPages(state, expanded, settings, onSettingsChange, onRename, onPages, onShortcuts, onInsertImage) { more = false }
@@ -1125,7 +1126,7 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
                 MenuRow(Icons.Outlined.TextFields, tr("Text to vector", "Текст в вектор"), onClick = act { state.textToVector() })
             }
             if (sel.any { it.type != NodeType.GROUP && it.type != NodeType.IMAGE }) {
-                MenuRow(Icons.Outlined.SwapHoriz, tr("Swap fill and stroke", "Заливку ↔ обводку"), onClick = act { state.swapFillAndStroke() }) { Shortcut("⇧X") }
+                MenuRow(Icons.Outlined.SwapHoriz, tr("Swap fill and stroke", "Заливка вместо обводки"), onClick = act { state.swapFillAndStroke() }) { Shortcut("⇧X") }
             }
             if (sel.all { it.parentId != null }) {
                 val fixed = sel.all { it.fixedSize }
@@ -1372,7 +1373,7 @@ private fun ShortcutsDialog(onDismiss: () -> Unit) {
         "Ctrl+Z / Ctrl+Shift+Z" to tr("Undo / redo", "Отменить / повторить"),
         "Ctrl+C / X / V" to tr("Copy / cut / paste", "Копировать / вырезать / вставить"),
         "Ctrl+D" to tr("Duplicate", "Дублировать"),
-        "Shift+X" to tr("Swap fill and stroke", "Заливку ↔ обводку"),
+        "Shift+X" to tr("Swap fill and stroke", "Заливка вместо обводки"),
         "Alt+A / D" to tr("Align left / right", "Выровнять влево / вправо"),
         "Alt+W / S" to tr("Align top / bottom", "Выровнять вверх / вниз"),
         "Alt+H / V" to tr("Centre horizontally / vertically", "По центру по горизонтали / вертикали"),

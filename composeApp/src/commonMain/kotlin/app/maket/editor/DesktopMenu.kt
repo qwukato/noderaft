@@ -165,7 +165,7 @@ internal fun DesktopContextMenu(state: EditorState, at: Offset?, maxHeight: Dp, 
                 Item(tr("Split contours", "Разделить контуры"), indent = true, onClick = act { state.splitContours() })
             }
             if (sel.any { it.type == NodeType.TEXT }) Item(tr("Text to vector", "Текст в вектор"), indent = true, onClick = act { state.textToVector() })
-            Item(tr("Swap fill and stroke", "Заливку ↔ обводку"), "Shift+X", indent = true, onClick = act { state.swapFillAndStroke() })
+            Item(tr("Swap fill and stroke", "Заливка вместо обводки"), "Shift+X", indent = true, onClick = act { state.swapFillAndStroke() })
             if (single != null && state.canTakeImageFill(single)) Item(tr("Fill with photo…", "Заливка фото…"), indent = true, onClick = act { state.requestImageFill(single.id) })
             if (sel.all { it.parentId != null }) Item(if (sel.all { it.fixedSize }) tr("Let size follow the group", "Размер следует за группой") else tr("Fixed size in group", "Фикс. размер в группе"), indent = true, onClick = act { state.toggleFixedSize() })
             Item(tr("Zoom to selection", "Показать выделенное"), "Shift+2", indent = true, onClick = act { state.zoomToSelection() })

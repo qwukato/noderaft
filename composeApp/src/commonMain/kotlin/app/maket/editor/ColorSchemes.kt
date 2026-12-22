@@ -452,7 +452,7 @@ fun FileColorsSheet(state: EditorState, onDismiss: () -> Unit) {
                 Text(schemeTitle(doc.colorScheme, doc.colorSeed), style = MaterialTheme.typography.titleSmall, color = colors.primary, maxLines = 1)
             }
             val named = listOf("", SCHEME_BASELINE, SCHEME_MONET)
-            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 named.forEach { key ->
                     val maps = remember(key, doc.colorSeed, DesignColors.roles) { DesignColors.mapsFor(key, doc.colorSeed) }
                     TonalChip(doc.colorScheme == key, { if (doc.colorScheme != key) state.setColorScheme(key) },

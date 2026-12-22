@@ -117,7 +117,7 @@ internal fun quickCommands(state: EditorState, insertImage: () -> Unit, showShor
         cmd("Flip vertical", "Отразить по вертикали", "Shift+V", sel) { state.flip(false) },
         cmd("Show / hide", "Показать / скрыть", "Ctrl+Shift+H", sel) { state.toggleVisible() },
         cmd("Lock / unlock", "Закрепить / открепить", "Ctrl+Shift+L", sel) { state.toggleLocked() },
-        cmd("Swap fill and stroke", "Заливку ↔ обводку", "Shift+X", sel) { state.swapFillAndStroke() },
+        cmd("Swap fill and stroke", "Заливка вместо обводки", "Shift+X", sel) { state.swapFillAndStroke() },
         cmd("Copy style", "Копировать стиль", "Ctrl+Alt+C", one) { state.copyStyle() },
         cmd("Paste style", "Вставить стиль", "Ctrl+Alt+V", sel) { state.pasteStyle() },
         cmd("Pick color from canvas", "Взять цвет пипеткой", "I", sel) {

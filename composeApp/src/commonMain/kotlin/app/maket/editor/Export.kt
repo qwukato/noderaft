@@ -22,6 +22,7 @@ import app.maket.model.TextAlignment
 import app.maket.model.center
 import app.maket.model.unionBounds
 import app.maket.model.bounds
+import app.maket.model.has3d
 import app.maket.platform.encodePng
 import kotlin.math.PI
 import kotlin.math.abs
@@ -50,7 +51,10 @@ private fun Node.effectMargin(): Float {
     }
     for (st in strokes) if (st.visible) m = max(m, when (st.align) { 1 -> 0f; 2 -> st.width; else -> st.width / 2f })
     // 3D: a turned layer and its thickness reach past its flat box
-    if (tiltX != 0f || tiltY != 0f || depth > 0f) m = max(m, max(w, h) * 0.35f + depth)
+    if (has3d()) {
+        val flat = bounds(); val b = solidBounds(flat)
+        m += maxOf(0f, maxOf(flat.left - b.left, b.right - flat.right), maxOf(flat.top - b.top, b.bottom - flat.bottom)) + 1f
+    }
     return m
 }
 

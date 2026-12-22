@@ -133,7 +133,7 @@ fun DropdownMenu(
     offset: DpOffset = DpOffset(0.dp, 0.dp),
     shape: Shape = MaterialTheme.shapes.large,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
-    /** Expressive only: the menu has no container of its own, its [MenuGroup]s are separate cards 2 dp apart. */
+    /** Expressive only: the menu has no container of its own, its [MenuGroup]s are cards 2 dp apart. */
     segmented: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -170,10 +170,11 @@ fun DropdownMenu(
         val e = app.maket.ui.theme.isExpressive
         val split = e && segmented
         Surface(
-            shape = if (e) shape else MaterialTheme.shapes.extraSmall,
-            color = if (split) Color.Transparent else if (e) containerColor else MaterialTheme.colorScheme.surfaceContainer,
+            shape = if (split) RoundedCornerShape(20.dp) else if (e) shape else MaterialTheme.shapes.extraSmall,
+            // Cards lie on one plate a tone deeper, so the seams between them are clean lines with no shadows inside
+            color = if (split) MaterialTheme.colorScheme.surfaceContainerHighest else if (e) containerColor else MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            shadowElevation = if (split) 0.dp else 3.dp,
+            shadowElevation = 3.dp,
             modifier = Modifier.padding(4.dp).graphicsLayer {
                 val p = progress.value
                 transformOrigin = origin[0]
@@ -225,7 +226,7 @@ internal fun MenuGroup(first: Boolean, last: Boolean, content: @Composable Colum
     val bottom = if (last) 20.dp else 8.dp
     Surface(
         shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
-        color = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 3.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.fillMaxWidth().padding(bottom = if (last) 0.dp else 2.dp),
     ) { Column(Modifier.padding(vertical = MenuEdge), content = content) }
 }

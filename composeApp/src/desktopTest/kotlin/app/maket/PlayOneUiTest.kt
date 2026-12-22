@@ -106,7 +106,7 @@ class PlayOneUiTest {
                     phone(1, Triple("oui-status-bar", Offset(0f, 0f), emptyMap()), Triple("oui-appbar-small", Offset(0f, 36f), emptyMap()), Triple("oui-master", Offset(10f, 110f), emptyMap()), Triple("oui-list-radio", Offset(0f, 184f), emptyMap()),
                         Triple("oui-calendar", Offset(12f, 384f), emptyMap()), Triple("oui-search", Offset(16f, 800f), emptyMap()), Triple("oui-navigation", Offset(0f, 868f), emptyMap())) +
                     phone(2, Triple("oui-status-bar", Offset(0f, 0f), emptyMap()), Triple("oui-quick", Offset(10f, 44f), emptyMap()), Triple("oui-slider-thick", Offset(10f, 272f), mapOf("width" to "392")), Triple("oui-player", Offset(10f, 340f), emptyMap()),
-                        Triple("oui-notification", Offset(10f, 508f), emptyMap()), Triple("oui-dialog", Offset(12f, 670f), emptyMap()), Triple("oui-navigation", Offset(0f, 868f), emptyMap()))
+                        Triple("oui-notification", Offset(10f, 526f), emptyMap()), Triple("oui-dialog", Offset(12f, 680f), emptyMap()), Triple("oui-navigation", Offset(0f, 868f), emptyMap()))
             ).normalized()
         }
     }

@@ -132,7 +132,7 @@ object Example {
             }
             val tip = m.stack(tr("Tip", "Подсказка"), o.x + 20f, o.y + 748f, W - 40f, f.id, gap = 2f, fills = listOf(Fill(LILAC)), r = 36f, padH = 24f, padV = 20f)
             m.text(tr("Tip title", "Заголовок подсказки"), 0f, 0f, tr("Tap any shape", "Нажмите на фигуру"), tip.id, 22f, DEEP, 600, w = W - 88f)
-            m.text(tr("Tip text", "Текст подсказки"), 0f, 0f, tr("The bar below changes its colour, size and corners", "Панель внизу поменяет ей цвет, размер и углы"), tip.id, 15f, DEEP, w = W - 88f)
+            m.text(tr("Tip text", "Текст подсказки"), 0f, 0f, tr("Colour, size and corners are in the bar below", "Цвет, размер и углы — на панели внизу"), tip.id, 15f, DEEP, w = W - 88f)
         }
 
         // ---- Colour: the roles as tiles
@@ -264,7 +264,7 @@ object Example {
         }
         val stretch = row(644f, tr("Stretch", "Зарядка"), tr("10 minutes · now", "10 минут · сейчас"), "clover-4", listOf(28f, 28f, 8f, 8f))
         row(723f, tr("Breakfast", "Завтрак"), tr("at half past eight", "в половине девятого"), "bun", listOf(8f, 8f, 28f, 28f))
-        m.part("p-toolbar", 60f, 823f, home.id, mapOf("count" to "4", "selected" to "1", "fab" to "true"))
+        m.part("p-toolbar", 60f, 823f, home.id, mapOf("count" to "4", "selected" to "1", "fab" to "true", "icon1" to "Home", "icon2" to "CalendarMonth", "icon3" to "BarChart", "icon4" to "Settings"))
 
         // ---- Timer: the same shape, grown
         val x2 = W + g
@@ -275,16 +275,17 @@ object Example {
         m.text(tr("Text", "Текст"), 0f, 0f, tr("Shoulders, back, a deep breath", "Плечи, спина, глубокий вдох"), head.id, 17f, DEEP, w = W - 48f, align = TextAlignment.CENTER)
         m.shape("cookie-12", big, x2 + 26f, 256f, 360f, timer.id, VIOLET)
         m.text(tr("Time", "Время"), x2 + 26f, 384f, "10:00", timer.id, 80f, WHITE, 600, w = 360f, align = TextAlignment.CENTER)
-        m.part("p-button-group", x2 + 80f, 652f, timer.id, mapOf("type" to "connected", "size" to "m", "count" to "3", "selected" to "2", "icons" to "false"))
+        val pick = m.frame(tr("Length", "Длительность"), x2, 652f, W, 56f, timer.id, layout = AutoLayout(LayoutDirection.HORIZONTAL, 0f, 0f, 0f, LayoutAlign.CENTER, hug = false, justify = LayoutAlign.CENTER))
+        m.part("p-button-group", x2 + 60f, 652f, pick.id, mapOf("type" to "connected", "size" to "m", "count" to "3", "selected" to "2", "labels" to tr("5 min,10 min,15 min", "5 мин,10 мин,15 мин")))
         val go = m.frame(tr("Finish button", "Кнопка «Готово»"), x2 + 24f, H - 136f, W - 48f, 96f, timer.id, listOf(Fill(VIOLET)), 48f, AutoLayout(LayoutDirection.HORIZONTAL, 0f, 0f, 0f, LayoutAlign.CENTER, hug = false, justify = LayoutAlign.CENTER))
         m.text(tr("Label", "Подпись"), 0f, 0f, tr("Done", "Готово"), go.id, 28f, WHITE, 600)
 
         // ---- Done
         val x3 = (W + g) * 2f
         val done = m.frame(tr("Done", "Готово"), x3, 0f, W, H, fills = listOf(Fill(ROSE)), clip = true)
-        m.shape("very-sunny", tr("Rays", "Лучи"), x3 - 44f, 92f, 500f, done.id, 0xFFFFECF1)
-        m.shape("cookie-12", big, x3 + 86f, 222f, 240f, done.id, PLUM)
-        m.add(Node(m.id(), NodeType.PATH, tr("Tick", "Галочка"), done.id, x3 + W / 2f - 50f, 306f, 100f, 72f, points = listOf(Pt(0f, 36f), Pt(36f, 72f), Pt(100f, 0f)), strokes = listOf(StrokeStyle(WHITE, 18f, cap = 1, join = 1))))
+        m.shape("very-sunny", tr("Rays", "Лучи"), x3 - 24f, 72f, 460f, done.id, 0xFFFFECF1)
+        m.shape("cookie-12", big, x3 + 86f, 182f, 240f, done.id, PLUM)
+        m.add(Node(m.id(), NodeType.PATH, tr("Tick", "Галочка"), done.id, x3 + W / 2f - 50f, 266f, 100f, 72f, points = listOf(Pt(0f, 36f), Pt(36f, 72f), Pt(100f, 0f)), strokes = listOf(StrokeStyle(WHITE, 18f, cap = 1, join = 1))))
         val msg = m.stack(tr("Message", "Сообщение"), x3 + 28f, 546f, W - 56f, done.id, gap = 8f, align = LayoutAlign.CENTER)
         m.text(tr("Title", "Заголовок"), 0f, 0f, tr("Well done!", "Отлично!"), msg.id, 57f, WINE, 600, w = W - 56f, align = TextAlignment.CENTER)
         m.text(tr("Text", "Текст"), 0f, 0f, tr("Three days in a row", "Три дня подряд"), msg.id, 18f, WINE, w = W - 56f, align = TextAlignment.CENTER)
