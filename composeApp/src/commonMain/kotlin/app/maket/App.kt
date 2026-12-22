@@ -43,7 +43,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import kotlinx.coroutines.launch
 
 /**
- * Where the app starts, for pictures of it made by the build: words like "editor", "nearby", "settings", "resources",
+ * Where the app starts, for pictures of it made by the build: words like "editor", "play", "nearby", "settings", "resources",
  * "ru", "dark", "m3". Empty for everyone else.
  */
 object StartAt {

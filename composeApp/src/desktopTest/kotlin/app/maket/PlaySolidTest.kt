@@ -40,7 +40,7 @@ class PlaySolidTest {
 
     private fun Node.turned(tx: Float, ty: Float, d: Float, b: Float = 0f, gloss: Float = 0f) = copy(tiltX = tx, tiltY = ty, camera = 1000f, depth = d, bevel = b, gloss = gloss, depthShade = 0.5f)
 
-    private fun scene(): List<Node> {
+    internal fun scene(): List<Node> {
         val out = mutableListOf<Node>()
         var k = 0
         fun cell(f: (Float, Float) -> List<Node>) { val x = 40f + (k % 5) * 240f; val y = 40f + (k / 5) * 240f; k++; out += f(x, y) }
@@ -93,7 +93,7 @@ class PlaySolidTest {
     }
 
     /** Google's shapes as thick bodies: lobes and valleys, rounded as far as it goes, plain, glossy and of glass. */
-    private fun shapes(glass: Boolean): List<Node> {
+    internal fun shapes(glass: Boolean): List<Node> {
         val out = mutableListOf<Node>()
         val ids = listOf("cookie-4", "cookie-6", "cookie-9", "cookie-12", "flower", "clover-4", "clover-8", "soft-burst", "sunny", "puffy", "heart", "ghostish", "boom", "arrow", "pixel-circle", "gem")
         ids.forEachIndexed { k, id ->

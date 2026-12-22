@@ -83,6 +83,16 @@ class PhonePartsTest {
         assertTrue(t.width > 20f && t.height > 15f, "$t")
     }
 
+    /** The network: a text, a file, a page that isn't there. */
+    @Test
+    fun network() = runBlocking {
+        val base = "https://raw.githubusercontent.com/${AppInfo.REPO}/main"
+        assertTrue(assertNotNull(app.maket.platform.httpGetText("$base/NOTICE.md")).contains("Noderaft"))
+        assertTrue(assertNotNull(app.maket.platform.httpGet("$base/composeApp/icons/noderaft.png")).size > 1000)
+        assertNull(app.maket.platform.httpGet("$base/no-such-file"))
+        assertNull(app.maket.platform.httpGetText("not an address"))
+    }
+
     /** Both ends of the Wi-Fi link in one app: a question, an answer, a big file with Russian text, a refusal. */
     @Test
     fun link() = runBlocking {

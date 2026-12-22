@@ -308,6 +308,8 @@ fun EditorScreen(
         else state.toast(tr("No SVG or XML code in the clipboard", "В буфере обмена нет кода SVG или XML"))
     }
 
+    // (pictures of the app made by the build: the file's second page, played)
+    if ("play" in app.maket.StartAt) LaunchedEffect(Unit) { kotlinx.coroutines.delay(2500); state.document.pages.getOrNull(1)?.let { state.selectPage(it.id) }; state.play() }
     PlatformBackHandler(enabled = !state.presenting) {
         when {
             drawer.isOpen -> scope.launch { drawer.close() }

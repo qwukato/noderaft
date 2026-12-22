@@ -56,11 +56,8 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO -quiet build
 
       - name: Run it
+        timeout-minutes: 45
         run: iosApp/try.sh build/ios/Build/Products/Debug-iphonesimulator/Noderaft.app
-
-      - name: The phone's own parts
-        if: "!cancelled()"
-        run: ./gradlew :composeApp:iosSimulatorArm64Test --no-daemon
 
       - name: Publish pictures
         if: always()
@@ -72,6 +69,11 @@ jobs:
             git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "iPhone shots for ${{ github.sha }}"
             git push -fq https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }} ios-shots
           fi
+
+      - name: The phone's own parts
+        if: "!cancelled()"
+        timeout-minutes: 40
+        run: ./gradlew :composeApp:iosSimulatorArm64Test --no-daemon
 
   ipa:
     name: .ipa (${{ matrix.os }})

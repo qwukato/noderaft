@@ -163,9 +163,13 @@ jobs:
           files: out/noderaft*
 
   iphone:
-    name: iPhone .ipa
+    name: iPhone .ipa (${{ matrix.os }})
     needs: android
-    runs-on: macos-latest
+    # GitHub has few Macs and sometimes gives none: both kinds are asked, the file of either will do
+    strategy:
+      fail-fast: false
+      matrix: { os: [ macos-latest, macos-15 ] }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
