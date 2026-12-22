@@ -128,14 +128,15 @@ fun App() {
 
             // A .noderaft file opened from outside: save it and open it right away
             val incoming = app.maket.ui.home.IncomingFiles.queue
-            LaunchedEffect(incoming.size) {
-                while (incoming.isNotEmpty()) {
+            // (not keyed by the queue's size: taking a file out of it would stop the effect before the file is open)
+            LaunchedEffect(Unit) {
+                androidx.compose.runtime.snapshotFlow { incoming.size }.collect { while (incoming.isNotEmpty()) {
                     val bytes = incoming.removeAt(0)
                     val doc = runCatching { Repository.json.decodeFromString(app.maket.model.Document.serializer(), bytes.decodeToString()) }.getOrNull() ?: continue
                     val saved = app.maket.ui.home.acceptIncomingDoc(doc, tr("file", "файл"))
                     refresh()
                     screen = Screen.Editor(saved)
-                }
+                } }
             }
 
             AnimatedContent(

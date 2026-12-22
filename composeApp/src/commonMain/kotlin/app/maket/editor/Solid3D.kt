@@ -1342,10 +1342,14 @@ private fun DrawScope.drawSides(v: SolidView, light: Light) {
         // The mesh has hard edges; the same area drawn under it as a shape gives them their smooth outline
         if (under != null) drawPath(v.sides, under)
         if (app.maket.platform.meshSupported) clipPath(v.sides) {
-            near.forEach {
+            near.forEachIndexed { i, it ->
                 // Where columns and grid meet, a pixel now and then belongs to neither: the same skin half a pixel
                 // aside lies under it, so what shows there is its neighbour
-                if (v.bleed > 0f && v.s.grain > 0f) translate(v.bleed * 0.8f, v.bleed * 0.8f) { paint(it) }
+                if (v.bleed > 0f && v.s.grain > 0f) {
+                    translate(v.bleed * 0.8f, v.bleed * 0.8f) { paint(it) }
+                    // (the skin that lies over everything else, the other way too: a gap may run along the first shift)
+                    if (i == near.lastIndex) translate(-v.bleed * 0.8f, v.bleed * 0.8f) { paint(it) }
+                }
                 paint(it)
             }
         } else near.forEach { paint(it) }

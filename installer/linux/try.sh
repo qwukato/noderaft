@@ -28,6 +28,7 @@ run() { # name, command…
 run deb noderaft
 # A second launch with a file goes to the window that is open
 cp "$(find "$XDG_DATA_HOME" -path '*/docs/*.json' -size +4k | head -1)" "$HOME/design.noderaft" && { noderaft "$HOME/design.noderaft"; sleep 8; import -window root "$OUT/opened_file.png"; }
+cmp -s "$OUT/deb.png" "$OUT/opened_file.png" && bad "a file given to a running app does not open"
 find "$XDG_DATA_HOME" | head -20
 kill $LAST; sleep 2; pkill -f /opt/noderaft; sleep 1
 APPIMAGE_EXTRACT_AND_RUN=1 run appimage ./out/noderaft-*.AppImage
