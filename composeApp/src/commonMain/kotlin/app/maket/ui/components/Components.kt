@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.ui.components
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.input.pointer.isShiftPressed
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyRow as FoundationLazyRow
@@ -641,13 +642,15 @@ fun ConnectedIcons(
                     ) {
                         val bg by androidx.compose.animation.animateColorAsState(if (it.selected) colors.secondaryContainer else Color.Transparent, label = "m3ib")
                         val fg = when { it.selected -> colors.onSecondaryContainer; it.danger -> colors.error; else -> colors.onSurfaceVariant }
+                        var hold by remember { androidx.compose.runtime.mutableStateOf(false) }
                         Box(
                             Modifier.size(40.dp).clip(CircleShape).background(bg)
                                 .then(if (it.enabled) Modifier.slideTarget("ci:" + it.label, onPick = it.onClick) else Modifier)
-                                .clickable(enabled = it.enabled) { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); it.onClick() }
+                                .holdClickable(it.enabled, null, { hold = true }) { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); it.onClick() }
                                 .semantics { contentDescription = it.label },
                             contentAlignment = Alignment.Center,
                         ) {
+                            HoldLabel(hold, it.label) { hold = false }
                             Icon(it.icon, null, Modifier.size(24.dp), tint = fg.copy(alpha = if (it.enabled) 1f else 0.38f))
                         }
                     }
@@ -686,19 +689,21 @@ fun ConnectedIcons(
                 state = rememberTooltipState(),
                 modifier = Modifier.fillMaxSize(),
             ) {
+            var hold by remember { androidx.compose.runtime.mutableStateOf(false) }
             Box(
                 Modifier.fillMaxSize()
                     .clip(shape)
                     .background(bg)
                     // A finger sliding through an open popup menu can pick these too
                     .then(if (it.enabled) Modifier.slideTarget("ci:" + it.label, onPick = it.onClick) else Modifier)
-                    .clickable(enabled = it.enabled, interactionSource = interaction, indication = androidx.compose.material3.ripple()) {
+                    .holdClickable(it.enabled, interaction, { hold = true }) {
                         app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK)
                         it.onClick()
                     }
                     .semantics { contentDescription = it.label },
                 contentAlignment = Alignment.Center,
             ) {
+                HoldLabel(hold, it.label) { hold = false }
                 Icon(it.icon, null, Modifier.size(if (height < 40.dp) 18.dp else 20.dp), tint = fg.copy(alpha = if (it.enabled) 1f else 0.38f))
             }
             }
@@ -707,6 +712,48 @@ fun ConnectedIcons(
     }
 }
 
+
+/** Click, and a long press that shows what the button does (also inside menus, where tooltips are off). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun Modifier.holdClickable(
+    enabled: Boolean,
+    interaction: androidx.compose.foundation.interaction.MutableInteractionSource?,
+    onHold: () -> Unit,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val src = interaction ?: remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    this.combinedClickable(
+        interactionSource = src, indication = androidx.compose.material3.ripple(), enabled = enabled,
+        onLongClick = { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); onHold() }, onClick = onClick,
+    )
+}
+
+/** The label a long press shows: a plain tooltip just above the button, gone a moment after the finger lifts. */
+@Composable
+fun HoldLabel(show: Boolean, label: String, onGone: () -> Unit) {
+    if (!show) return
+    val latest = androidx.compose.runtime.rememberUpdatedState(onGone)
+    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(1500); latest.value() }
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }
+    androidx.compose.ui.window.Popup(
+        popupPositionProvider = object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize,
+            ): androidx.compose.ui.unit.IntOffset {
+                val x = (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+                val above = anchorBounds.top - popupContentSize.height - gap
+                val y = if (above >= 0) above else anchorBounds.bottom + gap
+                return androidx.compose.ui.unit.IntOffset(x, y)
+            }
+        },
+        onDismissRequest = { latest.value() },
+    ) {
+        Box(
+            Modifier.clip(MaterialTheme.shapes.extraSmall).background(MaterialTheme.colorScheme.inverseSurface).padding(horizontal = 8.dp, vertical = 4.dp),
+        ) { Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.inverseOnSurface, maxLines = 1) }
+    }
+}
 
 /**
  * Keeps the last non-null [value] around after it becomes null, so whatever shows it (a menu, a popup)

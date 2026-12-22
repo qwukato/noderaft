@@ -187,6 +187,10 @@ class EditorState(initial: Document) {
     var altDown by mutableStateOf(false)
     /** Command palette (Ctrl+/) */
     var quickActionsOpen by mutableStateOf(false)
+    /** The file colours sheet, opened from anywhere (the command palette). */
+    var fileColorsOpen by mutableStateOf(false)
+    /** Bumped to show the layers and pages (panel or drawer). */
+    var layersRequest by mutableStateOf(0)
     /** F1: the keyboard shortcuts list */
     var shortcutsOpen by mutableStateOf(false)
     /** Gives the keyboard back to the editor (so Backspace deletes layers, not a field's text). */

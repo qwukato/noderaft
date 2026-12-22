@@ -330,6 +330,8 @@ fun EditorScreen(
             .onKeyEvent { handleShortcut(state, it, ::insertImage) }
     ) {
         val expanded = maxWidth >= 840.dp
+        // "Layers and pages" asked for from elsewhere (the command palette)
+        LaunchedEffect(state.layersRequest) { if (state.layersRequest > 0) { if (expanded) showLayersPanel = true else drawer.open() } }
         val maxMenuHeight = (maxHeight - 24.dp).coerceAtLeast(240.dp)
         val density = LocalDensity.current
         val onCanvasFocus = {
@@ -638,7 +640,11 @@ fun EditorScreen(
     if (state.varsSheet) VariablesSheet(state)
     if (state.variationsOpen) VariationsSheet(state)
     if (showShortcuts || state.shortcutsOpen) ShortcutsDialog { showShortcuts = false; state.shortcutsOpen = false }
-    if (state.quickActionsOpen) QuickActionsDialog(state, ::insertImage, { showShortcuts = true }) { state.quickActionsOpen = false }
+    if (state.quickActionsOpen) {
+        settingsCommands = { canvasSettingCommands(settings, onSettingsChange) }
+        QuickActionsDialog(state, ::insertImage, { showShortcuts = true }) { state.quickActionsOpen = false }
+    }
+    if (state.fileColorsOpen) FileColorsSheet(state) { state.fileColorsOpen = false }
     if (state.renamingMany) {
         RenameDialog(
             tr("Rename ${state.selection.size} layers — # is the number", "Переименовать ${state.selection.size} — # это номер"), tr("Layer #", "Слой #"),
@@ -737,72 +743,8 @@ private fun FloatingTopBar(
                     expanded = more, onDismissRequest = { more = false },
                     shape = MaterialTheme.shapes.large, containerColor = colors.surfaceContainerHigh,
                 ) {
-                    fun act(a: () -> Unit): () -> Unit = { Haptics.play(Haptic.CLICK); more = false; a() }
                     app.maket.ui.components.DragMenuScope(slide) {
-                    Column(Modifier.width(272.dp)) {
-                        // The main thing here: run the design (a filled button, apart from the rest)
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).height(56.dp)
-                                .clip(MaterialTheme.shapes.medium).background(colors.primary)
-                                .clickable(onClick = act { state.play() })
-                                .padding(horizontal = 18.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.size(32.dp).clip(CircleShape).background(colors.onPrimary.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp), tint = colors.onPrimary)
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(tr("Play", "Запустить"), style = MaterialTheme.typography.titleSmall, color = colors.onPrimary)
-                                Text(tr("Try the design as an app", "Попробовать дизайн как приложение"), style = MaterialTheme.typography.bodySmall, color = colors.onPrimary.copy(alpha = 0.8f), maxLines = 1)
-                            }
-                            if (isDesktopPlatform) Text("Ctrl+Alt+↵", style = MaterialTheme.typography.labelSmall, color = colors.onPrimary.copy(alpha = 0.7f))
-                        }
-                        // Prototype mode: connect frames into an app (Figma's Prototype tab)
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp).height(56.dp)
-                                .clip(MaterialTheme.shapes.medium).background(if (state.prototypeMode) colors.tertiaryContainer else colors.secondaryContainer)
-                                .clickable(onClick = act { state.setPrototypeMode(!state.prototypeMode) })
-                                .padding(horizontal = 18.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            val fg = if (state.prototypeMode) colors.onTertiaryContainer else colors.onSecondaryContainer
-                            Box(Modifier.size(32.dp).clip(CircleShape).background(fg.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.TouchApp, null, Modifier.size(20.dp), tint = fg)
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(if (state.prototypeMode) tr("Back to design", "Вернуться к дизайну") else tr("Prototype", "Прототип"), style = MaterialTheme.typography.titleSmall, color = fg)
-                                Text(tr("Connect screens into an app", "Связать экраны в приложение"), style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = 0.8f), maxLines = 1)
-                            }
-                            if (isDesktopPlatform) Text(if (state.prototypeMode) "Alt+8" else "Alt+9", style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.7f))
-                        }
-                        app.maket.ui.components.ConnectedIcons(listOf(
-                            app.maket.ui.components.ConnectedIcon(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { onRename() }),
-                            app.maket.ui.components.ConnectedIcon(MaketIcons.Image, tr("Place image", "Картинка"), onClick = act { onInsertImage() }),
-                            app.maket.ui.components.ConnectedIcon(MaketIcons.Size, tr("Zoom to fit", "Показать всё"), onClick = act { state.zoomToFit() }),
-                            app.maket.ui.components.ConnectedIcon(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() }),
-                        ), Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), height = 48.dp)
-                        HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = colors.outlineVariant)
-                        // Same "Select" mode as in the layers panel: taps add to the selection
-                        CheckItem(tr("Select several", "Выбрать несколько"), state.multiSelect) { state.multiSelect = it; if (it) more = false }
-                        HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = colors.outlineVariant)
-                        CheckItem(tr("Snap to pixels", "Привязка к пикселям"), settings.snapToPixels) { onSettingsChange(settings.copy(snapToPixels = it)) }
-                        CheckItem(tr("Magnet (snapping)", "Магнит"), settings.smartGuides) { onSettingsChange(settings.copy(smartGuides = it)) }
-                        CheckItem(tr("Frame names", "Названия фреймов"), settings.showFrameNames) { onSettingsChange(settings.copy(showFrameNames = it)) }
-                        // Figma's Dev Mode: CSS of any layer, a frame as a responsive HTML page
-                        CheckItem(tr("Dev mode", "Режим разработчика"), state.devMode) { v ->
-                            state.devMode = v
-                            if (v) { state.dockSection = Section.CODE; if (state.selection.isNotEmpty()) state.dockOpen = true }
-                        }
-                        CheckItem(tr("Tips", "Подсказки"), settings.showHints) { onSettingsChange(settings.copy(showHints = it)) }
-                        MenuRow(Icons.Outlined.Contrast, tr("Variations", "Вариации"), onClick = act { state.variationsOpen = true })
-                        MenuRow(Icons.Outlined.History, tr("Version history", "История версий"), onClick = act { state.versionsOpen = true })
-                        if (isDesktopPlatform) {
-                            HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = colors.outlineVariant)
-                            MenuRow(Icons.Outlined.Keyboard, tr("Keyboard shortcuts", "Горячие клавиши"), onClick = act { onShortcuts() })
-                        }
-                    }
+                        EditorOverflowPages(state, expanded, settings, onSettingsChange, onRename, onPages, onShortcuts, onInsertImage) { more = false }
                     }
                 }
             }
@@ -877,50 +819,75 @@ private fun M3EditorTopBar(
                     modifier = Modifier.slideToMenu(slide, open = { more = true }, close = { more = false }),
                 ) { Icon(Icons.Outlined.MoreVert, tr("More", "Ещё")) }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-                    fun act(a: () -> Unit): () -> Unit = { Haptics.play(Haptic.CLICK); more = false; a() }
-                    // Grouped, not one long list: the main page holds what is used all the time; the rest sits one
-                    // level down (M3 menu with nested items), each page short enough to take in at a glance
-                    var page by remember(more) { mutableStateOf(0) }
                     app.maket.ui.components.DragMenuScope(slide) {
+                        EditorOverflowPages(state, expanded, settings, onSettingsChange, onRename, onPages, onShortcuts, onInsertImage) { more = false }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The editor's ⋮ menu (both designs): short pages — the everyday things, then Zoom, File and Canvas settings one level
+ * down — with "Find a command" on top for everything else.
+ */
+@Composable
+private fun EditorOverflowPages(
+    state: EditorState,
+    expanded: Boolean,
+    settings: AppSettings,
+    onSettingsChange: (AppSettings) -> Unit,
+    onRename: () -> Unit,
+    onPages: () -> Unit,
+    onShortcuts: () -> Unit,
+    onInsertImage: () -> Unit,
+    close: () -> Unit,
+) {
+    fun act(a: () -> Unit): () -> Unit = { Haptics.play(Haptic.CLICK); close(); a() }
+    var page by remember { mutableStateOf(0) }
                         MenuPages(page, Modifier.width(280.dp)) { p ->
                             when (p) {
                                 0 -> {
-                                    // The things used all the time as one row of buttons (hold one to see its name)
-                                    app.maket.ui.components.ConnectedIcons(buildList {
-                                        add(app.maket.ui.components.ConnectedIcon(Icons.Outlined.PlayArrow, tr("Play  Ctrl+Alt+↵", "Запустить  Ctrl+Alt+↵"), onClick = act { state.play() }))
-                                        add(app.maket.ui.components.ConnectedIcon(Icons.Outlined.TouchApp,
-                                            if (state.prototypeMode) tr("Back to design", "Вернуться к дизайну") else tr("Prototype", "Прототип"),
-                                            onClick = act { state.setPrototypeMode(!state.prototypeMode) }))
-                                        if (!expanded) {
-                                            add(app.maket.ui.components.ConnectedIcon(MaketIcons.Layers, tr("Layers & pages", "Слои и страницы"), onClick = act { onPages() }))
-                                            add(app.maket.ui.components.ConnectedIcon(MaketIcons.Components, tr("Components", "Компоненты"), onClick = act { state.libraryOpen = true; state.dockOpen = false }))
-                                        }
-                                        add(app.maket.ui.components.ConnectedIcon(Icons.Outlined.Contrast, tr("Variations", "Вариации"), onClick = act { state.variationsOpen = true }))
-                                    }, Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), height = 48.dp)
-                                    // Zoom in one row: the level, then − + 100% and fit
-                                    MenuRow(Icons.Outlined.ZoomIn, "${(state.scale * 100).roundToInt()}%") {
-                                        app.maket.ui.components.ConnectedIcons(listOf(
-                                            app.maket.ui.components.ConnectedIcon(Icons.Outlined.Remove, tr("Zoom out", "Уменьшить"), onClick = { state.zoomByAnimated(1 / 1.5f) }),
-                                            app.maket.ui.components.ConnectedIcon(Icons.Outlined.Add, tr("Zoom in", "Увеличить"), onClick = { state.zoomByAnimated(1.5f) }),
-                                            app.maket.ui.components.ConnectedIcon(Icons.Outlined.FitScreen, "100%", onClick = act { state.zoomTo100() }),
-                                            app.maket.ui.components.ConnectedIcon(MaketIcons.Size, tr("Zoom to fit", "Показать всё"), onClick = act { state.zoomToFit() }),
-                                        ), height = 36.dp, fill = false, itemWidth = 38.dp)
+                                    // Find any command or setting by name (the palette, on every device)
+                                    MenuRow(Icons.Outlined.Search, tr("Find a command…", "Найти команду…"), onClick = act { state.quickActionsOpen = true }) { Shortcut("Ctrl+/") }
+                                    MenuDivider()
+                                    MenuRow(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), onClick = act { state.play() }) { Shortcut("Ctrl+Alt+↵") }
+                                    MenuRow(
+                                        Icons.Outlined.TouchApp,
+                                        if (state.prototypeMode) tr("Back to design", "Вернуться к дизайну") else tr("Prototype", "Прототип"),
+                                        onClick = act { state.setPrototypeMode(!state.prototypeMode) },
+                                    ) { Shortcut(if (state.prototypeMode) "Alt+8" else "Alt+9") }
+                                    MenuDivider()
+                                    if (!expanded) {
+                                        MenuRow(MaketIcons.Layers, tr("Layers & pages", "Слои и страницы"), onClick = act { onPages() })
+                                        MenuRow(MaketIcons.Components, tr("Components", "Компоненты"), onClick = act { state.libraryOpen = true; state.dockOpen = false })
                                     }
+                                    SubmenuRow(Icons.Outlined.ZoomIn, tr("Zoom", "Масштаб"), "${(state.scale * 100).roundToInt()}%") { page = 1 }
+                                    MenuDivider()
                                     SubmenuRow(Icons.Outlined.Description, tr("File", "Файл")) { page = 2 }
                                     SubmenuRow(Icons.Outlined.Settings, tr("Canvas settings", "Настройки холста")) { page = 3 }
+                                }
+                                1 -> {
+                                    SubmenuBack(tr("Zoom", "Масштаб")) { page = 0 }
+                                    MenuRow(Icons.Outlined.Add, tr("Zoom in", "Увеличить"), onClick = { state.zoomByAnimated(1.5f) })
+                                    MenuRow(Icons.Outlined.Remove, tr("Zoom out", "Уменьшить"), onClick = { state.zoomByAnimated(1 / 1.5f) })
+                                    MenuRow(MaketIcons.Size, tr("Zoom to fit", "Показать всё"), onClick = act { state.zoomToFit() })
+                                    if (state.selection.isNotEmpty()) MenuRow(Icons.Outlined.CenterFocusStrong, tr("Zoom to selection", "К выделенному"), onClick = act { state.zoomToSelection() })
+                                    MenuRow(Icons.Outlined.FitScreen, "100%", onClick = act { state.zoomTo100() })
                                 }
                                 2 -> {
                                     SubmenuBack(tr("File", "Файл")) { page = 0 }
                                     MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { onRename() })
                                     MenuRow(MaketIcons.Image, tr("Place image", "Картинка"), onClick = act { onInsertImage() })
                                     MenuRow(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() })
-                                    if (state.selection.isNotEmpty()) MenuRow(Icons.Outlined.CenterFocusStrong, tr("Zoom to selection", "К выделенному"), onClick = act { state.zoomToSelection() })
+                                    MenuRow(Icons.Outlined.Contrast, tr("Variations", "Вариации"), onClick = act { state.variationsOpen = true })
                                     MenuRow(Icons.Outlined.History, tr("Version history", "История версий"), onClick = act { state.versionsOpen = true })
                                     if (isDesktopPlatform) MenuRow(Icons.Outlined.Keyboard, tr("Keyboard shortcuts", "Горячие клавиши"), onClick = act { onShortcuts() })
                                 }
                                 else -> {
                                     SubmenuBack(tr("Canvas settings", "Настройки холста")) { page = 0 }
-                                    CheckItem(tr("Select several", "Выбрать несколько"), state.multiSelect) { state.multiSelect = it; if (it) more = false }
+                                    CheckItem(tr("Select several", "Выбрать несколько"), state.multiSelect) { state.multiSelect = it; if (it) close() }
                                     CheckItem(tr("Snap to pixels", "Привязка к пикселям"), settings.snapToPixels) { onSettingsChange(settings.copy(snapToPixels = it)) }
                                     CheckItem(tr("Magnet (snapping)", "Магнит"), settings.smartGuides) { onSettingsChange(settings.copy(smartGuides = it)) }
                                     CheckItem(tr("Frame names", "Названия фреймов"), settings.showFrameNames) { onSettingsChange(settings.copy(showFrameNames = it)) }
@@ -932,11 +899,6 @@ private fun M3EditorTopBar(
                                 }
                             }
                         }
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -1059,7 +1021,7 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
             MenuRow(MaketIcons.Size, tr("Fit all", "Показать всё"), onClick = act { state.zoomToFit() })
             if (state.nodes.any { !it.visible }) MenuRow(Icons.Outlined.Visibility, tr("Show hidden layers", "Показать скрытые слои"), onClick = act { state.showAllLayers() })
             if (state.nodes.any { it.locked }) MenuRow(Icons.Outlined.LockOpen, tr("Unlock all", "Разблокировать всё"), onClick = act { state.unlockAllLayers() })
-            if (!compact) MenuRow(Icons.Outlined.Search, tr("Quick actions", "Быстрые действия"), onClick = act { state.quickActionsOpen = true }) { Shortcut("Ctrl+/") }
+            MenuRow(Icons.Outlined.Search, tr("Find a command…", "Найти команду…"), onClick = act { state.quickActionsOpen = true }) { Shortcut("Ctrl+/") }
             return@Column
         }
         val sel = frozen ?: emptyList()
@@ -1092,20 +1054,14 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
                 app.maket.ui.components.ConnectedIcon(if (hidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, if (hidden) tr("Show", "Показать") else tr("Hide", "Скрыть"), onClick = act { state.toggleVisible() }),
                 app.maket.ui.components.ConnectedIcon(Icons.Outlined.Delete, tr("Delete", "Удалить"), danger = true, onClick = act { state.deleteSelection() }),
             ), Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), height = 48.dp)
-            // Structure in one more row of buttons: group, frame, auto layout, out of the parent, component
+            HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
+            // Structure as plain rows (the rarer ones live under "More")
             val canUngroup = sel.any { it.type == NodeType.GROUP || (it.type == NodeType.FRAME && state.nodes.any { c -> c.parentId == it.id }) }
             val ungroup = canUngroup && sel.size == 1
-            app.maket.ui.components.ConnectedIcons(buildList {
-                add(app.maket.ui.components.ConnectedIcon(if (ungroup) Icons.Outlined.LayersClear else MaketIcons.Group,
-                    if (ungroup) tr("Ungroup  Ctrl+⇧+G", "Разгруппировать  Ctrl+⇧+G") else tr("Group  Ctrl+G", "Сгруппировать  Ctrl+G"),
-                    onClick = act { if (ungroup) state.ungroup() else state.group() }))
-                add(app.maket.ui.components.ConnectedIcon(Icons.Outlined.CropFree, tr("Wrap in frame  Ctrl+Alt+G", "Обернуть во фрейм  Ctrl+Alt+G"), onClick = act { state.wrapInFrame() }))
-                if (single?.layout == null || single.layout.direction == app.maket.model.LayoutDirection.NONE)
-                    add(app.maket.ui.components.ConnectedIcon(Icons.Outlined.ViewAgenda, tr("Add auto layout  ⇧A", "Добавить автолейаут  ⇧A"), onClick = act { state.addAutoLayout() }))
-                if (sel.any { it.parentId != null })
-                    add(app.maket.ui.components.ConnectedIcon(Icons.Outlined.Logout, tr("Move out of frame", "Вынести из фрейма"), onClick = act { state.moveOutOfParent() }))
-                add(app.maket.ui.components.ConnectedIcon(MaketIcons.Components, tr("Create component", "Создать компонент"), onClick = act { state.createComponent() }))
-            }, Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 6.dp), height = 44.dp)
+            if (ungroup) MenuRow(Icons.Outlined.LayersClear, tr("Ungroup", "Разгруппировать"), onClick = act { state.ungroup() }) { Shortcut("Ctrl+⇧+G") }
+            else MenuRow(MaketIcons.Group, tr("Group", "Сгруппировать"), onClick = act { state.group() }) { Shortcut("Ctrl+G") }
+            if (single?.layout == null || single.layout.direction == app.maket.model.LayoutDirection.NONE)
+                MenuRow(Icons.Outlined.ViewAgenda, tr("Auto layout", "Автолейаут"), onClick = act { state.addAutoLayout() }) { Shortcut("⇧A") }
             if (compact) MenuRow(Icons.Outlined.Tune, tr("Properties", "Свойства"), onClick = act { state.openDock() })
             // Code is for developers: shown in developer mode only
             if (single != null && state.devMode) {
@@ -1140,6 +1096,7 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
                     app.maket.ui.components.ConnectedIcon(Icons.Outlined.ContentPaste, tr("Paste style", "Вставить стиль"), enabled = state.styleSource != null, onClick = act { state.pasteStyle() }),
                 ), height = 36.dp, fill = false, itemWidth = 42.dp)
             }
+            HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
             MenuRow(Icons.Outlined.MoreHoriz, tr("More", "Ещё"), onClick = { Haptics.play(Haptic.TICK); more = true }) {
                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
             }
@@ -1148,6 +1105,10 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
             HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
             if (single != null) MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { state.renamingId = single.id })
             else MenuRow(Icons.Outlined.Edit, tr("Rename all…", "Переименовать все…"), onClick = act { state.renamingMany = true })
+            MenuRow(MaketIcons.Components, tr("Create component", "Создать компонент"), onClick = act { state.createComponent() })
+            MenuRow(Icons.Outlined.CropFree, tr("Wrap in frame", "Обернуть во фрейм"), onClick = act { state.wrapInFrame() }) { Shortcut("Ctrl+Alt+G") }
+            if (sel.any { it.parentId != null }) MenuRow(Icons.Outlined.Logout, tr("Move out of frame", "Вынести из фрейма"), onClick = act { state.moveOutOfParent() })
+            HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
             if (sel.size >= 2) {
                 // All four booleans in one row
                 MenuRow(MaketIcons.BoolUnion, tr("Boolean", "Булевы")) {
