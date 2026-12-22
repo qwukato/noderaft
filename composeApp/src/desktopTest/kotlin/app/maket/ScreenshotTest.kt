@@ -293,6 +293,25 @@ class ScreenshotTest {
     }) { Themed(expressive = true) { EditorScreen(fitted(), AppSettings(showHints = false), {}, {}, {}) } }
 
     @Test
+    fun barSetup() = shot("bar_setup_ru", 412 * 2, 900 * 2, 2f, ru = true) {
+        Themed(expressive = true) { val doc = fitted(); val st = remember { EditorState(doc) }; app.maket.editor.BarSetupSheet(st, AppSettings(), {}) {} }
+    }
+
+    @Test
+    fun barWithMany() = shot("bar_many_ru", 412 * 2, 900 * 2, 2f, ru = true) {
+        Themed(expressive = true) { EditorScreen(fitted(), AppSettings(showHints = false, barTools = listOf("cursor", "frame", "shapes", "text", "draw", "image", "undo", "redo", "play")), {}, {}, {}) }
+    }
+
+    @Test
+    fun solidPanel() = shot("panel_3d_ru", 412 * 2, 1300 * 2, 2f, ru = true) {
+        Themed {
+            val doc = fitted()
+            val st = remember { EditorState(doc).apply { selection = setOf(idOf("Hero card")); updateSelected { it.copy(tiltX = 25f, tiltY = -20f, depth = 30f, bevel = 8f) }; dockSection = app.maket.editor.Section.DISTORT; dockOpen = true } }
+            androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) { app.maket.editor.SectionBody(app.maket.editor.Section.DISTORT, st, compact = false) {} }
+        }
+    }
+
+    @Test
     fun turnedIn3d() = shot("editor_3d", 412 * 2, 900 * 2, 2f) {
         Themed {
             val doc = fitted()

@@ -292,17 +292,34 @@ private fun traceMask(px: IntArray, w: Int, h: Int): List<Pts> {
 
 /** The layer's own pixels in a small picture: for tracing its edge and for the colours of its sides. */
 private class Raster(val px: IntArray, val w: Int, val h: Int, val left: Float, val top: Float, val k: Float) {
-    /** The colour at a point relative to the layer's centre: the nearest solid pixel around it. */
+    /** The mean of the layer's solid pixels, for a point with none around it. */
+    private val mean: Int by lazy {
+        var r = 0L; var g = 0L; var b = 0L; var n = 0; var top = 0
+        for (c in px) { val a = c ushr 24; top = max(top, a); if (a >= 60) { r += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; b += c and 0xFF; n++ } }
+        if (n == 0) 0 else (top shl 24) or ((r / n).toInt() shl 16) or ((g / n).toInt() shl 8) or (b / n).toInt()
+    }
+
+    /** The colour at a point relative to the layer's centre: its solid pixels there, averaged (grain doesn't smear along the sides). */
     fun at(x: Float, y: Float): Int {
-        val ux = ((x - left) * k).toInt().coerceIn(0, w - 1)
-        val uy = ((y - top) * k).toInt().coerceIn(0, h - 1)
-        var best = px[uy * w + ux]
-        if ((best ushr 24) >= 200) return best
-        for (dy in -1..1) for (dx in -1..1) {
-            val c = px[(uy + dy).coerceIn(0, h - 1) * w + (ux + dx).coerceIn(0, w - 1)]
-            if ((c ushr 24) > (best ushr 24)) best = c
+        val ux = ((x - left) * k).toInt()
+        val uy = ((y - top) * k).toInt()
+        for (reach in 1..3) {
+            var peak = 0
+            for (dy in -reach..reach) for (dx in -reach..reach) {
+                val xx = ux + dx; val yy = uy + dy
+                if (xx in 0 until w && yy in 0 until h) peak = max(peak, px[yy * w + xx] ushr 24)
+            }
+            if (peak < 60) continue
+            var r = 0; var g = 0; var b = 0; var n = 0
+            for (dy in -reach..reach) for (dx in -reach..reach) {
+                val xx = ux + dx; val yy = uy + dy
+                if (xx !in 0 until w || yy !in 0 until h) continue
+                val c = px[yy * w + xx]
+                if ((c ushr 24) >= peak - 24) { r += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; b += c and 0xFF; n++ }
+            }
+            if (n > 0) return (peak shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
         }
-        return best
+        return mean
     }
 }
 
@@ -777,16 +794,16 @@ internal fun DrawScope.drawNode3d(node: Node, tree: Map<String?, List<Node>>, en
             c.concat(Matrix(node.matrix3dValues(view?.let { it.s.z[it.cap] } ?: 0f)))
             val inner = env.forFace()
             val rim = view?.rim
-            val face: DrawScope.() -> Unit = {
+            val face: DrawScope.() -> Unit = face@{
                 drawNode(flat, tree, inner, scaled = true)
                 val shine = light.faceShine
                 if (view != null && light.gloss > 0f) {
-                    // Gloss: the light the face catches, and a soft sheen from the lit side
+                    // Gloss: the light the face catches (as its rounded edges do), and on a sharp-edged one a soft sheen
+                    if (rim != null) { drawPath(rim, Color.White.copy(alpha = (shine * 0.85f).coerceIn(0f, 1f))); return@face }
                     val o = node.center()
                     val a = node.lightDir * PI.toFloat() / 180f
                     val d = Offset(sin(a), -cos(a)) * (hypot(node.w, node.h) / 2f)
-                    val outline = rim ?: view.flatOutline
-                    drawPath(outline, androidx.compose.ui.graphics.Brush.linearGradient(
+                    drawPath(view.flatOutline, androidx.compose.ui.graphics.Brush.linearGradient(
                         0f to Color.White.copy(alpha = min(0.9f, shine * 0.5f + light.gloss * 0.28f)), 0.55f to Color.White.copy(alpha = shine * 0.3f), 1f to Color.White.copy(alpha = shine * 0.18f),
                         start = o + d, end = o - d,
                     ))

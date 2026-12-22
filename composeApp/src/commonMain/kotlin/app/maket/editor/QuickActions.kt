@@ -81,6 +81,7 @@ internal fun quickCommands(state: EditorState, insertImage: () -> Unit, showShor
     val flows = state.liveFlows().map { f -> cmd("Play flow “${f.name}”", "Запустить поток «${f.name}»", "", true) { state.playFlow(f) } }
     return flows + listOf(
         cmd("Undo", "Отменить", "Ctrl+Z", true) { state.undo() },
+        cmd("Set up the bottom bar", "Настроить нижнюю панель", "", true) { state.barSetupOpen = true },
         cmd("Redo", "Повторить", "Ctrl+Shift+Z", true) { state.redo() },
         cmd("Copy", "Копировать", "Ctrl+C", sel) { state.copy() },
         cmd("Cut", "Вырезать", "Ctrl+X", sel) { state.cut() },

@@ -145,9 +145,9 @@ val LocalDevAccent = androidx.compose.runtime.compositionLocalOf { false }
 
 /** Round M3 tool button. The selected tool gets a filled circle that pops in with a spring. */
 @Composable
-fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit, size: Dp = 48.dp) {
+fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit, size: Dp = 48.dp, enabled: Boolean = true) {
     val colors = MaterialTheme.colorScheme
-    if (!app.maket.ui.theme.isExpressive) { M3ToolButton(icon, label, selected, onClick, size); return }
+    if (!app.maket.ui.theme.isExpressive) { M3ToolButton(icon, label, selected, onClick, size, enabled); return }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
 
@@ -167,12 +167,12 @@ fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () 
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.size(48.dp).drawBehind { drawCircle(bg, radius = this.size.minDimension / 2f * grow) }.clip(CircleShape)
-                    .clickable(interactionSource = interaction, indication = ripple()) { Haptics.play(Haptic.TICK); onClick() },
+                    .clickable(interactionSource = interaction, indication = ripple(), enabled = enabled) { Haptics.play(Haptic.TICK); onClick() },
                 contentAlignment = Alignment.Center,
             ) {
                 // Chosen: the icon turns filled, cross-fading as Material's own selected icons do
                 androidx.compose.animation.Crossfade(selected, animationSpec = Motion.fastEffects(), label = "tbi") { on ->
-                    Icon(if (on) icon.filledForm() else icon, contentDescription = label, tint = fg, modifier = Modifier.size(24.dp))
+                    Icon(if (on) icon.filledForm() else icon, contentDescription = label, tint = if (enabled) fg else fg.copy(alpha = 0.38f), modifier = Modifier.size(24.dp))
                 }
             }
         }
@@ -184,7 +184,7 @@ fun ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () 
  * secondary container (no bounce, no shape change).
  */
 @Composable
-private fun M3ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit, size: Dp) {
+private fun M3ToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit, size: Dp, enabled: Boolean) {
     val colors = MaterialTheme.colorScheme
     val bg by animateColorAsState(if (selected) colors.secondaryContainer else Color.Transparent, Motion.effects(), label = "m3tb")
     val fg by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, Motion.effects(), label = "m3tf")
@@ -196,37 +196,17 @@ private fun M3ToolButton(icon: ImageVector, label: String, selected: Boolean, on
         Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.size(40.dp).clip(CircleShape).background(bg)
-                    .clickable { Haptics.play(Haptic.TICK); onClick() },
+                    .clickable(enabled = enabled) { Haptics.play(Haptic.TICK); onClick() },
                 contentAlignment = Alignment.Center,
             ) {
                 // Chosen: the icon turns filled, cross-fading as Material's own selected icons do
                 androidx.compose.animation.Crossfade(selected, animationSpec = Motion.fastEffects(), label = "tbi") { on ->
-                    Icon(if (on) icon.filledForm() else icon, contentDescription = label, tint = fg, modifier = Modifier.size(24.dp))
+                    Icon(if (on) icon.filledForm() else icon, contentDescription = label, tint = if (enabled) fg else fg.copy(alpha = 0.38f), modifier = Modifier.size(24.dp))
                 }
             }
         }
     }
 }
-
-private sealed interface ToolItem {
-    data class T(val tool: Tool) : ToolItem
-    data object Cursor : ToolItem
-    data object Shapes : ToolItem
-    data object Draw : ToolItem
-    data object Divider : ToolItem
-    data object Image : ToolItem
-}
-
-private fun toolItems(expanded: Boolean): List<ToolItem> = listOfNotNull(
-    ToolItem.Cursor,
-    if (expanded) ToolItem.T(Tool.HAND) else null,
-    ToolItem.T(Tool.FRAME),
-    ToolItem.Shapes,
-    ToolItem.T(Tool.TEXT),
-    ToolItem.Draw,
-    ToolItem.Divider,
-    ToolItem.Image,
-)
 
 /** A tool button that holds a group of tools (its variants show above the bar when it is chosen). */
 @Composable
@@ -317,6 +297,7 @@ fun BottomBar(
     moreMenu: @Composable androidx.compose.foundation.layout.ColumnScope.(dismiss: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     edgeSwipe: SideDrawerState? = null,
+    onLayers: () -> Unit = {},
 ) { androidx.compose.runtime.CompositionLocalProvider(LocalDevAccent provides (app.maket.ui.theme.isExpressive && state.devMode)) {
     val colors = MaterialTheme.colorScheme
     // Both rows' scroll positions live here, so the drawer pull knows whether the visible row is at its start
@@ -333,6 +314,7 @@ fun BottomBar(
             }
             .nestedScroll(edgeSwipe.toolbarConnection)
     val done = showSelection || state.editingPathId != null
+    val barActions = BarActions(onInsertImage, onLayers)
     // Tools ↔ selection actions ↔ point tools: one bar that morphs between its shapes
     val barContent: @Composable () -> Unit = {
         val pointMode = state.editingPathId != null
@@ -351,8 +333,8 @@ fun BottomBar(
         ) { mode ->
             when (mode) {
                 2 -> PointToolsRow(state)
-                1 -> SelectionActions(state, moreMenu, selectionList)
-                else -> ToolsRow(state, expanded, onInsertImage, toolsList)
+                1 -> SelectionActions(state, moreMenu, barActions, selectionList)
+                else -> ToolsRow(state, expanded, barActions, toolsList)
             }
         }
     }
@@ -469,60 +451,53 @@ private fun PointToolsRow(state: EditorState) {
     } }
 }
 
+/** The user's tools. A few of them spread evenly over the bar; more than fit scroll, with soft edges. */
 @Composable
-private fun ToolsRow(state: EditorState, expanded: Boolean, onInsertImage: () -> Unit, listState: androidx.compose.foundation.lazy.LazyListState) {
-    // On a phone, in both designs: just the tools, spread evenly across a bar that doesn't scroll (placing an
-    // image lives with the other inserts behind the FAB)
-    val m3Phone = !expanded
-    // Material 3 bottom app bar on a phone: just the tools, spread evenly across the bar (no divider, no scrolling);
-    // placing an image lives with the other inserts behind the FAB
-    val items = toolItems(expanded).let { all -> if (m3Phone) all.filter { it != ToolItem.Divider && it != ToolItem.Image } else all }
-    if (m3Phone) {
-        // Still a scrolling row (that simply fits): its swipes reach the drawer, so a swipe right on the bar pulls
-        // the layers out as before
-        LazyRow(
-            state = listState,
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) { items(items.size) { i -> ToolItemButton(state, items[i], onInsertImage) } }
+private fun ToolsRow(state: EditorState, expanded: Boolean, actions: BarActions, listState: androidx.compose.foundation.lazy.LazyListState) {
+    val items = state.settings.toolButtons(expanded)
+    if (expanded) {
+        FadingRow(listState) { items(items.size, key = { items[it].id }) { i -> ToolItemButton(state, items[i], actions) } }
         return
     }
-    FadingRow(listState) {
-        items(items.size) { i -> ToolItemButton(state, items[i], onInsertImage) }
+    BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
+        val fits = maxWidth >= 48.dp * items.size
+        val fadeStart by animateFloatAsState(if (listState.canScrollBackward) 1f else 0f, Motion.effects(), label = "fs")
+        val fadeEnd by animateFloatAsState(if (listState.canScrollForward) 1f else 0f, Motion.effects(), label = "fe")
+        // Always a scrolling row (that may simply fit): its swipes reach the drawer, so a swipe right pulls the layers out
+        LazyRow(
+            state = listState,
+            modifier = Modifier.fillMaxWidth().fillMaxHeight().then(if (fits) Modifier else Modifier.fadingEdges(fadeStart, fadeEnd)),
+            horizontalArrangement = if (fits) Arrangement.SpaceEvenly else Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { items(items.size, key = { items[it].id }) { i -> ToolItemButton(state, items[i], actions) } }
     }
 }
 
 @Composable
-private fun ToolItemButton(state: EditorState, item: ToolItem, onInsertImage: () -> Unit) {
-            when (item) {
-                is ToolItem.T -> ToolButton(item.tool.icon(), item.tool.tooltip(), state.tool == item.tool, {
+private fun ToolItemButton(state: EditorState, item: BarButton, actions: BarActions) {
+    when (item.id) {
+        BAR_CURSOR -> {
+            val sel = state.tool == Tool.SELECT
+            GroupToolButton(state.selectMode.icon(), state.selectMode.label, sel) {
+                if (sel) state.cursorVariants = !state.cursorVariants
+                else {
                     state.finishPen()
-                    state.tool = item.tool
-                })
-                ToolItem.Cursor -> {
-                    val sel = state.tool == Tool.SELECT
-                    GroupToolButton(state.selectMode.icon(), state.selectMode.label, sel) {
-                        if (sel) state.cursorVariants = !state.cursorVariants
-                        else {
-                            state.finishPen()
-                            state.tool = Tool.SELECT
-                        }
-                    }
+                    state.tool = Tool.SELECT
                 }
-                ToolItem.Shapes -> {
-                    val sel = state.tool in ShapeTools
-                    val t = if (sel) state.tool else state.lastShapeTool
-                    GroupToolButton(t.icon(), tr("Shapes", "Фигуры"), sel) { state.finishPen(); state.tool = t }
-                }
-                ToolItem.Draw -> {
-                    val sel = state.tool in DrawTools
-                    val t = if (sel) state.tool else state.lastDrawTool
-                    GroupToolButton(t.icon(), tr("Pen & pencil", "Перо и карандаш"), sel) { state.tool = t }
-                }
-                ToolItem.Divider -> VerticalDivider(Modifier.height(24.dp).padding(horizontal = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                ToolItem.Image -> ToolButton(MaketIcons.Image, tr("Place image", "Вставить изображение"), false, onInsertImage)
             }
+        }
+        BAR_SHAPES -> {
+            val sel = state.tool in ShapeTools
+            val t = if (sel) state.tool else state.lastShapeTool
+            GroupToolButton(t.icon(), tr("Shapes", "Фигуры"), sel) { state.finishPen(); state.tool = t }
+        }
+        BAR_DRAW -> {
+            val sel = state.tool in DrawTools
+            val t = if (sel) state.tool else state.lastDrawTool
+            GroupToolButton(t.icon(), tr("Pen & pencil", "Перо и карандаш"), sel) { state.tool = t }
+        }
+        else -> ToolButton(item.icon(state), item.label(), item.selected(state), { item.run(state, actions) }, enabled = item.enabled(state))
+    }
 }
 
 /** Quick actions for the current selection; full properties open only when asked. */
@@ -530,11 +505,15 @@ private fun ToolItemButton(state: EditorState, item: ToolItem, onInsertImage: ()
 private fun SelectionActions(
     state: EditorState,
     moreMenu: @Composable androidx.compose.foundation.layout.ColumnScope.(dismiss: () -> Unit) -> Unit,
+    actions: BarActions,
     listState: androidx.compose.foundation.lazy.LazyListState,
 ) {
     val n = state.selectedNodes.firstOrNull()
+    val buttons = state.settings.selectionButtons()
     FadingRow(listState) {
-        item {
+      items(buttons.size, key = { buttons[it].id }) { k ->
+        val b = buttons[k]
+        if (b.id == BAR_COLOR) {
             val fill = n?.fills?.firstOrNull { it.visible }?.color ?: n?.strokes?.firstOrNull { it.visible }?.color
             val interaction = remember { MutableInteractionSource() }
             TooltipBox(
@@ -553,16 +532,7 @@ private fun SelectionActions(
                 }
             }
         }
-        item { ToolButton(Icons.Outlined.Tune, tr("Properties", "Свойства"), false, { state.openDock() }) }
-        // Prototype: connect this layer to a screen (opens Prototype mode with its interactions)
-        item { ToolButton(Icons.Outlined.TouchApp, tr("Prototype", "Прототип"), false, { state.setPrototypeMode(true); state.dockOpen = true }) }
-        item { ToolButton(Icons.Outlined.ContentCopy, tr("Duplicate", "Дублировать"), false, { state.duplicate() }) }
-        item { ToolButton(Icons.Outlined.Delete, tr("Delete", "Удалить"), false, { state.deleteSelection() }) }
-        // Styles after Properties, Duplicate and Delete: a whole look in one tap
-        item { ToolButton(Icons.Outlined.Palette, tr("Styles", "Стили"), state.stylesOpen, { state.stylesOpen = true }) }
-        item { ToolButton(Icons.Outlined.SelectAll, tr("Select several", "Выбрать несколько"), state.multiSelect, { state.multiSelect = !state.multiSelect }) }
-        item { ToolButton(Icons.Outlined.IosShare, tr("Export", "Экспорт"), state.dockOpen && state.dockSection == Section.EXPORT, { state.openDock(Section.EXPORT) }) }
-        item {
+        else if (b.id == BAR_MORE) {
             var open by remember { mutableStateOf(false) }
             Box {
                 ToolButton(Icons.Outlined.MoreHoriz, tr("More actions", "Ещё действия"), open, { open = true })
@@ -573,7 +543,8 @@ private fun SelectionActions(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ) { moreMenu { open = false } }
             }
-        }
+        } else ToolButton(b.icon(state), b.label(), b.selected(state), { b.run(state, actions) }, enabled = b.enabled(state))
+      }
     }
 }
 

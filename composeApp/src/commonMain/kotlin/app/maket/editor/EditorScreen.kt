@@ -538,6 +538,7 @@ fun EditorScreen(
                                 moreMenu = { dismiss -> ActionMenu(state, compact = true, onDismiss = dismiss, onInsertImage = ::insertImage) },
                                 // Swipe right on the tools (already at the start) pulls the layers drawer out under the finger
                                 edgeSwipe = if (expanded) null else drawer,
+                                onLayers = { if (expanded) showLayersPanel = !showLayersPanel else scope.launch { drawer.open() } },
                             )
                           }
                         }
@@ -621,6 +622,7 @@ fun EditorScreen(
         settingsCommands = { canvasSettingCommands(settings, onSettingsChange) }
         QuickActionsDialog(state, ::insertImage, { showShortcuts = true }) { state.quickActionsOpen = false }
     }
+    if (state.barSetupOpen) BarSetupSheet(state, settings, onSettingsChange, startWithSelection = state.selection.isNotEmpty() && !expanded) { state.barSetupOpen = false }
     if (state.fileColorsOpen) FileColorsSheet(state) { state.fileColorsOpen = false }
     if (state.renamingMany) {
         RenameDialog(
@@ -889,6 +891,7 @@ private fun EditorOverflowPages(
                         if (v) { state.dockSection = Section.CODE; if (state.selection.isNotEmpty()) state.dockOpen = true }
                     }
                     CheckItem(tr("Tips", "Подсказки"), settings.showHints) { onSettingsChange(settings.copy(showHints = it)) }
+                    MenuRow(Icons.Outlined.Tune, tr("Set up the bottom bar", "Настроить нижнюю панель"), onClick = act { state.barSetupOpen = true })
                 }
             }
         }

@@ -40,6 +40,9 @@ data class AppSettings(
     val protoCoachDone: Boolean = false,
     /** Interface design: false = Material 3 (strict, calm), true = Material 3 Expressive. */
     val expressiveUi: Boolean = true,
+    /** The bottom bar as set up by the user: button ids in order, for the tools and for a selected layer; empty = standard. */
+    val barTools: List<String> = emptyList(),
+    val barActions: List<String> = emptyList(),
 )
 
 object Repository {

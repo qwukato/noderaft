@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -77,6 +78,8 @@ fun SettingsScreen(
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var uiScaleDraft by remember(settings.uiScale) { mutableStateOf(settings.uiScale) }
     var about by remember { mutableStateOf(false) }
+    var barSetup by remember { mutableStateOf(false) }
+    if (barSetup) app.maket.editor.BarSetupSheet(null, settings, onChange) { barSetup = false }
     app.maket.editor.FullScreenPage(about, onBack = { about = false }) { AboutScreen { about = false } }
     if (onBack != null) PlatformBackHandler(true, onBack)
     Scaffold(
@@ -166,6 +169,15 @@ fun SettingsScreen(
                     }
                 }
                 SegmentedGroup(color = MaterialTheme.colorScheme.surfaceBright, title = tr("Editor", "Редактор")) {
+                    item {
+                        SegmentedItem(
+                            tr("Bottom bar", "Нижняя панель"),
+                            supporting = tr("Choose its buttons and their order, add as many as you like", "Выберите кнопки и их порядок, добавьте сколько нужно"),
+                            icon = Icons.Outlined.Tune,
+                            onClick = { barSetup = true },
+                            trailing = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        )
+                    }
                     item {
                         SwitchRowItem(Icons.Outlined.Straighten, tr("Magnet", "Магнит"), tr("Snap to edges, centers, points, 45° angles and square sizes", "Привязка к краям, центрам, точкам, углам 45° и квадрату"), settings.smartGuides) {
                             onChange(settings.copy(smartGuides = it))

@@ -739,6 +739,9 @@ class EditorState(initial: Document) {
         return visit(t[null].orEmpty(), world) ?: page.background.takeIf { it != 0L } ?: if (canvasIsDark) 0xFF1E1E1E else 0xFFF0F0F0
     }
 
+    /** The bottom bar's setup sheet. */
+    var barSetupOpen by mutableStateOf(false)
+
     /** Which of the layer's paints (fills or strokes) shows its gradient handles on the canvas. */
     var gradientIndex by mutableStateOf(-1)
 
@@ -963,7 +966,7 @@ class EditorState(initial: Document) {
 
     /** Turns the selected layer in space by a drag of [dp] (dp): across = turn sideways, up / down = tilt back. Shift: 15° steps. */
     fun orbitBy(from: Offset, dp: Offset, snap: Boolean) {
-        fun s(v: Float) = (if (snap) (v / 15f).roundToInt() * 15f else v.roundToInt().toFloat()).coerceIn(-85f, 85f)
+        fun s(v: Float) = (if (snap) (v / 15f).roundToInt() * 15f else v.roundToInt().toFloat()).let { a -> ((a % 360f) + 540f) % 360f - 180f }
         val tx = s(from.x - dp.y * 0.6f)
         val ty = s(from.y + dp.x * 0.6f)
         updateSelected("t3-orbit") { it.copy(tiltX = tx, tiltY = ty) }
