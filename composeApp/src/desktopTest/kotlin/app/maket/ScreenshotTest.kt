@@ -303,6 +303,39 @@ class ScreenshotTest {
     }
 
     @Test
+    fun cornersPanel() = shot("panel_corners_ru", 412 * 2, 520 * 2, 2f, ru = true) {
+        Themed(expressive = true) {
+            val doc = fitted()
+            val st = remember { EditorState(doc).apply { selection = setOf(idOf("Hero card")); updateSelected { it.copy(cornerRadius = 48f, cornerSmoothing = 0.6f) } } }
+            androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) { app.maket.editor.SectionBody(app.maket.editor.Section.CORNERS, st, compact = false) {} }
+        }
+    }
+
+    @Test
+    fun photoPanel() = shot("panel_photo_ru", 412 * 2, 1300 * 2, 2f, ru = true) {
+        Themed(expressive = true) {
+            val doc = fitted()
+            val st = remember {
+                EditorState(doc).apply {
+                    val b = androidx.compose.ui.graphics.ImageBitmap(64, 64)
+                    androidx.compose.ui.graphics.Canvas(b).drawRect(0f, 0f, 64f, 64f, androidx.compose.ui.graphics.Paint().apply { color = androidx.compose.ui.graphics.Color(0xFF5E9E7E) })
+                    insertImage(app.maket.platform.encodePng(b))
+                }
+            }
+            androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) { app.maket.editor.SectionBody(app.maket.editor.Section.IMAGE, st, compact = false) {} }
+        }
+    }
+
+    @Test
+    fun basicIcons() = shot("library_icons_basic_ru", 412 * 2, 900 * 2, 2f, ru = true) {
+        Themed(expressive = true) {
+            val doc = fitted()
+            val st = remember { EditorState(doc).apply { libraryTab = 2; iconKit = 2 } }
+            app.maket.editor.ComponentsPanel(st, compact = true, onClose = {}, modifier = Modifier.fillMaxSize())
+        }
+    }
+
+    @Test
     fun solidPanel() = shot("panel_3d_ru", 412 * 2, 1300 * 2, 2f, ru = true) {
         Themed {
             val doc = fitted()
