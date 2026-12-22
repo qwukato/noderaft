@@ -61,6 +61,7 @@ import app.maket.model.withSize
 import app.maket.platform.drawBlurredLayer
 import app.maket.platform.drawGlassLayer
 import app.maket.model.bounds
+import app.maket.model.has3d
 import app.maket.model.allEffects
 import kotlin.math.pow
 import kotlin.math.abs
@@ -152,6 +153,8 @@ class ImageCache {
     /** Images decoded so far (a picture that just loaded changes what's behind a glass). */
     var loaded = 0
         private set
+    /** Outlines of the file's 3D layers. */
+    internal val solids = SolidCache()
     private val keyed = HashMap<String, ImageBitmap?>()
 
     /**
@@ -272,6 +275,7 @@ class RenderEnv(
     /** Everything [node] and what is inside it can paint (worked out once per frame). */
     fun subtreePaint(node: Node, tree: Map<String?, List<Node>>): Rect {
         subPaint[node.id]?.let { return it }
+        if (node.has3d() && node.isContainer) return node.solidBounds(subtreeBounds(node.flatFace(), tree).inflate(8f)).inflate(node.effectReach()).also { subPaint[node.id] = it }
         var r = node.paintBounds()
         if (node.type == NodeType.GROUP || (node.type == NodeType.FRAME && !node.clip)) {
             tree[node.id]?.forEach { k ->
@@ -300,6 +304,7 @@ class RenderEnv(
             parts += n
             parts += drawnClip[i]
             parts += drawnFrost.getOrElse(i) { 0f }
+            drawnInside[i]?.forEach { parts += it }
         }
         parts += background
         parts += imageCache.loaded
@@ -307,11 +312,24 @@ class RenderEnv(
         return IdentityKey(parts)
     }
 
-    fun remember(n: Node, frost: Float = 0f) {
+    /** Layers inside a remembered 3D frame or group (it is painted again as one thing). */
+    private val drawnInside = HashMap<Int, List<Node>>()
+
+    fun remember(n: Node, frost: Float = 0f, inside: List<Node> = emptyList()) {
+        if (inside.isNotEmpty()) drawnInside[drawn.size] = inside
         drawn += n
         drawnClip += clip
         drawnFrost += frost
     }
+
+    /**
+     * For what is painted on the face of a 3D layer: a plane of its own. Layers there see (blur, glass) only each other,
+     * and nothing is skipped as off screen by its flat place.
+     */
+    fun forFace(): RenderEnv = RenderEnv(
+        measurer, images, imageCache, hiddenTextId, Color.Transparent, pixelScale, view = null, trackBackdrop = trackBackdrop, scales = scales,
+        cacheBackdrops = false, rawPhotos = rawPhotos,
+    ).also { it.inBackdrop = inBackdrop }
 
     /** Re-paints what was drawn before, as it was clipped, skipping what lies outside [area]. */
     fun DrawScope.paintBehind(history: Int, area: Rect, tree: Map<String?, List<Node>>) {
@@ -726,6 +744,7 @@ object NoiseTiles {
 
 /** World-space box covering a node and everything it paints (children of unclipped frames, groups). */
 fun subtreeBounds(node: Node, tree: Map<String?, List<Node>>): Rect {
+    if (node.has3d()) return node.solidBounds(subtreeBounds(node.flatFace(), tree)).inflate(node.effectReach())
     var r = node.bounds()
     if (node.type == NodeType.GROUP || (node.type == NodeType.FRAME && !node.clip)) {
         tree[node.id]?.forEach { k -> r = r.union(subtreeBounds(k, tree)) }
@@ -740,7 +759,7 @@ fun subtreeBounds(node: Node, tree: Map<String?, List<Node>>): Rect {
 private fun Rect.union(o: Rect) = Rect(min(left, o.left), min(top, o.top), max(right, o.right), max(bottom, o.bottom))
 
 /** Background blur: what is already painted behind the shape, blurred, seen through it. */
-private fun DrawScope.drawBackgroundBlur(node: Node, path: Path, fx: List<app.maket.model.Effect>, tree: Map<String?, List<Node>>, env: RenderEnv) {
+internal fun DrawScope.drawBackgroundBlur(node: Node, path: Path, fx: List<app.maket.model.Effect>, tree: Map<String?, List<Node>>, env: RenderEnv) {
     if (env.inBackdrop) return
     val e = fx.firstOrNull { it.visible && it.type == app.maket.model.EffectType.BACKGROUND_BLUR && it.blur > 0f } ?: return
     val c = node.center()
@@ -803,7 +822,7 @@ internal fun DrawScope.drawProgressiveBlur(node: Node, e: app.maket.model.Effect
 }
 
 /** Liquid Glass (Figma's Glass effect): what is behind, frosted, bent through the rim and lit. Fills and strokes go on top. */
-private fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.model.Effect>, tree: Map<String?, List<Node>>, env: RenderEnv, alpha: Float) {
+internal fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.model.Effect>, tree: Map<String?, List<Node>>, env: RenderEnv, alpha: Float) {
     if (env.inBackdrop) return
     val e = fx.firstOrNull { it.visible && it.type == app.maket.model.EffectType.GLASS } ?: return
     val minHalf = min(node.w, node.h) / 2f
@@ -1052,7 +1071,7 @@ fun DrawScope.drawImageNode(node: Node, env: RenderEnv, alpha: Float) {
     }
 }
 
-private fun app.maket.model.LayerBlend.toBlendMode(): androidx.compose.ui.graphics.BlendMode = when (this) {
+internal fun app.maket.model.LayerBlend.toBlendMode(): androidx.compose.ui.graphics.BlendMode = when (this) {
     app.maket.model.LayerBlend.NORMAL -> androidx.compose.ui.graphics.BlendMode.SrcOver
     app.maket.model.LayerBlend.DARKEN -> androidx.compose.ui.graphics.BlendMode.Darken
     app.maket.model.LayerBlend.MULTIPLY -> androidx.compose.ui.graphics.BlendMode.Multiply
@@ -1107,7 +1126,11 @@ fun Node.paintBounds(): Rect {
     return paintBoundsRaw().also { cachedPaint = it }
 }
 
+/** How far a layer's effects reach beyond it. */
+internal fun Node.effectReach(): Float = allEffects().filter { it.visible }.maxOfOrNull { it.blur * 3f + abs(it.x) + abs(it.y) + abs(it.spread) + 4f } ?: 2f
+
 private fun Node.paintBoundsRaw(): Rect {
+    if (has3d()) return solidBounds(flatFace().paintBounds()).inflate(effectReach())
     val box = if (rotation == 0f) Rect(x, y, x + w, y + h) else {
         val c = center()
         val r = kotlin.math.hypot(w, h) / 2f
@@ -1137,7 +1160,7 @@ private inline fun DrawScope.flipped(x: Boolean, y: Boolean, pivot: Offset, bloc
  * buffer, the tint / light is painted over it with its blend mode, then everything outside the layer's alpha is cut
  * away by drawing the layer once more as a mask (DstIn).
  */
-private fun DrawScope.drawRecoloured(node: Node, area: Rect, looks: List<app.maket.model.Effect>, alpha: Float, body: DrawScope.() -> Unit) {
+internal fun DrawScope.drawRecoloured(node: Node, area: Rect, looks: List<app.maket.model.Effect>, alpha: Float, body: DrawScope.() -> Unit) {
     if (area.width <= 0f || area.height <= 0f) { body(); return }
     drawIntoCanvas { c ->
         c.saveLayer(area, Paint())
@@ -1265,46 +1288,6 @@ private fun DrawScope.drawFilter(e: app.maket.model.Effect, area: Rect, c0: Offs
 }
 
 /**
- * The 3D view of a layer: [M] = move to its centre · perspective · tilt X · tilt Y · push back by z · move back.
- * Built as a full 4 × 4 and handed to the canvas (which keeps the perspective row), so text, photos and whole
- * frames turn in 3D exactly, live.
- */
-private fun matrix3d(node: Node, z: Float): androidx.compose.ui.graphics.Matrix =
-    androidx.compose.ui.graphics.Matrix(node.matrix3dValues(z))
-
-/** Draws [body] in 3D: the thickness first (copies pushed back, shaded), then the face. */
-private fun DrawScope.draw3d(node: Node, area: Rect, body: DrawScope.() -> Unit) {
-    drawIntoCanvas { c ->
-        val d = node.depth.coerceIn(0f, 2000f)
-        if (d > 0f) {
-            // One copy per pixel of depth (up to 120): a solid side, shaded toward the back
-            val steps = d.toInt().coerceIn(1, 120)
-            val shade = node.depthShade.coerceIn(0f, 1f)
-            val side = if (node.depthColor != 0L) node.depthColor.toColor() else null
-            for (i in steps downTo 1) {
-                val z = -d * i / steps
-                val k = 1f - shade * (0.55f + 0.45f * i / steps)
-                val paint = Paint().apply {
-                    colorFilter = if (side != null) androidx.compose.ui.graphics.ColorFilter.tint(
-                        Color(side.red * k, side.green * k, side.blue * k, side.alpha), androidx.compose.ui.graphics.BlendMode.SrcIn,
-                    ) else androidx.compose.ui.graphics.ColorFilter.lighting(Color(k, k, k), Color.Black)
-                }
-                c.save()
-                c.concat(matrix3d(node, z))
-                c.saveLayer(area.inflate(2f), paint)
-                body()
-                c.restore()
-                c.restore()
-            }
-        }
-        c.save()
-        c.concat(matrix3d(node, 0f))
-        body()
-        c.restore()
-    }
-}
-
-/**
  * A stroke that follows the alpha of what [body] draws: the shape is stamped around a circle of the stroke's
  * reach (outside: its width, centre: half), tinted with the stroke colour, then the shape goes on top
  * (inside strokes are drawn over the shape's edge instead).
@@ -1342,6 +1325,12 @@ fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEn
         val open = node.type == NodeType.GROUP || (node.type == NodeType.FRAME && !node.clip)
         if (!(if (open) env.subtreePaint(node, tree) else node.paintBounds()).overlaps(view)) return
     }
+    if (node.has3d()) {
+        drawNode3d(node, tree, env, parentAlpha)
+        // What looks through later layers sees the finished object
+        if (env.trackBackdrop && !env.inBackdrop) env.remember(node, inside = if (node.isContainer) descendants(node.id, tree) else emptyList())
+        return
+    }
     val alpha = (parentAlpha * node.opacity).coerceIn(0f, 1f)
     if (alpha <= 0.001f) return
     val fx = node.allEffects()
@@ -1359,8 +1348,7 @@ fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEn
     val flat: DrawScope.() -> Unit = if (outlines.isEmpty()) recoloured else ({
         drawSilhouetteStrokes(subtreeBounds(node, tree).inflate(outlines.maxOf { it.width } * 2f + 2f), outlines, alpha, recoloured)
     })
-    val painted: DrawScope.() -> Unit = if (node.tiltX == 0f && node.tiltY == 0f && node.depth <= 0f) flat
-    else ({ draw3d(node, subtreeBounds(node, tree), flat) })
+    val painted = flat
     if (node.blend != app.maket.model.LayerBlend.NORMAL) {
         drawIntoCanvas { c ->
             val p = Paint().apply { blendMode = node.blend.toBlendMode() }

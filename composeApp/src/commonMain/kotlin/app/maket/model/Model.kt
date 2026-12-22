@@ -51,10 +51,34 @@ data class Fill(
     val points: Int = 5,
     val inner: Float = 0.5f,
     val roundness: Float = 0f,
+    /** The whole paint's own opacity, 0..1 (gradients and photos; a solid colour has its alpha). */
+    val opacity: Float = 1f,
+    /** Image fill: its colour adjustments, quarter turns clockwise, and the tile's scale. */
+    val adjust: ImageAdjust? = null,
+    val turn: Int = 0,
+    val tile: Float = 1f,
 )
 
+/** A photo's colour adjustments, each -100..100 (0 = untouched; sharpness 0..100, hue in degrees -180..180). */
 @Serializable
-enum class ImageScale { FILL, FIT, STRETCH, CROP }
+data class ImageAdjust(
+    val exposure: Float = 0f,
+    val contrast: Float = 0f,
+    val saturation: Float = 0f,
+    val temperature: Float = 0f,
+    val tint: Float = 0f,
+    val highlights: Float = 0f,
+    val shadows: Float = 0f,
+    val vibrance: Float = 0f,
+    val hue: Float = 0f,
+    val sharpness: Float = 0f,
+) {
+    val isZero: Boolean get() = this == None
+    companion object { val None = ImageAdjust() }
+}
+
+@Serializable
+enum class ImageScale { FILL, FIT, STRETCH, CROP, TILE }
 
 @Serializable
 data class StrokeStyle(
@@ -279,6 +303,8 @@ data class Node(
     val cornerRadii: List<Float> = emptyList(),
     /** Stars: radius of the inner (valley) corners; negative = same as [cornerRadius]. */
     val innerCorner: Float = -1f,
+    /** Corner smoothing 0..1 (Figma): how far a corner's curve eases into its sides; 0.6 = iOS. */
+    val cornerSmoothing: Float = 0f,
     /** Library component this frame was made from (enables Properties → Component). */
     val libKey: String? = null,
     /** Settings of a configurable library component. */
@@ -360,6 +386,10 @@ data class Node(
     val depth: Float = 0f,
     val depthShade: Float = 0.35f,
     val depthColor: Long = 0L,
+    /** 3D: radius of the solid's rounded edges (px), where its light comes from (degrees, 0 = above) and how glossy it is (0..1). */
+    val bevel: Float = 0f,
+    val lightDir: Float = -45f,
+    val gloss: Float = 0f,
     // Image
     val imageId: String? = null,
     val imageScale: ImageScale = ImageScale.FILL,
@@ -373,6 +403,13 @@ data class Node(
     val contrast: Float = 0f,
     val saturation: Float = 0f,
     val temperature: Float = 0f,
+    /** The finer adjustments (tint, highlights, shadows…); the four above keep their own fields. */
+    val adjust: ImageAdjust? = null,
+    /** The picture's own opacity 0..1 (its stroke and effects keep theirs), and its quarter turns clockwise. */
+    val imageOpacity: Float = 1f,
+    val imageTurn: Int = 0,
+    /** TILE mode: the tile's scale. */
+    val imageTile: Float = 1f,
     // Effects
     val shadow: Shadow? = null, // legacy single shadow, see allEffects()
     val effects: List<Effect> = emptyList(),
@@ -401,6 +438,7 @@ data class Node(
     @kotlinx.serialization.Transient internal var cachedLayoutBy: Any? = null
     @kotlinx.serialization.Transient internal var cachedFx: Any? = null
     @kotlinx.serialization.Transient internal var cachedPaint: Any? = null
+    @kotlinx.serialization.Transient internal var cachedFlat: Any? = null
 }
 
 /** Prototype (Play mode) — Figma's interactions. New values go at the end (files store names). */

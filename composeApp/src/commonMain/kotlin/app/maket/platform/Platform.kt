@@ -214,3 +214,6 @@ expect val resizeHorizontalPointer: androidx.compose.ui.input.pointer.PointerIco
 expect fun imageFromArgb(width: Int, height: Int, pixels: IntArray): ImageBitmap?
 
 expect fun readPixelsArgb(bitmap: androidx.compose.ui.graphics.ImageBitmap, out: IntArray, x: Int, y: Int, w: Int, h: Int)
+
+/** Whether the screen canvas can draw a mesh of coloured triangles (Android 10 and later, always on a computer). */
+expect val meshSupported: Boolean

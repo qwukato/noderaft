@@ -301,7 +301,7 @@ private fun LibraryGrid(
         ) {
             // The file's Material colours (its colors.xml): one row of schemes above the components
             if (kit == 0 && query.isBlank()) item(key = "scheme", span = { GridItemSpan(maxLineSpan) }) {
-                FileColorsRow(state, Modifier.padding(top = 4.dp, bottom = 4.dp)) { colorsSheet = true }
+                FileColorsRow(state) { colorsSheet = true }
             }
             grouped.forEach { (cat, list) ->
                 if (category == null) {

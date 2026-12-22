@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
+package app.maket
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
+import app.maket.editor.ImageCache
+import app.maket.editor.RenderEnv
+import app.maket.editor.buildTree
+import app.maket.editor.drawNodes
+import app.maket.model.Effect
+import app.maket.model.EffectType
+import app.maket.model.Fill
+import app.maket.model.FillType
+import app.maket.model.GradientStop
+import app.maket.model.LayerBlend
+import app.maket.model.Node
+import app.maket.model.NodeType
+import app.maket.model.StrokeStyle
+import app.maket.ui.theme.MaketTheme
+import app.maket.ui.theme.ThemeMode
+import org.jetbrains.skia.EncodedImageFormat
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/** 3D solids with everything they have to get along with: rounded edges, text, frames, effects, glass, blend, opacity. */
+class PlaySolidTest {
+    private fun grad(vararg c: Long) = Fill(c[0], type = FillType.LINEAR, angle = 60f, stops = c.mapIndexed { i, v -> GradientStop(i / (c.size - 1f), v) })
+    private val shadow = Effect(EffectType.DROP_SHADOW, color = 0x59000000, y = 24f, blur = 36f)
+
+    private fun Node.turned(tx: Float, ty: Float, d: Float, b: Float = 0f, gloss: Float = 0f) = copy(tiltX = tx, tiltY = ty, camera = 1000f, depth = d, bevel = b, gloss = gloss, depthShade = 0.5f)
+
+    private fun scene(): List<Node> {
+        val out = mutableListOf<Node>()
+        var k = 0
+        fun cell(f: (Float, Float) -> List<Node>) { val x = 40f + (k % 5) * 240f; val y = 40f + (k / 5) * 240f; k++; out += f(x, y) }
+        fun rect(id: String, x: Float, y: Float, w: Float = 150f, h: Float = 110f, r: Float = 0f, fill: Fill = Fill(0xFF6750A4)) = Node(id, NodeType.RECT, id, null, x, y, w, h, cornerRadius = r, fills = listOf(fill))
+        cell { x, y -> listOf(rect("plain", x, y).turned(30f, -35f, 60f)) }
+        cell { x, y -> listOf(rect("round", x, y, r = 24f, fill = grad(0xFF6750A4, 0xFFFF8A65)).turned(30f, -35f, 60f, 14f).copy(effects = listOf(shadow))) }
+        cell { x, y -> listOf(rect("puffy", x, y, 150f, 150f, 48f, Fill(0xFF4F8DFF)).turned(18f, 24f, 70f, 35f, 0.9f).copy(effects = listOf(shadow))) }
+        cell { x, y -> listOf(Node("coin", NodeType.ELLIPSE, "coin", null, x, y, 140f, 140f, fills = listOf(grad(0xFFFFE082, 0xFFFFA000))).turned(10f, 50f, 26f, 5f, 0.7f)) }
+        cell { x, y -> listOf(Node("star", NodeType.STAR, "star", null, x, y, 160f, 160f, sides = 5, innerRatio = 0.5f, cornerRadius = 10f, fills = listOf(Fill(0xFFE8437A))).turned(20f, -30f, 40f, 9f, 0.5f)) }
+        cell { x, y -> listOf(Node("text", NodeType.TEXT, "text", null, x, y + 30f, 170f, 80f, text = "Ag3D", fontSize = 64f, fontWeight = 700, fills = listOf(Fill(0xFF1A73E8))).turned(20f, -30f, 30f, 3f).copy(effects = listOf(shadow))) }
+        cell { x, y ->
+            listOf(
+                Node("frame", NodeType.FRAME, "frame", null, x, y, 150f, 170f, cornerRadius = 20f, fills = listOf(Fill(0xFFFFFFFF)), strokes = listOf(StrokeStyle(0xFF6750A4, 3f, align = 1)), effects = listOf(shadow)).turned(24f, 32f, 18f, 5f),
+                Node("fa", NodeType.RECT, "fa", "frame", x + 14f, y + 14f, 122f, 70f, cornerRadius = 12f, fills = listOf(grad(0xFF7C4DFF, 0xFF18FFFF))),
+                Node("fb", NodeType.TEXT, "fb", "frame", x + 14f, y + 96f, 120f, 40f, text = "Карточка", fontSize = 22f, fills = listOf(Fill(0xFF1D1B20))),
+            )
+        }
+        cell { x, y ->
+            listOf(
+                Node("group", NodeType.GROUP, "group", null, x, y, 150f, 150f).turned(28f, -28f, 36f, 6f),
+                Node("ga", NodeType.ELLIPSE, "ga", "group", x, y, 100f, 100f, fills = listOf(Fill(0xFF386A20))),
+                Node("gb", NodeType.RECT, "gb", "group", x + 60f, y + 60f, 90f, 90f, cornerRadius = 20f, fills = listOf(Fill(0xFFFFB300))),
+            )
+        }
+        cell { x, y -> listOf(rect("glassb", x - 10f, y + 40f, 180f, 60f, 30f, grad(0xFFFF5252, 0xFF448AFF)), rect("glass", x, y, r = 24f, fill = Fill(0x33FFFFFF)).turned(25f, -30f, 24f, 8f).copy(effects = listOf(Effect(EffectType.GLASS, blur = 6f), shadow))) }
+        cell { x, y -> listOf(rect("under", x, y + 30f, 180f, 50f, fill = Fill(0xFF000000)), rect("half", x, y, r = 16f).turned(30f, 30f, 40f, 6f).copy(opacity = 0.5f)) }
+        cell { x, y -> listOf(rect("noise", x, y, r = 20f, fill = Fill(0xFF00BFA5)).turned(25f, 25f, 40f, 8f).copy(effects = listOf(Effect(EffectType.NOISE, color = 0x66000000), Effect(EffectType.INNER_SHADOW, color = 0x99000000, y = 6f, blur = 14f)))) }
+        cell { x, y -> listOf(rect("blur", x, y, r = 20f, fill = Fill(0xFFFF6D00)).turned(25f, -25f, 40f, 8f).copy(effects = listOf(Effect(EffectType.LAYER_BLUR, blur = 8f)))) }
+        cell { x, y -> listOf(rect("tint", x, y, r = 20f, fill = grad(0xFFFF6D00, 0xFFFFEB3B)).turned(25f, -25f, 40f, 8f).copy(effects = listOf(Effect(EffectType.TINT, color = 0xFF00C853, light = 80f)))) }
+        cell { x, y -> listOf(rect("bg", x, y + 20f, 180f, 80f, fill = Fill(0xFFFFEB3B)), rect("mult", x, y, r = 20f, fill = Fill(0xFF00B0FF)).turned(25f, -25f, 40f, 8f).copy(blend = LayerBlend.MULTIPLY)) }
+        cell { x, y -> listOf(rect("sharp", x, y, 160f, 90f).turned(-30f, 20f, 50f).copy(rotation = 20f, depthColor = 0xFFB3261E)) }
+        cell { x, y -> listOf(rect("back", x, y, r = 10f).turned(150f, 20f, 40f, 6f)) }
+        cell { x, y -> listOf(rect("flatturn", x, y, r = 24f, fill = grad(0xFF6750A4, 0xFFD0BCFF)).turned(50f, 0f, 0f).copy(effects = listOf(shadow))) }
+        cell { x, y -> listOf(Node("ring", NodeType.ELLIPSE, "ring", null, x, y, 150f, 150f, arcRatio = 0.6f, fills = listOf(Fill(0xFFD81B60))).turned(35f, -25f, 40f, 10f, 0.8f)) }
+        cell { x, y -> listOf(Node("arc", NodeType.ELLIPSE, "arc", null, x, y, 150f, 150f, arcRatio = 0.5f, arcStart = 20f, arcSweep = 240f, fills = listOf(Fill(0xFF3949AB))).turned(35f, 25f, 30f, 6f)) }
+        cell { x, y -> listOf(rect("iso", x, y, 120f, 120f, 12f, Fill(0xFF7CB342)).copy(tiltX = 35f, tiltY = -45f, camera = 0f, depth = 80f, bevel = 10f, depthShade = 0.6f)) }
+        return out
+    }
+
+    @Test
+    fun solidsLook() {
+        val dir = File("build/screenshots").apply { mkdirs() }
+        val nodes = scene()
+        val scene = ImageComposeScene(1240, 1000, Density(1f)) {
+            MaketTheme(mode = ThemeMode.LIGHT) {
+                val m = rememberTextMeasurer(cacheSize = 64)
+                val cache = ImageCache()
+                Canvas(Modifier.fillMaxSize()) {
+                    drawRect(Color(0xFFECE6F0))
+                    val tree = buildTree(nodes)
+                    drawNodes(tree[null].orEmpty(), tree, RenderEnv(m, emptyMap(), cache, pixelScale = 1f, background = Color(0xFFECE6F0)))
+                }
+            }
+        }
+        try {
+            var t = 0L
+            repeat(3) { scene.render(t).close(); t += 16_000_000L }
+            val began = System.nanoTime()
+            repeat(20) { scene.render(t).close(); t += 16_000_000L }
+            File(dir, "solid_report.txt").writeText("20 solids, one frame: ${(System.nanoTime() - began) / 20 / 1_000_000f} ms\n")
+            val img = scene.render(t)
+            File(dir, "solids.png").writeBytes(img.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            // Something is drawn in every cell
+            val bmp = org.jetbrains.skia.Bitmap.makeFromImage(img)
+            for (i in 0 until 20) {
+                var other = 0
+                for (dx in 0 until 160 step 8) for (dy in 0 until 160 step 8) if (bmp.getColor(40 + (i % 5) * 240 + dx, 40 + (i / 5) * 240 + dy) != 0xFFECE6F0.toInt()) other++
+                assertTrue(other > 40, "cell $i is empty")
+            }
+        } finally { scene.close() }
+    }
+}

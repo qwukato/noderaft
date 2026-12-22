@@ -288,6 +288,11 @@ class ScreenshotTest {
     }
 
     @Test
+    fun overflowMenu() = shot("menu_e_ru", 412 * 2, 900 * 2, 2f, ru = true, actions = {
+        it.sendPointerEvent(PointerEventType.Press, Offset(744f, 80f)); it.sendPointerEvent(PointerEventType.Release, Offset(744f, 80f))
+    }) { Themed(expressive = true) { EditorScreen(fitted(), AppSettings(showHints = false), {}, {}, {}) } }
+
+    @Test
     fun turnedIn3d() = shot("editor_3d", 412 * 2, 900 * 2, 2f) {
         Themed {
             val doc = fitted()

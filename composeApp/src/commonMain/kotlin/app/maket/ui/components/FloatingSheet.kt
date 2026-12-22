@@ -162,6 +162,9 @@ fun rememberMorphSheetState(onClosed: () -> Unit): MorphSheetState {
     return remember { MorphSheetState(scope, onClosed) }
 }
 
+/** Lets sheet content pull its sheet up to full height (say, when a section opens below the fold). */
+val LocalSheetExpand = staticCompositionLocalOf<() -> Unit> { {} }
+
 /** Lets sheet content close its sheet with the exit animation. */
 val LocalSheetClose = staticCompositionLocalOf<() -> Unit> { {} }
 
@@ -215,7 +218,7 @@ fun MorphSheetSurface(
         ) {
             SheetHandle(drag)
             val scope = this
-            CompositionLocalProvider(LocalSheetClose provides { state.close() }, LocalSheetDragArea provides Modifier) {
+            CompositionLocalProvider(LocalSheetClose provides { state.close() }, LocalSheetExpand provides { state.expand() }, LocalSheetDragArea provides Modifier) {
                 content(scope, drag)
             }
         }

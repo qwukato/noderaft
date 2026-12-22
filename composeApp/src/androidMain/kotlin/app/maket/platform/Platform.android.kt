@@ -818,3 +818,5 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlass33(
     }
     return ok
 }
+
+actual val meshSupported: Boolean = Build.VERSION.SDK_INT >= 29

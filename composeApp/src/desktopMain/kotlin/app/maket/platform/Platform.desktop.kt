@@ -730,3 +730,5 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
     lens.close(); behind.close(); maskShader?.close(); picture.close(); b.close()
     return true
 }
+
+actual val meshSupported: Boolean = true

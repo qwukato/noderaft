@@ -5,6 +5,7 @@ package app.maket.editor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Refresh
@@ -47,6 +48,13 @@ import androidx.compose.ui.Alignment
 import app.maket.model.Node
 import app.maket.model.descendantIds
 import app.maket.ui.tr
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cbrt
@@ -257,6 +265,14 @@ fun EditorState.saveSchemeSeed(seed: Long) {
     document = document.copy(schemeSeeds = document.schemeSeeds + seed, updatedAt = app.maket.platform.nowMillis())
 }
 
+/** Forgets one of the file's own colours. If it was in use, new components go back to the app's colours. */
+fun EditorState.removeSchemeSeed(seed: Long) {
+    checkpoint()
+    document = document.copy(schemeSeeds = document.schemeSeeds - seed, updatedAt = app.maket.platform.nowMillis())
+    if (document.colorScheme == SCHEME_CUSTOM && document.colorSeed == seed) setColorScheme("", record = false)
+    app.maket.ui.Haptics.play(app.maket.ui.Haptic.CLICK)
+}
+
 /** The current scheme's title. */
 fun schemeTitle(key: String, seed: Long): String = when (key) {
     "" -> tr("Like the app", "Как в приложении")
@@ -282,18 +298,19 @@ fun FileColorsRow(state: EditorState, modifier: Modifier = Modifier, onOpen: () 
     val colors = MaterialTheme.colorScheme
     val doc = state.document
     Row(
-        modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHigh)
-            .clickable { app.maket.ui.Haptics.play(app.maket.ui.Haptic.CLICK); onOpen() }.padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier.fillMaxWidth().height(44.dp).clip(if (app.maket.ui.theme.isExpressive) CircleShape else MaterialTheme.shapes.medium).background(colors.surfaceContainerHigh)
+            .clickable { app.maket.ui.Haptics.play(app.maket.ui.Haptic.CLICK); onOpen() }.padding(start = 14.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Dots(DesignColors.roles, DesignColors.darkRoles, 16)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(tr("Colours for new components", "Цвета новых компонентов"), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
-            Text(schemeTitle(doc.colorScheme, doc.colorSeed) + if (doc.roleValues.isNotEmpty()) " · colors.xml" else "",
-                style = MaterialTheme.typography.bodyLarge, color = colors.onSurface, maxLines = 1)
-        }
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
+        Dots(DesignColors.roles, DesignColors.darkRoles, 18)
+        Spacer(Modifier.width(10.dp))
+        Text(tr("Colours", "Цвета"), style = MaterialTheme.typography.labelLarge, color = colors.onSurface, maxLines = 1, softWrap = false)
+        Spacer(Modifier.width(8.dp))
+        app.maket.ui.components.FitText(
+            schemeTitle(doc.colorScheme, doc.colorSeed) + if (doc.roleValues.isNotEmpty()) " · colors.xml" else "",
+            MaterialTheme.typography.bodyMedium, colors.onSurfaceVariant, Modifier.weight(1f),
+        )
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
     }
 }
 
@@ -330,7 +347,7 @@ private fun roleTitle(name: String): String = when (name) {
 private val RoleGroups: List<Pair<() -> String, List<String>>> = listOf(
     { tr("Accents", "Акценты") } to listOf("colorPrimary", "colorOnPrimary", "colorPrimaryContainer", "colorOnPrimaryContainer",
         "colorSecondary", "colorSecondaryContainer", "colorOnSecondaryContainer", "colorTertiary", "colorTertiaryContainer", "colorOnTertiaryContainer"),
-    { tr("Surfaces and text", "Фон, поверхности и текст") } to listOf("colorSurface", "colorSurfaceContainerLow", "colorSurfaceContainer",
+    { tr("Surfaces", "Фон и текст") } to listOf("colorSurface", "colorSurfaceContainerLow", "colorSurfaceContainer",
         "colorSurfaceContainerHigh", "colorSurfaceContainerHighest", "colorOnSurface", "colorOnSurfaceVariant", "colorOutline", "colorOutlineVariant"),
     { tr("Other", "Прочее") } to listOf("colorSurfaceInverse", "colorOnSurfaceInverse", "colorPrimaryInverse", "colorError", "colorErrorContainer"),
 )
@@ -341,12 +358,9 @@ private fun SchemePreview(m: Map<Long, Long>, dark: Boolean, modifier: Modifier 
     fun c(k: Long) = Color(((if (dark) m[k] ?: M3Dark[k] ?: k else m[k] ?: k)).toInt())
     Column(
         modifier.clip(MaterialTheme.shapes.large).background(c(M3.surface)).border(1.dp, c(M3.outlineVariant), MaterialTheme.shapes.large).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(if (dark) tr("Dark", "Тёмная") else tr("Light", "Светлая"), style = MaterialTheme.typography.labelMedium, color = c(M3.onSurfaceVariant), maxLines = 1)
-        Box(Modifier.fillMaxWidth().height(28.dp).clip(MaterialTheme.shapes.small).background(c(M3.surfaceContainer)), contentAlignment = Alignment.CenterStart) {
-            Box(Modifier.padding(start = 8.dp).size(width = 44.dp, height = 6.dp).clip(CircleShape).background(c(M3.onSurface)))
-        }
+        Text(if (dark) tr("Dark", "Тёмная") else tr("Light", "Светлая"), style = MaterialTheme.typography.labelLarge, color = c(M3.onSurface), maxLines = 1)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(width = 40.dp, height = 22.dp).clip(CircleShape).background(c(M3.primary)), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(width = 18.dp, height = 4.dp).clip(CircleShape).background(c(M3.onPrimary)))
@@ -357,32 +371,39 @@ private fun SchemePreview(m: Map<Long, Long>, dark: Boolean, modifier: Modifier 
     }
 }
 
-/** The swatch of a source: three quarters of its main colours in a circle, the selected one ringed with a tick. */
+/**
+ * The swatch of a source: its main colours in a circle, the selected one ringed with a tick. One of the file's own
+ * colours has a small cross that removes it.
+ */
 @Composable
-private fun SourceSwatch(label: String, maps: Pair<Map<Long, Long>, Map<Long, Long>>, selected: Boolean, onClick: () -> Unit) {
+private fun SourceSwatch(label: String, maps: Pair<Map<Long, Long>, Map<Long, Long>>, selected: Boolean, onRemove: (() -> Unit)? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val l = maps.first
-    Column(
-        Modifier.width(76.dp).clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            Modifier.size(52.dp).border(if (selected) 3.dp else 0.dp, if (selected) colors.primary else Color.Transparent, CircleShape).padding(5.dp).clip(CircleShape),
-        ) {
-            Column(Modifier.matchParentSize()) {
-                Box(Modifier.fillMaxWidth().weight(1f).background(Color((l[M3.primary] ?: M3.primary).toInt())))
-                Row(Modifier.fillMaxWidth().weight(1f)) {
-                    Box(Modifier.weight(1f).fillMaxHeight().background(Color((l[M3.secondaryContainer] ?: M3.secondaryContainer).toInt())))
-                    Box(Modifier.weight(1f).fillMaxHeight().background(Color((l[M3.tertiaryContainer] ?: M3.tertiaryContainer).toInt())))
+    val ring by androidx.compose.animation.core.animateDpAsState(if (selected) 3.dp else 0.dp, app.maket.ui.Motion.fastSpatial(), label = "ring")
+    Box(Modifier.size(52.dp)) {
+        app.maket.ui.components.Tip(label) {
+            Box(
+                Modifier.size(52.dp).clip(CircleShape).clickable(onClick = onClick)
+                    .border(ring.coerceAtLeast(0.dp), if (selected) colors.primary else Color.Transparent, CircleShape).padding(6.dp).clip(CircleShape)
+                    .semantics { contentDescription = label },
+            ) {
+                Column(Modifier.matchParentSize()) {
+                    Box(Modifier.fillMaxWidth().weight(1f).background(Color((l[M3.primary] ?: M3.primary).toInt())))
+                    Row(Modifier.fillMaxWidth().weight(1f)) {
+                        Box(Modifier.weight(1f).fillMaxHeight().background(Color((l[M3.secondaryContainer] ?: M3.secondaryContainer).toInt())))
+                        Box(Modifier.weight(1f).fillMaxHeight().background(Color((l[M3.tertiaryContainer] ?: M3.tertiaryContainer).toInt())))
+                    }
+                }
+                if (selected) Box(Modifier.align(Alignment.Center).size(20.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Check, null, Modifier.size(14.dp), tint = colors.onPrimary)
                 }
             }
-            if (selected) Box(Modifier.align(Alignment.Center).size(22.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = colors.onPrimary)
+        }
+        if (onRemove != null) Box(Modifier.align(Alignment.TopEnd).size(24.dp).clip(CircleShape).clickable(onClick = onRemove), contentAlignment = Alignment.TopEnd) {
+            Box(Modifier.size(18.dp).clip(CircleShape).background(colors.inverseSurface), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Close, tr("Remove the colour", "Удалить цвет"), Modifier.size(12.dp), tint = colors.inverseOnSurface)
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = if (selected) colors.primary else colors.onSurfaceVariant,
-            maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -398,99 +419,159 @@ fun FileColorsSheet(state: EditorState, onDismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val doc = state.document
     var pickSeed by remember { mutableStateOf(false) }
+    // One of the file's own colours being edited: the new one takes its place
+    var replacing by remember { mutableStateOf<Long?>(null) }
+    var group by remember { mutableStateOf(0) }
     var editRole by remember { mutableStateOf<Pair<RoleDef, Boolean>?>(null) }
     var fine by remember { mutableStateOf(doc.roleValues.isNotEmpty()) }
-    ColorPickerFor(state, if (pickSeed) ColorTarget.SchemeSeed else null, compact = true) { pickSeed = false }
-    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow) {
-        Text(tr("File colours", "Цвета файла"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 24.dp))
-        Text(tr("New components take these colours.", "Эти цвета берут новые компоненты."),
-            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp))
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+    ColorPickerFor(state, if (pickSeed) ColorTarget.SchemeSeed else null, compact = true) {
+        pickSeed = false
+        val old = replacing
+        if (old != null && state.document.colorScheme == SCHEME_CUSTOM && state.document.colorSeed != old) state.document = state.document.copy(schemeSeeds = state.document.schemeSeeds - old)
+        replacing = null
+    }
+    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow, halfFraction = 0.62f) {
+        val expandSheet = app.maket.ui.components.LocalSheetExpand.current
+        val scroll = rememberScrollState()
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        // Where the fine-tuning card starts: opening it brings it to the top
+        var fineTop by remember { mutableStateOf(0) }
+        Text(tr("File colours", "Цвета файла"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
+        Text(tr("New components take these colours", "Их берут новые компоненты"),
+            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp))
+        Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
             // 1. What it looks like, light and dark side by side
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SchemePreview(DesignColors.roles, false, Modifier.weight(1f))
                 SchemePreview(DesignColors.darkRoles, true, Modifier.weight(1f))
             }
-            // Apply, right under the preview: never automatic, so nothing already made changes by surprise
-            Text(tr("Recolour what's already added", "Перекрасить уже добавленное"), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.OutlinedButton(onClick = { state.applyFileColors(true) }, enabled = state.selection.isNotEmpty(), modifier = Modifier.weight(1f)) {
-                    Text(tr("Selection", "Выделенное"), maxLines = 1)
-                }
-                androidx.compose.material3.Button(onClick = { state.applyFileColors(false) }, modifier = Modifier.weight(1f)) {
-                    Text(tr("Whole file", "Весь файл"), maxLines = 1)
+            // 2. The base: the ready-made sources by name, then plain colours (the name of the chosen one is in the heading)
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp)) {
+                Text(tr("Base", "Основа"), style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+                Spacer(Modifier.width(8.dp))
+                Text(schemeTitle(doc.colorScheme, doc.colorSeed), style = MaterialTheme.typography.titleSmall, color = colors.primary, maxLines = 1)
+            }
+            val named = listOf("", SCHEME_BASELINE, SCHEME_MONET)
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                named.forEach { key ->
+                    val maps = remember(key, doc.colorSeed, DesignColors.roles) { DesignColors.mapsFor(key, doc.colorSeed) }
+                    TonalChip(doc.colorScheme == key, { if (doc.colorScheme != key) state.setColorScheme(key) },
+                        label = { Text(schemeTitle(key, 0L), maxLines = 1, softWrap = false) },
+                        leadingIcon = { Dots(maps.first, maps.second, 16) })
                 }
             }
-            // 2. The base
-            Text(tr("Base", "Основа"), style = MaterialTheme.typography.titleSmall, color = colors.primary, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp))
-            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                @Composable
-                fun src(key: String, label: String, seed: Long, selected: Boolean) {
-                    val maps = remember(key, seed, DesignColors.roles) { DesignColors.mapsFor(key, seed) }
-                    SourceSwatch(label, maps, selected) { if (!selected) state.setColorScheme(key, seed) }
-                }
-                src("", tr("Like the app", "Как в приложении"), doc.colorSeed, doc.colorScheme == "")
-                SchemePresets.forEach { p -> src(p.key, p.title(), p.seed, doc.colorScheme == p.key) }
-                doc.schemeSeeds.forEach { sd -> src(SCHEME_CUSTOM, schemeTitle(SCHEME_CUSTOM, sd), sd, doc.colorScheme == SCHEME_CUSTOM && doc.colorSeed == sd) }
-                Column(
-                    Modifier.width(76.dp).clip(MaterialTheme.shapes.medium).clickable { pickSeed = true }.padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(Modifier.size(52.dp).padding(5.dp).clip(CircleShape).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Add, null, tint = colors.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(tr("Own colour", "Свой цвет"), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 2,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                }
-            }
-            // 3. Fine-tuning, like res/values/colors.xml and values-night/colors.xml — folded away until wanted
-            Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp).clickable { fine = !fine }.padding(horizontal = 24.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(tr("Fine-tune roles", "Тонкая настройка ролей"), style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
-                    Text(
-                        if (doc.roleValues.isEmpty()) tr("colors.xml · values-night — all from the base", "colors.xml и values-night — всё из основы")
-                        else tr("Changed: ${doc.roleValues.size}", "Изменено: ${doc.roleValues.size}"),
-                        style = MaterialTheme.typography.bodySmall, color = if (doc.roleValues.isEmpty()) colors.onSurfaceVariant else colors.primary, maxLines = 1,
-                    )
-                }
-                Icon(if (fine) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = colors.onSurfaceVariant)
-            }
-            androidx.compose.animation.AnimatedVisibility(fine) {
-                Column {
-                    // Column heads: two swatches per role — light (values) and dark (values-night)
-                    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Spacer(Modifier.weight(1f))
-                        Text(tr("Light", "Светлая"), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.width(48.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        Spacer(Modifier.width(8.dp))
-                        Text(tr("Dark", "Тёмная"), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.width(48.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                @Composable
+                fun src(key: String, label: String, seed: Long, selected: Boolean, own: Boolean = false) {
+                    val maps = remember(key, seed, DesignColors.roles) { DesignColors.mapsFor(key, seed) }
+                    SourceSwatch(label, maps, selected, onRemove = if (own) ({ state.removeSchemeSeed(seed) }) else null) {
+                        // A second tap on your own colour edits it
+                        if (!selected) state.setColorScheme(key, seed) else if (own) { replacing = seed; pickSeed = true }
                     }
-                    val l = DesignColors.roles
-                    val d = DesignColors.darkRoles
-                    RoleGroups.forEach { (title, names) ->
-                        Text(title(), style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp))
-                        names.mapNotNull { n -> RoleDefs.firstOrNull { it.name == n } }.forEach { r ->
+                }
+                SchemePresets.filter { it.key !in named }.forEach { p -> src(p.key, p.title(), p.seed, doc.colorScheme == p.key) }
+                doc.schemeSeeds.forEach { sd ->
+                    androidx.compose.runtime.key(sd) { src(SCHEME_CUSTOM, schemeTitle(SCHEME_CUSTOM, sd), sd, doc.colorScheme == SCHEME_CUSTOM && doc.colorSeed == sd, own = true) }
+                }
+                app.maket.ui.components.Tip(tr("Own colour", "Свой цвет")) {
+                    Box(
+                        Modifier.size(52.dp).padding(6.dp).clip(CircleShape).background(colors.surfaceContainerHighest).clickable { replacing = null; pickSeed = true },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Outlined.Add, tr("Own colour", "Свой цвет"), Modifier.size(22.dp), tint = colors.onSurfaceVariant) }
+                }
+            }
+            // 3. Apply: never automatic, so nothing already made changes by surprise
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp).clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHigh)
+                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(tr("Recolour what's there", "Перекрасить готовое"), style = MaterialTheme.typography.titleSmall, color = colors.onSurface, modifier = Modifier.weight(1f))
+                val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)
+                androidx.compose.material3.FilledTonalButton(onClick = { state.applyFileColors(true) }, enabled = state.selection.isNotEmpty(), contentPadding = pad, modifier = Modifier.height(40.dp)) {
+                    Text(tr("Selection", "Выбранное"), maxLines = 1, softWrap = false)
+                }
+                androidx.compose.material3.Button(onClick = { state.applyFileColors(false) }, contentPadding = pad, modifier = Modifier.height(40.dp)) {
+                    Text(tr("All", "Всё"), maxLines = 1, softWrap = false)
+                }
+            }
+            // 4. Fine-tuning, like res/values/colors.xml and values-night/colors.xml — folded away until wanted
+            Column(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
+                    .onGloballyPositioned { fineTop = it.positionInParent().y.toInt() }
+                    .clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHigh),
+            ) {
+                val turn by androidx.compose.animation.core.animateFloatAsState(if (fine) 180f else 0f, app.maket.ui.Motion.fastSpatial(), label = "fine")
+                Row(
+                    Modifier.fillMaxWidth().clickable {
+                        fine = !fine
+                        app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK)
+                        if (fine) {
+                            // The list opens below the fold of a half-high sheet: pull the sheet up and bring the card to the top
+                            expandSheet()
+                            scope.launch {
+                                kotlinx.coroutines.delay(60)
+                                // The page grows while the card unfolds: follow it to the card's top
+                                val end = androidx.compose.runtime.withFrameMillis { it } + 420
+                                while (androidx.compose.runtime.withFrameMillis { it } < end) scroll.scrollBy((minOf(fineTop, scroll.maxValue) - scroll.value) * 0.22f)
+                            }
+                        }
+                    }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Fine-tune roles", "Тонкая настройка ролей"), style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+                        Text(
+                            if (doc.roleValues.isEmpty()) "colors.xml · values-night" else tr("Changed: ${doc.roleValues.size}", "Изменено: ${doc.roleValues.size}"),
+                            style = MaterialTheme.typography.bodySmall, color = if (doc.roleValues.isEmpty()) colors.onSurfaceVariant else colors.primary, maxLines = 1,
+                        )
+                    }
+                    if (doc.roleValues.isNotEmpty()) app.maket.ui.components.Tip(tr("Reset all to the base", "Сбросить всё к основе")) {
+                        androidx.compose.material3.IconButton(onClick = {
+                            state.checkpoint(); state.document = state.document.copy(roleValues = emptyMap()); state.useFileColors()
+                            app.maket.ui.Haptics.play(app.maket.ui.Haptic.CLICK)
+                        }) { Icon(Icons.Outlined.Refresh, tr("Reset all to the base", "Сбросить всё к основе"), Modifier.size(20.dp)) }
+                    }
+                    Icon(Icons.Outlined.ExpandMore, if (fine) tr("Fold", "Свернуть") else tr("Unfold", "Развернуть"), Modifier.graphicsLayer { rotationZ = turn }, tint = colors.onSurfaceVariant)
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    fine,
+                    // Unfolds downward from its header, no bounce: nothing above it moves
+                    enter = androidx.compose.animation.expandVertically(app.maket.ui.Motion.intSizeSmooth, expandFrom = Alignment.Top) + androidx.compose.animation.fadeIn(app.maket.ui.Motion.effects()),
+                    exit = androidx.compose.animation.shrinkVertically(app.maket.ui.Motion.intSizeSmooth, shrinkTowards = Alignment.Top) + androidx.compose.animation.fadeOut(app.maket.ui.Motion.fastEffects()),
+                ) {
+                    Column(Modifier.padding(bottom = 12.dp)) {
+                        // One group at a time, so the list stays short
+                        app.maket.ui.components.ConnectedToggle(RoleGroups.map { it.first() }, group, { group = it }, Modifier.padding(horizontal = 12.dp), height = 40.dp)
+                        // Column heads: two swatches per role — light (values) and dark (values-night)
+                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(Modifier.weight(1f))
+                            Text(tr("Light", "Светлая"), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.width(52.dp), maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Spacer(Modifier.width(8.dp))
+                            Text(tr("Dark", "Тёмная"), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.width(52.dp), maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                        val l = DesignColors.roles
+                        val d = DesignColors.darkRoles
+                        RoleGroups[group].second.mapNotNull { n -> RoleDefs.firstOrNull { it.name == n } }.forEach { r ->
                             val vL = doc.roleValues[r.name]
                             val vD = doc.roleValues[r.name + ".night"]
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(roleTitle(r.name), style = MaterialTheme.typography.bodyMedium, color = colors.onSurface, maxLines = 1)
-                                    Text(r.name, style = MaterialTheme.typography.labelSmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
-                                        color = colors.onSurfaceVariant, maxLines = 1)
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(roleTitle(r.name), style = MaterialTheme.typography.bodyMedium, color = colors.onSurface, maxLines = 2)
+                                    app.maket.ui.components.FitText(r.name, MaterialTheme.typography.labelSmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), colors.onSurfaceVariant)
                                 }
                                 @Composable
                                 fun sw(c: Long, custom: Boolean, night: Boolean) {
                                     Box(
-                                        Modifier.size(width = 48.dp, height = 36.dp).clip(MaterialTheme.shapes.small).background(Color(c.toInt()))
+                                        Modifier.size(width = 52.dp, height = 36.dp).clip(MaterialTheme.shapes.small).background(Color(c.toInt()))
                                             .border(if (custom) 2.dp else 1.dp, if (custom) colors.primary else colors.outlineVariant, MaterialTheme.shapes.small)
                                             .clickable { editRole = r to night },
                                         contentAlignment = Alignment.TopEnd,
                                     ) {
-                                        if (custom) Box(Modifier.padding(3.dp).size(8.dp).clip(CircleShape).background(colors.primary).border(1.dp, colors.onPrimary, CircleShape))
+                                        if (custom) Box(Modifier.padding(4.dp).size(8.dp).clip(CircleShape).background(colors.primary).border(1.dp, colors.onPrimary, CircleShape))
                                     }
                                 }
                                 sw(l[r.base] ?: r.base, vL != null, false)
@@ -499,15 +580,8 @@ fun FileColorsSheet(state: EditorState, onDismiss: () -> Unit) {
                             }
                         }
                     }
-                    if (doc.roleValues.isNotEmpty()) {
-                        androidx.compose.material3.TextButton(
-                            onClick = { state.checkpoint(); state.document = state.document.copy(roleValues = emptyMap()); state.useFileColors() },
-                            modifier = Modifier.padding(start = 12.dp, top = 4.dp),
-                        ) { Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Reset all to the base", "Сбросить всё к основе")) }
-                    }
                 }
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
     editRole?.let { (r, night) -> RoleValueDialog(state, r, night) { editRole = null } }
