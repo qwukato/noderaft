@@ -89,17 +89,20 @@ kotlin {
             implementation(compose.material3)
             implementation(compose.materialIconsExtended)
             // RoundedPolygon: the geometry behind the Material 3 Expressive shapes (Google's own definitions)
-            implementation("androidx.graphics:graphics-shapes:1.1.0")
+            // (1.1.0 for iPhone needs a newer Kotlin; the polygons themselves are the same in 1.0.1)
+            implementation("androidx.graphics:graphics-shapes:1.0.1")
             implementation("androidx.collection:collection:1.5.0")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
         }
         androidMain.dependencies {
+            implementation("androidx.graphics:graphics-shapes:1.1.0")
             implementation("androidx.activity:activity-compose:1.10.1")
             implementation("androidx.core:core-ktx:1.16.0")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
         }
         desktopMain.dependencies {
+            implementation("androidx.graphics:graphics-shapes:1.1.0")
             implementation(compose.desktop.currentOs)
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
             // Native window styling on Windows (title bar colours)

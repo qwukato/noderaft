@@ -10,7 +10,8 @@ sudo apt-get install -yq ./out/noderaft-*.deb || bad "the .deb doesn't install"
 command -v noderaft || bad "no command"
 export HOME_WAS=$HOME; export HOME=$(mktemp -d); export XDG_DATA_HOME="$HOME/.local/share"
 printf '{"nodes"' > "$HOME/a.noderaft"
-[ "$(xdg-mime query filetype "$HOME/a.noderaft" 2>/dev/null)" = application/x-noderaft ] && say "file type known" || bad "file type unknown: $(xdg-mime query filetype "$HOME/a.noderaft")"
+KIND=$(gio info -a standard::content-type "$HOME/a.noderaft" | grep -o "application/x-noderaft")
+[ "$KIND" = application/x-noderaft ] && say "file type known" || bad "file type unknown: $(gio info -a standard::content-type "$HOME/a.noderaft")"
 xdg-mime query default application/x-noderaft
 Xvfb :77 -screen 0 1600x1000x24 >/dev/null 2>&1 &
 export DISPLAY=:77; sleep 2; openbox >/dev/null 2>&1 & sleep 1

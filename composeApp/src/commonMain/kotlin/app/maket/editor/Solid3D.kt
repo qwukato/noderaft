@@ -900,6 +900,20 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         }
         val open = BooleanArray(w * h)
         for (yy in 1 until h - 1) for (xx in 1 until w - 1) if (!covered[yy * w + xx] && f.node(xx, yy) > f.cell * 0.2f) for (dy in -1..1) for (dx in -1..1) open[(yy + dy) * w + xx + dx] = true
+        // A bad piece may be smaller than the grid's step and lie between its points: the grid goes under it as well
+        for (q in 0 until parts.size) if (parts.a[q] == 0 && spare.a[q] == 1) {
+            val a = at.a[quad.a[q * 4]]; val b = at.a[quad.a[q * 4 + 1]]; val c = at.a[quad.a[q * 4 + 2]]; val d = at.a[quad.a[q * 4 + 3]]
+            val along = max(hypot(vx.a[b] - vx.a[a], vy.a[b] - vy.a[a]), hypot(vx.a[c] - vx.a[d], vy.a[c] - vy.a[d]))
+            val across = max(hypot(vx.a[d] - vx.a[a], vy.a[d] - vy.a[a]), hypot(vx.a[c] - vx.a[b], vy.a[c] - vy.a[b]))
+            val ku = ceil(along / f.cell * 1.5f).toInt().coerceIn(1, 200); val kt = ceil(across / f.cell * 1.5f).toInt().coerceIn(1, 200)
+            for (i in 0..ku) for (j in 0..kt) {
+                val u = i / ku.toFloat(); val t = j / kt.toFloat()
+                val x = (vx.a[a] * (1f - u) + vx.a[b] * u) * (1f - t) + (vx.a[d] * (1f - u) + vx.a[c] * u) * t
+                val y = (vy.a[a] * (1f - u) + vy.a[b] * u) * (1f - t) + (vy.a[d] * (1f - u) + vy.a[c] * u) * t
+                val xx = ((x - f.left) / f.cell).toInt().coerceIn(0, w - 2); val yy = ((y - f.top) / f.cell).toInt().coerceIn(0, h - 2)
+                open[yy * w + xx] = true; open[yy * w + xx + 1] = true; open[(yy + 1) * w + xx] = true; open[(yy + 1) * w + xx + 1] = true
+            }
+        }
         val front = IntArray(w * h) { -1 }; val rear = IntArray(w * h) { -1 }
         fun node(xx: Int, yy: Int) {
             val q = yy * w + xx
