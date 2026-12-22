@@ -475,6 +475,8 @@ class EditorState(initial: Document) {
         document = prev
         // The next change starts a step of its own (never merged into the one just undone)
         coalesceKey = null
+        // Corner points belong to the step just undone or redone
+        distort = null
         fixState()
         updateFlags()
     }
@@ -486,6 +488,8 @@ class EditorState(initial: Document) {
         undoStack.addLast(document)
         document = next
         coalesceKey = null
+        // Corner points belong to the step just undone or redone
+        distort = null
         fixState()
         updateFlags()
     }
