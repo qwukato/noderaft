@@ -387,33 +387,8 @@ fun EditorScreen(
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     EditorCanvas(state, Modifier.fillMaxSize(), onCanvasFocus = onCanvasFocus, contextMenu = menu)
-                    // Eyedropper: a transparent layer over the canvas takes the next tap
-                    state.eyedropper?.let { pick ->
-                        Box(
-                            Modifier.fillMaxSize().pointerInput(pick) {
-                                detectTapGestures { p ->
-                                    val c = state.colorAt(state.toWorld(p))
-                                    Haptics.play(Haptic.CONFIRM)
-                                    state.eyedropper = null
-                                    pick(c)
-                                }
-                            }
-                        )
-                        Surface(
-                            shape = app.maket.ui.theme.rounded(24.dp, 4.dp),
-                            color = MaterialTheme.colorScheme.inverseSurface,
-                            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                            shadowElevation = 3.dp,
-                            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 120.dp),
-                        ) {
-                            Row(Modifier.padding(start = 14.dp, end = 4.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Colorize, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Text(tr("Tap a colour on the canvas", "Нажмите на цвет на холсте"), style = MaterialTheme.typography.bodyMedium)
-                                app.maket.ui.components.Tip(tr("Cancel", "Отмена")) { androidx.compose.material3.IconButton(onClick = { state.eyedropper = null }) { Icon(Icons.Outlined.Close, tr("Cancel", "Отмена"), Modifier.size(18.dp)) } }
-                            }
-                        }
-                    }
+                    // Eyedropper: a loupe over the canvas; lifting the finger takes the colour
+                    state.eyedropper?.let { pick -> EyedropperOverlay(state, pick = pick) }
 
                     // ---------------- floating top chrome
                     val expressiveUi = app.maket.ui.theme.isExpressive

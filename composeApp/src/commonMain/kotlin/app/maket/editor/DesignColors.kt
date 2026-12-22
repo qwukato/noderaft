@@ -155,7 +155,7 @@ fun recolourScheme(nodes: List<Node>, from: Pair<Map<Long, Long>, Map<Long, Long
         return (o and 0xFFFFFF) or (x and 0xFF000000L)
     }
     return nodes.map { n ->
-        if (n.libKey?.startsWith("ios-") == true) n
+        if (ownKit(n.libKey)) n
         else n.copy(
             fills = n.fills.map { f -> f.copy(color = c(f.color), stops = f.stops.map { s -> s.copy(color = c(s.color)) }) },
             strokes = n.strokes.map { s -> s.copy(color = c(s.color)) },
@@ -175,7 +175,7 @@ fun List<Node>.themed(): List<Node> {
     val m = DesignColors.roles
     if (m.isEmpty()) return this
     // iOS components keep Apple's colours
-    if (firstOrNull()?.let { it.libKey?.startsWith("ios-") == true || it.libProps["kit"] == "ios" } == true) return this
+    if (firstOrNull()?.let { ownKit(it.libKey) || it.libProps["kit"] == "ios" || it.libProps["kit"] == "oneui" } == true) return this
     return map { n ->
         n.copy(
             fills = n.fills.map { f -> f.copy(color = f.color.role(m), stops = f.stops.map { s -> s.copy(color = s.color.role(m)) }) },

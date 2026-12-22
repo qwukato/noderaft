@@ -60,7 +60,7 @@ fun EditorState.insertLibraryItem(item: LibItem) {
     val p = item.param
     if (p != null) insertNodes(p.build(Offset.Zero, item.startProps()).let { b -> b.withParts(b.first { r -> b.none { it.id == r.parentId } }.id) }, libKey = p.id, libProps = item.startProps())
     // The iPhone screen is a plain frame (it resizes by its constraints), not a component
-    else insertNodes(item.build(Offset.Zero), libKey = item.key.takeUnless { it == "ios-screen" })
+    else insertNodes(item.build(Offset.Zero), libKey = item.key.takeUnless { it == "ios-screen" || it == "oui-screen" })
     toast(tr("${item.title()} added", "Добавлено: ${item.title()}"))
 }
 
@@ -150,11 +150,11 @@ fun EditorState.setComponentProps(rootId: String, comp: ParamComponent, props0: 
 fun componentFor(key: String?): ParamComponent? = ParamComponents.firstOrNull { it.id == key }
 
 /** iOS components lay themselves out at the size they're stretched to (instead of being scaled afterwards). */
-val ParamComponent.drawsAtSize: Boolean get() = id.startsWith("ios-")
+val ParamComponent.drawsAtSize: Boolean get() = ownKit(id)
 
 /** The setting that is the component's width (or length), if it has one: resizing sets it and redraws. */
 val ParamComponent.lengthProp: String? get() = props.firstOrNull { it is NumberProp && it.key == "width" }?.key
 
 /** The settings a component is built from: its own, plus the stretched size for the ones that draw at size. */
 fun Map<String, String>.buildProps(comp: ParamComponent): Map<String, String> =
-    filterKeys { !it.startsWith("_") || (comp.drawsAtSize && (it == "_w" || it == "_h" || it == "_c")) }
+    filterKeys { !it.startsWith("_") || (comp.drawsAtSize && (it == "_w" || it == "_h" || it == "_c" || it == "_cp")) }

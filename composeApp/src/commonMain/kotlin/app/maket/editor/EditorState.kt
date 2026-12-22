@@ -206,7 +206,11 @@ class EditorState(initial: Document) {
     /** Library tab: 0 components, 1 shapes, 2 icons, 3 this file. */
     var libraryTab by mutableStateOf(0)
     /** Component library kit: false = Material 3, true = iOS 26. */
-    var libraryIos by mutableStateOf(false)
+    /** The kit the library shows: 0 Material 3, 1 iOS 26, 2 One UI. */
+    var libraryKit by mutableStateOf(0)
+    var libraryIos: Boolean
+        get() = libraryKit == 1
+        set(v) { libraryKit = if (v) 1 else 0 }
     /** The library keeps its place between openings (per kit and tab), and its category. */
     /** The layers list keeps its place between openings. */
     /** Layers panel: which containers are open (kept while the file is open, panel closed or not). */
@@ -469,6 +473,8 @@ class EditorState(initial: Document) {
         Haptics.play(Haptic.TICK)
         redoStack.addLast(document)
         document = prev
+        // The next change starts a step of its own (never merged into the one just undone)
+        coalesceKey = null
         fixState()
         updateFlags()
     }
@@ -479,6 +485,7 @@ class EditorState(initial: Document) {
         Haptics.play(Haptic.TICK)
         undoStack.addLast(document)
         document = next
+        coalesceKey = null
         fixState()
         updateFlags()
     }
@@ -730,6 +737,8 @@ class EditorState(initial: Document) {
 
     /** Active eyedropper: the next tap on the canvas picks a colour and hands it here. */
     var eyedropper by mutableStateOf<((Long) -> Unit)?>(null)
+    /** While picking a background to remove: photos show (and give) their own pixels, not the keyed ones. */
+    var eyedropperRaw by mutableStateOf(false)
 
     /** Colour under [world] for the eyedropper: top-most visible fill, text included. */
     fun colorAt(world: Offset): Long {
@@ -752,27 +761,30 @@ class EditorState(initial: Document) {
         return visit(t[null].orEmpty(), world) ?: page.background.takeIf { it != 0L } ?: if (canvasIsDark) 0xFF1E1E1E else 0xFFF0F0F0
     }
 
-    private fun renderedColorAt(world: Offset): Long? = runCatching {
+    private fun renderedColorAt(world: Offset): Long? = pixelsAround(world, 1)?.let { it[0].toLong() and 0xFFFFFFFFL }
+
+    /** The [n] × [n] screen pixels around [world], as the page really paints them (ARGB, row by row). */
+    fun pixelsAround(world: Offset, n: Int): IntArray? = runCatching {
         val m = measurer ?: return null
-        val bmp = androidx.compose.ui.graphics.ImageBitmap(1, 1)
+        val bmp = androidx.compose.ui.graphics.ImageBitmap(n, n)
         val canvas = androidx.compose.ui.graphics.Canvas(bmp)
         val bg = (page.background.takeIf { it != 0L } ?: if (canvasIsDark) 0xFF1E1E1E else 0xFFF0F0F0).toColor()
+        // Sample a little zoomed in, so thin lines and edges read correctly
+        val k = scale.coerceAtLeast(1f)
+        val half = n / 2f / k
         androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
-            androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr, canvas, androidx.compose.ui.geometry.Size(1f, 1f),
+            androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr, canvas, androidx.compose.ui.geometry.Size(n.toFloat(), n.toFloat()),
         ) {
             drawRect(bg)
-            // Sample a little zoomed in, so thin lines and edges read correctly
-            val k = scale.coerceAtLeast(1f)
-            translate(-world.x * k + 0.5f, -world.y * k + 0.5f) {
+            translate(-world.x * k + n / 2f, -world.y * k + n / 2f) {
                 scale(k, k, Offset.Zero) {
-                    val env = RenderEnv(m, document.images, imageCache, background = bg, pixelScale = k, cacheBackdrops = false)
+                    val env = RenderEnv(m, document.images, imageCache, background = bg, pixelScale = k, cacheBackdrops = false, rawPhotos = eyedropperRaw,
+                        view = Rect(world.x - half, world.y - half, world.x + half, world.y + half))
                     drawNodes(tree[null].orEmpty(), tree, env)
                 }
             }
         }
-        val px = IntArray(1)
-        bmp.readPixels(px, 0, 0, 1, 1)
-        px[0].toLong() and 0xFFFFFFFFL
+        IntArray(n * n).also { app.maket.platform.readPixelsArgb(bmp, it, 0, 0, n, n) }
     }.getOrNull()
 
     fun isDarkAt(world: Offset): Boolean {

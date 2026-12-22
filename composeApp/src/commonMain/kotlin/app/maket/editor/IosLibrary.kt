@@ -1230,6 +1230,7 @@ val IosLibrary: List<LibItem> by lazy {
 internal fun tapIos(nodes: List<Node>, hit: PlayHit, w: Offset, fit: (List<Node>) -> List<Node>): TapOutcome? {
     val root = hit.root ?: return null
     val key = root.libKey ?: return null
+    if (isOneUi(key)) return tapOneUi(nodes, root, w, fit)
     if (!key.startsWith("ios-")) return null
     val comp = componentFor(key)
     val p = (comp?.defaults ?: emptyMap()) + root.libProps
@@ -1339,6 +1340,7 @@ internal fun iosActivityStep(clock: Float): Int = ((clock * 10f).toInt()) % 8
  */
 internal fun iosPressedLook(nodes: List<Node>, hit: PlayHit, p: Float): List<Node>? {
     val root = hit.root ?: return null
+    if (isOneUi(root.libKey)) return nodes
     if (root.libKey?.startsWith("ios-") != true) return null
     // Nothing else changes shape when pressed on iOS (no Material morph)
     val (name, grow) = when (root.libKey) { "ios-slider" -> "Handle" to 0.45f; "ios-toggle" -> "Knob" to 0.3f; else -> return nodes }

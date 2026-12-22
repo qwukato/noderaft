@@ -15,7 +15,7 @@ import kotlin.math.PI
  */
 
 /** Whether anything on [nodes] moves by itself (so Play mode keeps a clock running). */
-fun hasLiveMotion(nodes: List<Node>): Boolean = nodes.any { it.visible && (it.libKey == "p-loading" || it.libKey == "ios-activity" || (it.libKey == "p-progress" && liveProgress(it))) }
+fun hasLiveMotion(nodes: List<Node>): Boolean = nodes.any { it.visible && (it.libKey == "p-loading" || it.libKey == "ios-activity" || ouiSpins(it) || (it.libKey == "p-progress" && liveProgress(it))) }
 
 private fun progProps(n: Node) = ParamProgress.defaults + n.libProps
 
@@ -153,7 +153,7 @@ internal fun loadingOutline(clock: Float, c: Offset, r: Float): List<Offset> {
 }
 
 /** [nodes] at [clock] seconds: loading shapes turned and morphed, waves moved along. */
-fun liveMotion(nodes: List<Node>, clock: Float): List<Node> = iosSpin(liveMotionM3(nodes, clock), clock)
+fun liveMotion(nodes: List<Node>, clock: Float): List<Node> = ouiSpin(iosSpin(liveMotionM3(nodes, clock), clock), clock)
 
 /** iOS activity indicators: the bright spoke steps round, the rest trail off. */
 private fun iosSpin(nodes: List<Node>, clock: Float): List<Node> {

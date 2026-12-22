@@ -75,10 +75,13 @@ object M3 {
 
 enum class LibCategory {
     EXPRESSIVE, BUTTONS, FAB, CHIPS, SELECTION, INPUTS, NAVIGATION, CONTAINMENT, COMMUNICATION, PICKERS,
-    IOS_CONTROLS, IOS_BARS, IOS_LISTS, IOS_PRESENT, IOS_MATERIALS, IOS_SYSTEM;
+    IOS_CONTROLS, IOS_BARS, IOS_LISTS, IOS_PRESENT, IOS_MATERIALS, IOS_SYSTEM,
+    ONE_CONTROLS, ONE_BARS, ONE_LISTS, ONE_POPUPS, ONE_SYSTEM;
 
     /** Part of the iOS 26 kit (the rest are Material 3). */
     val ios: Boolean get() = name.startsWith("IOS_")
+    /** The kit it belongs to: 0 Material 3, 1 iOS 26, 2 One UI. */
+    val kit: Int get() = if (ios) 1 else if (name.startsWith("ONE_")) 2 else 0
 
     val title: String
         get() = when (this) {
@@ -97,7 +100,11 @@ enum class LibCategory {
             IOS_LISTS -> tr("Lists & pickers", "Списки и выбор")
             IOS_PRESENT -> tr("Alerts & sheets", "Алерты и шторки")
             IOS_MATERIALS -> tr("Glass & materials", "Стекло и материалы")
-            IOS_SYSTEM -> tr("System", "Система")
+            IOS_SYSTEM, ONE_SYSTEM -> tr("System", "Система")
+            ONE_CONTROLS -> tr("Controls", "Элементы управления")
+            ONE_BARS -> tr("Bars and tabs", "Панели и вкладки")
+            ONE_LISTS -> tr("Lists and input", "Списки и ввод")
+            ONE_POPUPS -> tr("Dialogs and menus", "Диалоги и меню")
         }
 }
 
@@ -1561,11 +1568,11 @@ val ParamComponents: List<ParamComponent> by lazy {
     listOf(
         ParamButton, ParamIconButton, ParamFab, ParamChip, ParamSwitch, ParamCheckbox, ParamProgress, ParamSlider,
         ParamToolbar, ParamLoading, ParamNavbar, ParamButtonGroup, ParamFabMenu, ParamCard, ParamTextField, ParamTopBar,
-    ) + IosParams
+    ) + IosParams + OneUiParams
 }
 
-/** Both kits: Material 3 and iOS 26. */
-val AllLibrary: List<LibItem> by lazy { M3Library + IosLibrary }
+/** Every kit: Material 3, iOS 26 and One UI. */
+val AllLibrary: List<LibItem> by lazy { M3Library + IosLibrary + OneUiLibrary }
 
 /** Library items that are presets of a configurable component (same key, title and place in the catalogue). */
 private val ParamPresets: Map<String, Pair<ParamComponent, Map<String, String>>> = mapOf(
@@ -1616,7 +1623,7 @@ private val ParamPresets: Map<String, Pair<ParamComponent, Map<String, String>>>
 
 /** Russian defaults for preset texts (props are plain strings, chosen in the user's language at insert time). */
 private fun localizePreset(m: Map<String, String>): Map<String, String> = m.mapValues { (k, v) ->
-    if (k !in setOf("label", "title", "body", "value", "supporting", "subtitle", "items", "message", "action", "placeholder", "header", "footer", "app")) v
+    if (k !in setOf("label", "title", "body", "value", "supporting", "subtitle", "items", "message", "action", "placeholder", "header", "footer", "app", "details")) v
     else when (v) {
         // iOS kit
         "Done" -> tr("Done", "Готово"); "Add" -> tr("Add", "Добавить"); "Edit" -> tr("Edit", "Изменить"); "Guests" -> tr("Guests", "Гости")
@@ -1637,7 +1644,7 @@ private fun localizePreset(m: Map<String, String>): Map<String, String> = m.mapV
         "Email" -> tr("Email", "Почта"); "Name" -> tr("Name", "Имя"); "Anna Smirnova" -> tr("Anna Smirnova", "Анна Смирнова"); "Password" -> tr("Password", "Пароль")
         "At least 8 characters" -> tr("At least 8 characters", "Минимум 8 символов"); "Messages" -> tr("Messages", "Сообщения"); "Good morning" -> tr("Good morning", "Доброе утро")
         "Chip" -> tr("Chip", "Чип")
-        else -> v
+        else -> oneUiRu[v]?.let { tr(v, it) } ?: v
     }
 }
 

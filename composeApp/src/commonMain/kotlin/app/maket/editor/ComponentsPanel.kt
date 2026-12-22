@@ -142,7 +142,7 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                     var kitMenu by remember { mutableStateOf(false) }
                     androidx.compose.material3.AssistChip(
                         onClick = { kitMenu = true },
-                        label = { Text(if (state.libraryIos) "iOS 26" else "Material 3") },
+                        label = { Text(kitNames[state.libraryKit]) },
                         trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(18.dp)) },
                         shape = if (app.maket.ui.theme.isExpressive) CircleShape else RoundedCornerShape(8.dp),
                         // Expressive: a filled tonal pill instead of an outlined chip
@@ -152,11 +152,11 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                         border = if (app.maket.ui.theme.isExpressive) null else androidx.compose.material3.AssistChipDefaults.assistChipBorder(enabled = true),
                     )
                     app.maket.ui.components.DropdownMenu(kitMenu, { kitMenu = false }) {
-                        listOf(false to "Material 3", true to "iOS 26").forEach { (ios, name) ->
+                        kitNames.forEachIndexed { kit, name ->
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text(name) },
-                                leadingIcon = { if (state.libraryIos == ios) Icon(Icons.Outlined.Check, null) else Spacer(Modifier.size(24.dp)) },
-                                onClick = { kitMenu = false; if (state.libraryIos != ios) { state.libraryIos = ios; category = null; Haptics.play(Haptic.TICK) } },
+                                leadingIcon = { if (state.libraryKit == kit) Icon(Icons.Outlined.Check, null) else Spacer(Modifier.size(24.dp)) },
+                                onClick = { kitMenu = false; if (state.libraryKit != kit) { state.libraryKit = kit; category = null; Haptics.play(Haptic.TICK) } },
                             )
                         }
                     }
@@ -255,7 +255,8 @@ private fun LibraryGrid(
     measurer: androidx.compose.ui.text.TextMeasurer,
 ) {
     val colors = MaterialTheme.colorScheme
-    val ios = state.libraryIos
+    val kit = state.libraryKit
+    val ios = kit == 1
     // iOS parts are set in SF Pro: make sure something close to it is here before they are placed
     androidx.compose.runtime.LaunchedEffect(ios) { if (ios) runCatching { IosFonts.ensure() } }
     var colorsSheet by remember { mutableStateOf(false) }
@@ -275,14 +276,14 @@ private fun LibraryGrid(
             item {
                 app.maket.ui.components.TonalChip(selected = category == null, onClick = { onCategory(null); Haptics.play(Haptic.TICK) }, label = { Text(tr("All", "Все")) })
             }
-            val cats = LibCategory.entries.filter { it.ios == ios }
+            val cats = LibCategory.entries.filter { it.kit == kit }
             items(cats.size) { i ->
                 val c = cats[i]
                 app.maket.ui.components.TonalChip(selected = category == c, onClick = { onCategory(if (category == c) null else c); Haptics.play(Haptic.TICK) }, label = { Text(c.title) })
             }
         }
-        // Searching looks through both kits; browsing shows the chosen one
-        val source = if (query.isNotBlank()) AllLibrary else if (ios) IosLibrary else M3Library
+        // Searching looks through every kit; browsing shows the chosen one
+        val source = if (query.isNotBlank()) AllLibrary else when (kit) { 1 -> IosLibrary; 2 -> OneUiLibrary; else -> M3Library }
         val items = source.filter { (category == null || it.category == category) && matches(query, it.title(), it.note(), it.category.title) }
         if (items.isEmpty()) {
             EmptyNote(tr("Nothing found", "Ничего не найдено"), tr("Try another word or category.", "Попробуйте другое слово или категорию."))
@@ -299,7 +300,7 @@ private fun LibraryGrid(
             modifier = Modifier.fillMaxWidth(),
         ) {
             // The file's Material colours (its colors.xml): one row of schemes above the components
-            if (!ios && query.isBlank()) item(key = "scheme", span = { GridItemSpan(maxLineSpan) }) {
+            if (kit == 0 && query.isBlank()) item(key = "scheme", span = { GridItemSpan(maxLineSpan) }) {
                 FileColorsRow(state, Modifier.padding(top = 4.dp, bottom = 4.dp)) { colorsSheet = true }
             }
             grouped.forEach { (cat, list) ->
@@ -581,3 +582,6 @@ internal fun ComponentPreview(nodes: List<Node>, measurer: androidx.compose.ui.t
         }
     }
 }
+
+/** The library's kits, in the order of [EditorState.libraryKit]. */
+private val kitNames = listOf("Material 3", "iOS 26", "One UI")

@@ -69,7 +69,7 @@ fun guidelineSpeed(key: String?): String = when {
         "icon-buttons", "p-fab", "badges", "p-slider", "segmented", "p-button-group", "connected") -> "fast"
     // Big moving surfaces (a carousel's items) take the slow spring; dialogs and sheets appear and go on the default one
     key in setOf("m3e-carousel") -> "slow"
-    key.startsWith("ios-") -> "default"
+    ownKit(key) -> "default"
     else -> "default"
 }
 
@@ -77,7 +77,7 @@ fun motionOf(root: Node?): CompMotion {
     val p = root?.libProps.orEmpty()
     val speed = p["_speed"].takeIf { !it.isNullOrEmpty() && it != "auto" } ?: guidelineSpeed(root?.libKey)
     // Material 3 Expressive is the current guideline (MaterialExpressiveTheme's motion); Standard is a setting
-    val ios = root?.libKey?.startsWith("ios-") == true
+    val ios = ownKit(root?.libKey)
     val style = p["_motion"]?.takeIf { it.isNotEmpty() && (!ios || it in IosMotionStyles.map { s -> s.key }) } ?: if (ios) "ios" else "expressive"
     return CompMotion(
         style = style,

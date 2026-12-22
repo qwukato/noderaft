@@ -726,7 +726,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         if (editing == id) return
         stopEditing()
         val n = nodes.firstOrNull { it.id == id } ?: return
-        editingComponent = n.libKey == "p-text-field" || n.libKey == "ios-textfield" || n.libKey == "ios-search"
+        editingComponent = n.libKey == "p-text-field" || n.libKey == "ios-textfield" || n.libKey == "ios-search" || n.libKey == "oui-textfield" || n.libKey == "oui-search"
         editingOriginal = if (editingComponent) n.libProps["value"].orEmpty() else n.text
         // A search bar's hint gives way to what's typed; a field keeps its value to edit
         typed = if (editingComponent) editingOriginal else ""
@@ -1156,6 +1156,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                         // Liquid Glass lifts with a soft bounce
                                         IosKind.GLASS, IosKind.PAGES -> iosPress.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 300f))
                                         IosKind.SWITCH, IosKind.SLIDER, IosKind.LENS -> iosPress.animateTo(1f, spring(dampingRatio = 1f, stiffness = 1000f))
+                                        // One UI buttons sink in smoothly
+                                        IosKind.DIM, IosKind.STEPPER -> if (isOneUi(ios.key)) iosPress.animateTo(1f, spring(dampingRatio = 1f, stiffness = 1200f)) else iosPress.snapTo(1f)
                                         // Rows, menu items, keys, dimming: at once, like UIKit
                                         else -> iosPress.snapTo(1f)
                                     }
@@ -1216,7 +1218,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 }
                                 scope.launch { delay(75); rippleAlpha.animateTo(0f, tween(150)) }
                             }
-                            val slider = hit?.root?.libKey == "p-slider" || hit?.root?.libKey == "ios-slider"
+                            val slider = hit?.root?.libKey == "p-slider" || hit?.root?.libKey == "ios-slider" || (hit?.root?.libKey == "oui-slider" && ios?.kind == IosKind.SLIDER)
                             fun sliderTo(p: Offset, glide: Boolean) {
                                 val root = hit?.root ?: return
                                 val now = nodesNow.value.firstOrNull { it.id == root.id } ?: return
@@ -1299,8 +1301,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                     IosKind.PICKER -> {
                                         iosT = t0.copy(at = w, vel = vel)
                                         if (root == null) return
-                                        val rowH = (root.h / 7f).coerceAtLeast(1f)
-                                        val p = d.y / rowH
+                                        val p = d.y / wheelOf(root, t0).rowH
                                         scope.launch { iosPos.snapTo(p) }
                                         val r = (t0.start - p).roundToInt()
                                         if (r != iosRow) { iosRow = r; Haptics.play(Haptic.TICK) }
@@ -1401,8 +1402,9 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                     }
                                     IosKind.PICKER -> {
                                         if (root == null || !moved) { scope.launch { iosPos.snapTo(0f) }; if (iosT?.serial == s) iosT = null; return root == null }
-                                        val n = iosProps(root)["items"].orEmpty().split(',').count { it.isNotBlank() }.coerceAtLeast(1)
-                                        val rowH = (root.h / 7f).coerceAtLeast(1f)
+                                        val wheel = wheelOf(root, t)
+                                        val n = wheel.count
+                                        val rowH = wheel.rowH
                                         // Spins on with the flick, slows down and settles on a row
                                         val proj = iosPos.value + vel.y / rowH * 0.22f
                                         val row = (t.start - proj).roundToInt().coerceIn(0, n - 1)
@@ -1410,7 +1412,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                             iosPos.animateTo(t.start - row, spring(dampingRatio = 1f, stiffness = 140f), initialVelocity = vel.y / rowH)
                                             if (iosT?.serial == s) {
                                                 val r0 = nodes.firstOrNull { it.id == t.root }
-                                                if (r0 != null) { compFrom = null; nodes = nodes.withComponentProps(t.root, iosProps(r0) + ("selected" to "${row + 1}"), ::fit) }
+                                                if (r0 != null) { compFrom = null; nodes = nodes.withComponentProps(t.root, iosProps(r0) + wheel.set(row), ::fit) }
                                                 iosT = null
                                                 iosPos.snapTo(0f)
                                             }

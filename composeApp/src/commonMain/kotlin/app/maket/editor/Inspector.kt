@@ -759,7 +759,7 @@ fun SectionBody(section: Section, state: EditorState, compact: Boolean, onPickCo
         Section.COMPONENT -> {
             ComponentBody(state, n)
             if (n.libKey != null && !n.isComponent && n.mainId == null) {
-                if (n.libKey?.startsWith("ios-") != true) AppearanceBody(state, n)
+                if (!ownKit(n.libKey)) AppearanceBody(state, n)
                 MotionBody(state, n)
             }
         }
@@ -918,6 +918,7 @@ private fun PaintEditor(
         IconButton(
             onClick = {
                 Haptics.play(Haptic.CLICK)
+                state.eyedropperRaw = false
                 state.eyedropper = if (picking) null else { c -> onColor((c and 0x00FFFFFF) or (color and 0xFF000000).let { if (it == 0L) 0xFF000000 else it }, "$keyPrefix-eyedropper") }
             },
             // Expressive: a tonal squircle (round while picking); Material 3: a standard toggle icon button
@@ -1254,7 +1255,7 @@ private fun ParamBody(state: EditorState, n: Node, comp: ParamComponent) {
     var iconFor by remember { mutableStateOf<String?>(null) }
     Row(Modifier.padding(horizontal = H), verticalAlignment = Alignment.CenterVertically) {
         Text(comp.title(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        Text(if (comp.id.startsWith("ios-") || n.libKey?.startsWith("ios-") == true) "iOS 26" else "Material 3", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text(if (isOneUi(comp.id)) "One UI" else if (comp.id.startsWith("ios-") || n.libKey?.startsWith("ios-") == true) "iOS 26" else "Material 3", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
     }
     comp.props.filter { comp.visibleIf(it, values) }.forEach { p ->
         when (p) {
@@ -1328,7 +1329,7 @@ private fun MotionBody(state: EditorState, n: Node) {
     val m = motionOf(n)
     val p = n.libProps
     val colors = MaterialTheme.colorScheme
-    val ios = n.libKey?.startsWith("ios-") == true
+    val ios = ownKit(n.libKey)
     fun set(k: String, v: String) = state.updateSelected("motion-$k") { it.copy(libProps = it.libProps + (k to v)) }
     GroupLabel(tr("Animation in Play", "Анимация в режиме запуска"))
     // Styles as tiles, three to a row: the name and what it feels like (no truncation, wraps to two lines)
@@ -1460,17 +1461,25 @@ private fun ChromaKeyBlock(state: EditorState, n: Node) {
     val colors = MaterialTheme.colorScheme
     val bmp = remember(n.imageId, state.document.images[n.imageId]?.length) { state.imageCache.get(n.imageId, state.document.images) } ?: return
     GroupLabel(tr("Remove background by colour", "Убрать фон по цвету"))
-    var picking by remember(n.id) { mutableStateOf(false) }
+    val picking = state.eyedropper != null && state.eyedropperRaw
+    fun take(c: Long) {
+        // The layer by id: the pick lands on this photo whatever is selected by then; one undo step
+        state.updateNode(n.id) { it.copy(chromaKey = (c and 0xFFFFFFL) or 0xFF000000L) }
+    }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        app.maket.ui.components.TonalChip(picking, { picking = !picking; Haptics.play(Haptic.TICK) },
-            label = { Text(tr("Eyedropper", "Пипетка"), maxLines = 1) }, leadingIcon = { Icon(Icons.Outlined.Colorize, null, Modifier.size(18.dp)) })
+        // On the canvas, with a loupe; the photo below works too when the panel covers the canvas
+        app.maket.ui.components.TonalChip(picking, {
+            Haptics.play(Haptic.TICK)
+            if (picking) { state.eyedropper = null; state.eyedropperRaw = false }
+            else { state.eyedropperRaw = true; state.eyedropper = { c -> take(c) } }
+        }, label = { Text(tr("Eyedropper", "Пипетка"), maxLines = 1) }, leadingIcon = { Icon(Icons.Outlined.Colorize, null, Modifier.size(18.dp)) })
         listOf(0xFF00B140 to tr("Green", "Зелёный"), 0xFF0047BB to tr("Blue", "Синий"), 0xFFFFFFFF to tr("White", "Белый"), 0xFF000000 to tr("Black", "Чёрный")).forEach { (c, l) ->
-            app.maket.ui.components.TonalChip(n.chromaKey == c, { state.updateSelected { it.copy(chromaKey = c) } }, label = { Text(l, maxLines = 1) },
+            app.maket.ui.components.TonalChip(n.chromaKey == c, { take(c) }, label = { Text(l, maxLines = 1) },
                 leadingIcon = { Box(Modifier.size(14.dp).clip(CircleShape).background(c.toColor()).border(1.dp, colors.outlineVariant, CircleShape)) })
         }
     }
     if (picking) {
-        // The photo: tap the colour to remove
+        val latestTake by androidx.compose.runtime.rememberUpdatedState(::take)
         Box(
             Modifier.padding(horizontal = H, vertical = 8.dp).fillMaxWidth().height(180.dp).clip(MaterialTheme.shapes.large)
                 .background(colors.surfaceContainerHighest)
@@ -1478,22 +1487,16 @@ private fun ChromaKeyBlock(state: EditorState, n: Node) {
                     detectTapGestures { p ->
                         val bw = bmp.width.toFloat(); val bh = bmp.height.toFloat()
                         val k = min(size.width / bw, size.height / bh)
-                        val ox = (size.width - bw * k) / 2f; val oy = (size.height - bh * k) / 2f
-                        val x = ((p.x - ox) / k).toInt(); val y = ((p.y - oy) / k).toInt()
-                        if (x in 0 until bmp.width && y in 0 until bmp.height) {
-                            val px = IntArray(1)
-                            app.maket.platform.readPixelsArgb(bmp, px, x, y, 1, 1)
-                            val c = (px[0].toLong() and 0xFFFFFFL) or 0xFF000000L
-                            Haptics.play(Haptic.CONFIRM)
-                            state.updateSelected { it.copy(chromaKey = c) }
-                            picking = false
-                        }
+                        val x = ((p.x - (size.width - bw * k) / 2f) / k).toInt(); val y = ((p.y - (size.height - bh * k) / 2f) / k).toInt()
+                        if (x !in 0 until bmp.width || y !in 0 until bmp.height) return@detectTapGestures
+                        val px = IntArray(1)
+                        val ok = runCatching { app.maket.platform.readPixelsArgb(bmp, px, x, y, 1, 1) }.isSuccess
+                        state.eyedropper = null; state.eyedropperRaw = false
+                        if (ok) { Haptics.play(Haptic.CONFIRM); latestTake(px[0].toLong()) }
                     }
                 },
-        ) {
-            androidx.compose.foundation.Image(bmp, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
-        }
-        Hint(tr("Tap the colour to remove.", "Нажмите на цвет, который нужно убрать."))
+        ) { androidx.compose.foundation.Image(bmp, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit) }
+        Hint(tr("Take the background colour on the canvas or tap it here.", "Возьмите цвет фона на холсте или нажмите на него здесь."))
     }
     if (n.chromaKey != 0L) {
         Row(Modifier.padding(horizontal = H), verticalAlignment = Alignment.CenterVertically) {

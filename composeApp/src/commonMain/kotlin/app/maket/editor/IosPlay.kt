@@ -60,6 +60,8 @@ internal data class IosTouch(
     val finger: Boolean = true,
     /** Switch: 0 / 1 when touched. Lens: the selection's centre x. Picker: the selected row (0-based). */
     val start: Float = 0f,
+    /** Which of the component's wheels is spun ("hour", "minute"). */
+    val part: String = "",
 )
 
 /**
@@ -98,7 +100,7 @@ private fun descendantsOf(tree: Map<String?, List<Node>>, id: String): HashSet<S
 private fun childNamed(nodes: List<Node>, parent: String, name: String): Node? = nodes.firstOrNull { it.parentId == parent && it.name == name }
 
 /** The smallest visible part named one of [names] under [w], inside [root]. */
-private fun partAt(nodes: List<Node>, root: Node, w: Offset, names: Set<String>): Node? {
+internal fun partAt(nodes: List<Node>, root: Node, w: Offset, names: Set<String>): Node? {
     val ids = descendantsOf(children(nodes), root.id)
     return nodes.filter { it.id in ids && it.visible && it.name in names && it.rect().contains(w) }.minByOrNull { it.w * it.h }
 }
@@ -117,7 +119,7 @@ internal fun clampRubber(v: Float, lo: Float, hi: Float, limit: Float): Float = 
     else -> v
 }
 
-private fun mix(a: Long, b: Long, t: Float): Long {
+internal fun mix(a: Long, b: Long, t: Float): Long {
     val k = t.coerceIn(0f, 1f)
     fun ch(s: Int): Long {
         val x = (a shr s) and 0xFF
@@ -127,7 +129,7 @@ private fun mix(a: Long, b: Long, t: Float): Long {
     return ch(24) or ch(16) or ch(8) or ch(0)
 }
 
-private fun alpha(c: Long, a: Float): Long = (c and 0xFFFFFFL) or ((((c shr 24) and 0xFF) * a.coerceIn(0f, 1f)).roundToInt().toLong() shl 24)
+internal fun alpha(c: Long, a: Float): Long = (c and 0xFFFFFFL) or ((((c shr 24) and 0xFF) * a.coerceIn(0f, 1f)).roundToInt().toLong() shl 24)
 
 
 /**
@@ -147,6 +149,7 @@ private fun lensEffects(h: Float, tab: Boolean = false) = listOf(
 internal fun iosTouchStart(nodes: List<Node>, hit: PlayHit, w: Offset, frame: String, serial: Int): IosTouch? {
     val root = hit.root ?: return null
     val key = root.libKey ?: return null
+    if (isOneUi(key)) return ouiTouchStart(nodes, root, w, frame, serial)
     if (!key.startsWith("ios-")) return null
     val p = iosProps(root)
     fun t(kind: IosKind, target: Node?, start: Float = 0f) = IosTouch(serial, frame, root.id, key, kind, target?.id, w, start = start)
@@ -211,6 +214,8 @@ internal fun iosLensTrack(nodes: List<Node>, t: IosTouch): Triple<Node, Float, I
     val root = nodes.firstOrNull { it.id == t.root } ?: return null
     val p = iosProps(root)
     return when (t.key) {
+        "oui-subtabs" -> Triple(root, 4f, nodes.count { it.parentId == root.id && it.name == "Tab" }.coerceAtLeast(1))
+        "oui-tabbar" -> childNamed(nodes, root.id, "Bar")?.let { b -> Triple(b, 4f, nodes.count { it.parentId == b.id && it.name == "Tab" }.coerceAtLeast(1)) }
         "ios-segmented" -> Triple(root, 2f, p["items"].orEmpty().split(',').count { it.isNotBlank() }.coerceIn(1, 6))
         "ios-tabbar" -> childNamed(nodes, root.id, "Bar")?.let { Triple(it, 4f, p.pInt("count", 4).coerceIn(2, 5)) }
         else -> null
@@ -245,7 +250,7 @@ private fun Node.zoom(k: Float): Node {
  * The part [id] swells and stretches: its box scales by ([sx], [sy]) about its centre, what's inside it
  * grows by [k] (and spreads with the box), everything moves by [shift].
  */
-private fun List<Node>.swell(id: String, sx: Float, sy: Float, k: Float, shift: Offset): List<Node> {
+internal fun List<Node>.swell(id: String, sx: Float, sy: Float, k: Float, shift: Offset): List<Node> {
     val g = firstOrNull { it.id == id } ?: return this
     val ids = descendantsOf(children(this), id)
     val c = Offset(g.x + g.w / 2f, g.y + g.h / 2f)
@@ -272,7 +277,7 @@ private fun List<Node>.swell(id: String, sx: Float, sy: Float, k: Float, shift: 
     }
 }
 
-private fun List<Node>.moveTree(id: String, d: Offset): List<Node> {
+internal fun List<Node>.moveTree(id: String, d: Offset): List<Node> {
     if (d == Offset.Zero) return this
     val ids = descendantsOf(children(this), id) + id
     return map { if (it.id in ids) it.copy(x = it.x + d.x, y = it.y + d.y) else it }
@@ -305,6 +310,7 @@ private fun Node.glow(at: Offset, strength: Float): Node {
  */
 internal fun iosLook(nodes: List<Node>, t: IosTouch, press: Float, pull: Offset, pos: Float, fit: (List<Node>) -> List<Node>, speed: Float = 0f, sx: Float = 1f, sy: Float = 1f): List<Node> {
     val root = nodes.firstOrNull { it.id == t.root } ?: return nodes
+    if (isOneUi(t.key)) return ouiLook(nodes, root, t, press, pull, pos, fit)
     val pr = press.coerceIn(-0.2f, 1.3f)
     val pin = pr.coerceIn(0f, 1f)
     val target = t.target?.let { id -> nodes.firstOrNull { it.id == id } }

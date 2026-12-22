@@ -233,7 +233,7 @@ fun EditorState.applyFileColors(selectionOnly: Boolean): Int {
     val ids: Set<String>? = if (selectionOnly) selection.flatMap { nodes.descendantIds(it) + it }.toSet() else null
     var changed = 0
     fun recolour(list: List<Node>) = list.map { n ->
-        if ((ids != null && n.id !in ids) || n.libKey?.startsWith("ios-") == true) n
+        if ((ids != null && n.id !in ids) || ownKit(n.libKey)) n
         else {
             val r = n.copy(
                 fills = n.fills.map { f -> f.copy(color = c(f.color), stops = f.stops.map { s -> s.copy(color = c(s.color)) }) },

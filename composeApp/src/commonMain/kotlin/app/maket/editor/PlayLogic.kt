@@ -120,12 +120,12 @@ fun Node.isSwitchLike(tree: Map<String?, List<Node>>): Boolean =
         tree[id].orEmpty().any { it.type == NodeType.ELLIPSE || (it.w == it.h && it.cornerRadius >= it.w / 2f - 0.5f) }
 
 /** Components that show progress and don't react to touch. */
-private val passiveKeys = setOf("p-progress", "p-loading", "divider", "ios-progress", "ios-activity", "ios-status-bar", "ios-status-bar-light", "ios-home-indicator", "ios-home-indicator-light", "ios-dynamic-island")
+private val passiveKeys = setOf("p-progress", "p-loading", "divider", "ios-progress", "ios-activity", "ios-status-bar", "ios-status-bar-light", "ios-home-indicator", "ios-home-indicator-light", "ios-dynamic-island", "oui-progress", "oui-status-bar")
 
 /** Components that are pressable as a whole (a button, a chip, a card, a field). */
 private val wholeKeys = setOf(
     "p-button", "p-icon-button", "p-fab", "p-chip", "p-card", "p-checkbox", "p-switch", "p-text-field",
-    "search", "tf-error", "banner", "ios-button", "ios-toggle", "ios-notification",
+    "search", "tf-error", "banner", "ios-button", "ios-toggle", "ios-notification", "oui-button", "oui-icon-button", "oui-switch", "oui-checkbox", "oui-master", "oui-nowbar",
 )
 
 private val M3_TEXT_BUTTON_NAMES = setOf("Action", "Confirm", "Cancel", "Undo", "Button")
@@ -314,7 +314,7 @@ private fun componentHit(nodes: List<Node>, tree: Map<String?, List<Node>>, chai
     // A switch anywhere (a side sheet's filters, say) is its own unit
     chain.firstOrNull { it.isSwitchLike(tree) }?.let { sw -> return PlayHit(root, sw, sw, emptyList()) }
     // Sliders and text fields react as a whole
-    if (key == "p-slider" || key == "p-text-field" || key == "tf-error" || key == "ios-slider" || key == "ios-textfield" || key == "ios-search") return PlayHit(root, root, null, emptyList())
+    if (key == "p-slider" || key == "p-text-field" || key == "tf-error" || key == "ios-slider" || key == "ios-textfield" || key == "ios-search" || key == "oui-slider" || key == "oui-textfield" || key == "oui-search") return PlayHit(root, root, null, emptyList())
     // A rail's slot: the icon of the nearest destination (icon + label + space around is one target)
     if (key == "rail") {
         val fab = chain.firstOrNull { it.parentId == root.id && it.type == NodeType.FRAME }
@@ -419,7 +419,7 @@ private fun squishUpright(nodes: List<Node>, hit: PlayHit): Pair<String, Float>?
     if (!hit.feedback) return null
     val key = hit.root?.libKey
     // iOS parts answer through their own motion (IosPlay), never a Material squish
-    if (key?.startsWith("ios-") == true) return null
+    if (ownKit(key)) return null
     if (key == "p-slider" || key == "p-text-field" || key == "tf-error" || key == "tabs") return null
     val tree = buildTree(nodes)
     if (hit.unit.isSwitchLike(tree)) return null
@@ -466,7 +466,7 @@ private fun stateLayerUpright(nodes: List<Node>, hit: PlayHit): StateLayer? {
     val u = byId[hit.unit.id] ?: hit.unit
     val c = hit.container?.let { byId[it.id] }
     // iOS: no state layer at all (rows light up inside their own shape, glass swells — see IosPlay)
-    if (key?.startsWith("ios-") == true) return null
+    if (ownKit(key)) return null
     fun circle(cc: Offset, r: Float) = Path().apply { addOval(Rect(cc.x - r, cc.y - r, cc.x + r, cc.y + r)) }
     fun pill(r: Rect, rad: Float) = Path().apply { addRoundRect(RoundRect(r, CornerRadius(rad, rad))) }
     if (u.isSwitchLike(tree)) {

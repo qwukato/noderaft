@@ -216,7 +216,7 @@ fun EditorCanvas(
             val view = Rect(-state.offset.x / s, -state.offset.y / s, (size.width - state.offset.x) / s, (size.height - state.offset.y) / s)
             val env = RenderEnv(
                 measurer, state.document.images, state.imageCache, hiddenTextId = state.editingTextId, background = bg, pixelScale = state.scale,
-                view = view, trackBackdrop = state.hasBackdropBlur,
+                view = view, trackBackdrop = state.hasBackdropBlur, rawPhotos = state.eyedropperRaw,
             )
             val tree = state.tree
             withTransform({

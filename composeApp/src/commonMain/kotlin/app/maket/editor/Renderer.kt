@@ -159,11 +159,13 @@ class ImageCache {
      * soft edge, and the key's tint is taken out of the half-transparent edge (no green fringe).
      */
     fun getKeyed(id: String?, images: Map<String, String>, key: Long, tol: Float, soft: Float): ImageBitmap? {
-        val src = get(id, images) ?: return null
-        if (key == 0L) return src
+        val full = get(id, images) ?: return null
+        if (key == 0L) return full
         val k = "$id|$key|$tol|$soft"
         if (keyed.containsKey(k)) return keyed[k]
-        if (keyed.size > 12) keyed.clear()
+        if (keyed.size > 6) keyed.clear()
+        // A huge camera photo is keyed at up to ~3 megapixels: enough on any screen, and it always fits in memory
+        val src = runCatching { full.shrunkTo(3_000_000) }.getOrDefault(full)
         val w = src.width
         val h = src.height
         val px = IntArray(w * h)
@@ -219,6 +221,21 @@ class ImageCache {
     }
 }
 
+/** The picture scaled down to at most [pixels] pixels (itself when it is small enough). */
+private fun ImageBitmap.shrunkTo(pixels: Int): ImageBitmap {
+    val area = width.toLong() * height
+    if (area <= pixels) return this
+    val k = kotlin.math.sqrt(pixels / area.toDouble())
+    val w = (width * k).toInt().coerceAtLeast(1)
+    val h = (height * k).toInt().coerceAtLeast(1)
+    val out = ImageBitmap(w, h)
+    androidx.compose.ui.graphics.Canvas(out).drawImageRect(
+        this, IntOffset.Zero, IntSize(width, height), IntOffset.Zero, IntSize(w, h),
+        Paint().apply { filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium },
+    )
+    return out
+}
+
 class RenderEnv(
     val measurer: TextMeasurer,
     val images: Map<String, String>,
@@ -239,6 +256,8 @@ class RenderEnv(
      * those must never share or evict the recordings the canvas on screen is still drawing.
      */
     val cacheBackdrops: Boolean = true,
+    /** Photos without their colour keyed out (while its eyedropper is out). */
+    val rawPhotos: Boolean = false,
 ) {
     /** Everything painted so far, in order — background blur re-paints it blurred. */
     val drawn = mutableListOf<Node>()
@@ -990,7 +1009,7 @@ private fun DrawScope.drawFillsAndStrokes(node: Node, path: Path, alpha: Float, 
 }
 
 fun DrawScope.drawImageNode(node: Node, env: RenderEnv, alpha: Float) {
-    val bmp = if (node.chromaKey != 0L) env.imageCache.getKeyed(node.imageId, env.images, node.chromaKey, node.chromaTol, node.chromaSoft)
+    val bmp = if (node.chromaKey != 0L && !env.rawPhotos) env.imageCache.getKeyed(node.imageId, env.images, node.chromaKey, node.chromaTol, node.chromaSoft)
     else env.imageCache.get(node.imageId, env.images)
     val path = node.outline()
     val filter = node.imageColorFilter()
