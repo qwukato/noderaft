@@ -56,14 +56,15 @@ class PromoTest {
         fun run() { var left = 10_000; while (left-- > 0) (queue.poll() ?: return).run() }
     }
 
-    private class Film(val scene: ImageComposeScene, val loop: Loop, val w: Int, val h: Int, val d: Float, file: File) {
+    private class Film(val scene: ImageComposeScene, val loop: Loop, val w: Int, val h: Int, val d: Float, file: File, clear: Boolean = false) {
         var t = 0L
-        private val info = ImageInfo.makeN32Premul(w, h)
+        private val info = if (clear) ImageInfo(w, h, org.jetbrains.skia.ColorType.BGRA_8888, org.jetbrains.skia.ColorAlphaType.UNPREMUL) else ImageInfo.makeN32Premul(w, h)
         private val bmp = org.jetbrains.skia.Bitmap().apply { allocPixels(info) }
         private val ff = ProcessBuilder(
-            "ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "${w}x$h", "-r", "60", "-i", "-",
-            "-vf", "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int", "-c:v", "libx264", "-preset", "medium", "-crf", "11", "-pix_fmt", "yuv420p",
-            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-movflags", "+faststart", file.path,
+            listOf("ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "${w}x$h", "-r", "60", "-i", "-") +
+                (if (clear) listOf("-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "12", "-row-mt", "1", "-cpu-used", "3", "-auto-alt-ref", "0")
+                else listOf("-vf", "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int", "-c:v", "libx264", "-preset", "medium", "-crf", "11", "-pix_fmt", "yuv420p",
+                    "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-movflags", "+faststart")) + file.path,
         ).redirectErrorStream(true).redirectOutput(File(file.path + ".log")).start()
         private val sink = ff.outputStream.buffered(1 shl 20)
         fun still(): ByteArray { loop.run(); val im = scene.render(t); im.readPixels(bmp, 0, 0); im.close(); loop.run(); t += 16_666_667L; return bmp.readPixels()!! }
@@ -73,13 +74,13 @@ class PromoTest {
         fun close() { sink.close(); ff.waitFor(); scene.close() }
     }
 
-    private fun film(name: String, wDp: Float, hDp: Float, d: Float, body: (Film) -> Unit, content: @Composable () -> Unit) {
+    private fun film(name: String, wDp: Float, hDp: Float, d: Float, clear: Boolean = false, body: (Film) -> Unit, content: @Composable () -> Unit) {
         I18n.language = AppLanguage.RU
         DesignColors.useDocument("baseline", 0xFF6750A4)
         val loop = Loop()
         val w = (wDp * d).toInt() / 2 * 2; val h = (hDp * d).toInt() / 2 * 2
         val scene = ImageComposeScene(w, h, Density(d), coroutineContext = loop) { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { content() } }
-        val f = Film(scene, loop, w, h, d, File(out, "$name.mp4"))
+        val f = Film(scene, loop, w, h, d, File(out, if (clear) "$name.webm" else "$name.mp4"), clear)
         try { body(f) } catch (e: Throwable) { File(out, "$name.err.txt").writeText(e.stackTraceToString()) } finally { f.close(); I18n.language = AppLanguage.EN }
     }
 
@@ -156,7 +157,7 @@ class PromoTest {
 
     /** In the hand: a shape is dragged over a poster, then a component is added from the library. */
     @Test
-    fun editorPhone() = film("editor", 427f, 952f, 2f, { f ->
+    fun editorPhone() = film("editor", 427f, 952f, 2f, body = { f ->
         f.skip(20); Thread.sleep(300); f.skip(60)
         File(out, "editor_first.png").writeBytes(f.scene.render(f.t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         val rose = f.find(0xFFFFD8E4) ?: Offset(240f, 400f)
@@ -182,7 +183,7 @@ class PromoTest {
 
     /** The computer: the same file, a shape taken and carried. */
     @Test
-    fun editorDesktop() = film("desktop", 1512f, 982f, 1f, { f ->
+    fun editorDesktop() = film("desktop", 1512f, 982f, 1f, body = { f ->
         f.skip(20); Thread.sleep(300); f.skip(60)
         File(out, "desktop_first.png").writeBytes(f.scene.render(f.t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         val rose = f.find(0xFFFFD8E4) { x, y -> x in 400..570 && y in 380..560 } ?: Offset(490f, 467f)
@@ -205,7 +206,7 @@ class PromoTest {
 
     /** The prototype, played: Morning → timer → done. */
     @Test
-    fun play() = film("play", 412f, 1040f, 2f, { f ->
+    fun play() = film("play", 412f, 1040f, 2f, body = { f ->
         f.skip(20); Thread.sleep(300); f.skip(60)
         // The screen in the window
         val px = f.still(); var l = f.w; var r = 0; var t = f.h; var b = 0
@@ -241,16 +242,16 @@ class PromoTest {
         return 1f - exp(-damp * w * t) * (cos(wd * t) + damp * w / wd * sin(wd * t))
     }
 
-    private fun world(name: String, frames: Int, w: Float = 540f, h: Float = 720f, d: Float = 2f, nodes: (Float, (List<Node>) -> List<Node>, MutableMap<String, Float>) -> List<Node>) {
+    private fun world(name: String, frames: Int, w: Float = 540f, h: Float = 720f, d: Float = 2f, clear: Boolean = false, nodes: (Float, (List<Node>) -> List<Node>, MutableMap<String, Float>) -> List<Node>) {
         var clock by mutableFloatStateOf(0f)
-        film(name, w, h, d, { f -> f.skip(3); for (i in 0 until frames) { clock = i / 60f; f.shoot() } }) {
+        film(name, w, h, d, clear, { f -> f.skip(3); for (i in 0 until frames) { clock = i / 60f; f.shoot() } }) {
             val m = rememberTextMeasurer(cacheSize = 512)
             val cache = remember { ImageCache() }
             Canvas(Modifier.fillMaxSize()) {
                 val scales = HashMap<String, Float>()
                 val list = nodes(clock, { l -> fitTextNodes(l, m) }, scales)
                 val bg = Color(0xFFEADDFF)
-                drawRect(bg)
+                if (!clear) drawRect(bg)
                 scale(d, d, Offset.Zero) {
                     val tree = buildTree(list)
                     drawNodes(tree[null].orEmpty(), tree, RenderEnv(m, emptyMap(), cache, pixelScale = d, background = bg, scales = scales))
@@ -291,6 +292,49 @@ class PromoTest {
             .turn(20f * p * cos(sway * 1.1f).let { 0.6f + 0.4f * it }, 360f * (1f - spring(t - 0.35f, 1f, 26f)).let { if (t < 0.35f) 0f else it } + 36f * p * sin(sway * 1.75f + 0.5f), 104f * p.coerceAtLeast(0f), 50f * p.coerceIn(0f, 1f), 0.5f * p.coerceIn(0f, 1f), 14f * sin(sway * 0.8f))
             .copy(effects = if (p > 0.02f) listOf(soft) else emptyList())
         out
+    }
+
+    /** Solids fly out of the depth past the camera. */
+    @Test
+    fun flyBy() {
+        val all = listOf(
+            listOf("heart", 0xFFEC6A93, -0.62f, -0.55f, 0.00f, 1.0f), listOf("cookie-9", 0xFF7357E8, 0.70f, -0.30f, 0.05f, 1.15f), listOf("flower", 0xFFFFB955, 0.35f, 0.75f, 0.10f, 1.0f),
+            listOf("clover-4", 0xFF4FB6C6, -0.75f, 0.42f, 0.14f, 1.05f), listOf("soft-burst", 0xFFFF8A65, 0.15f, -0.80f, 0.19f, 0.95f), listOf("sunny", 0xFF9B7BFF, -0.35f, 0.80f, 0.24f, 0.9f), listOf("puffy", 0xFF5BC98C, 0.80f, 0.40f, 0.28f, 0.95f),
+        )
+        for (v in 0..1) world("fly$v", 78, clear = true) { t, _, _ ->
+            all.mapIndexedNotNull { i, a ->
+                val q = (t - (a[4] as Float)) / 0.92f
+                if (q <= 0f || q >= 1f) return@mapIndexedNotNull null
+                // From far away to past the lens: 1 / distance
+                val z = 1f / (1.06f - q * 1.0f)
+                val m = if (v == 0) 1f else -1f
+                val size = 46f * (a[5] as Float) * z
+                val x = 270f + m * (a[2] as Float) * 78f * z; val y = 380f + (a[3] as Float) * 92f * z
+                if (size > 1100f || x < -size || x > 540f + size || y < -size || y > 720f + size) return@mapIndexedNotNull null
+                val k = if (v == 0) i else (i + 3) % all.size
+                size to shape(all[k][0] as String, "f$i", x, y, size, (all[k][1] as Number).toLong()).turn(30f * sin(t * 4f + i), 40f * cos(t * 3.4f + i * 2f), size * 0.32f, size * 0.2f, 0.6f, 160f * t * (if (i % 2 == 0) 1f else -1f) + i * 40f)
+            }.sortedBy { it.first }.map { it.second }
+        }
+    }
+
+    /** The app's own sign, put together flat, becomes a solid and turns around once. */
+    @Test
+    fun logo() = world("logo", 210, 400f, 480f, 2f, clear = true) { t, _, _ ->
+        val k = 0.6292f; val ox = 200f - 178f * k; val oy = 230f - 200.25f * k; val r = 66.75f * k
+        fun part(id: String, x: Float, y: Float, w: Float, h: Float, c: Long, tl: Boolean = true, tr: Boolean = true, br: Boolean = true, bl: Boolean = true, rad: Float = r) =
+            Node(id, NodeType.RECT, id, "logo", ox + x * k, oy + y * k, w * k, h * k, cornerRadii = listOf(tl, tr, br, bl).map { if (it) rad else 0f }, fills = listOf(Fill(c)))
+        val p = spring(t - 0.05f, 0.6f, 110f)
+        val s = (t - 0.05f).coerceAtLeast(0f)
+        val spin = if (s <= 0f) 0f else 360f * (1f - spring(s, 1f, 20f))
+        listOf(
+            Node("logo", NodeType.GROUP, "logo", null, ox, oy, 356f * k, 400.5f * k)
+                .turn(12f * p.coerceIn(0f, 1.3f) * cos(s * 1.2f), spin + 26f * p.coerceIn(0f, 1.2f) * sin(s * 1.6f + 0.4f), 46f * p.coerceAtLeast(0f), 13f * p.coerceIn(0f, 1f), 0.55f * p.coerceIn(0f, 1f))
+                .copy(effects = if (p > 0.02f) listOf(soft) else emptyList()),
+            part("l1", 0f, 133.5f, 133.5f, 267f, 0xFF684DAB), part("l2", 222.5f, 133.5f, 133.5f, 267f, 0xFF9A82DB),
+            part("l3", 0f, 133.5f, 133.5f, 133.5f, 0xFFB69DF8, tr = false), part("l4", 0f, 0f, 133.5f, 133.5f, 0xFF684DAB, br = false),
+            part("l5", 222.5f, 0f, 133.5f, 133.5f, 0xFFB69DF8, bl = false), part("l6", 222.5f, 133.5f, 133.5f, 133.5f, 0xFF684DAB, tl = false),
+            part("l7", 133.5f, 133.5f, 89f, 133.5f, 0xFFD0BCFF, rad = 44.5f * k),
+        )
     }
 
     /** Glass goes over colours and letters. */
