@@ -271,6 +271,48 @@ class ScreenshotTest {
         }
     }
 
+    /** The file's colours, the command palette, the long-press menu, 3D handles and the eyedropper. */
+    @Test
+    fun fileColours() = shot("file_colours_ru", 412 * 2, 900 * 2, 2f, ru = true) {
+        Themed { val doc = fitted(); val st = remember { EditorState(doc) }; app.maket.editor.FileColorsSheet(st) {} }
+    }
+
+    @Test
+    fun palette() = shot("palette_ru", 412 * 2, 900 * 2, 2f, ru = true) {
+        Themed { val doc = fitted(); val st = remember { EditorState(doc) }; app.maket.editor.QuickActionsDialog(st, {}, {}) {} }
+    }
+
+    @Test
+    fun holdMenu() = shot("hold_menu_ru", 300 * 2, 640 * 2, 2f, ru = true) {
+        Themed { val doc = fitted(); val st = remember { EditorState(doc).apply { selection = setOf(idOf("Hero card")) } }; app.maket.editor.ActionMenu(st, compact = true, onDismiss = {}, onInsertImage = {}) }
+    }
+
+    @Test
+    fun turnedIn3d() = shot("editor_3d", 412 * 2, 900 * 2, 2f) {
+        Themed {
+            val doc = fitted()
+            val id = idOf("Hero card")
+            val d = remember { doc.copy(pages = doc.pages.map { p -> p.copy(nodes = p.nodes.map { if (it.id == id) it.copy(tiltX = 35f, tiltY = -25f, depth = 40f) else it }) }) }
+            EditorScreen(d, AppSettings(showHints = false), {}, {}, {}, initialSelection = setOf(id))
+        }
+    }
+
+    @Test
+    fun eyedropperLoupe() = shot("eyedropper", 412 * 2, 900 * 2, 2f, actions = {
+        it.sendPointerEvent(PointerEventType.Move, Offset(400f, 900f))
+    }) {
+        Themed {
+            val doc = fitted()
+            val st = remember { EditorState(doc).apply { eyedropper = {} } }
+            androidx.compose.foundation.layout.Box { app.maket.editor.EditorCanvas(st, Modifier.fillMaxSize()); app.maket.editor.EyedropperOverlay(st) {} }
+        }
+    }
+
+    @Test
+    fun oneUiLibrary() = shot("library_oneui", 420 * 2, 900 * 2, 2f) {
+        Themed { val doc = fitted(); val st = remember { EditorState(doc).apply { libraryKit = 2 } }; app.maket.editor.ComponentsPanel(st, compact = true, onClose = {}, modifier = Modifier.fillMaxSize()) }
+    }
+
     @Test
     fun iosLibrary() = shot("library_ios", 420 * 2, 900 * 2, 2f) {
         Themed {

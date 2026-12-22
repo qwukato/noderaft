@@ -808,7 +808,7 @@ val OneQuickPanel = oui(
     val f = frame(tr("Quick buttons", "Быстрые кнопки"), 0f, 0f, w, ((items.size + cols - 1) / cols) * 96f + 24f, fill = c.card, radius = 32f)
     items.forEachIndexed { i, s ->
         val o = on.getOrElse(i) { false }
-        val tile = frame("Tile", 12f + (i % cols) * cw, 12f + (i / cols) * 96f, cw, 96f, f, layout = oCol(8f, align = LayoutAlign.CENTER, justify = LayoutAlign.CENTER))
+        val tile = frame("Tile", 12f + (i % cols) * cw, 12f + (i / cols) * 96f, cw, 96f, f, layout = oCol(8f, padV = 8f, align = LayoutAlign.CENTER))
         val b = oCell("Toggle", 0f, 0f, 52f, 52f, tile, fill = if (o) c.accent else c.control, radius = 26f)
         oIcon(icons[i % icons.size], b, if (o) c.onAccent else c.text, 24f, filled = o)
         if (s.isNotEmpty()) oText("Label", oFit(s, cw - 2f, 12f), tile, 12f, 500, c.text, width = cw - 2f, align = TextAlignment.CENTER)
@@ -1016,6 +1016,6 @@ internal val oneUiRu: Map<String, String> = mapOf(
     "Date,Name,Size" to "Дата,Имя,Размер", "Edit,Select,Sort by,Settings" to "Изменить,Выбрать,Сортировка,Настройки",
     "Delete 3 pictures?" to "Удалить 3 изображения?", "They'll stay in the Recycle bin for 30 days." to "Они останутся в корзине на 30 дней.", "Cancel,Delete" to "Отмена,Удалить",
     "Quick Share,Messages,Email,Bluetooth" to "Quick Share,Сообщения,Почта,Bluetooth", "Copied to clipboard" to "Скопировано в буфер обмена", "Moved to Recycle bin" to "Перемещено в корзину", "Undo" to "Отменить",
-    "Wi-Fi,Sound,Bluetooth,Auto rotate,Flight mode,Torch,Mobile data,Power saving" to "Wi-Fi,Звук,Bluetooth,Автоповорот,Режим полёта,Фонарик,Моб. данные,Экономия",
+    "Wi-Fi,Sound,Bluetooth,Auto rotate,Flight mode,Torch,Mobile data,Power saving" to "Wi-Fi,Звук,Bluetooth,Автоповорот,Авиарежим,Фонарик,Моб. данные,Экономия",
     "See you at 7 by the river" to "Увидимся в 7 у реки", "Reply,Mark as read" to "Ответить,Прочитано", "Night drive" to "Ночная дорога", "Timer" to "Таймер",
 )
