@@ -43,11 +43,11 @@ import kotlin.test.Test
 class PlayPanelsTest {
     private val out = File("build/screenshots").apply { mkdirs() }
 
-    private fun shot(name: String, h: Int, dark: Boolean, expressive: Boolean, content: @Composable () -> Unit) {
+    private fun shot(name: String, h: Int, dark: Boolean, expressive: Boolean, dock: Boolean = true, content: @Composable () -> Unit) {
         I18n.language = AppLanguage.RU
         val scene = ImageComposeScene(412 * 2, h * 2, Density(2f)) {
             MaketTheme(mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT, expressive = expressive) {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxSize()) { content() }
+                Surface(color = if (dock) app.maket.ui.theme.chromeColor() else MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxSize()) { content() }
             }
         }
         try {
@@ -84,7 +84,7 @@ class PlayPanelsTest {
 
     @Test
     fun listsLook() {
-        for ((tag, dark, e) in listOf(Triple("m3", false, false), Triple("e", false, true))) for (open in 1..2) shot("add_list${open}_$tag", 1000, dark, e) {
+        for ((tag, dark, e) in listOf(Triple("m3", false, false), Triple("e", false, true))) for (open in 1..2) shot("add_list${open}_$tag", 1000, dark, e, dock = false) {
             val st = remember { EditorState(Document("d", "D", listOf(Page("p", "P")))) }
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FramesDrop(open == 1, {}) {}

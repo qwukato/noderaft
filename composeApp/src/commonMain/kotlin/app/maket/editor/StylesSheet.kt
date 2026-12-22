@@ -416,7 +416,7 @@ internal fun StyleTile(title: String, look: Node, enabled: Boolean, onLongClick:
             scale(k, k, Offset.Zero) { drawNodes(nodes, tree, env) }
         }
         Text(
-            title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            title, style = MaterialTheme.typography.labelMedium, minLines = 2, maxLines = 2,
             modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
         )
     }
