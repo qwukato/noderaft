@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
+import app.maket.model.matrix3dValues
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -1249,32 +1250,8 @@ private fun DrawScope.drawFilter(e: app.maket.model.Effect, area: Rect, c0: Offs
  * Built as a full 4 × 4 and handed to the canvas (which keeps the perspective row), so text, photos and whole
  * frames turn in 3D exactly, live.
  */
-private fun matrix3d(node: Node, z: Float): androidx.compose.ui.graphics.Matrix {
-    val c = node.center()
-    fun mul(a: FloatArray, b: FloatArray): FloatArray {
-        // Column-major 4 × 4: (a · b)
-        val r = FloatArray(16)
-        for (col in 0 until 4) for (row in 0 until 4) {
-            var v = 0f
-            for (k in 0 until 4) v += a[k * 4 + row] * b[col * 4 + k]
-            r[col * 4 + row] = v
-        }
-        return r
-    }
-    fun id() = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
-    fun tr(x: Float, y: Float, zz: Float) = id().also { it[12] = x; it[13] = y; it[14] = zz }
-    val ax = node.tiltX * PI.toFloat() / 180f
-    val ay = node.tiltY * PI.toFloat() / 180f
-    val rx = id().also { it[5] = cos(ax); it[6] = sin(ax); it[9] = -sin(ax); it[10] = cos(ax) }
-    val ry = id().also { it[0] = cos(ay); it[2] = -sin(ay); it[8] = sin(ay); it[10] = cos(ay) }
-    val p = id().also { if (node.camera > 0f) it[11] = -1f / node.camera }
-    var m = tr(c.x, c.y, 0f)
-    m = mul(m, p)
-    m = mul(m, rx)
-    m = mul(m, ry)
-    m = mul(m, tr(-c.x, -c.y, z))
-    return androidx.compose.ui.graphics.Matrix(m)
-}
+private fun matrix3d(node: Node, z: Float): androidx.compose.ui.graphics.Matrix =
+    androidx.compose.ui.graphics.Matrix(node.matrix3dValues(z))
 
 /** Draws [body] in 3D: the thickness first (copies pushed back, shaded), then the face. */
 private fun DrawScope.draw3d(node: Node, area: Rect, body: DrawScope.() -> Unit) {

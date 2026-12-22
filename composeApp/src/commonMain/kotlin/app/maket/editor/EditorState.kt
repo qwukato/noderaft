@@ -2,6 +2,11 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
+import app.maket.model.has3d
+import app.maket.model.unproject3d
+import app.maket.model.viewOutline
+import app.maket.model.viewBounds
+import app.maket.model.in3d
 import app.maket.model.allEffects
 import app.maket.model.seesBackdrop
 import androidx.compose.runtime.derivedStateOf
@@ -226,7 +231,7 @@ class EditorState(initial: Document) {
     /** Points picked together while editing a vector (Figma: several points or sides at once). */
     var editingPoints by mutableStateOf<Set<Int>>(emptySet())
     /** Skew / perspective session for the current selection (rebuilt from its starting shapes). */
-    var distort: DistortSession? = null
+    var distort: DistortSession? by mutableStateOf(null)
     /** Prototype mode (Figma's Prototype tab): connections on the canvas, interactions in the panel. */
     var prototypeMode by mutableStateOf(false)
     /** The interaction open in the details editor: its layer and index. */
@@ -300,6 +305,13 @@ class EditorState(initial: Document) {
     val tree: Map<String?, List<Node>> by derivedStateOf { buildTree(page.nodes) }
     val selectedNodes: List<Node> by derivedStateOf { page.nodes.filter { it.id in selection } }
     val selectionBounds: Rect? by derivedStateOf { unionBounds(selectedNodes) }
+    /** The selection's box as it shows on the canvas (3D layers: what they look like, not their flat size). */
+    val selectionViewBounds: Rect? by derivedStateOf {
+        val map = nodeMap
+        val sel = selectedNodes
+        if (sel.none { map.in3d(it) }) selectionBounds
+        else sel.map { map.viewBounds(it) }.reduceOrNull { a, b -> Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)) }
+    }
     /** Whether any layer on the page blurs what's behind it (only then must the renderer remember painted layers). */
     val hasBackdropBlur: Boolean by derivedStateOf {
         page.nodes.any { n -> n.effects.any { it.seesBackdrop() } }
@@ -623,6 +635,9 @@ class EditorState(initial: Document) {
 
     // ------------------------------------------------------------------ hit testing
 
+    /** A point as the children of [this] see it: through its 3D, if it is turned (off the plane: nowhere). */
+    private fun Node.childWorld(p: Offset): Offset = if (!has3d()) p else unproject3d(p) ?: Offset(1e9f, 1e9f)
+
     private fun hitTolerance(touch: Boolean) = (if (touch) 10f else 4f) * density / scale
 
     fun frameLabelRect(frame: Node): Rect {
@@ -640,14 +655,14 @@ class EditorState(initial: Document) {
                 if (n.type == NodeType.FRAME && n.visible && !n.locked && n.rotation == 0f && frameLabelRect(n).contains(world)) return n
             }
         }
-        fun visit(children: List<Node>): Node? {
+        fun visit(children: List<Node>, world: Offset): Node? {
             for (n in children.asReversed()) {
                 if (!n.visible || n.locked) continue
                 when (n.type) {
                     NodeType.FRAME -> {
                         val inside = n.hitSelf(world, 0f)
                         if (!n.clip || inside) {
-                            val c = visit(t[n.id].orEmpty())
+                            val c = visit(t[n.id].orEmpty(), n.childWorld(world))
                             if (c != null) return c
                         }
                         if (inside) {
@@ -656,7 +671,7 @@ class EditorState(initial: Document) {
                         }
                     }
                     NodeType.GROUP -> {
-                        val c = visit(t[n.id].orEmpty())
+                        val c = visit(t[n.id].orEmpty(), n.childWorld(world))
                         if (c != null) return c
                     }
                     else -> if (n.hitSelf(world, tol)) return n
@@ -664,7 +679,7 @@ class EditorState(initial: Document) {
             }
             return null
         }
-        val hit = visit(t[null].orEmpty())
+        val hit = visit(t[null].orEmpty(), world)
         return hit?.takeIf { !map.isEffectivelyLocked(it) }
     }
 
@@ -693,11 +708,11 @@ class EditorState(initial: Document) {
     /** Colour visible at [world]: the top-most opaque fill under the point, else the page. */
     fun backgroundAt(world: Offset): Long {
         val t = tree
-        fun visit(children: List<Node>): Long? {
+        fun visit(children: List<Node>, world: Offset): Long? {
             for (n in children.asReversed()) {
                 if (!n.visible || n.type == NodeType.TEXT) continue
                 val inside = n.hitSelf(world, 0f)
-                if (n.isContainer && (!n.clip || inside)) visit(t[n.id].orEmpty())?.let { return it }
+                if (n.isContainer && (!n.clip || inside)) visit(t[n.id].orEmpty(), n.childWorld(world))?.let { return it }
                 if (inside) {
                     val f = n.fills.lastOrNull { it.visible } ?: continue
                     val c = if (f.type == FillType.SOLID) f.color else f.stops.firstOrNull()?.color ?: f.color
@@ -706,7 +721,7 @@ class EditorState(initial: Document) {
             }
             return null
         }
-        return visit(t[null].orEmpty()) ?: page.background.takeIf { it != 0L } ?: if (canvasIsDark) 0xFF1E1E1E else 0xFFF0F0F0
+        return visit(t[null].orEmpty(), world) ?: page.background.takeIf { it != 0L } ?: if (canvasIsDark) 0xFF1E1E1E else 0xFFF0F0F0
     }
 
     /** Active eyedropper: the next tap on the canvas picks a colour and hands it here. */
@@ -717,11 +732,11 @@ class EditorState(initial: Document) {
         // The real pixel: draw the page into a 1×1 picture at that spot (images, gradients, effects, blending — all of it)
         renderedColorAt(world)?.let { return it }
         val t = tree
-        fun visit(children: List<Node>): Long? {
+        fun visit(children: List<Node>, world: Offset): Long? {
             for (n in children.asReversed()) {
                 if (!n.visible) continue
                 val inside = if (n.type == NodeType.TEXT) n.hitSelf(world, 0f) else n.hitSelf(world, 0f)
-                if (n.isContainer && (!n.clip || inside)) visit(t[n.id].orEmpty())?.let { return it }
+                if (n.isContainer && (!n.clip || inside)) visit(t[n.id].orEmpty(), n.childWorld(world))?.let { return it }
                 if (inside) {
                     val f = n.fills.lastOrNull { it.visible }
                     if (f != null) return if (f.type == FillType.SOLID) f.color else f.stops.firstOrNull()?.color ?: f.color
@@ -730,7 +745,7 @@ class EditorState(initial: Document) {
             }
             return null
         }
-        return visit(t[null].orEmpty()) ?: page.background.takeIf { it != 0L } ?: if (canvasIsDark) 0xFF1E1E1E else 0xFFF0F0F0
+        return visit(t[null].orEmpty(), world) ?: page.background.takeIf { it != 0L } ?: if (canvasIsDark) 0xFF1E1E1E else 0xFFF0F0F0
     }
 
     private fun renderedColorAt(world: Offset): Long? = runCatching {
@@ -769,21 +784,21 @@ class EditorState(initial: Document) {
         val tol = hitTolerance(touch)
         val t = tree
         val out = mutableListOf<Node>()
-        fun visit(children: List<Node>) {
+        fun visit(children: List<Node>, world: Offset) {
             for (n in children.asReversed()) {
                 if (!n.visible || n.locked) continue
                 when (n.type) {
                     NodeType.FRAME -> {
                         val inside = n.hitSelf(world, 0f)
-                        if (!n.clip || inside) visit(t[n.id].orEmpty())
+                        if (!n.clip || inside) visit(t[n.id].orEmpty(), n.childWorld(world))
                         if (inside && !(n.parentId == null && t[n.id].orEmpty().isNotEmpty())) out += n
                     }
-                    NodeType.GROUP -> visit(t[n.id].orEmpty())
+                    NodeType.GROUP -> visit(t[n.id].orEmpty(), n.childWorld(world))
                     else -> if (n.hitSelf(world, tol)) out += n
                 }
             }
         }
-        visit(t[null].orEmpty())
+        visit(t[null].orEmpty(), world)
         return out
     }
 
@@ -863,7 +878,12 @@ class EditorState(initial: Document) {
         val single = sel.singleOrNull()
         val corners: List<Offset>
         val rot: Float
-        if (single != null && single.type != NodeType.GROUP) {
+        val turned = single != null && nodeMap.in3d(single)
+        if (single != null && turned) {
+            // 3D: the handles sit on the face as it shows
+            corners = nodeMap.viewOutline(single).first
+            rot = single.rotation
+        } else if (single != null && single.type != NodeType.GROUP) {
             corners = listOf(Offset(single.x, single.y), Offset(single.x + single.w, single.y), Offset(single.x + single.w, single.y + single.h), Offset(single.x, single.y + single.h))
                 .map { rotatePoint(it, single.center(), single.rotation) }
             rot = single.rotation
@@ -891,9 +911,39 @@ class EditorState(initial: Document) {
         }
         // rotation handle above the top edge
         val top = mid(s[0], s[1])
-        val up = rotateVector(Offset(0f, -28f * density), rot)
+        val up = if (turned) {
+            // Square to the face's top edge as it shows
+            val e = s[1] - s[0]
+            val len = hypot(e.x, e.y).coerceAtLeast(1f)
+            Offset(e.y / len, -e.x / len) * (28f * density)
+        } else rotateVector(Offset(0f, -28f * density), rot)
         list += Handle(true, 0, -1) to (top + up)
         return list
+    }
+
+    /** Where the 3D knob sits (screen): beside the face's right edge, when one turned layer is selected. */
+    fun orbitHandle(): Offset? {
+        val n = selectedNodes.singleOrNull() ?: return null
+        if (!n.has3d() || editingTextId != null || editingPathId != null || nodeMap.isEffectivelyLocked(n)) return null
+        val f = nodeMap.viewOutline(n).first.map { toScreen(it) }
+        val mid = (f[1] + f[2]) / 2f
+        val c = (f[0] + f[1] + f[2] + f[3]) / 4f
+        val out = mid - c
+        val len = hypot(out.x, out.y).coerceAtLeast(1f)
+        return mid + out / len * (30f * density)
+    }
+
+    fun orbitHandleAt(screen: Offset, touch: Boolean): Boolean {
+        val p = orbitHandle() ?: return false
+        return (p - screen).getDistance() <= (if (touch) 24f else 14f) * density
+    }
+
+    /** Turns the selected layer in space by a drag of [dp] (dp): across = turn sideways, up / down = tilt back. Shift: 15° steps. */
+    fun orbitBy(from: Offset, dp: Offset, snap: Boolean) {
+        fun s(v: Float) = (if (snap) (v / 15f).roundToInt() * 15f else v.roundToInt().toFloat()).coerceIn(-85f, 85f)
+        val tx = s(from.x - dp.y * 0.6f)
+        val ty = s(from.y + dp.x * 0.6f)
+        updateSelected("t3-orbit") { it.copy(tiltX = tx, tiltY = ty) }
     }
 
     fun handleAt(screen: Offset, touch: Boolean): Handle? {

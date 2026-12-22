@@ -76,6 +76,12 @@ fun distToSegment(p: Offset, a: Offset, b: Offset): Float {
 
 /** Geometry-only hit test of one node (no children). [tol] is in world units. */
 fun Node.hitSelf(p: Offset, tol: Float): Boolean {
+    if (!has3d()) return hitFlat(p, tol)
+    // Turned in 3D: test the face, slices through the thickness and the back, each in the layer's own flat space
+    return depthSlices().any { z -> unproject3d(p, z)?.let { hitFlat(it, if (z == 0f) tol else tol + 1f) } == true }
+}
+
+private fun Node.hitFlat(p: Offset, tol: Float): Boolean {
     val l = toLocal(p)
     return when (type) {
         NodeType.LINE, NodeType.PATH -> {

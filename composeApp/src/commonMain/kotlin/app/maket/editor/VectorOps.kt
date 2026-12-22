@@ -258,7 +258,9 @@ private fun squareToQuad(q: Array<Offset>): (Float, Float) -> Offset {
 }
 
 /** Free distort is on for the current selection (points mode of the Skew panel). */
-fun EditorState.distortPoints(): Array<Offset>? = distort?.takeIf { it.ids == selection && it.quad != null }?.quad
+fun EditorState.distortPoints(): Array<Offset>? =
+    // Only while the layers are as the session left them: an undo, a move or any other edit puts the points away
+    distort?.takeIf { it.ids == selection && it.quad != null && (it.last == null || it.last === nodes) }?.quad
 
 /** Which distort point is under [screen]: 0..3 corners, 4..7 sides (top, right, bottom, left); -1 none. */
 fun EditorState.distortHandleAt(screen: Offset, touch: Boolean): Int {

@@ -3,6 +3,7 @@
 package app.maket.editor
 
 import androidx.compose.ui.geometry.Rect
+import app.maket.model.viewOutline
 import app.maket.model.bounds
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -112,7 +113,7 @@ private sealed interface Phase1 {
     data object LongPress : Phase1
 }
 
-private enum class Intent { PAN, MOVE, RESIZE, ROTATE, MARQUEE, CREATE, PENCIL, DISTORT, NONE }
+private enum class Intent { PAN, MOVE, RESIZE, ROTATE, MARQUEE, CREATE, PENCIL, DISTORT, ORBIT, NONE }
 
 @Composable
 fun canvasBackground(state: EditorState): Color {
@@ -648,6 +649,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
         var intent = Intent.NONE
         var handle: Handle? = null
         var distortPoint = -1
+        var orbitFrom = Offset.Zero
         var target: Node? = null
         var selectedOnDown = false
         var pendingSelect: String? = null
@@ -662,9 +664,14 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                 handle = if (state.prototypeMode || distortPoint >= 0) null else state.handleAt(startPos, touch)
                 if (distortPoint >= 0) {
                     intent = Intent.DISTORT
+                } else if (!state.prototypeMode && state.orbitHandleAt(startPos, touch)) {
+                    // The 3D knob: drag to turn the layer in space
+                    intent = Intent.ORBIT
+                    orbitFrom = state.selectedNodes.first().let { Offset(it.tiltX, it.tiltY) }
+                    handle = null
                 } else if (handle != null) {
                     intent = if (handle.rotate) Intent.ROTATE else Intent.RESIZE
-                } else if (state.selectMode == SelectMode.AREA && !(state.selection.isNotEmpty() && state.selectionBounds?.contains(startWorld) == true)) {
+                } else if (state.selectMode == SelectMode.AREA && !(state.selection.isNotEmpty() && state.selectionViewBounds?.contains(startWorld) == true)) {
                     // Area mode: drags draw a selection box (dragging inside the current selection still moves it)
                     target = state.hitTest(startWorld, touch)?.let { state.selectable(it, ctrl) }
                     intent = Intent.MARQUEE
@@ -673,7 +680,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                     // Inside the selection's box (a finger's width around it on touch) a drag always moves the selection,
                     // whatever lies under the finger — what is held is never swapped for something else (Figma)
                     val pad = if (touch) 12f * state.density / state.scale else 0f
-                    val inSelBox = state.selection.isNotEmpty() && state.selectionBounds?.inflate(pad)?.contains(startWorld) == true
+                    val inSelBox = state.selection.isNotEmpty() && state.selectionViewBounds?.inflate(pad)?.contains(startWorld) == true
                     // A finger on something huge that isn't selected (a background, a whole screen) pans instead of
                     // dragging it away by accident
                     val huge = touch && target != null && target.id !in state.selection && !state.multiSelect && run {
@@ -866,6 +873,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                 Intent.CREATE -> state.updateCreate(w, sh, al)
                 Intent.PENCIL -> state.updatePencil(w)
                 Intent.DISTORT -> state.dragDistortPoint(distortPoint, startWorld, w)
+                Intent.ORBIT -> state.orbitBy(orbitFrom, (ch.position - startPos) / state.density, sh)
                 else -> {}
             }
             prev = ch.position
@@ -1031,6 +1039,17 @@ private fun DrawScope.drawPixelGrid(state: EditorState, color: Color) {
     }
 }
 
+/** A layer's outline as it shows: flat, or its 3D face (and, with thickness, the back and the edges between). */
+private fun DrawScope.layerOutline(state: EditorState, n: app.maket.model.Node, color: Color, width: Float) {
+    val (front, back) = state.nodeMap.viewOutline(n)
+    polygon(front.map { state.toScreen(it) }, color, width)
+    if (back != null) {
+        val b = back.map { state.toScreen(it) }
+        polygon(b, color.copy(alpha = color.alpha * 0.55f), width * 0.75f)
+        for (i in 0 until 4) drawLine(color.copy(alpha = color.alpha * 0.55f), state.toScreen(front[i]), b[i], width * 0.75f)
+    }
+}
+
 private fun DrawScope.polygon(points: List<Offset>, color: Color, width: Float, closed: Boolean = true) {
     if (points.size < 2) return
     val p = Path()
@@ -1128,7 +1147,7 @@ private fun DrawScope.drawOverlays(
     // Hover outline
     val hover = state.hoverId?.let { map[it] }
     if (hover != null && hover.id !in state.selection && state.editingTextId == null) {
-        polygon(hover.corners().map { state.toScreen(it) }, if (state.inComponent(hover)) Color(COMPONENT_PURPLE) else primary, 1.5f * d)
+        layerOutline(state, hover, if (state.inComponent(hover)) Color(COMPONENT_PURPLE) else primary, 1.5f * d)
     }
 
     // Alt / Option: red distance guides to the hovered layer (or the parent), like Figma
@@ -1141,7 +1160,7 @@ private fun DrawScope.drawOverlays(
     if (sel.isNotEmpty()) {
         val single = sel.singleOrNull()
         if (single == null) {
-            sel.forEach { polygon(it.corners().map { c -> state.toScreen(c) }, primary, 1f * d) }
+            sel.forEach { layerOutline(state, it, primary, 1f * d) }
             state.selectionBounds?.let { b ->
                 polygon(listOf(b.topLeft, b.topRight, b.bottomRight, b.bottomLeft).map { state.toScreen(it) }, primary, 1.5f * d)
             }
@@ -1149,7 +1168,7 @@ private fun DrawScope.drawOverlays(
             val pts = single.points.map { state.toScreen(rotatePoint(Offset(single.x + it.x, single.y + it.y), Offset(single.x + single.w / 2f, single.y + single.h / 2f), single.rotation)) }
             polygon(pts, primary, 1.5f * d, closed = false)
         } else {
-            polygon(single.corners().map { state.toScreen(it) }, primary, 1.5f * d)
+            layerOutline(state, single, primary, 1.5f * d)
         }
         // Prototype mode: just the outline (the ⊕ handle to connect sits on the right edge)
         if (state.editingTextId == null && state.editingPathId == null && state.shapeBuilder == null && !state.prototypeMode) {
@@ -1167,6 +1186,14 @@ private fun DrawScope.drawOverlays(
                     drawCircle(primary, r - 1.8f * d, p)
                 }
             } else if (!locked) {
+                state.orbitHandle()?.let { p ->
+                    // 3D knob: a little globe with its two turning arcs
+                    drawCircle(Color.Black.copy(alpha = 0.18f), 12.5f * d, p + Offset(0f, 0.8f * d))
+                    drawCircle(Color.White, 12f * d, p)
+                    drawCircle(primary, 12f * d, p, style = Stroke(1.5f * d))
+                    drawOval(primary, Offset(p.x - 7f * d, p.y - 3f * d), Size(14f * d, 6f * d), style = Stroke(1.3f * d))
+                    drawOval(primary, Offset(p.x - 3f * d, p.y - 7f * d), Size(6f * d, 14f * d), style = Stroke(1.3f * d))
+                }
                 val hs = state.handlePositions()
                 hs.forEach { (h, p) ->
                     if (h.rotate) {
@@ -1182,7 +1209,7 @@ private fun DrawScope.drawOverlays(
                 }
             }
             // Size label
-            val b = state.selectionBounds
+            val b = state.selectionViewBounds
             if (b != null) {
                 val text = state.activeOverlay ?: "${fmt(if (single != null) single.w else b.width)} × ${fmt(if (single != null) single.h else b.height)}"
                 val layout = measurer.measure(text, labelStyle.copy(color = onPrimary))

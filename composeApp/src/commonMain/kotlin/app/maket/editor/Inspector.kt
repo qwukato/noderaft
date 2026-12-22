@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
+import app.maket.model.has3d
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.outlined.Gradient
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -2060,11 +2061,13 @@ private fun DistortBody(state: EditorState, sel: List<Node>) {
     // Three ways to bend a layer: live 3D (turn it in space, give it thickness), skew sliders, or corner points
     val canSkew = sel.none { it.libKey != null || it.type == NodeType.IMAGE }
     var mode by remember { mutableStateOf(0) }
+    // Leaving the panel or the points mode puts the corner points away (they never linger on the canvas)
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { state.distort = null } }
     val ses = if (canSkew && mode > 0) state.distortSession() else null
     app.maket.ui.components.ConnectedToggle(
         if (canSkew) listOf("3D", tr("Skew", "Наклон"), tr("By points", "По точкам")) else listOf("3D"),
         if (canSkew) mode else 0,
-        { k -> mode = k; if (k > 0) state.setDistortPoints(k == 2); Haptics.play(Haptic.TICK) },
+        { k -> mode = k; if (k > 0) state.setDistortPoints(k == 2) else state.distort = null; Haptics.play(Haptic.TICK) },
         Modifier.padding(horizontal = H), height = 40.dp,
     )
     if (mode == 0 || !canSkew) { ThreeDBody(state, sel); return }
@@ -2135,6 +2138,10 @@ private fun ThreeDBody(state: EditorState, sel: List<Node>) {
                 label = { Text(p.label, maxLines = 1, softWrap = false) })
         }
     }
+    if (n.has3d()) Text(
+        tr("Tip: drag the round knob beside the layer to turn it", "Совет: тяните кружок рядом со слоем, чтобы вращать его"),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = H),
+    )
     GroupLabel(tr("Turn", "Поворот в пространстве"))
     SliderRow(tr("Tilt back ↕", "Наклон назад ↕"), n.tiltX, -85f..85f, "°") { v -> upd("t3-x") { it.copy(tiltX = v.roundToInt().toFloat()) } }
     SliderRow(tr("Turn sideways ↔", "Поворот в сторону ↔"), n.tiltY, -85f..85f, "°") { v -> upd("t3-y") { it.copy(tiltY = v.roundToInt().toFloat()) } }
