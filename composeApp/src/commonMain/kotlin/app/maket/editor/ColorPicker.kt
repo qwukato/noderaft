@@ -201,6 +201,24 @@ fun ColorPickerContent(
     state: EditorState? = null,
     onVariable: ((String) -> Unit)? = null,
     onEyedropper: (() -> Unit)? = null,
+) {
+    // The colour as it is now, also when the owner of [initial] doesn't hand it back
+    var now by remember { mutableStateOf(initial) }
+    LaunchedEffect(initial) { now = initial }
+    fun set(c: Color) { now = c; onChange(c) }
+    Column(modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        ColorTune(now, ::set, onEyedropper = onEyedropper)
+        ColorChoices(now.toArgbLong(), { set(it.toColor()) }, documentColors, state = state, onVariable = onVariable)
+    }
+}
+
+/** Tunes one colour: the pad, hue, opacity and its value in numbers. */
+@Composable
+fun ColorTune(
+    initial: Color,
+    onChange: (Color) -> Unit,
+    modifier: Modifier = Modifier,
+    onEyedropper: (() -> Unit)? = null,
     /** Inside a property panel: a lower pad, so the canvas and the rest of the panel stay near. */
     embedded: Boolean = false,
 ) {
@@ -213,8 +231,7 @@ fun ColorPickerContent(
         onChangeLatest(n.toColor())
     }
     val colors = MaterialTheme.colorScheme
-    LaunchedEffect(Unit) { PaletteStore.ensure() }
-    Column(modifier.padding(start = 16.dp, end = 16.dp, top = if (embedded) 0.dp else 8.dp, bottom = if (embedded) 4.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Saturation / value area
         val hueColor = Color.hsv(hsv.h.coerceIn(0f, 359.99f), 1f, 1f)
         val currentHsv by rememberUpdatedState(hsv)
@@ -342,18 +359,31 @@ fun ColorPickerContent(
         if (narrow) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { rest(true) }
         }
         }
-        // Tones of the current colour: one strip, dark to pale
-        val now = hsv.toColor().toArgbLong()
-        fun take(c: Long) = update(c.toColor().toHsv().let { n -> if ((c ushr 24) >= 0xFF) n.copy(a = currentHsv.a) else n })
-        TonalStrip(tonesOf(hsv.copy(a = 1f).toColor()), now, ::take)
-        // Every other colour there is, in three places: this file, ready-made sets, your own
+    }
+}
+
+/** Every colour there is to take, in three places: this file, ready-made sets, your own. */
+@Composable
+fun ColorChoices(
+    now: Long,
+    onPick: (Long) -> Unit,
+    documentColors: List<Long>,
+    modifier: Modifier = Modifier,
+    state: EditorState? = null,
+    onVariable: ((String) -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    LaunchedEffect(Unit) { PaletteStore.ensure() }
+    // An opaque colour keeps the opacity already set
+    fun take(c: Long) = onPick(if ((c ushr 24) >= 0xFF) (c and 0x00FFFFFF) or (now and 0xFF000000) else c)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         var tab by remember { mutableStateOf(ColorHub.tab) }
         app.maket.ui.components.ConnectedToggle(
             listOf(app.maket.ui.tr("This file", "В файле"), app.maket.ui.tr("Sets", "Наборы"), app.maket.ui.tr("Mine", "Мои")), tab, { tab = it; ColorHub.tab = it }, height = 40.dp,
         )
         if (tab == 0) {
             if (documentColors.isNotEmpty()) SwatchSection(app.maket.ui.tr("Used here", "Уже есть здесь")) {
-                documentColors.take(24).forEach { c -> HubSwatch(c, now) { update(c.toColor().toHsv()) } }
+                documentColors.take(24).forEach { c -> HubSwatch(c, now) { take(c) } }
             }
             if (state != null) {
                 val vars = state.document.colorVars
@@ -361,7 +391,7 @@ fun ColorPickerContent(
                 if (vars.isNotEmpty()) SwatchSection(app.maket.ui.tr("Variables", "Переменные")) {
                     vars.forEach { v ->
                         val c = v.values[first] ?: v.values.values.firstOrNull() ?: 0xFF000000
-                        app.maket.ui.components.TonalChip(false, { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); if (onVariable != null) { hsv = c.toColor().toHsv(); onVariable(v.id) } else take(c) },
+                        app.maket.ui.components.TonalChip(false, { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); if (onVariable != null) onVariable(v.id) else take(c) },
                             label = { Text(v.name, maxLines = 1, softWrap = false) }, leadingIcon = { ColorSwatch(c.toColor(), size = 18.dp) })
                     }
                 }
@@ -412,7 +442,7 @@ fun ColorPickerContent(
                             modifier = Modifier.onRightClick { PaletteStore.removeColor(pi, c) } .pointerInput(c) {
                                 detectTapGestures(
                                     onLongPress = { app.maket.ui.Haptics.play(app.maket.ui.Haptic.LONG_PRESS); PaletteStore.removeColor(pi, c) },
-                                    onTap = { update(c.toColor().toHsv()) },
+                                    onTap = { take(c) },
                                 )
                             },
                         )
@@ -421,7 +451,7 @@ fun ColorPickerContent(
                     androidx.compose.foundation.layout.Box(
                         Modifier.size(30.dp).clip(androidx.compose.foundation.shape.CircleShape)
                             .background(colors.surfaceContainerHighest)
-                            .clickable { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); PaletteStore.add(pi, hsv.toColor().toArgbLong()) },
+                            .clickable { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); PaletteStore.add(pi, now) },
                         contentAlignment = Alignment.Center,
                     ) {
                         androidx.compose.material3.Icon(Icons.Outlined.Add, app.maket.ui.tr("Add current color", "Добавить текущий цвет"), Modifier.size(18.dp))

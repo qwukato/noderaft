@@ -600,7 +600,8 @@ fun GroupLabel(text: String, modifier: Modifier = Modifier) {
         text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 2.dp),
+        // In a property panel a subheader begins a group
+        modifier = modifier.propStart().padding(start = 16.dp, end = 16.dp, top = 2.dp),
     )
 }
 

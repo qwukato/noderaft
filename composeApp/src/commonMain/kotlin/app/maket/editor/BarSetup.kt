@@ -7,8 +7,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -255,10 +255,11 @@ fun BarSetupSheet(state: EditorState?, settings: AppSettings, onChange: (AppSett
         }
     }
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow, halfFraction = 0.7f) {
-        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Bottom bar", "Нижняя панель"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            val changed = if (set == 0) settings.barTools.isNotEmpty() else settings.barActions.isNotEmpty()
-            if (changed) TextButton(onClick = { Haptics.play(Haptic.CLICK); save(emptyList()) }) { Text(tr("Reset", "Сбросить")) }
+            // Puts both sets back at once, whichever is open
+            val changed = settings.barTools.isNotEmpty() || settings.barActions.isNotEmpty()
+            TextButton(onClick = { Haptics.play(Haptic.CONFIRM); onChange(latest.copy(barTools = emptyList(), barActions = emptyList())) }, enabled = changed) { Text(tr("Reset", "Сбросить")) }
         }
         app.maket.ui.components.ConnectedToggle(
             listOf(tr("Tools", "Инструменты"), tr("With a layer selected", "Когда выбран слой")), set, { set = it },
@@ -266,7 +267,7 @@ fun BarSetupSheet(state: EditorState?, settings: AppSettings, onChange: (AppSett
         )
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             // The bar itself: its buttons in their order, moved by dragging, taken off by their minus
-            SetupLabel(tr("The bar", "Панель"), if (isDesktopPlatform) tr("Drag to change the order", "Тяните, чтобы поменять порядок") else tr("Hold and drag to change the order", "Удержите и тяните, чтобы поменять порядок"))
+            SetupLabel(tr("The bar", "Панель"), if (isDesktopPlatform) tr("Click a button to take it off, drag it to move", "Нажмите на кнопку — уберётся, тяните — передвинется") else tr("Tap a button to take it off, hold and drag to move", "Нажмите на кнопку — уберётся, удержите и тяните — передвинется"))
             Surface(
                 shape = RoundedCornerShape(if (app.maket.ui.theme.isExpressive) 28.dp else 16.dp),
                 color = if (set == 1 && app.maket.ui.theme.isExpressive) colors.primaryContainer else colors.surfaceContainerHighest,
@@ -319,20 +320,17 @@ private fun SetupTile(b: BarButton, state: EditorState, on: Boolean, modifier: M
     }
 }
 
-/** A button lying on the bar, with a minus that takes it off. */
+/** A button lying on the bar. The whole tile is the target, the minus only says what a tap does. */
 @Composable
-private fun BarItem(b: BarButton, state: EditorState, lifted: Boolean, expressiveInk: Boolean, modifier: Modifier, onRemove: () -> Unit) {
+private fun BarItem(b: BarButton, state: EditorState, lifted: Boolean, expressiveInk: Boolean, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val bg by animateColorAsState(if (lifted) colors.primary else androidx.compose.ui.graphics.Color.Transparent, Motion.fastEffects(), label = "barItem")
     Box(modifier.height(BarTile), contentAlignment = Alignment.Center) {
         Box(Modifier.size(44.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
             Icon(b.icon(state), b.label(), Modifier.size(24.dp), tint = if (lifted) colors.onPrimary else if (expressiveInk) colors.onPrimaryContainer else colors.onSurfaceVariant)
         }
-        // A finger-sized target around the small minus
-        Box(Modifier.align(Alignment.TopEnd).size(28.dp).clip(CircleShape).clickable(onClick = onRemove), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(16.dp).clip(CircleShape).background(colors.inverseSurface), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Remove, tr("Take off", "Убрать") + ": " + b.label(), Modifier.size(12.dp), tint = colors.inverseOnSurface)
-            }
+        Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp).size(20.dp).clip(CircleShape).background(colors.error), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Remove, tr("Take off", "Убрать") + ": " + b.label(), Modifier.size(14.dp), tint = colors.onError)
         }
     }
 }
@@ -380,16 +378,52 @@ private fun ReorderGrid(items: List<BarButton>, state: EditorState, onOrder: (Li
                         }
                     }
                     fun drop() { held = null; Haptics.play(Haptic.CLICK); latestOrder(order) }
+                    val remove by rememberUpdatedState { onRemove(b) }
                     BarItem(
                         b, state, lifted = held == b.id, expressiveInk = false,
                         modifier = Modifier.width(cellW).zIndex(if (held == b.id) 1f else 0f)
                             .offset { IntOffset(at.value.x.roundToInt(), at.value.y.roundToInt()) }
                             .graphicsLayer { scaleX = lift; scaleY = lift }
+                            // One gesture decides: let go without moving (however long it was held) takes the button off,
+                            // a drag moves it, an early vertical slide is left to the sheet
                             .pointerInput(b.id) {
-                                if (isDesktopPlatform) detectDragGestures(onDragStart = { start() }, onDragEnd = { drop() }, onDragCancel = { drop() }) { ch, d -> ch.consume(); move(d) }
-                                else detectDragGesturesAfterLongPress(onDragStart = { start() }, onDragEnd = { drop() }, onDragCancel = { drop() }) { ch, d -> ch.consume(); move(d) }
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val slop = viewConfiguration.touchSlop
+                                    var lifted = false
+                                    var moved = Offset.Zero
+                                    // null: the finger stayed until the long press; true: lifted off; false: slid away
+                                    val early: Boolean? = withTimeoutOrNull(if (isDesktopPlatform) Long.MAX_VALUE / 2 else viewConfiguration.longPressTimeoutMillis) {
+                                        var end: Boolean? = null
+                                        while (end == null) {
+                                            val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                                            if (ch == null || ch.isConsumed) { end = false; break }
+                                            moved += ch.position - ch.previousPosition
+                                            if (!ch.pressed) { ch.consume(); end = true }
+                                            else if (moved.getDistance() > slop) { if (isDesktopPlatform) lifted = true; end = false }
+                                        }
+                                        end
+                                    }
+                                    if (early == true) { remove(); return@awaitEachGesture }
+                                    if (early == false && !lifted) return@awaitEachGesture
+                                    // Held: it comes along with the finger
+                                    start()
+                                    var travel = 0f
+                                    try {
+                                        while (true) {
+                                            val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                            val d = ch.position - ch.previousPosition
+                                            travel += d.getDistance()
+                                            ch.consume()
+                                            if (!ch.pressed) break
+                                            if (lifted || travel > slop) { lifted = true; move(d) }
+                                        }
+                                    } finally {
+                                        if (lifted) drop() else held = null
+                                    }
+                                    if (!lifted) remove()
+                                }
                             },
-                        onRemove = { if (held == null) onRemove(b) },
                     )
                 }
             }

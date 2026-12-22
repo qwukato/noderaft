@@ -190,6 +190,8 @@ import app.maket.ui.Motion
 import app.maket.ui.components.ColorSwatch
 import app.maket.ui.components.ConnectedActions
 import app.maket.ui.components.GroupLabel
+import app.maket.ui.components.propAlone
+import app.maket.ui.components.propStart
 import app.maket.model.FillType
 import app.maket.model.GradientStop
 import app.maket.model.ImageScale
@@ -489,11 +491,10 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                             .heightIn(max = 320.dp)
                             .fadingEdges(horizontal = false, start = if (atTop) 0.dp else 16.dp, end = if (atEnd) 0.dp else 24.dp)
                             .verticalScroll(scroll)
-                            // Controls sit on the sheet itself (no card inside the sheet), M3 16 dp margins
-                            .padding(top = 16.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                            // Expressive: groups of fields on segmented cards; Material 3: on the sheet, parted by dividers
+                            .padding(top = if (expressiveUi) 12.dp else 16.dp, bottom = 16.dp),
                     ) {
-                        SectionBody(sec, state, compact = true) { colorTarget = it }
+                        app.maket.ui.components.PropColumn(cards = expressiveUi) { SectionBody(sec, state, compact = true) { colorTarget = it } }
                     }
                 }
             }
@@ -635,7 +636,8 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
                                 Icon(Icons.Outlined.KeyboardArrowDown, if (open) tr("Fold", "Свернуть") else tr("Unfold", "Развернуть"), Modifier.size(20.dp).graphicsLayer { rotationZ = rot }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (open) {
-                                Column(Modifier.padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                // Already inside a section of the panel: its groups are parted by dividers in both designs
+                                app.maket.ui.components.PropColumn(cards = false, modifier = Modifier.padding(bottom = 14.dp)) {
                                     SectionBody(sec, state, compact = compact) { colorTarget = it }
                                 }
                             }
@@ -653,31 +655,12 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
 
 private val H = 16.dp
 
-/** True inside the phone's property sheet in Material 3: fields are grouped into filled cards there. */
-private val LocalPropCards = androidx.compose.runtime.compositionLocalOf { false }
-
-/**
- * A group of related fields. Material 3 property sheet: an optional label (M3 list subheader: label large,
- * primary), then the fields in one filled card (12 dp corners, a tone above the sheet). Elsewhere the fields just
- * follow each other, with the label as a plain subheader.
- */
+/** Fields that belong together: a group of its own in the panel (see [app.maket.ui.components.PropColumn]). */
 @Composable
 private fun PropGroup(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    if (!LocalPropCards.current) {
-        if (title != null) Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = H))
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
-        return
-    }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        if (title != null) Text(title, style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-        androidx.compose.runtime.CompositionLocalProvider(LocalPropCards provides false) {
-            Column(
-                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(app.maket.ui.theme.fillColor()).padding(vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                content = content,
-            )
-        }
+    Column(Modifier.fillMaxWidth().propAlone(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (title != null) GroupLabel(title)
+        content()
     }
 }
 
@@ -756,7 +739,7 @@ private fun <T> ChipRow(options: List<Pair<T, String>>, selected: T?, onPick: (T
 fun SectionBody(section: Section, state: EditorState, compact: Boolean, onPickColor: (ColorTarget) -> Unit) {
     val sel = state.selectedNodes
     val n = sel.firstOrNull() ?: return
-    val body: @Composable () -> Unit = { when (section) {
+    when (section) {
         Section.CODE -> DevCodeBody(state, n)
         Section.COMPONENT -> {
             ComponentBody(state, n)
@@ -803,10 +786,7 @@ fun SectionBody(section: Section, state: EditorState, compact: Boolean, onPickCo
         Section.ARRANGE -> ArrangeBody(state, sel.size)
         Section.EXPORT -> ExportBody(state)
         Section.PROTOTYPE -> PrototypeBody(state, n)
-    } }
-    // Sections that don't group their own fields go in one card in the M3 property sheet
-    if (LocalPropCards.current && section != Section.LAYOUT && section != Section.FILL && section != Section.OPACITY) PropGroup { body() }
-    else body()
+    }
 }
 
 // ---------------------------------------------------------------- color
@@ -915,19 +895,18 @@ private fun PaintEditor(
     /** A gradient's stop: the row removes the stop (the eye and the bin of the whole paint are in its header). */
     stop: Boolean = false,
     canRemove: Boolean = true,
-    onVariable: ((String) -> Unit)? = null,
 ) {
     val picking = state.eyedropper != null
     if (inline) {
-        // The same colour place the sheets open, right in the panel: nothing about colour is anywhere else
-        ColorPickerContent(
-            color.toColor(), { c -> onColor(c.toArgbLong(), "$keyPrefix-colour") }, documentColors(state), state = state, onVariable = onVariable,
+        // The top half of the colour place, right in the panel; the colours to take follow as their own group
+        ColorTune(
+            color.toColor(), { c -> onColor(c.toArgbLong(), "$keyPrefix-colour") },
             onEyedropper = {
                 Haptics.play(Haptic.CLICK)
                 state.eyedropperRaw = false
                 state.eyedropper = if (picking) null else { c -> onColor((c and 0x00FFFFFF) or (color and 0xFF000000).let { if (it == 0L) 0xFF000000 else it }, "$keyPrefix-eyedropper") }
             },
-            embedded = true,
+            embedded = true, modifier = Modifier.padding(horizontal = H),
         )
         return
     }
@@ -995,6 +974,15 @@ private fun PaintEditor(
     SwatchStrip(state, color, onPick = { c -> onColor(keepAlpha(c), "$keyPrefix-swatch") }, onCustom = onCustom)
 }
 
+/** Colours to take: the file's, ready-made sets and the user's own, then the variable this paint is tied to. */
+@Composable
+private fun PaletteGroup(state: EditorState, color: Long, varId: String?, onBind: (String?) -> Unit, onPick: (Long) -> Unit) {
+    PropGroup(tr("Colours", "Цвета")) {
+        ColorChoices(color, onPick, documentColors(state), Modifier.padding(horizontal = H), state, onVariable = { onBind(it) })
+        VarBindRow(state, varId, color, onBind)
+    }
+}
+
 /**
  * One paint in a stack (a fill, a stroke): what it is, then hide, move over the next one and remove. The paint whose
  * gradient is being placed on the canvas is outlined; a tap on the row picks it.
@@ -1008,7 +996,7 @@ private fun PaintHeader(
     val gradient = paint.type != FillType.SOLID && paint.type != FillType.IMAGE
     val on = gradient && count > 1 && state.gradientTarget()?.index == i
     Row(
-        Modifier.fillMaxWidth().padding(start = H - 8.dp, end = 8.dp).clip(RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth().propStart().padding(start = H - 8.dp, end = 8.dp).clip(RoundedCornerShape(12.dp))
             .clickable(enabled = gradient && count > 1) { Haptics.play(Haptic.TICK); state.gradientIndex = i }.height(40.dp).padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1073,7 +1061,7 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
             val upd: (Node) -> Node = { nn -> nn.copy(fills = nn.fills.mapIndexed { j, ff -> if (j == i) g(ff) else ff }) }
             if (key != null) state.updateSelected(key, upd) else state.updateSelected(f = upd)
         }
-        // Each paint is its own card (M3 property sheet); several are numbered
+        // Each paint is a group of its own; several are numbered
         PropGroup {
         val many = n.fills.size > 1
         val header = many || f.type != FillType.IMAGE
@@ -1120,22 +1108,27 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
                     onCustom = { pick(ColorTarget.FillAt(i)) },
                     controls = !header,
                     inline = i == 0,
-                    onVariable = { id -> state.bindFillVar(i, id) },
                 )
-                VarBindRow(state, f.varId, f.color) { id -> state.bindFillVar(i, id) }
+                if (i > 0) VarBindRow(state, f.varId, f.color) { id -> state.bindFillVar(i, id) }
             } else {
                 GradientEditor(state, f, "fill$i", onCustom = { stop -> pick(ColorTarget.StopAt(i, stop)) }) { key, g -> updFill(key, g) }
             }
         }
+        if (i == n.fills.lastIndex && n.type != NodeType.TEXT && n.type != NodeType.IMAGE) {
+            Row(Modifier.padding(horizontal = 4.dp)) {
+                TextButton(onClick = { state.updateSelected { it.copy(fills = it.fills + Fill(0x33000000)) }; state.gradientIndex = n.fills.size }) {
+                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr("Add another fill", "Ещё заливка"))
+                }
+            }
+        }
         }
     }
-    if (n.type != NodeType.TEXT && n.type != NodeType.IMAGE) {
-        Row(Modifier.padding(horizontal = 8.dp)) {
-            TextButton(onClick = { state.updateSelected { it.copy(fills = it.fills + Fill(0x33000000)) }; state.gradientIndex = n.fills.size }) {
-                Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(tr("Add another fill", "Ещё заливка"))
-            }
+    // Colours to take, apart from the tools that tune one
+    n.fills.first().let { f ->
+        if (f.type == FillType.SOLID) PaletteGroup(state, f.color, f.varId, { id -> state.bindFillVar(0, id) }) { c ->
+            state.updateSelected("fill0-pick") { nn -> nn.copy(fills = nn.fills.mapIndexed { j, ff -> if (j == 0) ff.copy(color = c, varId = null) else ff }) }
         }
     }
     // Variable modes for the frame come after its paints
@@ -1156,7 +1149,6 @@ private fun StrokeBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit)
             val u: (Node) -> Node = { nn -> nn.copy(strokes = nn.strokes.mapIndexed { j, ss -> if (j == i) f(ss) else ss }) }
             if (key != null) state.updateSelected(key, u) else state.updateSelected(f = u)
         }
-        if (i > 0) HorizontalDivider(Modifier.padding(horizontal = H, vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
         // Paint: solid or any gradient, exactly like a fill (Figma)
         val paintType = s.paint?.type ?: FillType.SOLID
         val opts = paintTypes()
@@ -1194,9 +1186,8 @@ private fun StrokeBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit)
                 onCustom = { pick(ColorTarget.StrokeAt(i)) },
                 controls = !header,
                 inline = i == 0,
-                onVariable = { id -> state.bindStrokeVar(i, id) },
             )
-            VarBindRow(state, s.varId, s.color) { id -> state.bindStrokeVar(i, id) }
+            if (i > 0) VarBindRow(state, s.varId, s.color) { id -> state.bindStrokeVar(i, id) }
         } else {
             val paint = s.paint ?: Fill(s.color)
             GradientEditor(state, paint.copy(visible = s.visible), "strokeg$i", onCustom = { stop -> pick(ColorTarget.StrokeStopAt(i, stop)) }) { key, g ->
@@ -1267,8 +1258,13 @@ private fun StrokeBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit)
             }
         }
     }
+    n.strokes.first().let { s ->
+        if ((s.paint?.type ?: FillType.SOLID) == FillType.SOLID) PaletteGroup(state, s.color, s.varId, { id -> state.bindStrokeVar(0, id) }) { c ->
+            state.updateSelected("stroke0-pick") { nn -> nn.copy(strokes = nn.strokes.mapIndexed { j, ss -> if (j == 0) ss.copy(color = c, varId = null) else ss }) }
+        }
+    }
     // Several strokes stack, like Figma (e.g. a coloured ring with a hairline outside)
-    Row(Modifier.padding(horizontal = 8.dp)) {
+    Row(Modifier.propStart().padding(horizontal = 4.dp)) {
         TextButton(onClick = { state.updateSelected { it.copy(strokes = it.strokes + StrokeStyle(0x33000000, 1f, align = 2)) } }) {
             Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
@@ -2675,7 +2671,7 @@ private fun EffectsBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit
     }
     // Ready-made looks first: the quickest way to a good result
     var libraryOpen by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().propStart().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(tr("Ready-made", "Готовые эффекты"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
         TextButton(onClick = { libraryOpen = true }) { Text(tr("All ${EffectPresets.size}", "Все ${EffectPresets.size}")) }
     }
