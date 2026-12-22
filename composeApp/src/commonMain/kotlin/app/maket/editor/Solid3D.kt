@@ -963,7 +963,8 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
     var flatArea = 0f
     for (l in face) for (q in l.indices) { val a = l[q]; val b = l[(q + 1) % l.size]; flatArea += vx.a[a] * vy.a[b] - vx.a[b] * vy.a[a] }
     if (r0 == null && alpha == 0 && own != 0L) alpha = (own.toInt() ushr 24)
-    fun Floats.cut() = a.copyOf(size); fun Ints.cut() = a.copyOf(size)
+    fun Floats.cut(): FloatArray = a.copyOf(size)
+    fun Ints.cut(): IntArray = a.copyOf(size)
     return SolidShape(
         n, px, py, starts, vx.cut(), vy.cut(), vz.cut(), at.cut(), normal.cut(), uv, quad.cut(), parts.cut(), face, back, under.cut(), depth, picture, soft, colors, plainColor,
         own.toInt(), alpha, max(0f, flatArea / 2f), rounded, convex,
