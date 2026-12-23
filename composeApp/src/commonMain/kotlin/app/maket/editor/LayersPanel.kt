@@ -312,7 +312,7 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
             val emptySpot = app.maket.ui.components.lingering(emptyMenu)
             if (isDesktopPlatform) Box(Modifier.offset { (emptySpot ?: androidx.compose.ui.geometry.Offset.Zero).let { androidx.compose.ui.unit.IntOffset(it.x.toInt(), it.y.toInt()) } }) {
                 DropdownMenu(emptyMenu != null, { emptyMenu = null }, atPoint = true, shape = RoundedCornerShape(18.dp), containerColor = colors.surfaceContainerHigh) {
-                    DesktopContextMenu(state, null, 640.dp, onDismiss = { emptyMenu = null }, onInsertImage = { state.pickImage?.invoke() })
+                    DesktopContextMenu(state, null, onDismiss = { emptyMenu = null }, onInsertImage = { state.pickImage?.invoke() })
                 }
             }
             LayersList(state, rows, expanded, onRename = { renaming = it }, onItemChosen = onItemChosen)
@@ -835,7 +835,7 @@ private fun LayerMenu(state: EditorState, n: Node, expanded: Boolean, onDismiss:
     ) {
         if (isDesktopPlatform) {
             // The same Figma-style menu as on the canvas
-            DesktopContextMenu(state, null, 640.dp, onDismiss = onDismiss, onInsertImage = { state.pickImage?.invoke() })
+            DesktopContextMenu(state, null, onDismiss = onDismiss, onInsertImage = { state.pickImage?.invoke() })
             return@DropdownMenu
         }
         Column(Modifier.width(248.dp)) {

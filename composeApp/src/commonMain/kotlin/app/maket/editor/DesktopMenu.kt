@@ -25,7 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AlignHorizontalCenter
 import androidx.compose.material.icons.outlined.AlignHorizontalLeft
-import androidx.compose.material.icons.outlined.AlignHorizontalRight
+import androidx.compose.material.icons.automirrored.outlined.AlignHorizontalRight
 import androidx.compose.material.icons.outlined.AlignVerticalBottom
 import androidx.compose.material.icons.outlined.AlignVerticalCenter
 import androidx.compose.material.icons.outlined.AlignVerticalTop
@@ -167,7 +167,7 @@ private fun LayerMenu(state: EditorState, sel: List<Node>, at: Offset?, act: (()
         if (sel.size >= 2) IconRow {
             Tool(Icons.Outlined.AlignHorizontalLeft, tr("Align left", "По левому краю"), "Alt+A", { state.align(AlignOp.LEFT) })
             Tool(Icons.Outlined.AlignHorizontalCenter, tr("Centre horizontally", "По центру"), "Alt+H", { state.align(AlignOp.HCENTER) })
-            Tool(Icons.Outlined.AlignHorizontalRight, tr("Align right", "По правому краю"), "Alt+D", { state.align(AlignOp.RIGHT) })
+            Tool(Icons.AutoMirrored.Outlined.AlignHorizontalRight, tr("Align right", "По правому краю"), "Alt+D", { state.align(AlignOp.RIGHT) })
             Tool(Icons.Outlined.AlignVerticalTop, tr("Align top", "По верху"), "Alt+W", { state.align(AlignOp.TOP) })
             Tool(Icons.Outlined.AlignVerticalCenter, tr("Centre vertically", "По середине"), "Alt+V", { state.align(AlignOp.VCENTER) })
             Tool(Icons.Outlined.AlignVerticalBottom, tr("Align bottom", "По низу"), "Alt+S", { state.align(AlignOp.BOTTOM) })
