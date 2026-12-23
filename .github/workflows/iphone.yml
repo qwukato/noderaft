@@ -12,7 +12,7 @@ on:
       what:
         description: What to do
         type: choice
-        options: [ ipa, all, tests, speed ]
+        options: [ ipa, all, screens, tests, speed ]
         default: ipa
 
 permissions:
@@ -26,7 +26,7 @@ concurrency:
 jobs:
   simulator:
     name: Simulator (${{ matrix.os }})
-    if: inputs.what == 'all' || inputs.what == 'tests'
+    if: inputs.what == 'all' || inputs.what == 'screens' || inputs.what == 'tests'
     strategy:
       # GitHub has few Macs and sometimes gives none within its 15 minutes: both kinds are asked, one is enough
       fail-fast: false
