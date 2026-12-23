@@ -29,6 +29,14 @@ internal object LinuxDesktop {
         if (p.exitValue() != 0) null else p.inputStream.bufferedReader().readText().trim().ifEmpty { null }
     }.getOrNull()
 
+    /** Runs a dialog tool until the user is done with it: what it printed ("" = cancelled), or null if there is no such tool. */
+    fun waitFor(cmd: List<String>): String? = runCatching {
+        val p = ProcessBuilder(cmd).apply { clean(environment()); redirectError(ProcessBuilder.Redirect.DISCARD) }.start()
+        p.outputStream.close()
+        val text = p.inputStream.bufferedReader().readText()
+        if (p.waitFor() == 0) text else ""
+    }.getOrNull()
+
     /** The app's own libraries mustn't get into other programs. */
     private fun clean(env: MutableMap<String, String>) { env.remove("LD_LIBRARY_PATH"); env.remove("LD_PRELOAD"); env.remove("APPDIR"); env.remove("ARGV0"); env.remove("OWD") }
 

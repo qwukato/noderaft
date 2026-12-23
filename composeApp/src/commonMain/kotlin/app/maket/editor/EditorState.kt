@@ -3178,36 +3178,6 @@ class EditorState(initial: Document) {
     fun moveToPage(id: String) {
         val target = document.pages.firstOrNull { it.id == id } ?: return
         if (id == pageId) return
-        val roots = nodeMap.topLevelOf(selection)
-        if (roots.isEmpty()) return
-        checkpoint()
-        val moving = nodes.subtreeOf(roots).map { if (it.id in roots) it.copy(parentId = null) else it }
-        val gone = moving.map { it.id }.toSet()
-        document = document.copy(
-            pages = document.pages.map { p ->
-                when (p.id) {
-                    pageId -> p.copy(nodes = p.nodes.filter { it.id !in gone })
-                    id -> p.copy(nodes = p.nodes + moving)
-                    else -> p
-                }
-            },
-            updatedAt = nowMillis(),
-        )
-        selection = emptySet()
-        toast(tr("Moved to “${target.name}”", "Перенесено на «${target.name}»"))
-    }
-
-    private fun List<Node>.subtreeOf(roots: Set<String>): List<Node> {
-        val inside = roots.toMutableSet()
-        var grew = true
-        while (grew) { grew = false; for (n in this) if (n.parentId != null && n.parentId in inside && inside.add(n.id)) grew = true }
-        return filter { it.id in inside }
-    }
-
-    /** Figma's "Move to page": the picked layers go to page [id], keeping their place on the canvas. */
-    fun moveToPage(id: String) {
-        val target = document.pages.firstOrNull { it.id == id } ?: return
-        if (id == pageId) return
         val roots = nodeMap.topLevelOf(selection).toSet()
         if (roots.isEmpty()) return
         checkpoint()

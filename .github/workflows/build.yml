@@ -149,6 +149,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The Java inside the package: JetBrains Runtime opens Wayland's own windows, sharp on scaled screens
+      - uses: actions/setup-java@v4
+        id: jbr
+        with:
+          distribution: jetbrains
+          java-version: 21
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -159,12 +168,15 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq rpm imagemagick xvfb x11-utils xdotool openbox desktop-file-utils shared-mime-info libgl1 libglib2.0-bin
+          sudo apt-get install -yq rpm imagemagick xvfb x11-utils xdotool openbox x11-xserver-utils sway grim xwayland wtype desktop-file-utils shared-mime-info libgl1 libglib2.0-bin
           curl -fsSL -o /tmp/appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.arch }}.AppImage"
           chmod +x /tmp/appimagetool
 
       - name: Build app image
+        env:
+          NODERAFT_JDK: ${{ steps.jbr.outputs.path }}
         run: |
+          ls "$NODERAFT_JDK" "$NODERAFT_JDK/jmods" | head -40; "$NODERAFT_JDK/bin/java" -version
           chmod +x gradlew
           ./gradlew :composeApp:createDistributable --no-daemon
 

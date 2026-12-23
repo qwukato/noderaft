@@ -2,12 +2,16 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
@@ -68,6 +72,7 @@ private var focusWindow: (() -> Unit)? = null
 
 fun main(args: Array<String>) {
     if (SingleInstance.handOver(args)) return
+    app.maket.platform.LinuxScreen.prepare()
     // (started here, the window carries the app's own class name: Linux docks find its icon by it)
     if (app.maket.platform.Os.linux) runCatching { java.awt.Toolkit.getDefaultToolkit() }
     readDesignArg(args)?.let { app.maket.ui.home.IncomingFiles.offer(it) }
@@ -77,14 +82,59 @@ fun main(args: Array<String>) {
             focusWindow?.invoke()
         }
     }
-    runApp()
+    if (app.maket.platform.LinuxScreen.wayland) runWayland() else runApp()
 }
+
+/**
+ * The app in a window of Wayland's own (see LinuxScreen): an ordinary Swing frame that Compose paints into, sharp at any
+ * scale of the screen.
+ */
+private fun runWayland() = java.awt.EventQueue.invokeLater {
+    val frame = javax.swing.JFrame("Noderaft")
+    val screen = frame.graphicsConfiguration.bounds
+    frame.size = Dimension((screen.width * 0.82f).coerceAtMost(1440f).toInt(), (screen.height * 0.84f).coerceAtMost(940f).toInt())
+    frame.minimumSize = Dimension(480, 560)
+    frame.setLocationRelativeTo(null)
+    frame.iconImage = MaketIcon.toAwtImage(androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr, Size(256f, 256f))
+    frame.defaultCloseOperation = javax.swing.WindowConstants.DO_NOTHING_ON_CLOSE
+    frame.addWindowListener(object : java.awt.event.WindowAdapter() {
+        override fun windowClosing(e: java.awt.event.WindowEvent) {
+            runBlocking { AppLifecycle.flush() }
+            frame.dispose()
+            kotlin.system.exitProcess(0)
+        }
+    })
+    val panel = androidx.compose.ui.awt.ComposePanel()
+    panel.setContent {
+        // (keys nobody in the window took)
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().onKeyEvent { app.maket.platform.WindowKeys.handler?.invoke(it) ?: false }) { WithLinks { App() } }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            repeat(5) { androidx.compose.runtime.withFrameNanos { } }
+            app.maket.platform.LinuxScreen.shown()
+        }
+    }
+    frame.contentPane.add(panel)
+    focusWindow = { frame.toFront(); frame.requestFocus() }
+    frame.isVisible = true
+    panel.requestFocusInWindow()
+}
+
+@androidx.compose.runtime.Composable
+private fun WithLinks(content: @androidx.compose.runtime.Composable () -> Unit) = androidx.compose.runtime.CompositionLocalProvider(
+    androidx.compose.ui.platform.LocalUriHandler provides object : androidx.compose.ui.platform.UriHandler {
+        override fun openUri(uri: String) { app.maket.platform.openLink(uri) }
+    },
+    content = content,
+)
 
 private fun runApp() = application {
     // Opens as a normal floating window (about 80% of the screen), never covering it whole
     val screen = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-    val w = (screen.width * 0.82f).coerceAtMost(1440f)
-    val h = (screen.height * 0.84f).coerceAtMost(940f)
+    val grow = androidx.compose.runtime.remember {
+        app.maket.platform.LinuxScreen.x11Scale(java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration.defaultTransform.scaleX.toFloat())
+    }
+    val w = (screen.width * 0.82f).coerceAtMost(1440f * grow)
+    val h = (screen.height * 0.84f).coerceAtMost(940f * grow)
     val windowState = rememberWindowState(
         placement = androidx.compose.ui.window.WindowPlacement.Floating,
         width = w.dp, height = h.dp, position = WindowPosition(Alignment.Center),
@@ -99,7 +149,7 @@ private fun runApp() = application {
         state = windowState,
         onKeyEvent = { app.maket.platform.WindowKeys.handler?.invoke(it) ?: false },
     ) {
-        window.minimumSize = Dimension(480, 560)
+        window.minimumSize = Dimension((480 * grow).toInt().coerceAtMost(screen.width), (560 * grow).toInt().coerceAtMost(screen.height))
         androidx.compose.runtime.DisposableEffect(window) {
             focusWindow = {
                 if (windowState.isMinimized) windowState.isMinimized = false
@@ -114,10 +164,9 @@ private fun runApp() = application {
             restyle()
             onDispose { app.maket.platform.WindowChrome.apply = null }
         }
-        androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.ui.platform.LocalUriHandler provides object : androidx.compose.ui.platform.UriHandler {
-                override fun openUri(uri: String) { app.maket.platform.openLink(uri) }
-            },
-        ) { App() }
+        // A Linux screen whose scale Java doesn't know: everything in the window grows by what is missing
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        val grown = androidx.compose.runtime.remember(d) { androidx.compose.ui.unit.Density(d.density * grow, d.fontScale) }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides grown) { WithLinks { App() } }
     }
 }

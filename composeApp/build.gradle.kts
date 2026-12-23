@@ -166,6 +166,8 @@ android {
 compose.desktop {
     application {
         mainClass = "app.maket.MainKt"
+        // The Java that goes into the package, when it isn't the one the build runs on (Linux: JetBrains Runtime, for Wayland windows)
+        System.getenv("NODERAFT_JDK")?.takeIf { it.isNotEmpty() }?.let { javaHome = it }
         // A leaner JVM: the heap gives unused memory back to Windows while idle, strings are de-duplicated,
         // and the JIT's code cache is capped. Nothing about how the app looks changes.
         jvmArgs += listOf(

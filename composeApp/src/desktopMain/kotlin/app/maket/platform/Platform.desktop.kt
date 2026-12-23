@@ -12,8 +12,6 @@ import androidx.compose.ui.text.platform.Font
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.awt.FileDialog
-import java.awt.Frame
 import java.io.File
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.height
@@ -83,40 +81,16 @@ actual fun deleteFile(path: String) {
 
 actual fun listFileNames(dir: String): List<String> = File(dir).list()?.toList() ?: emptyList()
 
-actual suspend fun pickImagesBytes(): List<ByteArray> {
-    val files = withContext(Dispatchers.Main) {
-        val dialog = FileDialog(null as Frame?, "Выберите изображения", FileDialog.LOAD)
-        dialog.isMultipleMode = true
-        dialog.setFilenameFilter { _, name ->
-            val n = name.lowercase()
-            n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".webp") || n.endsWith(".gif") || n.endsWith(".bmp")
-        }
-        dialog.isVisible = true
-        dialog.files.orEmpty().toList()
-    }
-    return withContext(Dispatchers.IO) { files.filter { it.length() <= 25_000_000 }.mapNotNull { runCatching { it.readBytes() }.getOrNull() } }
+private val PHOTOS = listOf(".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
+
+actual suspend fun pickImagesBytes(): List<ByteArray> = withContext(Dispatchers.IO) {
+    chooseFiles(app.maket.ui.tr("Choose pictures", "Выберите изображения"), PHOTOS, several = true)
+        .filter { it.length() <= 25_000_000 }.mapNotNull { runCatching { it.readBytes() }.getOrNull() }
 }
 
-actual suspend fun pickImageBytes(): ByteArray? {
-    val path = withContext(Dispatchers.Main) {
-        val dialog = FileDialog(null as Frame?, "Выберите изображение", FileDialog.LOAD)
-        dialog.setFilenameFilter { _, name ->
-            val n = name.lowercase()
-            n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".webp") || n.endsWith(".gif") || n.endsWith(".bmp")
-        }
-        dialog.isVisible = true
-        val dir = dialog.directory
-        val file = dialog.file
-        if (dir != null && file != null) File(dir, file).absolutePath else null
-    } ?: return null
-    return withContext(Dispatchers.IO) {
-        try {
-            val f = File(path)
-            if (f.length() > 25_000_000) null else f.readBytes()
-        } catch (e: Throwable) {
-            null
-        }
-    }
+actual suspend fun pickImageBytes(): ByteArray? = withContext(Dispatchers.IO) {
+    chooseFiles(app.maket.ui.tr("Choose a picture", "Выберите изображение"), PHOTOS, several = false).firstOrNull()
+        ?.takeIf { it.length() <= 25_000_000 }?.let { runCatching { it.readBytes() }.getOrNull() }
 }
 
 private var lastExportFile: File? = null
@@ -213,20 +187,12 @@ actual fun writeBinaryFile(path: String, bytes: ByteArray) {
     }
 }
 
-actual suspend fun pickAnyFile(mimeTypes: List<String>): Pair<String, ByteArray>? = kotlinx.coroutines.withContext(ioDispatcher) {
-    val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Open", java.awt.FileDialog.LOAD)
-    dialog.isMultipleMode = false
-    dialog.isVisible = true
-    val file = dialog.file ?: return@withContext null
-    val f = java.io.File(dialog.directory, file)
-    runCatching { f.name to f.readBytes() }.getOrNull()
-}
+actual suspend fun pickAnyFile(mimeTypes: List<String>): Pair<String, ByteArray>? = pickAny(false).firstOrNull()
 
-actual suspend fun pickAnyFiles(mimeTypes: List<String>): List<Pair<String, ByteArray>> = kotlinx.coroutines.withContext(ioDispatcher) {
-    val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Open", java.awt.FileDialog.LOAD)
-    dialog.isMultipleMode = true
-    dialog.isVisible = true
-    dialog.files.orEmpty().mapNotNull { f -> runCatching { f.name to f.readBytes() }.getOrNull() }
+actual suspend fun pickAnyFiles(mimeTypes: List<String>): List<Pair<String, ByteArray>> = pickAny(true)
+
+private suspend fun pickAny(several: Boolean): List<Pair<String, ByteArray>> = kotlinx.coroutines.withContext(ioDispatcher) {
+    chooseFiles(app.maket.ui.tr("Open", "Открыть"), emptyList(), several).mapNotNull { f -> runCatching { f.name to f.readBytes() }.getOrNull() }
 }
 
 @androidx.compose.runtime.Composable
