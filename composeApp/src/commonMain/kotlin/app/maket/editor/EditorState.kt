@@ -2752,7 +2752,7 @@ class EditorState(initial: Document) {
             return
         }
         val segs = mutableListOf<app.maket.model.Seg>()
-        val iter = result.iterator(androidx.compose.ui.graphics.PathIterator.ConicEvaluation.AsQuadratics, 0.25f)
+        val iter = result.iterator(androidx.compose.ui.graphics.PathIterator.ConicEvaluation.AsQuadratics, 0.01f)
         while (iter.hasNext()) {
             val seg = iter.next()
             val q = seg.points
