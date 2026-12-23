@@ -170,12 +170,12 @@ jobs:
 
   # What a frame costs on the phone, in a release build (see PlayBenchTest)
   speed:
-    name: Speed (${{ matrix.os }})
+    name: Speed (${{ matrix.gc }}, ${{ matrix.os }})
     if: inputs.what == 'speed'
     strategy:
       # GitHub has few Macs and sometimes gives none within its 15 minutes: both kinds are asked, one is enough
       fail-fast: false
-      matrix: { os: [ macos-latest, macos-15 ] }
+      matrix: { os: [ macos-latest, macos-15 ], gc: [ cms, pmcs ] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     steps:
@@ -221,4 +221,13 @@ jobs:
           PHONE=$(xcrun simctl list devices available | grep -E "iPhone 1[5-9]" | tail -1 | grep -oE "[0-9A-F-]{36}")
           xcrun simctl boot "$PHONE" || true
           perl -e 'alarm shift; exec @ARGV' 600 xcrun simctl bootstatus "$PHONE" -b
-          ./gradlew :composeApp:iosSimulatorArm64Test -PfastTests=1 -PbootedPhone="$PHONE" --tests "app.maket.PlayBenchTest" --info --no-daemon | grep -E "bench|PASSED|FAILED|error|BUILD|e: "
+          set +e
+          time ./gradlew :composeApp:linkFastReleaseTestIosSimulatorArm64 -PfastTests=1 -PfastGc=${{ matrix.gc }} --no-daemon || exit 1
+          BIN=$(find composeApp/build/bin/iosSimulatorArm64 -name "*.kexe" -path "*astRelease*" | head -1); ls -la "$BIN"
+          for t in canvas editor play; do
+            echo "== $t"
+            perl -e 'alarm shift; exec @ARGV' 300 xcrun simctl spawn "$PHONE" "$BIN" --ktest_filter="app.maket.PlayBenchTest.$t" 2>&1 | tail -60
+          done
+          sleep 5
+          for f in ~/Library/Logs/DiagnosticReports/*.ips; do [ -f "$f" ] && { echo "== $f"; head -c 9000 "$f"; }; done
+          true
