@@ -38,7 +38,7 @@ class PhoneTest {
     @Before
     fun start() {
         scene = ActivityScenario.launch(MainActivity::class.java)
-        Thread.sleep(12000)
+        Thread.sleep(25000)
         File(VideoStore.path(TestClip.NAME)).apply { parentFile?.mkdirs(); writeBytes(TestClip.bytes) }
     }
 

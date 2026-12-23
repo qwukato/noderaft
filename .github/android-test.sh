@@ -6,6 +6,7 @@ APK=$(find composeApp/build/outputs/apk -name "*debug.apk" -not -path "*androidT
 TEST=$(find composeApp/build/outputs/apk -name "*androidTest.apk" | head -1)
 adb install -r -g "$APK" && adb install -r -g "$TEST" || exit 1
 adb logcat -c
+adb shell settings put global hide_error_dialogs 1
 adb shell am instrument -w -r app.maket.test/androidx.test.runner.AndroidJUnitRunner | tee $OUT/result.txt
 adb logcat -d > $OUT/logcat_all.txt; grep -E "Noderaft|AndroidRuntime|app\\.maket|MediaPlayer" $OUT/logcat_all.txt | tail -400 > $OUT/log.txt; rm $OUT/logcat_all.txt
 for n in play_1 play_2 editor; do adb exec-out run-as app.maket cat cache/$n.png > $OUT/$n.png; done

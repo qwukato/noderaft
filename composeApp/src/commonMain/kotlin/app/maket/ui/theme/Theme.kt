@@ -112,6 +112,9 @@ fun isDark(mode: ThemeMode): Boolean = when (mode) {
     ThemeMode.DARK -> true
 }
 
+/** Play mode covers the screen: the clock and the battery go by its background, not by the theme. */
+internal var playBars = false
+
 @Composable
 fun MaketTheme(
     mode: ThemeMode = ThemeMode.SYSTEM,
@@ -153,7 +156,8 @@ fun MaketTheme(
     }
     // The desktop window's own title bar takes the app's colours
     androidx.compose.runtime.SideEffect {
-        app.maket.platform.onWindowColors(scheme.surfaceContainer.toArgbLong(), scheme.onSurface.toArgbLong(), scheme.surface.luminance() < 0.5f)
+        // (while Play mode is open on a phone, its own background decides)
+        if (!playBars) app.maket.platform.onWindowColors(scheme.surfaceContainer.toArgbLong(), scheme.onSurface.toArgbLong(), scheme.surface.luminance() < 0.5f)
     }
     app.maket.ui.Motion.expressive = expressive
     // The M3 shape scale (both designs share it; Expressive adds fuller shapes on top in its own components)

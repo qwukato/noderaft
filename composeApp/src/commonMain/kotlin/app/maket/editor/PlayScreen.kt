@@ -1094,8 +1094,9 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         val scheme = MaterialTheme.colorScheme
         val dark = bg.luminance() < 0.5f
         DisposableEffect(dark) {
+            app.maket.ui.theme.playBars = true
             app.maket.platform.onWindowColors(0L, 0L, dark)
-            onDispose { app.maket.platform.onWindowColors(0L, 0L, scheme.surface.luminance() < 0.5f) }
+            onDispose { app.maket.ui.theme.playBars = false; app.maket.platform.onWindowColors(0L, 0L, scheme.surface.luminance() < 0.5f) }
         }
     }
     val onBg = if (bg.red * 0.3f + bg.green * 0.59f + bg.blue * 0.11f > 0.5f) Color.Black else Color.White
