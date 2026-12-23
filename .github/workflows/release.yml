@@ -197,7 +197,7 @@ jobs:
           # The Kotlin/Native compiler gets a process and most of the memory for itself: inside Gradle on a 7 GB Mac
           # it spent its time swapping
           GB=$(( $(sysctl -n hw.memsize) / 1073741824 )); echo "$GB GB, $(sysctl -n hw.ncpu) cores"
-          [ $GB -gt 10 ] && HEAP=9g || HEAP=4500m
+          [ $GB -gt 10 ] && HEAP=9g || HEAP=5200m
           mkdir -p ~/.gradle
           cat >> ~/.gradle/gradle.properties <<EOF
           org.gradle.jvmargs=-Xmx1500m -Dfile.encoding=UTF-8
