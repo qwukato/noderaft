@@ -207,3 +207,12 @@ tasks.withType<Test>().configureEach {
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
     testLogging { showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
+
+// Started alone, outside a booted iPhone, the tests have nobody to check certificates and every https request fails:
+// with -PbootedPhone=<its id> they run on a phone that is on
+(findProperty("bootedPhone") as String?)?.let { id ->
+    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+        standalone.set(false)
+        device.set(id)
+    }
+}

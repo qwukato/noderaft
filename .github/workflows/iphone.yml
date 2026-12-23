@@ -93,7 +93,10 @@ jobs:
         run: |
           curl -sI https://raw.githubusercontent.com/qwukato/noderaft/main/NOTICE.md | head -1
           chmod +x gradlew
-          ./gradlew :composeApp:iosSimulatorArm64Test --no-daemon
+          PHONE=$(xcrun simctl list devices available | grep -E "iPhone 1[5-9]" | tail -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$PHONE" || true
+          perl -e 'alarm shift; exec @ARGV' 600 xcrun simctl bootstatus "$PHONE" -b
+          ./gradlew :composeApp:iosSimulatorArm64Test -PbootedPhone="$PHONE" --no-daemon
 
   ipa:
     name: .ipa (${{ matrix.os }})
