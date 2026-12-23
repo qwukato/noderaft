@@ -3,7 +3,10 @@
 package app.maket.editor
 
 import kotlinx.coroutines.flow.first
+import app.maket.ui.components.awaitAnyDown
 import app.maket.ui.components.onRightClick
+import app.maket.ui.components.onRightClickEmpty
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 
 import androidx.compose.foundation.clickable
@@ -40,7 +43,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import app.maket.ui.components.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -302,7 +305,15 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
                 else tr("This page is empty. Pick a tool and draw something.", "На странице пока пусто. Выберите инструмент внизу и нарисуйте что-нибудь."),
             )
         }
-        Box(Modifier.weight(1f)) {
+        // Right click below the layers: the page's own menu
+        var emptyMenu by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+        Box(Modifier.weight(1f).then(if (isDesktopPlatform) Modifier.onRightClickEmpty { state.selection = emptySet(); emptyMenu = it } else Modifier)) {
+            val emptySpot = app.maket.ui.components.lingering(emptyMenu)
+            if (isDesktopPlatform) Box(Modifier.offset { (emptySpot ?: androidx.compose.ui.geometry.Offset.Zero).let { androidx.compose.ui.unit.IntOffset(it.x.toInt(), it.y.toInt()) } }) {
+                DropdownMenu(emptyMenu != null, { emptyMenu = null }, shape = RoundedCornerShape(18.dp), containerColor = colors.surfaceContainerHigh) {
+                    DesktopContextMenu(state, null, 640.dp, onDismiss = { emptyMenu = null }, onInsertImage = { state.pickImage?.invoke() })
+                }
+            }
             LayersList(state, rows, expanded, onRename = { renaming = it }, onItemChosen = onItemChosen)
             // Actions for everything picked in "select several" mode, floating over the list
             androidx.compose.animation.AnimatedVisibility(
@@ -603,7 +614,7 @@ private fun LayersList(
                     // tap selects · hold shows the menu · hold and move drags the layer to a new place
                     .pointerInput(n.id) {
                         awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val down = awaitAnyDown()
                             // Clicking a layer hands the keyboard back to the editor, like Figma
                             state.focusEditor?.invoke()
                             val mods = currentEvent.keyboardModifiers

@@ -18,7 +18,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.verticalScroll
+import app.maket.ui.components.verticalScroll
 import app.maket.editor.toArgbLong
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable

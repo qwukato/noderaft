@@ -777,6 +777,23 @@ fun Modifier.onRightClick(action: (androidx.compose.ui.geometry.Offset) -> Unit)
     Modifier.rightClickInput { latest.value(it) }
 }
 
+/** The same on an empty place: only when nothing inside took the click. */
+fun Modifier.onRightClickEmpty(action: (androidx.compose.ui.geometry.Offset) -> Unit): Modifier = composed {
+    val latest = androidx.compose.runtime.rememberUpdatedState(action)
+    Modifier.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val e = awaitPointerEvent()
+                val c = e.changes.firstOrNull() ?: continue
+                if (e.type != androidx.compose.ui.input.pointer.PointerEventType.Press || !e.buttons.isSecondaryPressed || c.isConsumed || c.type != androidx.compose.ui.input.pointer.PointerType.Mouse) continue
+                c.consume()
+                while (true) { val ev = awaitPointerEvent(); ev.changes.forEach { it.consume() }; if (ev.changes.none { it.pressed }) break }
+                latest.value(c.position)
+            }
+        }
+    }
+}
+
 private fun Modifier.rightClickInput(action: (androidx.compose.ui.geometry.Offset) -> Unit): Modifier = this.pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
@@ -818,7 +835,8 @@ fun Modifier.wheelHorizontal(state: androidx.compose.foundation.gestures.Scrolla
                     if (e.type != androidx.compose.ui.input.pointer.PointerEventType.Scroll) continue
                     if (e.keyboardModifiers.isShiftPressed) continue
                     val c = e.changes.firstOrNull() ?: continue
-                    if (c.isConsumed) continue
+                    // (consumed, but by lists around that had nowhere to go: the wheel is still free)
+                    if (c.isConsumed && (WheelTurn.at != c.uptimeMillis || WheelTurn.taken)) continue
                     val d = c.scrollDelta
                     // Touchpads already send x; a wheel sends y (with or without Shift)
                     val v = if (kotlin.math.abs(d.y) > kotlin.math.abs(d.x)) d.y else 0f
@@ -827,6 +845,7 @@ fun Modifier.wheelHorizontal(state: androidx.compose.foundation.gestures.Scrolla
                     val px = v * (if (fine) 40f else step)
                     if ((px > 0 && !state.canScrollForward) || (px < 0 && !state.canScrollBackward)) continue
                     c.consume()
+                    WheelTurn.at = c.uptimeMillis; WheelTurn.taken = true
                     pending[0] += px
                     if (job[0]?.isActive != true) job[0] = scope.launch {
                         var last = 0L

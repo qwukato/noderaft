@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import app.maket.ui.components.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -63,6 +63,17 @@ internal fun DesktopContextMenu(state: EditorState, at: Offset?, maxHeight: Dp, 
     Column(
         Modifier.width(280.dp).heightIn(max = maxHeight).verticalScroll(rememberScrollState()),
     ) {
+        // Points of a vector are being edited: what can be done with them (Figma's vector mode)
+        if (state.editingPathId != null) {
+            val some = state.editingPoint != null || state.editingPoints.isNotEmpty()
+            Item(tr("Corner point", "Угловая точка"), enabled = some, onClick = act { state.editingPoint?.let { state.setPointMode(it, 0) } })
+            Item(tr("Smooth point", "Плавная точка"), enabled = some, onClick = act { state.editingPoint?.let { state.setPointMode(it, 1) } })
+            Item(tr("Delete point", "Удалить точку"), "Delete", enabled = some, danger = true, onClick = act { state.deletePickedPoints() })
+            Divider()
+            Item(tr("Undo", "Отменить"), "Ctrl+Z", onClick = act { state.undo() })
+            Item(tr("Done", "Готово"), "Esc", onClick = act { state.finishPen() })
+            return@Column
+        }
         if (frozen == null) {
             Item(tr("Paste here", "Вставить сюда"), "Ctrl+V", onClick = act { if (at != null) state.pasteAt(at) else state.paste() })
             Item(tr("Place image…", "Вставить картинку…"), "Ctrl+Shift+K", onClick = act { onInsertImage() })
@@ -70,6 +81,9 @@ internal fun DesktopContextMenu(state: EditorState, at: Offset?, maxHeight: Dp, 
             Item(tr("Select all", "Выделить всё"), "Ctrl+A", onClick = act { state.selectAll() })
             if (state.nodes.any { !it.visible }) Item(tr("Show all hidden layers", "Показать скрытые слои"), onClick = act { state.showAllLayers() })
             if (state.nodes.any { it.locked }) Item(tr("Unlock all", "Разблокировать всё"), onClick = act { state.unlockAllLayers() })
+            Divider()
+            Item(if (state.prototypeMode) tr("Design", "Дизайн") else tr("Prototype", "Прототип"), if (state.prototypeMode) "Alt+8" else "Alt+9", onClick = act { state.setPrototypeMode(!state.prototypeMode) })
+            Item(tr("Play", "Запустить"), "Ctrl+Alt+Enter", onClick = act { state.play() })
             Divider()
             Item(tr("Zoom to fit", "Показать всё"), "Shift+1", onClick = act { state.zoomToFit() })
             Item(tr("Zoom to 100%", "Масштаб 100%"), "Shift+0", onClick = act { state.zoomTo100() })
@@ -84,6 +98,13 @@ internal fun DesktopContextMenu(state: EditorState, at: Offset?, maxHeight: Dp, 
         val locked = sel.all { it.locked }
         val containers = sel.any { it.type == NodeType.GROUP || (it.type == NodeType.FRAME && state.nodes.any { c -> c.parentId == it.id }) }
 
+        // A layer made from a component: the way to it and back
+        if (single?.mainId != null) {
+            Item(tr("Go to main component", "К главному компоненту"), onClick = act { state.goToMain(single.id) })
+            Item(tr("Detach instance", "Открепить экземпляр"), onClick = act { state.detachInstance(single.id) })
+            Item(tr("Reset all changes", "Сбросить все правки"), onClick = act { state.resetInstance(single.id) })
+            Divider()
+        }
         Item(tr("Copy", "Копировать"), "Ctrl+C", onClick = act { state.copy() })
         Item(tr("Cut", "Вырезать"), "Ctrl+X", onClick = act { state.cut() })
         Item(tr("Paste here", "Вставить сюда"), "Ctrl+V", onClick = act { if (at != null) state.pasteAt(at) else state.paste() })
@@ -111,6 +132,24 @@ internal fun DesktopContextMenu(state: EditorState, at: Offset?, maxHeight: Dp, 
             Item(tr("Paste properties", "Вставить свойства"), "Ctrl+Alt+V", indent = true, enabled = state.styleSource != null, onClick = act { state.pasteStyle() })
             Item(tr("Paste in place", "Вставить на то же место"), "Ctrl+Shift+V", indent = true, onClick = act { state.pasteInPlace() })
         }
+        // Every layer under the cursor, top first — Figma's "Select layer"
+        val under = remember(at, state.nodes) {
+            val w = at?.let { state.toWorld(it) }
+            if (w == null) emptyList() else state.nodes.filter { it.visible && it.bounds().contains(w) }.reversed().take(12)
+        }
+        if (under.size > 1) {
+            Sub(tr("Select layer", "Выбрать слой"), "layer", open) { open = if (open == it) null else it }
+            Fold(open == "layer") {
+                under.forEach { n -> Item(n.name, indent = true, onClick = act { state.selection = setOf(n.id) }) }
+            }
+        }
+        val pages = state.document.pages
+        if (pages.size > 1) {
+            Sub(tr("Move to page", "Перенести на страницу"), "page", open) { open = if (open == it) null else it }
+            Fold(open == "page") {
+                pages.forEach { p -> if (p.id != state.pageId) Item(p.name, indent = true, onClick = act { state.moveToPage(p.id) }) }
+            }
+        }
         Divider()
         Item(tr("Bring to front", "На передний план"), "Ctrl+Shift+]", onClick = act { state.reorder(ZOrder.FRONT) })
         Item(tr("Bring forward", "Выше"), "Ctrl+]", onClick = act { state.reorder(ZOrder.FORWARD) })
@@ -133,7 +172,8 @@ internal fun DesktopContextMenu(state: EditorState, at: Offset?, maxHeight: Dp, 
             }
         }
         Divider()
-        Item(tr("Add auto layout", "Добавить автолэйаут"), "Shift+A", onClick = act { state.addAutoLayout() })
+        if (sel.all { it.layout != null }) Item(tr("Remove auto layout", "Убрать автолэйаут"), onClick = act { state.setAutoLayout(false) })
+        else Item(tr("Add auto layout", "Добавить автолэйаут"), "Shift+A", onClick = act { state.addAutoLayout() })
         Item(tr("Create component", "Создать компонент"), "Ctrl+Alt+K", onClick = act { state.createComponent() })
         Divider()
         Item(if (single != null) tr("Rename", "Переименовать") else tr("Rename all…", "Переименовать все…"), "Ctrl+R",
@@ -144,17 +184,6 @@ internal fun DesktopContextMenu(state: EditorState, at: Offset?, maxHeight: Dp, 
         Item(tr("Flip horizontal", "Отразить по горизонтали"), "Shift+H", onClick = act { state.flip(true) })
         Item(tr("Flip vertical", "Отразить по вертикали"), "Shift+V", onClick = act { state.flip(false) })
         Divider()
-        // Every layer under the cursor, top first — Figma's "Select layer"
-        val under = remember(at, state.nodes) {
-            val w = at?.let { state.toWorld(it) }
-            if (w == null) emptyList() else state.nodes.filter { it.visible && it.bounds().contains(w) }.reversed().take(12)
-        }
-        if (under.size > 1) {
-            Sub(tr("Select layer", "Выбрать слой"), "layer", open) { open = if (open == it) null else it }
-            Fold(open == "layer") {
-                under.forEach { n -> Item(n.name, indent = true, onClick = act { state.selection = setOf(n.id) }) }
-            }
-        }
         Item(tr("Select matching layers", "Выделить похожие"), onClick = act { state.selectMatching() })
         Sub(tr("More", "Ещё"), "more", open) { open = if (open == it) null else it }
         Fold(open == "more") {

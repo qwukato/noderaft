@@ -352,7 +352,26 @@ actual fun drawNativeShadow(
 
 
 /** A recording of what is behind a layer, kept while it stays the same (see [BackdropSlot]). */
-private class Recorded(val key: Any, val r: androidx.compose.ui.geometry.Rect, val s: Float, val node: android.graphics.RenderNode)
+private class Recorded(val key: Any, val r: androidx.compose.ui.geometry.Rect, val s: Float, val node: android.graphics.RenderNode) {
+    /** The numbers (and the mask) behind the effect the node wears now: the same ones again = the GPU keeps its finished picture. */
+    var look: FloatArray? = null
+    var mask: Any? = null
+}
+
+/** Finds the recording [node] belongs to and says whether it already wears the effect described by [look]. */
+private fun wears(slot: BackdropSlot?, tag: String, node: android.graphics.RenderNode, look: FloatArray, mask: Any?): Boolean {
+    val rec = (if (slot == null) null else recordings[tag + slot.id])?.takeIf { it.node === node } ?: return false
+    if (rec.mask === mask && rec.look?.contentEquals(look) == true) return true
+    rec.look = look; rec.mask = mask
+    return false
+}
+
+/** The scale to record at: [s], or while zooming the one a good enough recording already has. */
+private fun scaleFor(slot: BackdropSlot?, tag: String, r: androidx.compose.ui.geometry.Rect, s: Float): Float {
+    if (slot == null || !slot.loose) return s
+    val had = recordings[tag + slot.id] ?: return s
+    return if (had.s / s in 0.8f..1.25f && had.r == r && had.key == slot.key) had.s else s
+}
 private val recordings = LinkedHashMap<String, Recorded>(64, 0.75f, true)
 
 /** The recording for [slot] if nothing changed, else a fresh one made by [record] (and kept). */
@@ -362,7 +381,7 @@ private fun recorded(slot: BackdropSlot?, tag: String, r: androidx.compose.ui.ge
     recordings[id]?.let { if (it.s == s && it.r == r && it.key == slot.key) return it.node }
     val node = record()
     recordings[id] = Recorded(slot.key, r, s, node)
-    while (recordings.size > 96) {
+    while (recordings.size > 256) {
         val k = recordings.keys.first()
         recordings.remove(k)?.node?.discardDisplayList()
     }
@@ -390,6 +409,7 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
         val maxSide = 4096f
         if (r.width * s > maxSide) s = maxSide / r.width
         if (r.height * s > maxSide) s = maxSide / r.height
+        s = scaleFor(slot, "blur:", r, s)
         val wpx = kotlin.math.ceil(r.width * s).toInt().coerceAtLeast(1)
         val hpx = kotlin.math.ceil(r.height * s).toInt().coerceAtLeast(1)
         val node = recorded(slot, "blur:", r, s) {
@@ -409,7 +429,7 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
         // Android takes a blur radius and turns it into sigma ≈ 0.577 r + 0.5; we want sigma = blur / 2
         val sigma = radius / 2f * s
         val rad = ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.5f)
-        node.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(rad, rad, if (clampEdges) android.graphics.Shader.TileMode.CLAMP else android.graphics.Shader.TileMode.DECAL))
+        if (!wears(slot, "blur:", node, floatArrayOf(rad, if (clampEdges) 1f else 0f), null)) node.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(rad, rad, if (clampEdges) android.graphics.Shader.TileMode.CLAMP else android.graphics.Shader.TileMode.DECAL))
         nc.save()
         nc.translate(r.left, r.top)
         nc.scale(1f / s, 1f / s)
@@ -762,6 +782,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlass33(
         val maxSide = 4096f
         if (r.width * s > maxSide) s = maxSide / r.width
         if (r.height * s > maxSide) s = maxSide / r.height
+        s = scaleFor(slot, "glass:", r, s)
         val wpx = kotlin.math.ceil(r.width * s).toInt().coerceAtLeast(1)
         val hpx = kotlin.math.ceil(r.height * s).toInt().coerceAtLeast(1)
         val node = recorded(slot, "glass:", r, s) {
@@ -778,6 +799,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlass33(
             node.endRecording()
             node
         }
+        val look = floatArrayOf(
+            s, g.maskX, g.maskY, g.centerX, g.centerY, g.cos, g.sin, g.bevel, g.refraction, g.dispersion, g.lightX, g.lightY, g.light, g.frost,
+            g.maskSX, g.maskSY, g.chromatic, g.saturation, g.highlight, g.rimWidth, g.glow,
+        ) + (rr ?: FloatArray(0))
+        if (!wears(slot, "glass:", node, look, g.mask)) {
         shader.setFloatUniform("coordScale", 1f / s)
         shader.setFloatUniform("coordOffset", r.left, r.top)
         shader.setFloatUniform("center", g.centerX, g.centerY)
@@ -816,6 +842,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlass33(
             android.graphics.RenderEffect.createChainEffect(lens, android.graphics.RenderEffect.createBlurEffect(rad, rad, android.graphics.Shader.TileMode.CLAMP))
         } else lens
         node.setRenderEffect(effect)
+        }
         nc.save()
         nc.translate(r.left, r.top)
         nc.scale(1f / s, 1f / s)

@@ -57,7 +57,31 @@ actual fun drawNativeShadow(
 
 
 /** A recording of what is behind a layer, kept while it stays the same (see [BackdropSlot]). */
-private class Recorded(val key: Any, val r: org.jetbrains.skia.Rect, val picture: org.jetbrains.skia.Picture)
+private class Recorded(val key: Any, val r: org.jetbrains.skia.Rect, val picture: org.jetbrains.skia.Picture) {
+    /** The finished lens over [picture], kept as long as the glass looks the same. */
+    var lens: Lens? = null
+    fun close() { lens?.close(); lens = null; picture.close() }
+}
+
+/**
+ * Glass ready to paint: the frosted backdrop as a shader and the lens over it. Skia keeps the blurred pixels of a picture
+ * shader by the picture's identity, so holding on to these is what keeps still glass from being blurred again every frame.
+ */
+private class Lens(val look: FloatArray, val mask: GlassMask?, val shader: org.jetbrains.skia.Shader, private val parts: List<org.jetbrains.skia.impl.Managed>) {
+    fun close() { shader.close(); parts.forEach { it.close() } }
+}
+
+/** Every number of the glass, to tell whether it still looks the same. */
+private fun GlassSpec.numbers(): FloatArray = floatArrayOf(
+    maskX, maskY, centerX, centerY, cos, sin, bevel, refraction, dispersion, lightX, lightY, light, frost, maskSX, maskSY,
+    chromatic, saturation, highlight, rimWidth, glow,
+) + (rrect ?: FloatArray(0))
+
+private const val KEPT = 400
+
+/** How many backdrops were painted anew since the start (the tests watch it: still glass must not add to it). */
+internal var backdropsPainted = 0
+    private set
 private val recordings = LinkedHashMap<String, Recorded>()
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.record(r: org.jetbrains.skia.Rect, content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit): org.jetbrains.skia.Picture {
@@ -74,13 +98,14 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.behindPicture(slot:
     // (the one just used goes to the end of the line: what hasn't been asked for longest is dropped first)
     recordings.remove(id)?.let {
         if (it.r == r && it.key == slot.key) { recordings[id] = it; return it.picture to true }
-        it.picture.close()
+        it.close()
     }
     val pic = record(r, content)
+    backdropsPainted++
     recordings[id] = Recorded(slot.key, r, pic)
-    while (recordings.size > 96) {
+    while (recordings.size > KEPT) {
         val k = recordings.keys.first()
-        recordings.remove(k)?.picture?.close()
+        recordings.remove(k)?.close()
     }
     return pic to true
 }
@@ -218,6 +243,15 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
     val r = org.jetbrains.skia.Rect.makeLTRB(region.left - pad, region.top - pad, region.right + pad, region.bottom + pad)
     // What is behind, recorded in world coordinates (kept while it doesn't change), then frosted
     val (raw, kept) = behindPicture(slot, "glass:", r, content)
+    val home = if (slot != null) recordings["glass:" + slot.id] else null
+    val look = g.numbers()
+    fun paint(shader: org.jetbrains.skia.Shader) = drawIntoCanvas { c ->
+        val paint = org.jetbrains.skia.Paint()
+        paint.shader = shader
+        c.nativeCanvas.drawRect(org.jetbrains.skia.Rect.makeLTRB(region.left, region.top, region.right, region.bottom), paint)
+        paint.close()
+    }
+    home?.lens?.let { if (it.mask === g.mask && it.look.contentEquals(look)) { paint(it.shader); return true } }
     val recorder = org.jetbrains.skia.PictureRecorder()
     val rc = recorder.beginRecording(r)
     if (g.frost > 0.5f) {
@@ -263,13 +297,10 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
     b.uniform("glow", g.glow)
     b.child("content", behind)
     val lens = b.makeShader(null)
-    drawIntoCanvas { c ->
-        val paint = org.jetbrains.skia.Paint()
-        paint.shader = lens
-        c.nativeCanvas.drawRect(org.jetbrains.skia.Rect.makeLTRB(region.left, region.top, region.right, region.bottom), paint)
-        paint.close()
-    }
-    lens.close(); behind.close(); maskShader?.close(); picture.close(); b.close()
+    paint(lens)
+    b.close()
+    val made = Lens(look, g.mask, lens, listOfNotNull(behind, maskShader, picture))
+    if (home != null) { home.lens?.close(); home.lens = made } else made.close()
     return true
 }
 

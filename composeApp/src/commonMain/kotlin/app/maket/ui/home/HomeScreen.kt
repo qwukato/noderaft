@@ -4,6 +4,7 @@ package app.maket.ui.home
 
 import app.maket.model.seesBackdrop
 import app.maket.ui.components.onRightClick
+import app.maket.ui.components.onRightClickEmpty
 import app.maket.ui.components.wheelHorizontal
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.Devices
@@ -19,7 +20,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import app.maket.ui.components.verticalScroll
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.indication
 import androidx.compose.material.icons.outlined.Dashboard
@@ -56,10 +57,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
+import app.maket.ui.components.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import app.maket.ui.components.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
@@ -68,6 +69,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Edit
@@ -334,13 +336,27 @@ fun HomeScreen(
             },
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         ) { padding ->
+            // Right click between the files (a computer): what the page itself can do
+            var pageMenu by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+            val pageSpot = app.maket.ui.components.lingering(pageMenu)
+            if (app.maket.platform.isDesktopPlatform) Box(Modifier.offset { (pageSpot ?: androidx.compose.ui.geometry.Offset.Zero).let { androidx.compose.ui.unit.IntOffset(it.x.toInt(), it.y.toInt()) } }) {
+                app.maket.ui.components.DropdownMenu(pageMenu != null, { pageMenu = null }) {
+                    @Composable fun row(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, go: () -> Unit) = app.maket.ui.components.DropdownMenuItem(
+                        text = { Text(label) }, leadingIcon = { Icon(icon, null) }, onClick = { pageMenu = null; go() },
+                    )
+                    row(Icons.Outlined.Add, tr("New design", "Новый дизайн")) { creating = true }
+                    row(Icons.Outlined.Search, tr("Search files", "Поиск файлов")) { searching = true }
+                    if (docs.isNotEmpty()) row(Icons.Outlined.Checklist, tr("Select files", "Выбрать файлы")) { selecting = true }
+                    row(Icons.Outlined.Delete, tr("Trash", "Корзина")) { trash = true }
+                }
+            }
             LazyVerticalGrid(
                 state = grid,
                 columns = GridCells.Adaptive(156.dp),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 4.dp, bottom = outer.calculateBottomPadding() + 96.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(if (app.maket.platform.isDesktopPlatform) Modifier.onRightClickEmpty { if (!selecting) pageMenu = it } else Modifier),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "update") {
                     app.maket.ui.settings.UpdateBanner(

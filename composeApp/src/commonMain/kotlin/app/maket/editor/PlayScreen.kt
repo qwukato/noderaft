@@ -908,6 +908,11 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         return d
     }
 
+    // The mouse wheel: an even glide over whatever it was turned above
+    val wheelOver = remember { arrayOf<List<Node>>(emptyList()) }
+    val wheelX = remember { app.maket.ui.components.WheelGlide(scope) { v -> scrollChain(wheelOver[0], Offset(v, 0f)); true } }
+    val wheelY = remember { app.maket.ui.components.WheelGlide(scope) { v -> scrollChain(wheelOver[0], Offset(0f, v)); true } }
+
     /** A flick keeps the content going and slows it down, like a phone list. */
     fun fling(scs: List<Node>, v0: Offset) {
         flingJob[0]?.cancel()
@@ -1120,7 +1125,10 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                         val k = (if (fine) 40f else 64f) * dens.density / surf.pl.s
                                         val d = if (e.keyboardModifiers.isShiftPressed) Offset(if (abs(sd.x) >= abs(sd.y)) sd.x else sd.y, 0f) else sd
                                         val scs = scrollersAt(playChain(listS, surf.frame.id, surf.toWorld(c.position)))
-                                        if (scs.isNotEmpty()) { flingJob[0]?.cancel(); scrollChain(scs, d * k); c.consume() }
+                                        if (scs.isNotEmpty()) { 
+                                            flingJob[0]?.cancel(); wheelOver[0] = scs
+                                            wheelX.add(d.x * k, fine); wheelY.add(d.y * k, fine); c.consume()
+                                        }
                                     }
                                     continue
                                 }

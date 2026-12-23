@@ -502,14 +502,21 @@ class EditorState(initial: Document) {
     var wheelZoomLog = 0f
     var wheelZoomAt = Offset.Zero
     var wheelKick by mutableStateOf(0)
-    fun wheelPanBy(d: Offset) { wheelPan += d; wheelKick++ }
-    fun wheelZoom(factor: Float, at: Offset) { wheelZoomLog += kotlin.math.ln(factor); wheelZoomAt = at; wheelKick++ }
+    /** How long the glide takes to die away (s): a wheel's notch is spread out, a touchpad only smoothed. */
+    private var wheelTau = 0.07f
+    fun wheelPanBy(d: Offset, soft: Boolean = false) {
+        // Turned round: the rest of the old way isn't played out first
+        wheelPan = Offset(if (wheelPan.x * d.x < 0f) d.x else wheelPan.x + d.x, if (wheelPan.y * d.y < 0f) d.y else wheelPan.y + d.y)
+        wheelTau = if (soft) 0.026f else 0.07f
+        wheelKick++
+    }
+    fun wheelZoom(factor: Float, at: Offset) { wheelTau = 0.07f; wheelZoomLog += kotlin.math.ln(factor); wheelZoomAt = at; wheelKick++ }
 
     /** Plays out a slice of the queued wheel motion; false when nothing is left. */
     fun wheelStep(dt: Float = 1f / 60f): Boolean {
         var busy = false
         // Exponential glide with a ~70 ms time constant
-        val k = 1f - kotlin.math.exp(-dt / 0.07f)
+        val k = 1f - kotlin.math.exp(-dt / wheelTau)
         if (wheelPan.getDistance() > 0.5f) {
             val st = wheelPan * k
             panBy(st); wheelPan -= st; busy = true
@@ -3165,6 +3172,62 @@ class EditorState(initial: Document) {
         if (name.isBlank()) return
         checkpoint()
         document = document.copy(pages = document.pages.map { if (it.id == id) it.copy(name = name.trim()) else it }, updatedAt = nowMillis())
+    }
+
+    /** Figma's "Move to page": the picked layers go to page [id], keeping their place on the canvas. */
+    fun moveToPage(id: String) {
+        val target = document.pages.firstOrNull { it.id == id } ?: return
+        if (id == pageId) return
+        val roots = nodeMap.topLevelOf(selection)
+        if (roots.isEmpty()) return
+        checkpoint()
+        val moving = nodes.subtreeOf(roots).map { if (it.id in roots) it.copy(parentId = null) else it }
+        val gone = moving.map { it.id }.toSet()
+        document = document.copy(
+            pages = document.pages.map { p ->
+                when (p.id) {
+                    pageId -> p.copy(nodes = p.nodes.filter { it.id !in gone })
+                    id -> p.copy(nodes = p.nodes + moving)
+                    else -> p
+                }
+            },
+            updatedAt = nowMillis(),
+        )
+        selection = emptySet()
+        toast(tr("Moved to “${target.name}”", "Перенесено на «${target.name}»"))
+    }
+
+    private fun List<Node>.subtreeOf(roots: Set<String>): List<Node> {
+        val inside = roots.toMutableSet()
+        var grew = true
+        while (grew) { grew = false; for (n in this) if (n.parentId != null && n.parentId in inside && inside.add(n.id)) grew = true }
+        return filter { it.id in inside }
+    }
+
+    /** Figma's "Move to page": the picked layers go to page [id], keeping their place on the canvas. */
+    fun moveToPage(id: String) {
+        val target = document.pages.firstOrNull { it.id == id } ?: return
+        if (id == pageId) return
+        val roots = nodeMap.topLevelOf(selection).toSet()
+        if (roots.isEmpty()) return
+        checkpoint()
+        val gone = roots.toMutableSet()
+        var grew = true
+        while (grew) { grew = false; for (n in nodes) if (n.parentId != null && n.parentId in gone && gone.add(n.id)) grew = true }
+        val moving = nodes.filter { it.id in gone }.map { if (it.id in roots) it.copy(parentId = null) else it }
+        val from = pageId
+        document = document.copy(
+            pages = document.pages.map { p ->
+                when (p.id) {
+                    from -> p.copy(nodes = p.nodes.filter { it.id !in gone })
+                    id -> p.copy(nodes = p.nodes + moving)
+                    else -> p
+                }
+            },
+            updatedAt = nowMillis(),
+        )
+        selection = emptySet()
+        toast(tr("Moved to “${target.name}”", "Перенесено на «${target.name}»"))
     }
 
     fun duplicatePage(id: String) {

@@ -109,7 +109,12 @@ expect fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
  * lies behind, compared with ==) is the same as last time for this [id], [content] isn't drawn again — the picture
  * on screen is exactly the same, only cheaper.
  */
-class BackdropSlot(val id: String, val key: Any)
+class BackdropSlot(
+    val id: String,
+    val key: Any,
+    /** While the view is being zoomed: a recording made at nearly this size will do; a sharp one follows when it stops. */
+    val loose: Boolean = false,
+)
 
 /**
  * Paints Liquid Glass over [region] (world units): [content] is what is behind the layer, drawn in world coordinates;

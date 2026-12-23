@@ -82,11 +82,14 @@ import app.maket.model.hitSelf
 import app.maket.model.isEffectivelyLocked
 import app.maket.model.rotatePoint
 import app.maket.model.center
+import app.maket.ui.components.awaitAnyDown
 import app.maket.ui.Haptic
 import app.maket.ui.Haptics
 import app.maket.ui.tr
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -207,6 +210,15 @@ fun EditorCanvas(
                 }
             }
     ) {
+        // Zooming: frosted backdrops keep the size they were made at until it stops (see BackdropSlot.loose)
+        val zooming = remember { mutableStateOf(false) }
+        LaunchedEffect(state) {
+            androidx.compose.runtime.snapshotFlow { state.scale }.drop(1).collectLatest {
+                zooming.value = true
+                kotlinx.coroutines.delay(140)
+                zooming.value = false
+            }
+        }
         // The document on its own layer: selection, hover and guides (drawn above) change without repainting it
         Canvas(Modifier.fillMaxSize().graphicsLayer()) {
             drawRect(bg)
@@ -216,7 +228,7 @@ fun EditorCanvas(
             val view = Rect(-state.offset.x / s, -state.offset.y / s, (size.width - state.offset.x) / s, (size.height - state.offset.y) / s)
             val env = RenderEnv(
                 measurer, state.document.images, state.imageCache, hiddenTextId = state.editingTextId, background = bg, pixelScale = state.scale,
-                view = view, trackBackdrop = state.hasBackdropBlur, rawPhotos = state.eyedropperRaw,
+                view = view, trackBackdrop = state.hasBackdropBlur, rawPhotos = state.eyedropperRaw, zooming = zooming.value,
             )
             val tree = state.tree
             withTransform({
@@ -332,7 +344,7 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.hoverAn
                     val side = if (kotlin.math.abs(d.x) >= kotlin.math.abs(d.y)) d.x else d.y
                     if (fine && !ctrl) {
                         val dd = if (shift) Offset(-side, 0f) else Offset(-d.x, -d.y)
-                        state.panBy(dd * 40f)
+                        state.wheelPanBy(dd * 40f, soft = true)
                     } else if (ctrl) {
                         val z = if (kotlin.math.abs(d.y) >= kotlin.math.abs(d.x)) d.y else d.x
                         state.wheelZoom(1.14f.pow(-z), ch.position)
@@ -376,7 +388,8 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
     onCanvasFocus: () -> Unit,
 ) {
     awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
+        // (any button: a right click begins here too)
+        val down = awaitAnyDown()
         val ev0 = currentEvent
         state.viewTarget = null
         onCanvasFocus()
@@ -423,6 +436,12 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                 val ev = awaitPointerEvent()
                 ev.changes.forEach { it.consume() }
                 if (ev.changes.none { it.pressed }) break
+            }
+            // Vector points: the one under the cursor is picked, the menu is about points
+            if (state.editingPathId != null) {
+                (state.vectorHitAt(startPos) as? VHit.Point)?.let { v -> if (v.i !in state.editingPoints) { state.editingPoint = v.i; state.editingPoints = setOf(v.i) } }
+                state.contextMenuAt = startPos
+                return@awaitEachGesture
             }
             val hit = state.hitTest(startWorld, false)?.let { state.selectable(it, ctrl) }
             // Like Figma: right click on a layer picks it, on empty canvas clears the selection

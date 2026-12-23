@@ -303,6 +303,8 @@ class RenderEnv(
     val rawPhotos: Boolean = false,
     /** How adjusted photos are made (see [ImageCache.adjusted]): 0 on screen, 1 exact, 2 whatever is quick. */
     val photos: Int = if (cacheBackdrops) 0 else 1,
+    /** The view is being zoomed right now (see [app.maket.platform.BackdropSlot.loose]). */
+    val zooming: Boolean = false,
 ) {
     /** A photo ready to draw: its background keyed out, its pixel adjustments in (the rest is a colour filter). */
     internal fun photo(id: String?, a: app.maket.model.ImageAdjust?, key: Long = 0L, tol: Float = 0f, soft: Float = 0f): ImageBitmap? {
@@ -406,7 +408,7 @@ class RenderEnv(
                     val sub = n.paintBounds().inflate(f * 3f + 2f)
                     clipPath(n.outlineCached()) {
                         // Cached like any backdrop: re-made only when what is under that layer changes
-                        drawBlurredLayer(n.bounds(), f, pixelScale, (if (cacheBackdrops) app.maket.platform.BackdropSlot(n.id + "#under", backdropKey(i, sub)) else null), clampEdges = true) {
+                        drawBlurredLayer(n.bounds(), f, pixelScale, (if (cacheBackdrops) app.maket.platform.BackdropSlot(n.id + "#under", backdropKey(i, sub), zooming) else null), clampEdges = true) {
                             if (background.alpha > 0f) drawRect(background, Offset(sub.left, sub.top), Size(sub.width, sub.height))
                             paintBehind(i, sub, tree)
                         }
@@ -436,6 +438,13 @@ private class IdentityKey(private val parts: List<Any?>) {
         return true
     }
 }
+
+/**
+ * A frame's own paint without its effects and strokes, as glass above it sees it. The very same object every time:
+ * backdrops are compared by identity, and a fresh copy per frame made every glass on a frame blur its backdrop anew.
+ */
+private fun Node.faceOnly(): Node = (cachedFace as? Node)
+    ?: copy(id = "$id#fill", effects = emptyList(), shadow = null, strokes = emptyList()).also { cachedFace = it }
 
 /** How much a layer frosts what is behind it (its glass's frost or background blur); 0 = none. */
 private fun Node.backdropFrost(): Float =
@@ -802,7 +811,7 @@ internal fun DrawScope.drawBackgroundBlur(node: Node, path: Path, fx: List<app.m
                 if (env.background.alpha > 0f) drawRect(env.background, Offset(node.x - e.blur * 3f, node.y - e.blur * 3f), Size(node.w + e.blur * 6f, node.h + e.blur * 6f))
                 with(env) { paintBehind(history, area, tree) }
             }
-            if (!e.progressive) drawBlurredLayer(node.bounds(), e.blur, env.pixelScale, (if (env.cacheBackdrops) app.maket.platform.BackdropSlot(node.id, key) else null), clampEdges = true, content = paint)
+            if (!e.progressive) drawBlurredLayer(node.bounds(), e.blur, env.pixelScale, (if (env.cacheBackdrops) app.maket.platform.BackdropSlot(node.id, key, env.zooming) else null), clampEdges = true, content = paint)
             else drawProgressiveBlur(node, e, env, key, paint = paint)
         } finally {
             env.inBackdrop = false
@@ -835,7 +844,7 @@ internal fun DrawScope.drawProgressiveBlur(node: Node, e: app.maket.model.Effect
         val z = clear + (full - clear) * k / levels
         drawIntoCanvas { c ->
             c.saveLayer(b.inflate(1f), Paint())
-            drawBlurredLayer(b, e.blur * k / levels, env.pixelScale, (if (env.cacheBackdrops) app.maket.platform.BackdropSlot(node.id + tag + "#p" + k, key) else null), clampEdges = true, content = paint)
+            drawBlurredLayer(b, e.blur * k / levels, env.pixelScale, (if (env.cacheBackdrops) app.maket.platform.BackdropSlot(node.id + tag + "#p" + k, key, env.zooming) else null), clampEdges = true, content = paint)
             val brush = Brush.linearGradient(
                 0f to Color.Transparent, 1f to Color.Black,
                 start = at(a), end = at(if (abs(z - a) < 0.001f) a + 0.001f else z),
@@ -941,7 +950,7 @@ private fun DrawScope.drawGlassOver(
     val paint: DrawScope.() -> Unit = {
         env.inBackdrop = true
         try {
-            val slot = if (env.cacheBackdrops) app.maket.platform.BackdropSlot(node.id, env.backdropKey(history, area)) else null
+            val slot = if (env.cacheBackdrops) app.maket.platform.BackdropSlot(node.id, env.backdropKey(history, area), env.zooming) else null
             val ok = drawGlassLayer(region, spec, env.pixelScale, slot, behind)
             if (!ok) {
                 // No shader here (older Android, software canvas): frosted backdrop and a painted rim
@@ -1012,7 +1021,7 @@ internal fun DrawScope.drawSolidGlass(node: Node, outline: Path, box: Rect, mask
     clipPath(outline) {
         env.inBackdrop = true
         try {
-            val slot = if (env.cacheBackdrops) app.maket.platform.BackdropSlot(node.id, env.backdropKey(history, area)) else null
+            val slot = if (env.cacheBackdrops) app.maket.platform.BackdropSlot(node.id, env.backdropKey(history, area), env.zooming) else null
             if (!drawGlassLayer(region, spec, env.pixelScale, slot, behind) && !drawBlurredLayer(region, spec.frost, env.pixelScale, slot, content = behind)) behind()
         } finally { env.inBackdrop = false }
     }
@@ -1349,7 +1358,8 @@ fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEn
     }
     // Off screen: a leaf, or a frame that clips its children, can be skipped whole; a group or an unclipped
     // frame when everything in it is off screen too
-    val view = env.view
+    // (what is behind a glass is recorded whole and kept: it mustn't miss what happened to be off screen just then)
+    val view = if (env.inBackdrop) null else env.view
     if (view != null && node.blend == app.maket.model.LayerBlend.NORMAL) {
         val open = node.type == NodeType.GROUP || (node.type == NodeType.FRAME && !node.clip)
         if (!(if (open) env.subtreePaint(node, tree) else node.paintBounds()).overlaps(view)) return
@@ -1406,7 +1416,7 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
                 drawInnerShadows(node, path, fx, alpha)
             }
             // The frame's own paint is part of what children with background blur see
-            if (env.trackBackdrop && !env.inBackdrop) env.remember(node.copy(id = node.id + "#fill", effects = emptyList(), shadow = null, strokes = emptyList()), node.backdropFrost())
+            if (env.trackBackdrop && !env.inBackdrop) env.remember(node.faceOnly(), node.backdropFrost())
             val kids = tree[node.id].orEmpty()
             if (kids.isNotEmpty()) {
                 val outerClip = env.clip

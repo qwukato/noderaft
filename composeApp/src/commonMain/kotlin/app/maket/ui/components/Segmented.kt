@@ -23,7 +23,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.foundation.horizontalScroll
+import app.maket.ui.components.horizontalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.border
 import androidx.compose.foundation.indication
