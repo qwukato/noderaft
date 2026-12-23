@@ -136,6 +136,13 @@ actual fun decodeImage(bytes: ByteArray): ImageBitmap? = try {
  * A bitmap canvas on Android is drawn in software, where RenderEffect and RuntimeShader (glass, blurs) do nothing:
  * record into a RenderNode and let the GPU render it into an ImageReader, then copy the pixels out.
  */
+actual fun sketch(width: Int, height: Int, draw: (androidx.compose.ui.graphics.Canvas) -> Unit): () -> ImageBitmap {
+    val picture = android.graphics.Picture()
+    draw(androidx.compose.ui.graphics.Canvas(picture.beginRecording(width, height)))
+    picture.endRecording()
+    return { ImageBitmap(width, height).also { picture.draw(android.graphics.Canvas(it.asAndroidBitmap())) } }
+}
+
 actual fun renderAccelerated(width: Int, height: Int, draw: (androidx.compose.ui.graphics.Canvas) -> Unit): ImageBitmap? {
     if (Build.VERSION.SDK_INT < 31) return null
     var reader: android.media.ImageReader? = null

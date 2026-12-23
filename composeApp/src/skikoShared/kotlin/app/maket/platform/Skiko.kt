@@ -32,6 +32,19 @@ actual fun decodeImage(bytes: ByteArray): ImageBitmap? = try {
 // Skia draws runtime shaders and blurs on a plain bitmap too
 actual fun renderAccelerated(width: Int, height: Int, draw: (androidx.compose.ui.graphics.Canvas) -> Unit): ImageBitmap? = null
 
+actual fun sketch(width: Int, height: Int, draw: (androidx.compose.ui.graphics.Canvas) -> Unit): () -> ImageBitmap {
+    val recorder = org.jetbrains.skia.PictureRecorder()
+    draw(recorder.beginRecording(org.jetbrains.skia.Rect.makeWH(width.toFloat(), height.toFloat())).asComposeCanvas())
+    val picture = recorder.finishRecordingAsPicture()
+    return {
+        val out = ImageBitmap(width, height)
+        val canvas = org.jetbrains.skia.Canvas(out.asSkiaBitmap())
+        canvas.drawPicture(picture)
+        canvas.close(); picture.close()
+        out
+    }
+}
+
 actual fun encodePng(bitmap: ImageBitmap): ByteArray {
     val image = Image.makeFromBitmap(bitmap.asSkiaBitmap())
     return image.encodeToData(EncodedImageFormat.PNG)?.bytes ?: ByteArray(0)

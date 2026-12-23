@@ -1,8 +1,12 @@
 name: iPhone (preview)
 
 # Builds the app for iPhone and iPad, runs it on simulators (pictures go to the branch ios-shots) and makes an unsigned .ipa.
-# It takes a while and a rare Mac, so it is started by hand (Actions → iPhone → Run workflow), not by every push.
+# The .ipa is made after every push, so that a fresh one is always waiting; the rest is started by hand
+# (Actions → iPhone → Run workflow).
 on:
+  push:
+    branches: [ main ]
+    paths: [ 'composeApp/src/commonMain/**', 'composeApp/src/iosMain/**', 'composeApp/src/skikoShared/**', 'composeApp/build.gradle.kts', 'iosApp/**', '.github/workflows/iphone.yml' ]
   workflow_dispatch:
     inputs:
       what:
@@ -13,9 +17,10 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
-  group: iphone-${{ github.ref }}-${{ inputs.what }}
+  group: iphone-${{ github.ref }}-${{ inputs.what || 'ipa' }}
   cancel-in-progress: true
 
 jobs:
@@ -100,11 +105,11 @@ jobs:
 
   ipa:
     name: .ipa (${{ matrix.os }})
-    if: inputs.what == 'ipa' || inputs.what == 'all'
+    if: github.event_name == 'push' || inputs.what == 'ipa' || inputs.what == 'all'
     strategy:
       # GitHub has few Macs and sometimes gives none within its 15 minutes: both kinds are asked, one is enough
       fail-fast: false
-      matrix: { os: [ macos-latest, macos-15-intel ] }
+      matrix: { os: [ macos-latest, macos-15, macos-14 ] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     steps:
@@ -156,6 +161,12 @@ jobs:
         with:
           name: noderaft-iphone-${{ matrix.os }}
           path: out/noderaft.ipa
+
+      # The file is there: the other Macs needn't finish the same work
+      - name: Let the others go
+        if: github.event_name == 'push' || inputs.what == 'ipa'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
 
   # What a frame costs on the phone, in a release build (see PlayBenchTest)
   speed:

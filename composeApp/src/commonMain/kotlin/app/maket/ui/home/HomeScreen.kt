@@ -6,6 +6,8 @@ import app.maket.model.seesBackdrop
 import app.maket.ui.components.onRightClick
 import app.maket.ui.components.onRightClickEmpty
 import app.maket.ui.components.wheelHorizontal
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -961,42 +963,64 @@ internal fun Thumbnail(doc: Document, pad: androidx.compose.ui.unit.Dp = 12.dp) 
         // Painted once into a small picture of exactly this size, then reused: lists of designs scroll
         // and animate without redrawing whole documents, and full-size photos aren't kept decoded
         val key = ThumbKey(doc.id, doc.updatedAt, w, h, bg.value, pad.value)
-        val bmp = ThumbCache.get(key) ?: run {
-            val img = androidx.compose.ui.graphics.ImageBitmap(w, h)
-            val canvas = androidx.compose.ui.graphics.Canvas(img)
-            androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection, canvas, size) {
-                val padPx = pad.toPx()
-                val s = min((size.width - padPx * 2) / maxOf(bounds.width, 1f), (size.height - padPx * 2) / maxOf(bounds.height, 1f))
-                val ox = (size.width - bounds.width * s) / 2f
-                val oy = (size.height - bounds.height * s) / 2f
-                val tree = buildTree(page.nodes)
-                val env = RenderEnv(measurer, doc.images, ImageCache(), background = bg, pixelScale = s,
-                    trackBackdrop = page.nodes.any { n -> n.effects.any { it.seesBackdrop() } })
-                withTransform({
-                    translate(ox, oy)
-                    scale(s, s, Offset.Zero)
-                    translate(-bounds.left, -bounds.top)
-                }) {
-                    drawNodes(tree[null].orEmpty(), tree, env)
+        val bmp = ThumbCache.get(key) {
+            app.maket.platform.sketch(w, h) { canvas ->
+                androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection, canvas, size) {
+                    val padPx = pad.toPx()
+                    val s = min((size.width - padPx * 2) / maxOf(bounds.width, 1f), (size.height - padPx * 2) / maxOf(bounds.height, 1f))
+                    val ox = (size.width - bounds.width * s) / 2f
+                    val oy = (size.height - bounds.height * s) / 2f
+                    val tree = buildTree(page.nodes)
+                    val env = RenderEnv(measurer, doc.images, ImageCache(), background = bg, pixelScale = s,
+                        trackBackdrop = page.nodes.any { n -> n.effects.any { it.seesBackdrop() } }, cacheBackdrops = false)
+                    withTransform({
+                        translate(ox, oy)
+                        scale(s, s, Offset.Zero)
+                        translate(-bounds.left, -bounds.top)
+                    }) {
+                        drawNodes(tree[null].orEmpty(), tree, env)
+                    }
                 }
             }
-            ThumbCache.put(key, img)
-            img
         }
-        drawImage(bmp)
+        if (bmp != null) drawImage(bmp, dstSize = androidx.compose.ui.unit.IntSize(w, h))
     }
 }
 
 private data class ThumbKey(val id: String, val updated: Long, val w: Int, val h: Int, val bg: ULong, val pad: Float)
 
-/** The last few dozen thumbnails, as small pictures. */
+/** The last few dozen thumbnails, as small pictures. They are made beside the main thread: the list scrolls meanwhile. */
 private object ThumbCache {
     private val map = LinkedHashMap<ThumbKey, androidx.compose.ui.graphics.ImageBitmap>()
-    fun get(k: ThumbKey) = map.remove(k)?.also { map[k] = it }
-    fun put(k: ThumbKey, v: androidx.compose.ui.graphics.ImageBitmap) {
-        map.keys.filter { it.id == k.id && it != k }.forEach { map.remove(it) } // older versions of this design
-        map[k] = v
+    private val making = HashSet<ThumbKey>()
+    /** Done in the background, not put away yet (and a counter whoever draws listens to). */
+    private val done = kotlinx.coroutines.flow.MutableStateFlow<List<Pair<ThumbKey, androidx.compose.ui.graphics.ImageBitmap?>>>(emptyList())
+    private val ready = androidx.compose.runtime.mutableStateOf(Any(), androidx.compose.runtime.neverEqualPolicy())
+    private val work = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+
+    /** The picture for [k]; while it is being made, an older one of the same design (or none). */
+    fun get(k: ThumbKey, sketch: () -> (() -> androidx.compose.ui.graphics.ImageBitmap)): androidx.compose.ui.graphics.ImageBitmap? {
+        ready.value
+        done.getAndUpdate { emptyList() }.forEach { (key, img) ->
+            making -= key
+            if (img != null) {
+                map.keys.filter { it.id == key.id && it.updated != key.updated }.forEach { map.remove(it) } // older versions of this design
+                map[key] = img
+            }
+        }
         while (map.size > 48) map.remove(map.keys.first())
+        map.remove(k)?.let { map[k] = it; return it }
+        // (one at a time for each design: a card that is changing its size asks again when this one is done)
+        if (making.none { it.id == k.id }) {
+            making += k
+            val paint = sketch()
+            work.launch {
+                val img = runCatching { paint() }.getOrNull()
+                done.update { it + (k to img) }
+                ready.value = Any()
+            }
+        }
+        return map.entries.lastOrNull { it.key.id == k.id }?.value
     }
 }
 

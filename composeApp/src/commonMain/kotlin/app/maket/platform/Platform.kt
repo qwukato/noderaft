@@ -54,6 +54,12 @@ expect fun encodePng(bitmap: ImageBitmap): ByteArray
  */
 expect fun renderAccelerated(width: Int, height: Int, draw: (androidx.compose.ui.graphics.Canvas) -> Unit): ImageBitmap?
 
+/**
+ * A picture made in two steps: [draw] runs now (texts and fonts belong to the main thread), and what is returned turns it
+ * into pixels, on any thread. That second part is the long one.
+ */
+expect fun sketch(width: Int, height: Int, draw: (androidx.compose.ui.graphics.Canvas) -> Unit): () -> ImageBitmap
+
 /** Lets the user choose an image. Returns encoded image bytes, already downscaled if needed. */
 expect suspend fun pickImageBytes(): ByteArray?
 
