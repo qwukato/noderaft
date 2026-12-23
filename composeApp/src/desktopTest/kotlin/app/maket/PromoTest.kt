@@ -162,19 +162,11 @@ class PromoTest {
         File(out, "editor_first.png").writeBytes(f.scene.render(f.t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         val rose = f.find(0xFFFFD8E4) ?: Offset(240f, 400f)
         f.start(rose + Offset(70f, 190f))
-        f.glide(rose, 24); f.down(); f.up(); f.rest(4)
+        f.glide(rose, 16); f.down(); f.up(); f.rest(2)
         f.down()
-        f.glide(rose + Offset(-62f, 58f), 30, down = true, bow = 26f)
-        f.glide(rose + Offset(-8f, -58f), 34, down = true, bow = -30f)
-        f.rest(3); f.up(); f.rest(8)
-        File(out, "editor_dragged.png").writeBytes(f.scene.render(f.t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
-        // Done, then the library
-        f.glide(Offset(381f, 905f), 26); f.down(); f.up(); f.rest(24); f.down(); f.up(); f.rest(44)
-        File(out, "editor_library.png").writeBytes(f.scene.render(f.t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
-        f.glide(Offset(200f, 534f), 20); f.down(); f.up(); f.rest(50)
-        File(out, "editor_library2.png").writeBytes(f.scene.render(f.t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
-        f.glide(Offset(214f, 800f), 16); f.down(); f.glide(Offset(224f, 380f), 30, down = true); f.up(); f.rest(60, hide = true)
-        File(out, "editor_added.png").writeBytes(f.scene.render(f.t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        f.glide(rose + Offset(-62f, 58f), 28, down = true, bow = 26f)
+        f.glide(rose + Offset(-8f, -58f), 30, down = true, bow = -30f)
+        f.rest(3); f.up(); f.rest(60, hide = true)
     }) {
         val m = rememberTextMeasurer(cacheSize = 256)
         val doc = remember { example(m).only(0) { l -> l.under(l.tops().first().id) } }
@@ -221,9 +213,9 @@ class PromoTest {
         File(out, "play_first.png").writeBytes(f.scene.render(f.t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         f.start(at(330f, 620f))
         f.rest(8)
-        f.glide(at(270f, 290f), 26); f.down(); f.up(); f.rest(52)
-        f.glide(at(320f, 682f), 20); f.down(); f.up(); f.rest(26)
-        f.glide(at(206f, 830f), 18); f.down(); f.up(); f.rest(90, hide = true)
+        f.glide(at(270f, 290f), 22); f.down(); f.up(); f.rest(36)
+        f.glide(at(320f, 682f), 16); f.down(); f.up(); f.rest(16)
+        f.glide(at(206f, 830f), 14); f.down(); f.up(); f.rest(80, hide = true)
     }) {
         val m = rememberTextMeasurer(cacheSize = 256)
         val st = remember { val d = example(m); EditorState(d.copy(pages = listOf(d.pages[1]))) }
