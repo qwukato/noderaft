@@ -96,7 +96,8 @@ fun List<List<Offset>>.containsPoint(p: Offset): Boolean {
 
 fun Path.toSegs(origin: Offset): List<Seg> {
     val segs = mutableListOf<Seg>()
-    val it = iterator(PathIterator.ConicEvaluation.AsQuadratics, 0.25f)
+    // (a loose tolerance turns a small circle into a soft square)
+    val it = iterator(PathIterator.ConicEvaluation.AsQuadratics, 0.01f)
     while (it.hasNext()) {
         val s = it.next()
         val q = s.points

@@ -281,7 +281,7 @@ val OneTile = oui("oui-tile", t("One UI quick panel tile", "Плитка што�
         val f = frame(tr("Tile", "Плитка"), 0f, 0f, w, 80f, fill = if (on) c.accent else c.panel, radius = 40f, stroke = if (on) null else StrokeStyle(0x14FFFFFFL, 1f, align = 1), effects = if (on) emptyList() else glass)
         val ink = if (on) c.onAccent else c.text
         val b = oCell("Spot", 16f, 14f, 44f, 52f, f)
-        oIcon(v["icon"], b, ink, 28f, filled = true)
+        oIcon(v["icon"], b, ink, 30f, filled = true)
         val tw = w - 88f
         val tx = frame("Texts", 68f, 0f, tw, 80f, f, layout = oCol(2f, justify = LayoutAlign.CENTER))
         oText("Title", oFit(v["title"].orEmpty(), tw, 15f), tx, oSize(v["title"].orEmpty(), tw, 15f), 600, ink, width = tw)

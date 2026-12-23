@@ -62,8 +62,6 @@ kotlin {
             binaryOption("bundleId", "io.github.qwukato.noderaft.kit")
             // Memory is tidied up beside the app's work, not in pauses that drop frames
             binaryOption("gc", "cms")
-            // Small functions of the runtime go straight into the code that calls them
-            binaryOption("preCodegenInlineThreshold", "40")
             if (project.hasProperty("profileLink")) freeCompilerArgs += "-Xprofile-phases"
             // The release link is one long single-threaded optimisation (half an hour). What costs minutes and gives the
             // running app next to nothing is left out: optimising the same code a second and a third time, and hunting for
