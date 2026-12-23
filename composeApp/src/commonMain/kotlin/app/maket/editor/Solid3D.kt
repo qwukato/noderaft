@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.PathIterator
 import androidx.compose.ui.graphics.PathSegment
 import androidx.compose.ui.graphics.VertexMode
 import androidx.compose.ui.graphics.Vertices
@@ -201,7 +200,7 @@ private fun Path.polylines(cx: Float, cy: Float, rot: Float): List<Pts> {
         lx = x; ly = y
     }
     fun flush() { if (cur.size >= 3) out += cur; cur = Pts() }
-    val it = iterator(PathIterator.ConicEvaluation.AsConic, 0.1f)
+    val it = pieces()
     while (it.hasNext()) {
         val s = it.next()
         val q = s.points
@@ -225,20 +224,6 @@ private fun Path.polylines(cx: Float, cy: Float, rot: Float): List<Pts> {
                     val u = k / steps.toFloat(); val v = 1f - u
                     val a = v * v * v; val b = 3f * v * v * u; val d = 3f * v * u * u; val e = u * u * u
                     put(a * x0 + b * c1x + d * c2x + e * ex, a * y0 + b * c1y + d * c2y + e * ey)
-                }
-            }
-            // An arc of a circle or an ellipse: its weight is what makes it round
-            PathSegment.Type.Conic -> {
-                val a0 = kotlin.math.atan2(q[3] - q[1], q[2] - q[0]); val a1 = kotlin.math.atan2(q[5] - q[3], q[4] - q[2])
-                var turn = abs(a1 - a0); if (turn > PI.toFloat()) turn = 2f * PI.toFloat() - turn
-                val steps = ceil(turn / 0.13f).toInt().coerceIn(2, 40)
-                // Circular arcs come with the cosine of half their turn; a platform that loses it gives 1
-                val wt = if (abs(s.weight - 1f) < 0.001f || s.weight <= 0f) cos(turn / 2f) else s.weight
-                val x0 = q[0]; val y0 = q[1]; val x1 = q[2]; val y1 = q[3]; val x2 = q[4]; val y2 = q[5]
-                for (k in 1..steps) {
-                    val u = k / steps.toFloat(); val v = 1f - u
-                    val a = v * v; val b = 2f * v * u * wt; val d = u * u
-                    put((a * x0 + b * x1 + d * x2) / (a + b + d), (a * y0 + b * y1 + d * y2) / (a + b + d))
                 }
             }
             PathSegment.Type.Close -> flush()

@@ -14,8 +14,8 @@ import kotlin.math.cos
 class PathPiece(val type: PathSegment.Type, val points: FloatArray)
 
 /**
- * The path piece by piece, without conics: circles and round corners come as cubic curves. (Compose can hand conics
- * over as quadratics, but where it draws with Skia their weight gets lost and a circle comes out as a soft square.)
+ * The path piece by piece, without conics: circles and round corners come as cubic curves. (Compose offers to hand
+ * conics over as quadratics, but where it draws with Skia it doesn't convert them, and a circle comes out as a soft square.)
  */
 fun Path.pieces(): Iterator<PathPiece> {
     val src = iterator(PathIterator.ConicEvaluation.AsConic, 0.1f)
@@ -24,7 +24,9 @@ fun Path.pieces(): Iterator<PathPiece> {
         override fun next(): PathPiece {
             val s = src.next()
             val q = s.points
-            if (s.type != PathSegment.Type.Conic) return PathPiece(s.type, q)
+            // (with Skia a conic calls itself quadratic, and only its weight tells)
+            val conic = s.type == PathSegment.Type.Conic || s.type == PathSegment.Type.Quadratic && s.weight > 0f
+            if (!conic) return PathPiece(s.type, q)
             // An arc's weight is the cosine of half its turn; a platform that loses it gives 1
             val lost = s.weight <= 0f || abs(s.weight - 1f) < 0.001f
             var turn = abs(atan2(q[5] - q[3], q[4] - q[2]) - atan2(q[3] - q[1], q[2] - q[0]))

@@ -69,7 +69,7 @@ kotlin {
             if (buildType == org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE) freeCompilerArgs += listOf(
                 "-Xdisable-phases=RemoveRedundantCallsToStaticInitializersPhase",
                 "-Xllvm-lto-passes=globaldce",
-                "-Xoverride-konan-properties=clangOptFlags.ios_arm64=-O3 -ffunction-sections -Xclang -disable-llvm-passes",
+                "-Xoverride-konan-properties=clangOptFlags.ios_arm64=-O3 -ffunction-sections -disable-llvm-passes",
             )
         }
     }
