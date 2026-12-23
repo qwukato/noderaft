@@ -39,7 +39,7 @@ shot nearby "nearby ru" 8
 within 900 ./gradlew :composeApp:desktopTest --tests "app.maket.LanPhoneTest" -Pphone=127.0.0.1 --no-daemon || fail=1
 xc io "$PHONE" screenshot "$OUT/nearby_after.png"
 # (the test left a design with 3D and glass on the phone: it is the newest one now)
-shot editor_3d "editor ru" 15
+shot editor_3d "editor ru" 90
 find ~/Library/Logs/DiagnosticReports ~/Library/Developer/CoreSimulator/Devices/"$PHONE"/data/Library/Logs/CrashReporter -name "Noderaft*" -exec cp {} $OUT/ \; 2>/dev/null
 xc shutdown "$PHONE"
 # The same on an iPad

@@ -199,8 +199,9 @@ private suspend fun fetch(url: String, headers: Map<String, String> = emptyMap()
     if (u == null) co.resume(null)
     else {
         val request = NSMutableURLRequest(uRL = u).apply { setTimeoutInterval(seconds); headers.forEach { (k, v) -> setValue(v, forHTTPHeaderField = k) } }
-        val task = NSURLSession.sharedSession.dataTaskWithRequest(request) { data, response, _ ->
+        val task = NSURLSession.sharedSession.dataTaskWithRequest(request) { data, response, error ->
             val code = (response as? NSHTTPURLResponse)?.statusCode?.toInt() ?: 0
+            if (code !in 200..299) println("network: ${url.substringBefore('?')}: ${error?.let { "${it.domain} ${it.code} ${it.localizedDescription}" } ?: "answer $code"}")
             if (co.isActive) co.resume(if (code in 200..299) data?.toBytes() else null)
         }
         co.invokeOnCancellation { task.cancel() }

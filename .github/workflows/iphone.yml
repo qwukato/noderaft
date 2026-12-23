@@ -4,17 +4,24 @@ name: iPhone (preview)
 # It takes half an hour and a rare Mac, so it is started by hand (Actions → iPhone → Run workflow), not by every push.
 on:
   workflow_dispatch:
+    inputs:
+      what:
+        description: What to do
+        type: choice
+        options: [ all, ipa, tests ]
+        default: all
 
 permissions:
   contents: write
 
 concurrency:
-  group: iphone-${{ github.ref }}
+  group: iphone-${{ github.ref }}-${{ inputs.what }}
   cancel-in-progress: true
 
 jobs:
   simulator:
     name: Simulator (${{ matrix.os }})
+    if: inputs.what != 'ipa'
     strategy:
       # GitHub has few Macs and sometimes gives none within its 15 minutes: both kinds are asked, one is enough
       fail-fast: false
@@ -58,17 +65,19 @@ jobs:
           xcodebuild -version
 
       - name: App for the simulator
+        if: inputs.what != 'tests'
         run: |
           chmod +x gradlew
           xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO -quiet build
 
       - name: Run it
+        if: inputs.what != 'tests'
         timeout-minutes: 45
         run: iosApp/try.sh build/ios/Build/Products/Debug-iphonesimulator/Noderaft.app
 
       - name: Publish pictures
-        if: always()
+        if: always() && inputs.what != 'tests'
         run: |
           if [ -d out/shots ]; then
             cd out/shots
@@ -81,10 +90,14 @@ jobs:
       - name: The phone's own parts
         if: "!cancelled()"
         timeout-minutes: 40
-        run: ./gradlew :composeApp:iosSimulatorArm64Test --no-daemon
+        run: |
+          curl -sI https://raw.githubusercontent.com/qwukato/noderaft/main/NOTICE.md | head -1
+          chmod +x gradlew
+          ./gradlew :composeApp:iosSimulatorArm64Test --no-daemon
 
   ipa:
     name: .ipa (${{ matrix.os }})
+    if: inputs.what != 'tests'
     strategy:
       # GitHub has few Macs and sometimes gives none within its 15 minutes: both kinds are asked, one is enough
       fail-fast: false
