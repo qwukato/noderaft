@@ -224,7 +224,7 @@ jobs:
           perl -e 'alarm shift; exec @ARGV' 600 xcrun simctl bootstatus "$PHONE" -b
           set +e
           time ./gradlew :composeApp:linkFastReleaseTestIosSimulatorArm64 -PfastTests=1 -PfastGc=${{ matrix.gc }} --no-daemon || exit 1
-          BIN=$(find "$PWD/composeApp/build/bin/iosSimulatorArm64" -name "*.kexe" -path "*astRelease*" | head -1); ls -la "$BIN"
+          BIN=$(find "$PWD/composeApp/build/bin/iosSimulatorArm64" -name "*.kexe" -path "*astRelease*" -not -path "*dSYM*" | head -1); ls -la "$BIN"
           for t in canvas editor play; do
             echo "== $t"
             perl -e 'alarm shift; exec @ARGV' 300 xcrun simctl spawn "$PHONE" "$BIN" --ktest_filter="app.maket.PlayBenchTest.$t" 2>&1 | tail -60
