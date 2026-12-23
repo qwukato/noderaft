@@ -119,6 +119,12 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         ioScope.launch { AppLifecycle.flush() }
+        app.maket.editor.VideoStage.playing?.background(true)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        app.maket.editor.VideoStage.playing?.background(false)
     }
 
     override fun onDestroy() {

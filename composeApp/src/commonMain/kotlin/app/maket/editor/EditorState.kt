@@ -2883,6 +2883,58 @@ class EditorState(initial: Document) {
     var imageFillTarget: String? = null
     /** Opens the photo picker (set by the screen). */
     var pickImage: (() -> Unit)? = null
+    /** Asks for a video file; with a layer's id, the video goes into that layer (set by the screen). */
+    var pickVideo: ((String?) -> Unit)? = null
+    /** Plays videos right on the canvas while they are looked at in the panel. */
+    var videos: VideoStage? = null
+
+    /** Plays or pauses the video of layer [id] on the canvas. */
+    fun previewVideo(id: String) {
+        val v = videos ?: return
+        val n = nodeMap[id] ?: return
+        if (v.isOpen(id)) { v.toggle(id); return }
+        if (n.video != null && !app.maket.data.VideoStore.has(n.video.file)) { toast(tr("This video isn’t on this device", "Этого видео нет на устройстве")); return }
+        v.show(listOf(n.copy(video = n.video?.copy(on = true, start = app.maket.model.VideoStart.ACTION))), { max(it.w, it.h) * scale })
+        v.play(id)
+    }
+
+    /** Changes the settings of the picked videos. */
+    fun setVideo(key: String? = null, f: (app.maket.model.VideoClip) -> app.maket.model.VideoClip) {
+        if (key != null) updateSelected(key) { n -> n.video?.let { n.copy(video = f(it)) } ?: n } else updateSelected { n -> n.video?.let { n.copy(video = f(it)) } ?: n }
+        // What is playing on the canvas follows at once
+        val v = videos ?: return
+        val open = selectedNodes.filter { v.isOpen(it.id) }
+        if (open.isNotEmpty()) v.show(open.map { n -> n.copy(video = n.video?.copy(on = true, start = app.maket.model.VideoStart.ACTION)) }, { max(it.w, it.h) * scale })
+    }
+
+    /** A video just copied into the app: a new layer in the middle of the view, or a new video for layer [into]. */
+    fun insertVideo(file: String, info: app.maket.platform.VideoInfo, name: String, into: String? = null) {
+        val imgId = newId()
+        val clip = app.maket.model.VideoClip(file, info.length, info.width, info.height, info.sound)
+        checkpoint()
+        document = document.copy(images = document.images + (imgId to Base64.Default.encode(info.poster)))
+        val old = into?.let { nodeMap[it] }
+        if (old != null) {
+            videos?.close()
+            val v = old.video?.copy(file = clip.file, length = clip.length, width = clip.width, height = clip.height, sound = clip.sound, from = 0f, to = 0f) ?: clip
+            commit(nodes.map { if (it.id == old.id) it.copy(imageId = imgId, video = v) else it }, record = false)
+            toast(tr("Video replaced", "Видео заменено"))
+            return
+        }
+        val center = toWorld(canvasCenter())
+        val k = min(1f, min(canvasSize.width / scale * 0.6f / info.width, canvasSize.height / scale * 0.6f / info.height))
+        val w = (info.width * k).roundToInt().toFloat().coerceAtLeast(1f)
+        val h = (info.height * k).roundToInt().toFloat().coerceAtLeast(1f)
+        val node = Node(
+            id = newId(), type = NodeType.IMAGE, name = name.ifBlank { tr("Video", "Видео") }, parentId = frameAt(center, emptySet())?.id,
+            x = pixel(center.x - w / 2f), y = pixel(center.y - h / 2f), w = w, h = h, imageId = imgId, video = clip,
+        )
+        commit(nodes + node, record = false)
+        selection = setOf(node.id)
+        tool = Tool.SELECT
+        Haptics.play(Haptic.CONFIRM)
+        notice = Notice(tr("Video added", "Видео добавлено"), "${info.width} × ${info.height} px · ${clock(info.length)}")
+    }
 
     /** Layers a photo can fill, like Figma's image fill. */
     fun canTakeImageFill(n: Node) = n.libKey == null &&
@@ -3239,6 +3291,9 @@ class EditorState(initial: Document) {
      *  indicator, a navigation bar) is a frame too, but it's a part, not a screen. */
     fun topFrames(): List<Node> = nodes.filter { it.parentId == null && it.type == NodeType.FRAME && it.visible && it.libKey == null }
 }
+
+/** 75 → "1:15". */
+fun clock(seconds: Float): String { val s = seconds.coerceAtLeast(0f).toInt(); return "${s / 60}:${(s % 60).toString().padStart(2, '0')}" }
 
 fun fmt(v: Float): String {
     val r = (v * 100).roundToInt() / 100f

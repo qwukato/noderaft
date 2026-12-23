@@ -114,6 +114,7 @@ fun App() {
 
             // Look for an update once per launch, quietly
             LaunchedEffect(Unit) { runCatching { app.maket.data.Updates.check() } }
+            LaunchedEffect(Unit) { runCatching { app.maket.data.VideoStore.sweep() } }
             LaunchedEffect(Unit) {
                 refresh()
                 if (!settings.seeded) {

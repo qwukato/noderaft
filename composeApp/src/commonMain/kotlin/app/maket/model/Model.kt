@@ -412,6 +412,8 @@ data class Node(
     val imageTurn: Int = 0,
     /** TILE mode: the tile's scale. */
     val imageTile: Float = 1f,
+    /** An image layer that plays a video: [imageId] is its first picture. */
+    val video: VideoClip? = null,
     // Effects
     val shadow: Shadow? = null, // legacy single shadow, see allEffects()
     val effects: List<Effect> = emptyList(),
@@ -446,10 +448,10 @@ data class Node(
 
 /** Prototype (Play mode) — Figma's interactions. New values go at the end (files store names). */
 @Serializable
-enum class ProtoTrigger { TAP, LONG_PRESS, DRAG, HOVER, PRESS, MOUSE_ENTER, MOUSE_LEAVE, TOUCH_DOWN, TOUCH_UP, AFTER_DELAY, KEY }
+enum class ProtoTrigger { TAP, LONG_PRESS, DRAG, HOVER, PRESS, MOUSE_ENTER, MOUSE_LEAVE, TOUCH_DOWN, TOUCH_UP, AFTER_DELAY, KEY, VIDEO_END }
 
 @Serializable
-enum class ProtoAction { NAVIGATE, BACK, TOGGLE_LAYER, OPEN_URL, OPEN_OVERLAY, SWAP_OVERLAY, CLOSE_OVERLAY, SCROLL_TO, CHANGE_TO }
+enum class ProtoAction { NAVIGATE, BACK, TOGGLE_LAYER, OPEN_URL, OPEN_OVERLAY, SWAP_OVERLAY, CLOSE_OVERLAY, SCROLL_TO, CHANGE_TO, VIDEO_TOGGLE, VIDEO_PLAY, VIDEO_PAUSE, VIDEO_RESTART, VIDEO_MUTE }
 
 /** Transitions. SLIDE_LEFT, SLIDE_UP and SCALE come from older files (Slide in ← / ↑ and a zoom). */
 @Serializable
@@ -545,6 +547,8 @@ data class Document(
     val name: String,
     val pages: List<Page>,
     val images: Map<String, String> = emptyMap(), // id -> base64 encoded image
+    /** Only while a design travels between devices: its video files (name → base64); see VideoStore. */
+    val videos: Map<String, String> = emptyMap(),
     val components: List<SavedComponent> = emptyList(),
     /** The file's own styles (Figma "local styles"): a saved look — fills, strokes, effects, corners, type. */
     val styles: List<SavedStyle> = emptyList(),

@@ -48,6 +48,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.outlined.Delete
@@ -130,7 +131,7 @@ fun Node.icon(): ImageVector = if (isMask) MaketIcons.Mask else if (isComponent 
     NodeType.LINE -> if (arrowEnd) MaketIcons.Arrow else MaketIcons.Line
     NodeType.TEXT -> MaketIcons.Text
     NodeType.PATH -> MaketIcons.Vector
-    NodeType.IMAGE -> MaketIcons.Image
+    NodeType.IMAGE -> if (video != null) androidx.compose.material.icons.Icons.Outlined.Movie else MaketIcons.Image
 }
 
 private data class LayerRow(val node: Node, val depth: Int, val hasChildren: Boolean)
@@ -310,7 +311,7 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
         Box(Modifier.weight(1f).then(if (isDesktopPlatform) Modifier.onRightClickEmpty { state.selection = emptySet(); emptyMenu = it } else Modifier)) {
             val emptySpot = app.maket.ui.components.lingering(emptyMenu)
             if (isDesktopPlatform) Box(Modifier.offset { (emptySpot ?: androidx.compose.ui.geometry.Offset.Zero).let { androidx.compose.ui.unit.IntOffset(it.x.toInt(), it.y.toInt()) } }) {
-                DropdownMenu(emptyMenu != null, { emptyMenu = null }, shape = RoundedCornerShape(18.dp), containerColor = colors.surfaceContainerHigh) {
+                DropdownMenu(emptyMenu != null, { emptyMenu = null }, atPoint = true, shape = RoundedCornerShape(18.dp), containerColor = colors.surfaceContainerHigh) {
                     DesktopContextMenu(state, null, 640.dp, onDismiss = { emptyMenu = null }, onInsertImage = { state.pickImage?.invoke() })
                 }
             }

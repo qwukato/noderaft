@@ -89,7 +89,7 @@ class PlayMouseTest {
             right(st.toScreen(Offset(200f, 200f)))
             assertNotNull(st.contextMenuAt, "a right click opens the menu")
             assertEquals(setOf("r"), st.selection)
-            right(st.toScreen(Offset(-60f, 200f)))
+            right(st.toScreen(Offset(-15f, 200f)))
             assertNotNull(st.contextMenuAt)
             assertTrue(st.selection.isEmpty(), "empty canvas clears the selection")
             st.selection = setOf("r")

@@ -446,6 +446,15 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     var scrolls by remember { mutableStateOf<Map<String, Offset>>(emptyMap()) }
     val flingJob = remember { arrayOfNulls<Job>(1) }
 
+    // --- videos: only those on view are open (see VideoStage); one that runs out may start an interaction of its layer
+    val videoEnded = remember { mutableStateOf<(String) -> Unit>({}) }
+    val videos = remember { VideoStage(scope) { videoEnded.value(it) } }
+    DisposableEffect(videos) {
+        VideoStage.playing = videos
+        onDispose { if (VideoStage.playing === videos) VideoStage.playing = null; videos.close() }
+    }
+    var videoRound by remember { mutableStateOf(0) }
+
     // --- screen transitions
     var trans by remember { mutableStateOf<Trans?>(null) }
     val tProg = remember { Animatable(1f) }
@@ -849,6 +858,10 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             }
             ProtoAction.SCROLL_TO -> { r.target?.let { scrollTo(it, r) }; null }
             ProtoAction.CHANGE_TO -> changeTo(r, sourceId)
+            ProtoAction.VIDEO_TOGGLE, ProtoAction.VIDEO_PLAY, ProtoAction.VIDEO_PAUSE, ProtoAction.VIDEO_RESTART, ProtoAction.VIDEO_MUTE -> {
+                (r.target ?: sourceId)?.let { videos.act(r.action, it) }
+                null
+            }
         }
     }
 
@@ -866,6 +879,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         closeAllOverlays(instant = true)
         flingJob[0]?.cancel()
         nodes = setup.first
+        videos.close(); videoRound++
         compFrom = null
         scrolls = emptyMap()
         val first = to ?: return
@@ -939,6 +953,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         val now = chain.map { it.id }.toSet()
         val byId = nodesNow.value.associateBy { it.id }
         val left = hoverIds.filter { it !in now }
+        videos.hovered(now)
         val entered = chain.filter { it.id !in hoverIds }
         hoverIds.clear(); hoverIds.addAll(now)
         for (id in left) byId[id]?.allInteractions?.firstOrNull { it.trigger == ProtoTrigger.MOUSE_LEAVE }?.let { perform(it, id) }
@@ -1029,6 +1044,20 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     LaunchedEffect(editing, caretOn, typed) {
         val id = editing ?: return@LaunchedEffect
         setText(id, typed + if (caretOn) "|" else " ", focused = true)
+    }
+    // Which videos are on view: the screen's, the overlays', and while screens change, both screens'
+    videoEnded.value = { id -> nodesNow.value.firstOrNull { it.id == id }?.let { n -> n.allInteractions.firstOrNull { it.trigger == ProtoTrigger.VIDEO_END }?.let { perform(it, id) } } }
+    val hasVideo = remember(nodes) { nodes.any { it.video != null } }
+    if (hasVideo) {
+        val onView = setOfNotNull(current, trans?.from, trans?.to) + overlays.filter { !it.closing }.map { it.frame }
+        LaunchedEffect(nodes, onView, videoRound) {
+            val list = nodesNow.value
+            val map = list.associateBy { it.id }
+            fun rootOf(n: Node): String { var r = n; while (true) r = map[r.parentId ?: return r.id] ?: return r.id }
+            fun seen(n: Node): Boolean { var r: Node? = n; while (r != null) { if (!r.visible) return false; r = r.parentId?.let { map[it] } }; return true }
+            val s = list.firstOrNull { it.id == cur() }?.let { placement(it, canvasSize).s } ?: 1f
+            videos.show(list.filter { it.video != null && rootOf(it) in onView && seen(it) }, { max(it.w, it.h) * s }, startDelay = trans?.r?.motionMillis() ?: 0)
+        }
     }
     // Clock for loading indicators (runs only while one is on the page)
     val hasLoading = remember(nodes) { hasLiveMotion(nodes) }
@@ -1139,7 +1168,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 hoverAt = w
                                 hoverFrame = surf.frame.id
                                 val chain = playChain(listS, surf.frame.id, w)
-                                hoverHand = playHit(listS, surf.frame.id, w)?.feedback == true || chain.any { n -> n.allInteractions.any { it.trigger in Clicky } }
+                                hoverHand = playHit(listS, surf.frame.id, w)?.feedback == true || chain.any { n -> n.allInteractions.any { it.trigger in Clicky } || n.video?.let { v -> v.on && (v.tap || v.start == app.maket.model.VideoStart.TAP) } == true }
                                 hoverMove(surf, chain, c.position)
                             }
                         }
@@ -1584,6 +1613,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             }
                             if (long || (moved && !iosTap)) return@awaitEachGesture
                             val tapR = reactor(ProtoTrigger.TAP)
+                            val film = if (tapR == null) chain.firstOrNull { it.video?.on == true } else null
+                            if (film != null && (hit == null || hit.unit.id == film.id) && videos.tapped(film.id)) { stopEditing(); Haptics.play(Haptic.CLICK); return@awaitEachGesture }
                             if (hit == null) {
                                 stopEditing()
                                 if (tapR != null) { Haptics.play(Haptic.CLICK); perform(tapR.second, tapR.first.id) }
@@ -1623,8 +1654,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                 val depthK = ph?.let { motionOf(it.root).depth } ?: 1f
                 val sq = sq0?.let { (id, k) -> id to (1f - (1f - k) * depthK * pressProg.value) }
                 val allScales = if (sq != null && sq.second != 1f) blendScales + sq else blendScales.toMap()
-                val env = RenderEnv(measurer, state.document.images, state.imageCache, scales = allScales)
-                val plain = RenderEnv(measurer, state.document.images, state.imageCache)
+                val env = RenderEnv(measurer, state.document.images, state.imageCache, scales = allScales, videos = videos)
+                val plain = RenderEnv(measurer, state.document.images, state.imageCache, videos = videos)
 
                 // Feedback on a screen: hover and press state layers, ripple, the hotspot flash
                 fun feedback(f: Node, pl: Placement) {

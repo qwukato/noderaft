@@ -305,6 +305,8 @@ class RenderEnv(
     val photos: Int = if (cacheBackdrops) 0 else 1,
     /** The view is being zoomed right now (see [app.maket.platform.BackdropSlot.loose]). */
     val zooming: Boolean = false,
+    /** Videos that play on this canvas (null = every video shows its first picture). */
+    val videos: VideoStage? = null,
 ) {
     /** A photo ready to draw: its background keyed out, its pixel adjustments in (the rest is a colour filter). */
     internal fun photo(id: String?, a: app.maket.model.ImageAdjust?, key: Long = 0L, tol: Float = 0f, soft: Float = 0f): ImageBitmap? {
@@ -356,7 +358,8 @@ class RenderEnv(
             parts += n
             parts += drawnClip[i]
             parts += drawnFrost.getOrElse(i) { 0f }
-            drawnInside[i]?.forEach { parts += it }
+            if (n.video != null && videos != null) parts += videos.version(n.id)
+            drawnInside[i]?.forEach { parts += it; if (it.video != null && videos != null) parts += videos.version(it.id) }
         }
         parts += background
         parts += imageCache.loaded
@@ -380,7 +383,7 @@ class RenderEnv(
      */
     fun forFace(): RenderEnv = RenderEnv(
         measurer, images, imageCache, hiddenTextId, Color.Transparent, pixelScale, view = null, trackBackdrop = trackBackdrop, scales = scales,
-        cacheBackdrops = cacheBackdrops, rawPhotos = rawPhotos, photos = photos, zooming = zooming,
+        cacheBackdrops = cacheBackdrops, rawPhotos = rawPhotos, photos = photos, zooming = zooming, videos = videos,
     ).also { it.inBackdrop = inBackdrop }
 
     /** Re-paints what was drawn before, as it was clipped, skipping what lies outside [area]. */
@@ -1094,7 +1097,7 @@ private fun DrawScope.drawFillsAndStrokes(node: Node, path: Path, alpha: Float, 
 
 fun DrawScope.drawImageNode(node: Node, env: RenderEnv, alpha: Float) {
     val adjust = node.photoAdjust
-    val bmp = env.photo(node.imageId, adjust, node.chromaKey, node.chromaTol, node.chromaSoft)
+    val bmp = (if (node.video != null) env.videos?.picture(node.id) else null) ?: env.photo(node.imageId, adjust, node.chromaKey, node.chromaTol, node.chromaSoft)
     val filter = adjust.colorFilter()
     val a = alpha * node.imageOpacity.coerceIn(0f, 1f)
     clipPath(node.outlineCached()) {

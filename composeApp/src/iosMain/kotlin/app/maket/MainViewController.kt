@@ -78,6 +78,7 @@ fun openFile(url: NSURL) {
 
 /** The app goes to the background: what hasn't been written yet is written now, before iOS puts it to sleep. */
 fun saveNow() {
+    app.maket.editor.VideoStage.playing?.background(true)
     val app = UIApplication.sharedApplication
     var task = UIBackgroundTaskInvalid
     task = app.beginBackgroundTaskWithExpirationHandler { app.endBackgroundTask(task) }
@@ -86,3 +87,6 @@ fun saveNow() {
         onMain { app.endBackgroundTask(task) }
     }
 }
+
+/** Back on screen: videos go on. */
+fun appIsBack() { app.maket.editor.VideoStage.playing?.background(false) }

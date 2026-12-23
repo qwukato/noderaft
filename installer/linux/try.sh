@@ -15,6 +15,7 @@ KIND=$(gio info -a standard::content-type "$HOME/a.noderaft" | grep -o "applicat
 xdg-mime query default application/x-noderaft
 Xvfb :77 -screen 0 1600x1000x24 >/dev/null 2>&1 &
 export DISPLAY=:77; sleep 2; openbox >/dev/null 2>&1 & sleep 1
+stop() { pkill -x noderaft; pkill -x Noderaft; sleep 2; pkill -9 -x noderaft; pkill -9 -x Noderaft; true; }
 run() { # name, command…
   local name=$1; shift
   "$@" > "$OUT/$name.log" 2>&1 &
@@ -30,9 +31,9 @@ run deb noderaft
 cp "$(find "$XDG_DATA_HOME" -path '*/docs/*.json' -size +4k | head -1)" "$HOME/design.noderaft" && { noderaft "$HOME/design.noderaft"; sleep 8; import -window root "$OUT/opened_file.png"; }
 cmp -s "$OUT/deb.png" "$OUT/opened_file.png" && bad "a file given to a running app does not open"
 find "$XDG_DATA_HOME" | head -20
-kill $LAST; sleep 2; pkill -f /opt/noderaft; sleep 1
+kill $LAST; sleep 2; stop; sleep 1
 # An X11 screen that asks for 150 %
-echo "Xft.dpi: 144" | xrdb -merge; run x11_150 noderaft; xrdb -remove; pkill -f /opt/noderaft; sleep 1
+echo "Xft.dpi: 144" | xrdb -merge; run x11_150 noderaft; xrdb -remove; stop; sleep 1
 # A Wayland desktop scaled to 150 %: the app's window must be Wayland's own (sharp); an X11 one there is stretched
 export XDG_RUNTIME_DIR=$(mktemp -d); chmod 700 "$XDG_RUNTIME_DIR"
 printf 'output HEADLESS-1 resolution 2160x1350 scale 1.5\nxwayland enable\ndefault_border none\n' > "$HOME/sway.conf"
@@ -48,8 +49,8 @@ way() { # name, value of NODERAFT_WINDOWS
 way wayland ""
 grep -q '"shell": "xdg_shell"' "$OUT/wayland.txt" || bad "no Wayland window on a scaled Wayland screen"
 wtype -k F1 2>/dev/null; sleep 2; grim "$OUT/wayland_keys.png"
-pkill -f /opt/noderaft; sleep 2
-way wayland_as_x11 x11; pkill -f /opt/noderaft; pkill sway; unset WAYLAND_DISPLAY; sleep 1
+stop; sleep 2
+way wayland_as_x11 x11; stop; pkill sway; unset WAYLAND_DISPLAY; sleep 1
 APPIMAGE_EXTRACT_AND_RUN=1 run appimage ./out/noderaft-*.AppImage
 pkill -f Noderaft; sleep 1
 rpm -qpl out/noderaft-*.rpm | grep -E "bin/noderaft|desktop|xml" || bad "rpm lacks files"

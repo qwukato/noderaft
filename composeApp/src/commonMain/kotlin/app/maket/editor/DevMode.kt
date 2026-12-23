@@ -276,7 +276,14 @@ fun EditorState.htmlFor(rootId: String, adaptive: Boolean, viewportWidth: Int? =
                     inlineImages -> "data:${imageMime(data)};base64,$data"
                     else -> "$IMAGE_REF${n.imageId}"
                 }
-                if (src != null) sb.append(indent).append("<img class=\"$c\" alt=\"${htmlEscape(n.name)}\" style=\"object-fit:$fit\" src=\"$src\">\n")
+                val film = n.video?.takeIf { it.on }
+                if (film != null) {
+                    // The file itself stays in the app: beside the page it goes by this name
+                    val starts = if (film.start == app.maket.model.VideoStart.SCREEN) " autoplay" else ""
+                    val sound = if (film.muted) " muted" else ""
+                    val round = if (film.end == app.maket.model.VideoEnd.LOOP) " loop" else ""
+                    sb.append(indent).append("<video class=\"$c\" style=\"object-fit:$fit\" src=\"${htmlEscape(film.file)}\"${if (src != null) " poster=\"$src\"" else ""}$starts$sound$round playsinline></video>\n")
+                } else if (src != null) sb.append(indent).append("<img class=\"$c\" alt=\"${htmlEscape(n.name)}\" style=\"object-fit:$fit\" src=\"$src\">\n")
                 else sb.append(indent).append("<div class=\"$c\"></div>\n")
             }
             else -> {

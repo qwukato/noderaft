@@ -340,7 +340,7 @@ fun HomeScreen(
             var pageMenu by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
             val pageSpot = app.maket.ui.components.lingering(pageMenu)
             if (app.maket.platform.isDesktopPlatform) Box(Modifier.offset { (pageSpot ?: androidx.compose.ui.geometry.Offset.Zero).let { androidx.compose.ui.unit.IntOffset(it.x.toInt(), it.y.toInt()) } }) {
-                app.maket.ui.components.DropdownMenu(pageMenu != null, { pageMenu = null }) {
+                app.maket.ui.components.DropdownMenu(pageMenu != null, { pageMenu = null }, atPoint = true) {
                     @Composable fun row(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, go: () -> Unit) = app.maket.ui.components.DropdownMenuItem(
                         text = { Text(label) }, leadingIcon = { Icon(icon, null) }, onClick = { pageMenu = null; go() },
                     )
@@ -1351,7 +1351,7 @@ private fun SearchOverlay(visible: Boolean, docs: List<DocumentMeta>, thumbs: Ma
 private fun shareDocFile(id: String) {
     kotlinx.coroutines.MainScope().launch {
         val doc = app.maket.data.Repository.load(id) ?: return@launch
-        val bytes = app.maket.data.Repository.json.encodeToString(Document.serializer(), doc).encodeToByteArray()
+        val bytes = app.maket.data.Repository.json.encodeToString(Document.serializer(), app.maket.data.VideoStore.packed(doc)).encodeToByteArray()
         val name = doc.name.replace(Regex("[^\\p{L}\\p{N} _.-]"), "").trim().ifEmpty { "design" } + ".noderaft"
         if (!app.maket.platform.shareFile(name, bytes, "application/octet-stream")) {
             app.maket.platform.exportFile(name, bytes, "application/octet-stream")

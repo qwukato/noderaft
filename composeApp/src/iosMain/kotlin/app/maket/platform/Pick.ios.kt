@@ -44,9 +44,9 @@ import platform.darwin.NSObject
 import kotlin.coroutines.resume
 
 /** UIKit keeps its delegates weakly: the open picker's one is held here. */
-private var held: Any? = null
+internal var held: Any? = null
 
-private class PictureChoice(private val done: CompletableDeferred<List<PHPickerResult>>) : NSObject(), PHPickerViewControllerDelegateProtocol, UIAdaptivePresentationControllerDelegateProtocol {
+internal class PictureChoice(private val done: CompletableDeferred<List<PHPickerResult>>) : NSObject(), PHPickerViewControllerDelegateProtocol, UIAdaptivePresentationControllerDelegateProtocol {
     override fun picker(picker: PHPickerViewController, didFinishPicking: List<*>) {
         picker.dismissViewControllerAnimated(true, completion = null)
         done.complete(didFinishPicking.mapNotNull { it as? PHPickerResult })

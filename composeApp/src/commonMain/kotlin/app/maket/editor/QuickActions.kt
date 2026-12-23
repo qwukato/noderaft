@@ -124,6 +124,7 @@ internal fun quickCommands(state: EditorState, insertImage: () -> Unit, showShor
             state.eyedropper = { c -> state.updateSelected("fill") { n -> n.copy(fills = listOf(app.maket.model.Fill(c))) } }
         },
         cmd("Place image", "Вставить картинку", "Ctrl+Shift+K", true) { insertImage() },
+        cmd("Place video", "Вставить видео", "", true) { state.pickVideo?.invoke(null) },
         cmd("Export", "Экспорт", "Ctrl+Shift+E", sel) { state.openDock(Section.EXPORT) },
         cmd("Version history", "История версий", "", true) { state.versionsOpen = true },
         cmd("Play prototype", "Запустить прототип", "Ctrl+Alt+Enter", true) { state.play() },

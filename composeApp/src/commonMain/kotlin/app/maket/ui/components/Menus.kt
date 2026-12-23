@@ -77,6 +77,8 @@ private class MenuPosition(
     val onOrigin: (TransformOrigin) -> Unit,
     /** Room from the menu's top to the bottom of the window, once it is placed: a page that grows scrolls past it. */
     val onRoom: (Int) -> Unit = {},
+    /** Opened by a click at a point (a context menu): it moves up as far as it must to show whole, like in Figma. */
+    val atPoint: Boolean = false,
 ) : PopupPositionProvider {
     /** Side chosen when the menu opened: kept while it's open, so a menu that changes height grows in place. */
     var below: Boolean? = null
@@ -95,6 +97,16 @@ private class MenuPosition(
         val start = startAligned ?: (anchorBounds.left + dx + w <= windowSize.width - margin).also { startAligned = it }
         var x = if (start) anchorBounds.left + dx else anchorBounds.right - w - dx
         x = x.coerceIn(margin, max(margin, windowSize.width - w - margin))
+        if (atPoint) {
+            val y = (placed?.y ?: (anchorBounds.top + dy)).coerceIn(margin, max(margin, windowSize.height - h - margin))
+            val at = IntOffset(placed?.x?.coerceIn(margin, max(margin, windowSize.width - w - margin)) ?: x, y)
+            if (placed == null && w > 0 && h > 0) {
+                placed = at
+                onRoom(windowSize.height - margin * 2)
+                onOrigin(TransformOrigin(((anchorBounds.left - at.x) / w.toFloat()).coerceIn(0f, 1f), ((anchorBounds.top - at.y) / h.toFloat()).coerceIn(0f, 1f)))
+            }
+            return at
+        }
         val belowY = anchorBounds.bottom + dy
         val aboveY = anchorBounds.top - h - dy
         val roomBelow = windowSize.height - margin - belowY
@@ -135,6 +147,8 @@ fun DropdownMenu(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     /** Expressive only: the menu has no container of its own, its [MenuGroup]s are cards 2 dp apart. */
     segmented: Boolean = false,
+    /** A context menu: opens at the very point of the click and shifts so that all of it shows. */
+    atPoint: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Grows from the anchor and fades in (scale + fade, as before), but driven by one value read only in the draw
@@ -158,7 +172,7 @@ fun DropdownMenu(
     val density = LocalDensity.current
     val origin = remember { arrayOf(TransformOrigin(0.5f, 0f)) }
     var room by remember { mutableStateOf(Int.MAX_VALUE) }
-    val provider = remember(offset, density) { MenuPosition(offset, density, { origin[0] = it }) { if (it != room) room = it } }
+    val provider = remember(offset, density) { MenuPosition(offset, density, { origin[0] = it }, { if (it != room) room = it }, atPoint) }
     // A new opening finds its place again; while open the place is kept
     val was = remember { booleanArrayOf(false) }
     if (expanded && !was[0]) { provider.reset(); room = Int.MAX_VALUE }

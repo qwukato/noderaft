@@ -19,6 +19,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import app.maket.model.toVideo
 import app.maket.model.Flow
 import app.maket.model.Node
 import app.maket.model.NodeType
@@ -75,7 +76,7 @@ val ProtoAction.toFrame: Boolean
 
 /** Actions that point at a layer on the same screen. */
 val ProtoAction.toLayer: Boolean
-    get() = this == ProtoAction.SCROLL_TO || this == ProtoAction.TOGGLE_LAYER
+    get() = this == ProtoAction.SCROLL_TO || this == ProtoAction.TOGGLE_LAYER || toVideo
 
 /** What a fresh interaction looks like when nothing was set up yet: tap → navigate, Smart animate. */
 private val FirstReaction = Reaction(
@@ -98,7 +99,7 @@ fun EditorState.addInteraction(id: String, target: String? = null, forceAction: 
     }
     val used = n.allInteractions.map { it.trigger }.toSet()
     val topLevel = n.parentId == null
-    val order = listOf(base.trigger, ProtoTrigger.TAP, ProtoTrigger.DRAG, ProtoTrigger.PRESS, ProtoTrigger.HOVER, ProtoTrigger.LONG_PRESS, ProtoTrigger.TOUCH_DOWN, ProtoTrigger.TOUCH_UP)
+    val order = listOf(base.trigger.takeIf { it != ProtoTrigger.VIDEO_END || n.video != null } ?: ProtoTrigger.TAP, ProtoTrigger.TAP, ProtoTrigger.DRAG, ProtoTrigger.PRESS, ProtoTrigger.HOVER, ProtoTrigger.LONG_PRESS, ProtoTrigger.TOUCH_DOWN, ProtoTrigger.TOUCH_UP)
     val trigger = order.firstOrNull { it !in used && (it != ProtoTrigger.AFTER_DELAY || topLevel) && it != ProtoTrigger.KEY } ?: ProtoTrigger.TAP
     val r = (if (base.anim == ProtoAnim.INSTANT && protoTemplate == null) FirstReaction else base).copy(
         trigger = trigger, action = action, target = target, url = "", key = "",
@@ -285,6 +286,7 @@ fun EditorState.noodles(): List<Noodle> {
                 val a = Offset(s.right, s.center.y)
                 val b = a + Offset(44f * d, 0f)
                 val label = when {
+                    r.action.toVideo && r.target != null -> r.action.title()
                     r.action.toFrame -> tr("Pick a frame", "Выберите фрейм")
                     r.action.toLayer -> tr("Pick a layer", "Выберите слой")
                     r.action == ProtoAction.CHANGE_TO -> tr("Pick a variant", "Выберите вариант")

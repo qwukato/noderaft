@@ -63,6 +63,10 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Mouse
 import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.Movie
+import app.maket.model.toVideo
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SwapHoriz
@@ -170,6 +174,7 @@ fun ProtoTrigger.title(): String = when (this) {
     ProtoTrigger.TOUCH_UP -> if (isDesktopPlatform) tr("Mouse up", "Кнопка мыши отпущена") else tr("Touch up", "Отпускание")
     ProtoTrigger.AFTER_DELAY -> tr("After delay", "Через время")
     ProtoTrigger.KEY -> tr("Key / gamepad", "Клавиша / геймпад")
+    ProtoTrigger.VIDEO_END -> tr("When the video ends", "Когда видео закончилось")
 }
 
 fun ProtoTrigger.icon(): ImageVector = when (this) {
@@ -182,6 +187,7 @@ fun ProtoTrigger.icon(): ImageVector = when (this) {
     ProtoTrigger.TOUCH_UP -> Icons.Outlined.ArrowUpward
     ProtoTrigger.AFTER_DELAY -> Icons.Outlined.Schedule
     ProtoTrigger.KEY -> Icons.Outlined.Keyboard
+    ProtoTrigger.VIDEO_END -> Icons.Outlined.Movie
 }
 
 fun ProtoAction.title(): String = when (this) {
@@ -194,6 +200,11 @@ fun ProtoAction.title(): String = when (this) {
     ProtoAction.CLOSE_OVERLAY -> tr("Close overlay", "Закрыть оверлей")
     ProtoAction.TOGGLE_LAYER -> tr("Show / hide layer", "Показать / скрыть слой")
     ProtoAction.CHANGE_TO -> tr("Change to", "Сменить на")
+    ProtoAction.VIDEO_TOGGLE -> tr("Play / pause video", "Видео: пуск / пауза")
+    ProtoAction.VIDEO_PLAY -> tr("Play video", "Видео: включить")
+    ProtoAction.VIDEO_PAUSE -> tr("Pause video", "Видео: остановить")
+    ProtoAction.VIDEO_RESTART -> tr("Play video from the start", "Видео: с начала")
+    ProtoAction.VIDEO_MUTE -> tr("Video sound on / off", "Видео: звук вкл / выкл")
 }
 
 fun ProtoAction.icon(): ImageVector = when (this) {
@@ -206,6 +217,10 @@ fun ProtoAction.icon(): ImageVector = when (this) {
     ProtoAction.CLOSE_OVERLAY -> Icons.Outlined.Close
     ProtoAction.TOGGLE_LAYER -> Icons.Outlined.Visibility
     ProtoAction.CHANGE_TO -> Icons.Outlined.SwapHoriz
+    ProtoAction.VIDEO_TOGGLE, ProtoAction.VIDEO_PLAY -> Icons.Outlined.PlayArrow
+    ProtoAction.VIDEO_PAUSE -> Icons.Outlined.Pause
+    ProtoAction.VIDEO_RESTART -> Icons.Outlined.Replay
+    ProtoAction.VIDEO_MUTE -> Icons.Outlined.Movie
 }
 
 fun ProtoAnim.title(): String = when (this) {
@@ -265,7 +280,8 @@ fun OverlayPos.title(): String = when (this) {
 fun EditorState.summaryOf(r: Reaction): String {
     val t = r.target?.let { nodeMap[it] }
     return when (r.action) {
-        ProtoAction.NAVIGATE, ProtoAction.OPEN_OVERLAY, ProtoAction.SWAP_OVERLAY, ProtoAction.SCROLL_TO, ProtoAction.TOGGLE_LAYER ->
+        ProtoAction.NAVIGATE, ProtoAction.OPEN_OVERLAY, ProtoAction.SWAP_OVERLAY, ProtoAction.SCROLL_TO, ProtoAction.TOGGLE_LAYER,
+        ProtoAction.VIDEO_TOGGLE, ProtoAction.VIDEO_PLAY, ProtoAction.VIDEO_PAUSE, ProtoAction.VIDEO_RESTART, ProtoAction.VIDEO_MUTE ->
             r.action.title() + " " + (t?.name ?: tr("—", "—"))
         ProtoAction.CHANGE_TO -> r.action.title() + " " + (r.target?.let { id -> document.allNodes().firstOrNull { it.id == id }?.name } ?: tr("—", "—"))
         ProtoAction.OPEN_URL -> r.action.title() + (if (r.url.isNotBlank()) " " + r.url else "")
@@ -284,6 +300,8 @@ private val ActionGroups = listOf(
     listOf(ProtoAction.OPEN_OVERLAY, ProtoAction.SWAP_OVERLAY, ProtoAction.CLOSE_OVERLAY),
     listOf(ProtoAction.TOGGLE_LAYER),
 )
+
+private val VideoActions = listOf(ProtoAction.VIDEO_TOGGLE, ProtoAction.VIDEO_PLAY, ProtoAction.VIDEO_PAUSE, ProtoAction.VIDEO_RESTART, ProtoAction.VIDEO_MUTE)
 
 private val AnimOptions = listOf(
     ProtoAnim.INSTANT, ProtoAnim.DISSOLVE, ProtoAnim.SMART, ProtoAnim.MOVE_IN, ProtoAnim.MOVE_OUT,
@@ -869,7 +887,7 @@ private fun InteractionDetails(state: EditorState, n: Node, i: Int, r0: Reaction
     Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Trigger
         SelectField(
-            tr("Trigger", "Триггер"), r.trigger, TriggerGroups.map { g -> g.filter { it != ProtoTrigger.AFTER_DELAY || n.parentId == null || it == r.trigger } },
+            tr("Trigger", "Триггер"), r.trigger, (if (n.video != null || r.trigger == ProtoTrigger.VIDEO_END) TriggerGroups + listOf(listOf(ProtoTrigger.VIDEO_END)) else TriggerGroups).map { g -> g.filter { it != ProtoTrigger.AFTER_DELAY || n.parentId == null || it == r.trigger } },
             { it.title() }, icon = { it.icon() },
         ) { t -> set { it.copy(trigger = t) } }
         when (r.trigger) {
@@ -882,14 +900,19 @@ private fun InteractionDetails(state: EditorState, n: Node, i: Int, r0: Reaction
         }
         // Action
         val variantSet = state.variantSetAround(n.id)
-        val actions = if (variantSet != null || r.action == ProtoAction.CHANGE_TO) ActionGroups + listOf(listOf(ProtoAction.CHANGE_TO)) else ActionGroups
+        val screenIds = top?.let { state.nodes.descendantIds(it.id) } ?: emptySet()
+        val screenVideos = state.nodes.filter { it.video != null && it.id in screenIds }
+        val actions = (if (variantSet != null || r.action == ProtoAction.CHANGE_TO) ActionGroups + listOf(listOf(ProtoAction.CHANGE_TO)) else ActionGroups) +
+            (if (screenVideos.isNotEmpty() || r.action.toVideo) listOf(VideoActions) else emptyList())
         SelectField(tr("Action", "Действие"), r.action, actions, { it.title() }, icon = { it.icon() }) { a ->
             set { old ->
                 old.copy(
                     action = a,
                     target = when {
                         a.toFrame && old.action.toFrame -> old.target
-                        a.toLayer && old.action.toLayer -> old.target
+                        // The video itself, or the only one on the screen, needs no picking
+                        a.toVideo -> old.target?.takeIf { t -> screenVideos.any { it.id == t } } ?: n.id.takeIf { n.video != null } ?: screenVideos.singleOrNull()?.id
+                        a.toLayer && old.action.toLayer && !old.action.toVideo -> old.target
                         else -> null
                     },
                     anim = if ((a.toLayer || a == ProtoAction.CHANGE_TO) && old.anim !in listOf(ProtoAnim.INSTANT, ProtoAnim.SMART, ProtoAnim.DISSOLVE)) ProtoAnim.SMART else old.anim,
@@ -911,7 +934,7 @@ private fun InteractionDetails(state: EditorState, n: Node, i: Int, r0: Reaction
             r.action.toLayer -> {
                 val root = top?.id
                 val ids = if (root != null) state.nodes.descendantIds(root) else emptySet()
-                val layers = state.nodes.filter { it.id in ids && it.id != n.id }.take(120)
+                val layers = if (r.action.toVideo) screenVideos else state.nodes.filter { it.id in ids && it.id != n.id }.take(120)
                 SelectField<String?>(
                     tr("Layer", "Слой"), r.target?.takeIf { t -> layers.any { it.id == t } },
                     listOf(listOf<String?>(null) + layers.map { it.id }),
@@ -950,7 +973,7 @@ private fun InteractionDetails(state: EditorState, n: Node, i: Int, r0: Reaction
             r.target?.let { state.nodeMap[it] }?.let { OverlaySettingsBlock(state, it) }
         }
         // Animation
-        val animated = r.action.toFrame || r.action.toLayer || r.action == ProtoAction.CHANGE_TO
+        val animated = r.action.toFrame || r.action.toLayer && !r.action.toVideo || r.action == ProtoAction.CHANGE_TO
         if (animated) {
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 2.dp), color = colors.outlineVariant)
             val options = if (r.action.toLayer || r.action == ProtoAction.CHANGE_TO) listOf(ProtoAnim.INSTANT, ProtoAnim.SMART) else AnimOptions

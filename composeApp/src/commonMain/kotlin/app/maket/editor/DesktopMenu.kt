@@ -77,6 +77,7 @@ internal fun DesktopContextMenu(state: EditorState, at: Offset?, maxHeight: Dp, 
         if (frozen == null) {
             Item(tr("Paste here", "Вставить сюда"), "Ctrl+V", onClick = act { if (at != null) state.pasteAt(at) else state.paste() })
             Item(tr("Place image…", "Вставить картинку…"), "Ctrl+Shift+K", onClick = act { onInsertImage() })
+            Item(tr("Place video…", "Вставить видео…"), onClick = act { state.pickVideo?.invoke(null) })
             Divider()
             Item(tr("Select all", "Выделить всё"), "Ctrl+A", onClick = act { state.selectAll() })
             if (state.nodes.any { !it.visible }) Item(tr("Show all hidden layers", "Показать скрытые слои"), onClick = act { state.showAllLayers() })
@@ -98,6 +99,11 @@ internal fun DesktopContextMenu(state: EditorState, at: Offset?, maxHeight: Dp, 
         val locked = sel.all { it.locked }
         val containers = sel.any { it.type == NodeType.GROUP || (it.type == NodeType.FRAME && state.nodes.any { c -> c.parentId == it.id }) }
 
+        if (single?.video != null) {
+            Item(if (state.videos?.isPlaying(single.id) == true) tr("Pause video", "Остановить видео") else tr("Play video here", "Включить видео на холсте"), onClick = act { state.previewVideo(single.id) })
+            Item(tr("Replace video…", "Заменить видео…"), onClick = act { state.pickVideo?.invoke(single.id) })
+            Divider()
+        }
         // A layer made from a component: the way to it and back
         if (single?.mainId != null) {
             Item(tr("Go to main component", "К главному компоненту"), onClick = act { state.goToMain(single.id) })

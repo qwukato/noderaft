@@ -3,6 +3,7 @@
 package app.maket.editor
 
 import app.maket.ui.components.onRightClick
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.UploadFile
 import app.maket.model.title
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -219,6 +220,7 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
                 item { app.maket.ui.components.SegmentedItem(tr("Icons", "Иконки"), supporting = tr("Material Symbols and iOS-style", "Material Symbols и в стиле iOS"), icon = MaketIcons.Icons, onClick = { Haptics.play(Haptic.CLICK); openLibrary(2) }, trailing = chevron) }
                 item { app.maket.ui.components.SegmentedItem(tr("Shapes", "Фигуры"), supporting = tr("Ready-made shapes and arrows", "Готовые фигуры и стрелки"), icon = MaketIcons.Star, onClick = { Haptics.play(Haptic.CLICK); openLibrary(1) }, trailing = chevron) }
                 item { app.maket.ui.components.SegmentedItem(tr("Image", "Изображение"), supporting = tr("From your photos or files", "Из галереи или файлов"), icon = androidx.compose.material.icons.Icons.Outlined.Image, onClick = { Haptics.play(Haptic.CLICK); done { onInsertImage() } }, trailing = chevron) }
+                item { app.maket.ui.components.SegmentedItem(tr("Video", "Видео"), supporting = tr("Plays on the canvas and in Play mode", "Играет на холсте и в просмотре"), icon = androidx.compose.material.icons.Icons.Outlined.Movie, onClick = { Haptics.play(Haptic.CLICK); done { state.pickVideo?.invoke(null) } }, trailing = chevron) }
             }
             // Basic elements: eight equal cards, two to a row (full names)
             Section(tr("Elements", "Элементы"), divider = !e)

@@ -109,6 +109,13 @@ kotlin {
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
             // Native window styling on Windows (title bar colours)
             implementation("net.java.dev.jna:jna:5.15.0")
+            // Videos: FFmpeg (LGPL) and JavaCV over it, only the libraries of the system the build is for
+            val natives = System.getProperty("os.name").lowercase().let { os ->
+                val arm = System.getProperty("os.arch").lowercase().let { "aarch64" in it || "arm64" in it }
+                when { "win" in os -> "windows-x86_64"; "mac" in os -> if (arm) "macosx-arm64" else "macosx-x86_64"; else -> if (arm) "linux-arm64" else "linux-x86_64" }
+            }
+            implementation("org.bytedeco:javacv:1.5.12") { isTransitive = false }
+            for (lib in listOf("org.bytedeco:javacpp:1.5.12", "org.bytedeco:ffmpeg:7.1.1-1.5.12")) { implementation(lib); implementation("$lib:$natives") }
         }
         val desktopTest by getting {
             dependencies {

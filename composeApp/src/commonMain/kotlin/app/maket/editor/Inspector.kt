@@ -6,6 +6,8 @@ import app.maket.model.has3d
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.outlined.Gradient
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Code
@@ -119,6 +121,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
+import app.maket.platform.isDesktopPlatform
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -752,7 +755,7 @@ fun SectionBody(section: Section, state: EditorState, compact: Boolean, onPickCo
             }
         }
         Section.TEXT -> TextBody(state, n)
-        Section.IMAGE -> { ImageBody(state, n); RecolourBlock(state, n, onPickColor); ChromaKeyBlock(state, n) }
+        Section.IMAGE -> { if (n.video != null) VideoBody(state, n); ImageBody(state, n); RecolourBlock(state, n, onPickColor); ChromaKeyBlock(state, n) }
         Section.VECTOR -> VectorBody(state, n)
         Section.SHAPE -> ShapeBody(state, n)
         Section.FILL -> FillBody(state, n, onPickColor)
@@ -1853,7 +1856,7 @@ private fun ImageBody(state: EditorState, n: Node) {
         }
     )
     // What people do to a photo first: swap it, turn it, mirror it, give it back its own shape
-    app.maket.ui.components.ConnectedIcons(listOf(
+    if (n.video == null) app.maket.ui.components.ConnectedIcons(listOf(
         app.maket.ui.components.ConnectedIcon(Icons.Outlined.SwapHoriz, tr("Replace image", "Заменить изображение"), onClick = { state.requestReplaceImage(n.id) }),
         app.maket.ui.components.ConnectedIcon(Icons.Outlined.RotateRight, tr("Rotate the picture 90°", "Повернуть картинку на 90°"), onClick = {
             Haptics.play(Haptic.TICK)
@@ -1871,6 +1874,77 @@ private fun ImageBody(state: EditorState, n: Node) {
         val u: (Node) -> Node = { nn -> if (nn.type == NodeType.IMAGE) nn.withPhotoAdjust(g(nn.photoAdjust)) else nn }
         if (key != null) state.updateSelected(key, u) else state.updateSelected(f = u)
     }
+}
+
+/** The video of a layer: played right here, trimmed, and told when to start, what to do at the end, how loud and how fast. */
+@Composable
+private fun VideoBody(state: EditorState, n: Node) {
+    val v = n.video ?: return
+    val colors = MaterialTheme.colorScheme
+    val stage = state.videos
+    val playing = stage?.isPlaying(n.id) == true
+    val here = stage?.position(n.id) ?: v.from
+    if (!remember(v.file) { app.maket.data.VideoStore.has(v.file) }) {
+        Text(
+            tr("The video file isn’t on this device: only its first picture came along. Replace it to play.", "Файла видео нет на этом устройстве: пришёл только первый кадр. Замените видео, чтобы оно играло."),
+            style = MaterialTheme.typography.bodyMedium, color = colors.error, modifier = Modifier.padding(horizontal = H),
+        )
+    }
+    SwitchRow(tr("Video on", "Видео включено"), v.on) { on -> if (!on) stage?.pause(n.id); state.setVideo { it.copy(on = on) } }
+    // The player: play, the time line with the part that plays, the time
+    Row(Modifier.fillMaxWidth().padding(horizontal = H), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        app.maket.ui.components.Tip(if (playing) tr("Pause", "Пауза") else tr("Play on the canvas", "Включить на холсте")) {
+            androidx.compose.material3.FilledTonalIconButton(onClick = { Haptics.play(Haptic.CLICK); state.previewVideo(n.id) }) {
+                Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, null)
+            }
+        }
+        Slider(
+            value = here.coerceIn(0f, v.length.coerceAtLeast(0.1f)), valueRange = 0f..v.length.coerceAtLeast(0.1f), modifier = Modifier.weight(1f),
+            onValueChange = { t -> if (stage?.isOpen(n.id) != true) { state.previewVideo(n.id); stage?.pause(n.id) }; stage?.seek(n.id, t) },
+        )
+        Text(clock(here) + " / " + clock(v.length), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1)
+    }
+    GroupLabel(tr("Part that plays", "Какой кусок играет"))
+    androidx.compose.material3.RangeSlider(
+        value = v.from.coerceIn(0f, v.length)..v.until, valueRange = 0f..v.length.coerceAtLeast(0.1f), modifier = Modifier.fillMaxWidth().padding(horizontal = H),
+        onValueChange = { r ->
+            val from = r.start; val to = r.endInclusive.coerceAtLeast(from + 0.1f)
+            state.setVideo("video-trim") { it.copy(from = if (from < 0.05f) 0f else from, to = if (to > it.length - 0.05f) 0f else to) }
+        },
+    )
+    Text(tr("From ${clock(v.from)} to ${clock(v.until)}", "С ${clock(v.from)} до ${clock(v.until)}"), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = H))
+    GroupLabel(tr("Starts in Play mode", "Когда включается в просмотре"))
+    ChipRow(listOf(
+        app.maket.model.VideoStart.SCREEN to tr("With the screen", "Вместе с экраном"),
+        app.maket.model.VideoStart.DELAY to tr("After a delay", "Через время"),
+        app.maket.model.VideoStart.TAP to if (isDesktopPlatform) tr("On click", "По клику") else tr("On tap", "По нажатию"),
+        app.maket.model.VideoStart.HOVER to tr("Under the mouse", "При наведении"),
+        app.maket.model.VideoStart.ACTION to tr("By an interaction", "По действию"),
+    ), v.start) { s -> state.setVideo { it.copy(start = s) } }
+    if (v.start == app.maket.model.VideoStart.DELAY) CompactSlider(tr("Delay", "Задержка"), v.delay.toFloat(), 0f..10000f, tr(" ms", " мс"), default = 500f, fieldMax = 60000f) { d -> state.setVideo("video-delay") { it.copy(delay = d.roundToInt()) } }
+    if (v.start == app.maket.model.VideoStart.ACTION) Hint(tr("Give any layer an interaction “Play video” in the Prototype tab.", "Дайте любому слою действие «Видео: включить» на вкладке «Прототип»."))
+    GroupLabel(tr("At the end", "Когда закончится"))
+    ChipRow(listOf(
+        app.maket.model.VideoEnd.LOOP to tr("Again from the start", "По кругу"),
+        app.maket.model.VideoEnd.STOP to tr("Stay on the last frame", "Замереть на последнем кадре"),
+        app.maket.model.VideoEnd.REWIND to tr("Back to the first frame", "Вернуться к первому кадру"),
+    ), v.end) { e -> state.setVideo { it.copy(end = e) } }
+    if (v.sound) {
+        SwitchRow(tr("Sound", "Звук"), !v.muted) { on -> state.setVideo { it.copy(muted = !on) } }
+        if (!v.muted) CompactSlider(tr("Volume", "Громкость"), v.volume * 100f, 0f..100f, "%", default = 100f) { x -> state.setVideo("video-volume") { it.copy(volume = x / 100f) } }
+    }
+    CompactSlider(tr("Speed", "Скорость"), v.speed * 100f, 25f..300f, "%", default = 100f, stops = listOf(50f, 150f, 200f)) { x -> state.setVideo("video-speed") { it.copy(speed = x / 100f) } }
+    SwitchRow(if (isDesktopPlatform) tr("Click pauses and plays", "Клик ставит на паузу и включает") else tr("Tap pauses and plays", "Нажатие ставит на паузу и включает"), v.tap) { on -> state.setVideo { it.copy(tap = on) } }
+    SwitchRow(tr("Go on where it stopped", "Продолжать с того же места"), v.resume) { on -> state.setVideo { it.copy(resume = on) } }
+    app.maket.ui.components.ConnectedIcons(listOf(
+        app.maket.ui.components.ConnectedIcon(Icons.Outlined.SwapHoriz, tr("Replace video", "Заменить видео"), onClick = { state.pickVideo?.invoke(n.id) }),
+        app.maket.ui.components.ConnectedIcon(Icons.Outlined.Replay, tr("Play from the start", "Включить с начала"), onClick = {
+            Haptics.play(Haptic.CLICK)
+            if (stage?.isOpen(n.id) != true) state.previewVideo(n.id) else { stage.seek(n.id, v.from); stage.play(n.id) }
+        }),
+        app.maket.ui.components.ConnectedIcon(Icons.Outlined.AspectRatio, tr("Original proportions", "Исходные пропорции"), onClick = { state.resetImageSize() }),
+    ), Modifier.fillMaxWidth().padding(horizontal = H), height = 44.dp)
+    HorizontalDivider(Modifier.padding(horizontal = H, vertical = 4.dp), color = colors.outlineVariant)
 }
 
 /** One line per setting: its name, the slider, the value (a tap on the name puts it back). */

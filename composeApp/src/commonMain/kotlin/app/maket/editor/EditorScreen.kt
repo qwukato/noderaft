@@ -129,6 +129,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.outlined.FormatPaint
@@ -288,6 +289,26 @@ fun EditorScreen(
     }
     SideEffect { state.pickImage = ::insertImage }
 
+    fun insertVideo(into: String?) {
+        scope.launch {
+            var file = ""
+            val picked = app.maket.platform.pickVideo { ext -> file = app.maket.data.VideoStore.fresh(ext); app.maket.data.VideoStore.path(file) } ?: return@launch
+            val info = app.maket.platform.videoInfo(picked.path)
+            if (info == null || info.width < 2 || info.height < 2) {
+                app.maket.platform.deleteFile(picked.path)
+                state.toast(tr("Couldn’t open this video", "Не удалось открыть видео"))
+            } else state.insertVideo(file, info, picked.name, into)
+        }
+    }
+    SideEffect { state.pickVideo = ::insertVideo }
+    // Videos on the canvas: open while their layer is picked and was started, closed with it
+    val stage = remember(state) { VideoStage(scope) }
+    SideEffect { state.videos = stage }
+    androidx.compose.runtime.DisposableEffect(stage) { onDispose { stage.close(); if (VideoStage.playing === stage) VideoStage.playing = null; state.videos = null } }
+    LaunchedEffect(state.selection, state.pageId, state.presenting) {
+        if (state.presenting || state.selection.none { stage.isOpen(it) }) { stage.close(); if (VideoStage.playing === stage) VideoStage.playing = null } else VideoStage.playing = stage
+    }
+
     // System clipboard for SVG paste (Figma's "Copy as SVG", code from icon sites)
     val systemClipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     SideEffect { state.systemClipText = { systemClipboard.getText()?.text } }
@@ -358,7 +379,7 @@ fun EditorScreen(
             Box(Modifier.offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }) {
                 val desktopMenu = isDesktopPlatform && expanded
                 DropdownMenu(
-                    expanded = state.contextMenuAt != null, onDismissRequest = { state.contextMenuAt = null },
+                    expanded = state.contextMenuAt != null, onDismissRequest = { state.contextMenuAt = null }, atPoint = desktopMenu,
                     shape = if (desktopMenu) RoundedCornerShape(18.dp) else MaterialTheme.shapes.large,
                     containerColor = if (desktopMenu) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
                 ) {
@@ -907,6 +928,8 @@ private fun EditorOverflowPages(
                 part(first = false, last = true) {
                     MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { onRename() })
                     MenuRow(MaketIcons.Image, tr("Place image", "Картинка"), onClick = act { onInsertImage() })
+            MenuRow(Icons.Outlined.Movie, tr("Place video", "Видео"), onClick = act { state.pickVideo?.invoke(null) })
+                    MenuRow(Icons.Outlined.Movie, tr("Place video", "Видео"), onClick = act { state.pickVideo?.invoke(null) })
                     MenuRow(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() })
                     MenuRow(Icons.Outlined.Contrast, tr("Variations", "Вариации"), onClick = act { state.variationsOpen = true })
                     MenuRow(Icons.Outlined.History, tr("Version history", "История версий"), onClick = act { state.versionsOpen = true })
@@ -1103,6 +1126,7 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
             MenuRow(Icons.Outlined.ContentPaste, tr("Paste here", "Вставить сюда"), onClick = act { if (at != null) state.pasteAt(at) else state.paste() }) { Shortcut("Ctrl+V") }
             MenuRow(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() })
             MenuRow(MaketIcons.Image, tr("Place image", "Картинка"), onClick = act { onInsertImage() })
+            MenuRow(Icons.Outlined.Movie, tr("Place video", "Видео"), onClick = act { state.pickVideo?.invoke(null) })
             MenuRow(MaketIcons.Size, tr("Fit all", "Показать всё"), onClick = act { state.zoomToFit() })
             if (state.nodes.any { !it.visible }) MenuRow(Icons.Outlined.Visibility, tr("Show hidden layers", "Показать скрытые слои"), onClick = act { state.showAllLayers() })
             if (state.nodes.any { it.locked }) MenuRow(Icons.Outlined.LockOpen, tr("Unlock all", "Разблокировать всё"), onClick = act { state.unlockAllLayers() })

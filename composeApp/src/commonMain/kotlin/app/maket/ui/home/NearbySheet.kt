@@ -70,7 +70,8 @@ import kotlinx.serialization.builtins.ListSerializer
 internal suspend fun acceptIncoming(doc: Document, from: String): String = acceptIncomingDoc(doc, from).name
 
 /** Saves an incoming design: a newer one replaces ours, an older one is kept as a copy. Returns what was saved. */
-internal suspend fun acceptIncomingDoc(doc: Document, from: String): Document {
+internal suspend fun acceptIncomingDoc(sent: Document, from: String): Document {
+    val doc = app.maket.data.VideoStore.unpacked(sent)
     val mine = Repository.load(doc.id)
     return if (mine == null || doc.updatedAt >= mine.updatedAt) {
         Repository.save(doc)
@@ -120,7 +121,7 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
         Lan.start(me, object : LanHost {
             override suspend fun handle(cmd: String, body: String?): String? = when (cmd) {
                 "LIST" -> Repository.json.encodeToString(metaList, Repository.listDocuments())
-                "GET" -> body?.let { id -> Repository.load(id) }?.let { Repository.json.encodeToString(Document.serializer(), it) }
+                "GET" -> body?.let { id -> Repository.load(id) }?.let { Repository.json.encodeToString(Document.serializer(), app.maket.data.VideoStore.packed(it)) }
                 "PUT" -> {
                     val parts = body?.split('\n', limit = 2)
                     val doc = parts?.getOrNull(1)?.let { runCatching { Repository.json.decodeFromString(Document.serializer(), it) }.getOrNull() }
@@ -239,7 +240,7 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
                                     busy[key] = true
                                     scope.launch {
                                         val doc = Repository.load(m.id)
-                                        val ok = doc != null && Lan.request(p, "PUT", me + "\n" + Repository.json.encodeToString(Document.serializer(), doc)) == "OK"
+                                        val ok = doc != null && Lan.request(p, "PUT", me + "\n" + Repository.json.encodeToString(Document.serializer(), app.maket.data.VideoStore.packed(doc))) == "OK"
                                         busy[key] = false
                                         if (ok) { done[key] = true; Haptics.play(Haptic.CONFIRM); message = tr("Sent “${m.name}” to ${p.name}", "«${m.name}» отправлен на ${p.name}") }
                                         else message = tr("Couldn’t send — is the sheet still open there?", "Не удалось отправить — окно на том устройстве открыто?")
@@ -354,7 +355,7 @@ internal suspend fun syncWith(peer: LanPeer, me: String): Pair<Int, Int>? {
         val t = theirsById[m.id]
         if (t == null || m.updatedAt > t.updatedAt) {
             val doc = Repository.load(m.id) ?: return@forEach
-            if (Lan.request(peer, "PUT", me + "\n" + Repository.json.encodeToString(Document.serializer(), doc)) == "OK") sent++
+            if (Lan.request(peer, "PUT", me + "\n" + Repository.json.encodeToString(Document.serializer(), app.maket.data.VideoStore.packed(doc))) == "OK") sent++
         }
     }
     return got to sent
