@@ -94,6 +94,9 @@ expect fun dynamicColorScheme(dark: Boolean): ColorScheme?
 /** App UI font family (bundled Roboto on desktop, system Roboto on Android). */
 expect fun appFontFamily(): FontFamily
 
+/** The face of the One UI kit: Figtree with Commissioner's Cyrillic, which match One UI Sans letter for letter in width. */
+expect fun oneFontFamily(): FontFamily
+
 /** Short vibration feedback. */
 expect fun platformHaptic(kind: app.maket.ui.Haptic)
 

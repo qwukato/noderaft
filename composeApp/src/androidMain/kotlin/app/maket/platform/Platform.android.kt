@@ -309,6 +309,17 @@ private val googleSans: FontFamily by lazy {
     )
 }
 
+private val oneFont: FontFamily by lazy {
+    FontFamily(
+        androidx.compose.ui.text.font.Font(app.maket.R.font.noderaft_one_regular, androidx.compose.ui.text.font.FontWeight.Normal),
+        androidx.compose.ui.text.font.Font(app.maket.R.font.noderaft_one_medium, androidx.compose.ui.text.font.FontWeight.Medium),
+        androidx.compose.ui.text.font.Font(app.maket.R.font.noderaft_one_semibold, androidx.compose.ui.text.font.FontWeight.SemiBold),
+        androidx.compose.ui.text.font.Font(app.maket.R.font.noderaft_one_bold, androidx.compose.ui.text.font.FontWeight.Bold),
+    )
+}
+
+actual fun oneFontFamily(): FontFamily = oneFont
+
 actual fun appFontFamily(): FontFamily = googleSans
 
 actual fun platformHaptic(kind: app.maket.ui.Haptic) {

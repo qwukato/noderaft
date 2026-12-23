@@ -446,9 +446,11 @@ private fun SymbolTile(name: String, style: Int, fill: Boolean, onPick: (Path) -
 
 /** Picks an icon for a component's setting: from the basic pack or the bundled Material ones ([basic] = opens on the basic pack). */
 @Composable
-fun IconPickerSheet(basic: Boolean = false, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+fun IconPickerSheet(basic: Boolean = false, samsung: Boolean = false, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
-    var pack by remember { mutableStateOf(if (basic) 0 else 1) }
+    // 0 the basic pack, 1 Material, 2 Samsung's coloured Settings icons (the One UI kit)
+    val packs = if (basic) listOf(2, 0, 1) else listOf(0, 1)
+    var pack by remember { mutableStateOf(if (samsung) 2 else if (basic) 0 else 1) }
     val colors = MaterialTheme.colorScheme
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow) {
         Text(tr("Choose an icon", "Выберите иконку"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 12.dp))
@@ -461,7 +463,30 @@ fun IconPickerSheet(basic: Boolean = false, onDismiss: () -> Unit, onPick: (Stri
                 androidx.compose.foundation.text.BasicTextField(query, { query = it }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface), cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.primary), modifier = Modifier.fillMaxWidth())
             }
         }
-        ConnectedToggle(listOf(tr("Basic", "Базовые"), "Material"), pack, { pack = it; Haptics.play(Haptic.TICK) }, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), height = 40.dp)
+        ConnectedToggle(packs.map { when (it) { 0 -> tr("Basic", "Базовые"); 1 -> "Material"; else -> "Samsung" } }, packs.indexOf(pack), { pack = packs[it]; Haptics.play(Haptic.TICK) }, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), height = 40.dp)
+        if (pack == 2) {
+            val q = query.trim().lowercase()
+            val icons = OneIcons.all.filter { q.isEmpty() || it.matches(q) }
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(76.dp),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                items(icons.size, key = { icons[it].key }) { i ->
+                    Column(
+                        Modifier.clip(RoundedCornerShape(16.dp)).clickable { Haptics.play(Haptic.CLICK); onPick(OneIcons.PREFIX + icons[i].key) }.padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        OneIconArt(icons[i], Modifier.size(44.dp))
+                        Spacer(Modifier.height(6.dp))
+                        TileLabel(icons[i].title)
+                    }
+                }
+            }
+            return@FloatingSheet
+        }
         if (pack == 0) {
             val names = remember(query) { if (query.isBlank()) (BasicIcons.byCategory(BasicIconCategory.POPULAR) + BasicIcons.all).distinct() else BasicIcons.search(query) }
             LazyVerticalGrid(

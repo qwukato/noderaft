@@ -90,6 +90,25 @@ class PlayOneUiTest {
         try { sheet("oneui_ru_1", false, OneUiLibrary.take(half)); sheet("oneui_ru_2", false, OneUiLibrary.drop(half)) } finally { I18n.language = AppLanguage.EN }
     }
 
+    /** Every coloured Settings icon, as the component draws it; and a card set in them with a row held down. */
+    @Test
+    fun oneUiSettingsIcons() {
+        I18n.language = AppLanguage.EN
+        assertEquals(34, app.maket.editor.OneIcons.all.size)
+        picture("oneui_icons", 900, 620, 2f) { fit ->
+            val all = mutableListOf(Node("bg", NodeType.FRAME, "Bg", null, 0f, 0f, 900f, 620f, fills = listOf(Fill(0xFFF1F1F3))))
+            app.maket.editor.OneIcons.all.forEachIndexed { i, ic -> all += place(item("oui-seticon"), 20f + i % 12 * 72f, 16f + i / 12 * 72f, "bg", mapOf("icon" to "one:${ic.key}")) }
+            val card = place(item("oui-list-settings"), 0f, 250f, "bg")
+            val plain = place(item("oui-list"), 440f, 250f, "bg", mapOf("icon1" to "one:wifi", "icon2" to "one:network", "icon3" to "one:care"))
+            val nodes = fit(all + card + plain).normalized()
+            val row = nodes.filter { it.name == "Row" }[1]
+            val at = Offset(row.x + 150f, row.y + 20f)
+            val t = iosTouchStart(nodes, playHit(nodes, "bg", at)!!, at, "bg", 1)!!
+            assertEquals(IosKind.HIGHLIGHT, t.kind)
+            iosLook(nodes, t, 1f, Offset.Zero, 0f, fit)
+        }
+    }
+
     @Test
     fun oneUiGlass() {
         I18n.language = AppLanguage.EN

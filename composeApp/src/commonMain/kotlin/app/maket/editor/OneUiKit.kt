@@ -277,14 +277,15 @@ val OneTile = oui("oui-tile", t("One UI quick panel tile", "Плитка што�
         oIcon(v["icon"], f, if (on) c.white else c.text, 28f, filled = true)
     } else {
         val w = v["_w"]?.toFloatOrNull()?.coerceAtLeast(120f) ?: 177f
-        val f = frame(tr("Tile", "Плитка"), 0f, 0f, w, 80f, fill = c.panel, radius = 40f, stroke = StrokeStyle(0x14FFFFFFL, 1f, align = 1), effects = glass)
-        val plain = v["style"] == "shortcut"
-        val b = oCell("Spot", 14f, 14f, 52f, 52f, f, fill = if (plain) null else if (on) c.accent else c.spot, radius = 26f)
-        oIcon(v["icon"], b, if (on) c.white else c.text, 26f, filled = true)
-        val tw = w - 90f
-        val tx = frame("Texts", if (plain) 66f else 75f, 0f, tw, 80f, f, layout = oCol(2f, justify = LayoutAlign.CENTER))
-        oText("Title", oFit(v["title"].orEmpty(), tw, 15f), tx, oSize(v["title"].orEmpty(), tw, 15f), 600, c.text, width = tw)
-        if (v["subtitle"].orEmpty().isNotBlank()) oText("Subtitle", oFit(v["subtitle"].orEmpty(), tw, 13f), tx, oSize(v["subtitle"].orEmpty(), tw, 13f), 400, if (c.dark) 0xB3FFFFFFL else c.sub, width = tw)
+        // One UI 9: the whole tile takes the colour when it is on, the icon stands free (no circle in a circle)
+        val f = frame(tr("Tile", "Плитка"), 0f, 0f, w, 80f, fill = if (on) c.accent else c.panel, radius = 40f, stroke = if (on) null else StrokeStyle(0x14FFFFFFL, 1f, align = 1), effects = if (on) emptyList() else glass)
+        val ink = if (on) c.onAccent else c.text
+        val b = oCell("Spot", 16f, 14f, 44f, 52f, f)
+        oIcon(v["icon"], b, ink, 28f, filled = true)
+        val tw = w - 88f
+        val tx = frame("Texts", 68f, 0f, tw, 80f, f, layout = oCol(2f, justify = LayoutAlign.CENTER))
+        oText("Title", oFit(v["title"].orEmpty(), tw, 15f), tx, oSize(v["title"].orEmpty(), tw, 15f), 600, ink, width = tw)
+        if (v["subtitle"].orEmpty().isNotBlank()) oText("Subtitle", oFit(v["subtitle"].orEmpty(), tw, 13f), tx, oSize(v["subtitle"].orEmpty(), tw, 13f), 400, if (on) (ink and 0xFFFFFFL) or 0xCC000000L else if (c.dark) 0xB3FFFFFFL else c.sub, width = tw)
     }
 }
 
@@ -356,16 +357,18 @@ val OneSim = oui("oui-sim", t("One UI SIM manager", "Управление SIM On
 val OnePlayer = oui(
     "oui-player", t("One UI media player", "Плеер One UI"),
     listOf(ChoiceProp("size", t("Size", "Размер"), listOf("large" to t("Large", "Большой"), "small" to t("2 × 2", "2 × 2"))), TextProp("title", t("Track", "Трек")), TextProp("subtitle", t("Artist", "Исполнитель")), ToggleProp("playing", t("Playing", "Играет")), ToggleProp("liked", t("Liked", "Нравится")), NumberProp("value", t("Progress", "Прогресс"), 0f, 100f, "%"), widthP(160f)),
-    mapOf("size" to "large", "title" to "Night drive", "subtitle" to "Noderaft", "playing" to "true", "liked" to "true", "value" to "35", "width" to "374"),
+    mapOf("size" to "large", "title" to "Night drive", "subtitle" to "", "playing" to "true", "liked" to "true", "value" to "35", "width" to "374"),
 ) { v ->
     val c = Oui(true, v["accent"])
     val small = v["size"] == "small"
     val w = if (small) v["_w"]?.toFloatOrNull()?.coerceAtLeast(150f) ?: 177f else v.owide(374f, 260f)
     val h = 177f
-    val f = frame(tr("Media player", "Плеер"), 0f, 0f, w, h, fill = 0xFF333335L, radius = 33f, clip = true)
-    // The album's place: a large quiet note behind everything
-    val art = oCell("Cover", if (small) 42f else w / 2f - 80f, 14f, 160f, 150f, f)
-    oIcon("ph:music-note", art, 0x29FFFFFFL, if (small) 110f else 160f, filled = true)
+    val f = frame(tr("Media player", "Плеер"), 0f, 0f, w, h, radius = 33f, clip = true)
+    // The cover, blurred over the whole card and darkened so that white stays readable
+    nodes[0] = nodes[0].copy(fills = listOf(
+        Fill(type = FillType.LINEAR, angle = 35f, stops = listOf(GradientStop(0f, 0xFF2B3A67L), GradientStop(0.5f, 0xFF5B3A6EL), GradientStop(1f, 0xFF8A4358L))),
+        Fill(0x33000000L),
+    ))
     val inset = if (small) 20f else 26f
     oIcon("ph:music-note", f, c.white, 16f, x = if (small) 20f else 26f, y = 14f, filled = true)
     if (!small) oText("Output", tr("Phone speaker", "Динамик телефона"), f, 11f, 500, 0xE6FFFFFFL, x = 45f, y = 15f)
@@ -373,12 +376,13 @@ val OnePlayer = oui(
     val sub = v["subtitle"].orEmpty()
     val line = v["title"].orEmpty() + if (sub.isNotBlank()) " • $sub" else ""
     val tw = w - 32f
-    oText("Title", oFit(line, tw, 14f), f, oSize(line, tw, 14f), 600, c.white, width = tw, align = TextAlignment.CENTER, x = 16f, y = 43f)
+    val fs = if (small) 15f else 17f
+    oText("Title", oFit(line, tw, fs), f, oSize(line, tw, fs), 600, c.white, width = tw, align = TextAlignment.CENTER, x = 16f, y = 42f)
     val k = v.onum("value", 35f).coerceIn(0f, 100f) / 100f
     val x0 = inset; val tl = w - inset * 2f
     val px = x0 + tl * k
     val ty = 85f
-    rect("Track", x0, ty - 1.5f, tl, 3f, f, 0x59FFFFFFL, 1.5f)
+    rect("Track", x0, ty - 2f, tl, 4f, f, 0x59FFFFFFL, 2f)
     // The played part breathes: three soft coloured hills on the line
     if (v.obool("playing") && tl * k > 24f) listOf(0xB3437BFFL to 0.18f, 0xB37A5AF5L to 0.42f, 0xB3FF6B8AL to 0.68f).forEachIndexed { i, (col, at) ->
         val len = tl * k
@@ -388,20 +392,20 @@ val OnePlayer = oui(
         }
         path("Wave", 0f, 0f, f, hill, fill = col)
     }
-    rect("Fill", x0, ty - 1.5f, max(3f, tl * k), 3f, f, c.white, 1.5f)
-    ring("Handle", px - 7f, ty - 7f, 14f, f, StrokeStyle(c.white, 2.5f, align = 1), fill = c.accent)
+    rect("Fill", x0, ty - 2f, max(4f, tl * k), 4f, f, c.white, 2f)
+    ring("Handle", px - 8f, ty - 8f, 16f, f, StrokeStyle(c.white, 2.5f, align = 1), fill = c.accent)
     nodes[nodes.lastIndex] = nodes.last().copy(effects = listOf(Effect(EffectType.DROP_SHADOW, color = 0xE6387AFFL, y = 0f, blur = 12f, spread = 1f)))
     val total = 204
     fun clock(s: Int) = "${(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}"
     oText("Elapsed", clock((total * k).toInt()), f, 10f, 400, 0xB3FFFFFFL, x = x0, y = 95f)
     oText("Length", clock(total), f, 10f, 400, 0xB3FFFFFFL, width = 40f, align = TextAlignment.RIGHT, x = w - inset - 40f, y = 95f)
     listOf("Skip back" to "SkipPrevious", "Play" to (if (v.obool("playing")) "Pause" else "PlayArrow"), "Skip forward" to "SkipNext").forEachIndexed { i, (n, icn) ->
-        val b = oCell(n, w / 2f + (i - 1) * 51f - 21f, 122f, 42f, 42f, f, fill = 0x2EFFFFFFL, radius = 21f)
-        oIcon(icn, b, c.white, 21f, filled = true)
+        val b = oCell(n, w / 2f + (i - 1) * (if (small) 51f else 57f) - 23f, 118f, 46f, 46f, f, fill = 0x2EFFFFFFL, radius = 23f)
+        oIcon(icn, b, c.white, 24f, filled = true)
     }
     if (!small) {
-        val s = oCell("Shuffle", w / 2f - 113f, 124f, 38f, 38f, f, radius = 19f); oIcon("Shuffle", s, c.white, 20f)
-        val l = oCell("Like", w / 2f + 75f, 124f, 38f, 38f, f, radius = 19f); oIcon("Favorite", l, c.white, 20f, filled = v.obool("liked"))
+        val s = oCell("Shuffle", w / 2f - 130f, 122f, 38f, 38f, f, radius = 19f); oIcon("Shuffle", s, c.white, 22f)
+        val l = oCell("Like", w / 2f + 92f, 122f, 38f, 38f, f, radius = 19f); oIcon("Favorite", l, c.white, 22f, filled = v.obool("liked"))
     }
 }
 

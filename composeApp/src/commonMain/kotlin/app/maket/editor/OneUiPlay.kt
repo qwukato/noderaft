@@ -39,7 +39,7 @@ internal fun ouiTouchStart(nodes: List<Node>, root: Node, w: Offset, frame: Stri
     if (p["disabled"] == "true") return t(IosKind.NONE)
     return when (key) {
         "oui-switch" -> t(IosKind.SWITCH, kid("Knob"), if (p["on"] == "true") 1f else 0f)
-        "oui-slider" -> t(IosKind.SLIDER, kid("Handle"))
+        "oui-slider" -> t(IosKind.SLIDER, kid("Handle") ?: root)
         "oui-carousel" -> press("Tab")
         "oui-subtabs" -> kid("Selection")?.let { t(IosKind.LENS, it, it.x + it.w / 2f) } ?: t(IosKind.NONE)
         "oui-tabbar" -> {
@@ -58,7 +58,7 @@ internal fun ouiTouchStart(nodes: List<Node>, root: Node, w: Offset, frame: Stri
         "oui-list" -> at("Row")?.let { t(IosKind.HIGHLIGHT, it) } ?: t(IosKind.NONE)
         "oui-sheet" -> at("Button", "Item")?.let { t(IosKind.DIM, it) } ?: t(IosKind.SHEET, root)
         "oui-notification" -> at("Button", "Expand")?.let { t(IosKind.DIM, it) } ?: t(IosKind.BANNER, root)
-        "oui-button", "oui-icon-button", "oui-checkbox", "oui-master", "oui-tile", "oui-album", "oui-appicon", "oui-note", "oui-widget" -> t(IosKind.DIM, root)
+        "oui-button", "oui-icon-button", "oui-checkbox", "oui-master", "oui-tile", "oui-album", "oui-appicon", "oui-note", "oui-widget", "oui-seticon" -> t(IosKind.DIM, root)
         "oui-nowbar" -> at("Skip back", "Play", "Skip forward")?.let { t(IosKind.DIM, it) } ?: t(IosKind.DIM, root)
         "oui-rail" -> press("Menu", "Gear", "Item")
         "oui-things" -> at("Toggle")?.let { t(IosKind.DIM, it) } ?: t(IosKind.DIM, root)
@@ -91,10 +91,16 @@ internal fun ouiLook(nodes: List<Node>, root: Node, t: IosTouch, press: Float, p
     return when (t.kind) {
         IosKind.DIM, IosKind.STEPPER -> {
             val g = target ?: return nodes
-            val k = 1f - (if (g.w > 240f) 0.015f else 0.03f) * press.coerceIn(-0.4f, 1f)
+            // Sinks by about 5 dp whatever its size, and springs back a little past its place
+            val k = 1f - (5f / max(g.w, g.h).coerceAtLeast(1f)).coerceIn(0.014f, 0.07f) * press.coerceIn(-0.6f, 1f)
             nodes.swell(g.id, k, k, k, Offset.Zero).map { if (it.id == g.id && (it.cornerRadius > 0f || it.fills.isNotEmpty())) wash(it) else it }
         }
-        IosKind.HIGHLIGHT -> nodes.map { if (it.id == t.target) wash(it) else it }
+        IosKind.HIGHLIGHT -> {
+            // The row lights up edge to edge; what's on it gives way under the finger and rebounds
+            val g = target ?: return nodes
+            val k = 1f - 0.022f * press.coerceIn(-0.6f, 1f)
+            nodes.swell(g.id, k, k, k, Offset.Zero).map { if (it.id == g.id) wash(g) else it }
+        }
         IosKind.SCRUB -> {
             val item = (if (t.finger) iosItemAt(nodes, t, t.at) else null) ?: return nodes
             nodes.map { if (it.id == item.id) wash(it) else it }
@@ -116,8 +122,29 @@ internal fun ouiLook(nodes: List<Node>, root: Node, t: IosTouch, press: Float, p
         }
         IosKind.SLIDER -> {
             val h = target ?: return nodes
-            val k = 1f + 0.12f * press.coerceIn(-0.2f, 1.2f)
-            nodes.swell(h.id, k, k, k, Offset.Zero)
+            val p = press.coerceIn(-0.4f, 1.2f)
+            // Past either end the whole slider stretches after the finger and springs back
+            val over = if (!t.finger) 0f else when {
+                t.at.x > root.x + root.w -> rubber(t.at.x - root.x - root.w, 12f)
+                t.at.x < root.x -> rubber(t.at.x - root.x, 12f)
+                else -> 0f
+            } * pin
+            if (h.id == root.id) {
+                // The quick panel's slab swells a touch while held
+                val lean = kotlin.math.abs(over)
+                val sx = 1f + 0.012f * p + lean / root.w
+                val sy = 1f + 0.03f * p - lean * 0.12f / root.h
+                val out = nodes.swell(root.id, sx, sy, 1f, Offset(over / 2f, 0f))
+                val slab = out.first { it.id == root.id }
+                // What is filled keeps to the slab's start and height
+                out.map { if (it.parentId == root.id && it.name == "Fill") it.copy(x = slab.x, y = slab.y, w = it.w * sx, h = slab.h, cornerRadius = slab.h / 2f) else it }
+            } else {
+                val k = 1f + 0.16f * p
+                nodes.map { n ->
+                    if (n.parentId != root.id || n.name != "Track" && n.name != "Fill") n
+                    else { val g = 2f * p; n.copy(x = n.x + min(0f, over), w = n.w + (if (n.name == "Track" || over < 0f) kotlin.math.abs(over) else 0f), y = n.y - g / 2f, h = n.h + g, cornerRadius = (n.h + g) / 2f) }
+                }.swell(h.id, k, k, k, Offset(over, 0f))
+            }
         }
         IosKind.LENS -> {
             val sel = target ?: return nodes

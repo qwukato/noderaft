@@ -130,7 +130,7 @@ actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
 actual fun dynamicColorScheme(dark: Boolean): ColorScheme? =
     androidx.compose.runtime.remember(dark) { (Dwm.accent() ?: LinuxDesktop.accent)?.let { app.maket.ui.theme.accentScheme(it, dark) } }
 
-private val roboto: FontFamily by lazy {
+private fun bundled(prefix: String): FontFamily {
     fun load(name: String, weight: FontWeight): androidx.compose.ui.text.font.Font? {
         val bytes = Thread.currentThread().contextClassLoader?.getResourceAsStream("fonts/$name")?.use { it.readBytes() }
             ?: object {}.javaClass.getResourceAsStream("/fonts/$name")?.use { it.readBytes() }
@@ -138,13 +138,16 @@ private val roboto: FontFamily by lazy {
         return Font(identity = "noderaft-$name", data = bytes, weight = weight)
     }
     val fonts = listOfNotNull(
-        load("GoogleSans-Regular.ttf", FontWeight.Normal),
-        load("GoogleSans-Medium.ttf", FontWeight.Medium),
-        load("GoogleSans-SemiBold.ttf", FontWeight.SemiBold),
-        load("GoogleSans-Bold.ttf", FontWeight.Bold),
+        load("$prefix-Regular.ttf", FontWeight.Normal), load("$prefix-Medium.ttf", FontWeight.Medium),
+        load("$prefix-SemiBold.ttf", FontWeight.SemiBold), load("$prefix-Bold.ttf", FontWeight.Bold),
     )
-    if (fonts.isEmpty()) FontFamily.Default else FontFamily(fonts)
+    return if (fonts.isEmpty()) FontFamily.Default else FontFamily(fonts)
 }
+
+private val roboto: FontFamily by lazy { bundled("GoogleSans") }
+private val oneFont: FontFamily by lazy { bundled("NoderaftOne") }
+
+actual fun oneFontFamily(): FontFamily = oneFont
 
 actual fun appFontFamily(): FontFamily = roboto
 

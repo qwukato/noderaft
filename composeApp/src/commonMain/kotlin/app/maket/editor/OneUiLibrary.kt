@@ -27,8 +27,8 @@ import kotlin.math.roundToInt
 // One UI components (Samsung Galaxy), drawn from scratch for a 412 dp wide phone: rounded focus blocks on a grey page,
 // big reachable titles, floating pill bars at the bottom. Colours, sizes, corners and text styles follow the values of
 // One UI 9 as the community One UI Design Kit 4.0 (That Josh Guy, DalgleishGX) measures it: 392 dp blocks with 26 dp
-// corners, 64 / 85 dp rows, 40 × 22 switches, frosted 54 dp bars. Icons are the basic pack (Phosphor, MIT). Not made or
-// endorsed by Samsung; none of its artwork, icons or fonts are included. More parts are in OneUiKit.kt.
+// corners, 64 / 85 dp rows, 40 × 22 switches, frosted 54 dp bars. Icons are the basic pack (Phosphor, MIT) and the
+// coloured Settings icons brought in by the project's owner (OneIcons.kt). Not made or endorsed by Samsung. More parts are in OneUiKit.kt.
 // Everything interactive is a configurable component, so Play mode can press, drag and pick in it (OneUiPlay.kt).
 // ================================================================================================
 
@@ -104,26 +104,25 @@ internal fun B.oCell(
     justify: LayoutAlign = LayoutAlign.CENTER, gap: Float = 0f, padH: Float = 0f, stroke: StrokeStyle? = null, clip: Boolean = false,
 ) = frame(name, x, y, w, h, parent, fill = fill, radius = radius, stroke = stroke, layout = oRow(gap, padH, justify), effects = effects, clip = clip)
 
-/** Text in the app's own rounded face: it is close to One UI Sans (Samsung's font isn't free to ship). */
+/** Text in One UI's face ([ONE_FONT]). */
 internal fun B.oText(
     name: String, text: String, parent: String?, size: Float = 17f, weight: Int = 400, color: Long, width: Float? = null,
     align: TextAlignment = TextAlignment.LEFT, x: Float = 0f, y: Float = 0f,
 ): String = node(Node(
     newId(), NodeType.TEXT, name, null, 0f, 0f, width ?: 10f, size * 1.2f, text = text, fontSize = size, fontWeight = weight,
-    font = FontKind.SANS, fills = listOf(Fill(color)), autoWidth = width == null, textAlign = align,
+    font = FontKind.SANS, fontFamily = ONE_FONT, fills = listOf(Fill(color)), autoWidth = width == null, textAlign = align,
 ), x, y, parent)
 
 internal fun B.oIcon(name: String?, parent: String?, color: Long, size: Float = 24f, x: Float = 0f, y: Float = 0f, filled: Boolean = false): String {
-    val v = basicIconByName(name, filled) ?: basicIconByName("Star", filled)!!
+    // Filled signs that One UI draws its own way (Wi-Fi is arcs, not a fan)
+    val v = (if (filled) oneSigns[name]?.let { OneIcons.vector(it) } else null) ?: basicIconByName(name, filled) ?: basicIconByName("Star", filled)!!
     return icon(v, x, y, parent, color, size)
 }
 
 /** Letter widths of the app's face in hundredths of the size (its bold cut, rounded up), narrow to wide. */
 private val oGlyphs: Map<Char, Int> = buildMap {
     listOf(
-        24 to " '", 28 to "ijl", 32 to "!,.:;I|", 36 to "()/\\{}", 40 to "\"[]f", 44 to "rtг•", 48 to "*-1`", 52 to "?^_szзть",
-        56 to "27<>LakxГавкхчя", 60 to "$+3569=EFJSTcehnuvy~ЕТелпсуэЁё", 64 to "48PRYZbdgopqБЗРЬЯбийнорцъ–", 68 to "#&0BВКУЧд",
-        72 to "KUVXЛХ", 76 to "ACDHNАДИЙНПСЦЪЭмфы", 80 to "ж…", 84 to "GOQwОФшю", 88 to "%Ыщ", 92 to "@MmМ", 96 to "Ш—", 100 to "WЖЩ", 112 to "Ю",
+        22 to "’", 24 to " ", 26 to "',.l|·", 28 to "`i", 30 to "Ij", 32 to "!:;", 36 to "[]", 38 to "r°", 40 to "()f{}", 42 to "\"-t“”", 44 to "/1\\_", 46 to "г", 48 to "sz•", 50 to "*зстэ", 52 to "?", 54 to "Lakxаеёь", 56 to "\$37FJcev–вучя", 58 to "269hnuyГкнпх", 60 to "5ET^bdoqЕЁЗийлор", 62 to "8BPSgpбдц", 64 to "#+4<=>Z«»×", 66 to "&0RYБРТЬъ", 68 to "KX~В", 70 to "DКСУЧЭЯ", 72 to "AU…АХ", 74 to "CV", 76 to "GHИЙЛНПм", 78 to "NЦ", 80 to "OQы", 82 to "%ДОЪф", 84 to "w", 86 to "Mжшю", 88 to "mщ", 90 to "Ф", 96 to "Ы", 98 to "М", 100 to "@W", 106 to "Ш", 108 to "Ж", 110 to "—Щ", 112 to "Ю", 120 to "№"
     ).forEach { (w, chars) -> chars.forEach { put(it, w) } }
 }
 
@@ -152,10 +151,10 @@ internal fun oTail(text: String, width: Float, size: Float): String {
 }
 
 internal val floatShadow = listOf(
-    Effect(EffectType.DROP_SHADOW, color = 0x29000000L, y = 4f, blur = 18f),
+    Effect(EffectType.DROP_SHADOW, color = 0x1F000000L, y = 3f, blur = 16f),
 )
 internal val floatFx = floatShadow + Effect(EffectType.BACKGROUND_BLUR, blur = 28f)
-internal val popShadow = listOf(Effect(EffectType.DROP_SHADOW, color = 0x24000000L, y = 6f, blur = 24f), Effect(EffectType.BACKGROUND_BLUR, blur = 32f))
+internal val popShadow = listOf(Effect(EffectType.DROP_SHADOW, color = 0x1F000000L, y = 5f, blur = 24f), Effect(EffectType.BACKGROUND_BLUR, blur = 32f))
 
 internal fun oui(
     id: String, title: () -> String, props: List<LibProp>, defaults: Map<String, String>,
@@ -168,6 +167,13 @@ internal fun oui(
     build(v)
     // Marks the root, so Material theming leaves these colours alone
     if (nodes.isNotEmpty()) nodes[0] = nodes[0].copy(libKey = id)
+    // One UI's corners run smoothly into the sides; full capsules and small bits stay plain
+    for (i in nodes.indices) {
+        val n = nodes[i]
+        val flat = min(n.w, n.h) / 2f
+        val grows = n.layout?.hugH == true
+        if ((n.type == NodeType.FRAME || n.type == NodeType.RECT) && n.cornerSmoothing == 0f && n.cornerRadius >= 12f && (grows || n.cornerRadius < flat - 1f)) nodes[i] = n.copy(cornerSmoothing = 0.6f)
+    }
 }
 
 // ------------------------------------------------------------------ controls
@@ -678,7 +684,7 @@ val OneList = oui(
         val cell = oCell("Lead", 0f, 0f, x, h, row)
         if (icons) {
             val name = v["icon${i + 1}"]
-            if (v.obool("colored")) { val ic = oCell("Icon", 0f, 0f, 34f, 34f, cell, fill = rowLooks[i % rowLooks.size].color, radius = 12f); oIcon(name, ic, c.white, 20f, filled = true) }
+            if (v.obool("colored")) oSettingsIcon(name, cell, 34f, rowLooks[i % rowLooks.size].color)
             else oIcon(name, cell, c.text, 24f)
         }
         if (acc == "radio") oRadio(cell, i == sel, c)
@@ -993,8 +999,9 @@ internal fun B.oneStatus(parent: String?, w: Float, c: Oui, time: String, percen
         oText("Label", call, p, 11f, 600, c.white)
     }
     val r = frame("Indicators", w - 138f, 0f, 120f, 44f, s, layout = oRow(6f, 0f, LayoutAlign.END))
-    oIcon("Wifi", r, c.text, 18f)
-    oIcon("ph:cell-signal-full", r, c.text, 17f)
+    oIcon("Wifi", r, c.text, 20f, filled = true)
+    val g = frame("Signal", 0f, 0f, 15f, 14f, r)
+    for (i in 0..3) { val h = 5f + i * 3f; rect("Bar", i * 4f, 14f - h, 3f, h, g, c.text, 1f) }
     val b = oCell("Battery", 0f, 0f, 28f, 17f, r, fill = if (c.dark) 0xE6FFFFFFL else 0xB3000000L, radius = 8.5f)
     oText("Percent", percent, b, 12f, 700, if (c.dark) 0xFF000000L else 0xFFFFFFFFL)
     return s
@@ -1033,7 +1040,7 @@ val OneUiParams: List<ParamComponent> by lazy {
         OneButton, OneIconButton, OneSwitch, OneCheckbox, OneSlider, OneProgress, OneStepper, OneChips, OneBigChips,
         OneTabBar, OneSubTabs, OneCarousel, OneAppBar, OneBottomBar, OneActionPill, OneSearch, OneLowerBar, OneRail, OneTextField, OneList, OneMasterSwitch, OneTipCard, OneButtonGrid, OneSpinner, OneMenu, OneWebMenu,
         OneDialog, OneSheet, OneToast, OneCalendar, OneTimePicker, OneQuickPanel, OneTile, OneThings, OneSim, OneNotification, OnePlayer, OneNowBar, OneLive, OneWidget, OneAppIcon, OneDock, OneAlbum, OneNote, OneKeyboard,
-        OnePages, OneStatusBar, OneNavButtons,
+        OnePages, OneStatusBar, OneNavButtons, OneSettingsIcon,
     )
 }
 
@@ -1083,7 +1090,8 @@ val OneUiLibrary: List<LibItem> by lazy {
         o("oui-lowerbar", bars, "Lower bar", "Нижняя строка", "A field and a button", "Поле и кнопка", OneLowerBar),
         o("oui-rail", bars, "Navigation rail", "Боковая навигация", "The menu button unfolds it", "Раскрывается кнопкой меню", OneRail),
         o("oui-list", lists, "Card with switches", "Карточка с переключателями", "Tap a row", "Нажмите на строку", OneList),
-        o("oui-list-settings", lists, "Settings card", "Карточка настроек", "Coloured icons", "Цветные иконки", OneList, mapOf("accessory" to "none", "colored" to "true", "items" to "Connections,Sounds and vibration,Notifications,Display", "details" to "Wi-Fi • Bluetooth,Sound mode • Ringtone,Status bar • Do not disturb,Brightness • Dark mode", "icon1" to "Wifi", "icon2" to "Speaker", "icon3" to "Notifications", "icon4" to "WbSunny")),
+        o("oui-list-settings", lists, "Settings card", "Карточка настроек", "Coloured icons", "Цветные иконки", OneList, mapOf("accessory" to "none", "colored" to "true", "items" to "Connections,Sounds and vibration,Notifications,Display", "details" to "Wi-Fi • Bluetooth,Sound mode • Ringtone,Status bar • Do not disturb,Brightness • Dark mode", "icon1" to "one:wifi", "icon2" to "one:sounds", "icon3" to "one:notifications", "icon4" to "one:display")),
+        o("oui-seticon", lists, "Settings icon", "Иконка настроек", "34 Samsung icons", "34 иконки Samsung", OneSettingsIcon),
         o("oui-list-arrow", lists, "Card with an arrow", "Карточка со стрелкой", "Opens a page", "Открывает страницу", OneList, mapOf("accessory" to "chevron", "icons" to "false", "items" to "Galaxy Store", "details" to "")),
         o("oui-list-radio", lists, "Single choice", "Выбор одного", "Radio buttons", "Радиокнопки", OneList, mapOf("accessory" to "radio", "items" to "Light,Dark", "details" to "")),
         o("oui-list-check", lists, "Multiple choice", "Выбор нескольких", "Checkboxes", "Флажки", OneList, mapOf("accessory" to "check", "items" to "Pictures,Videos,Documents", "details" to "")),
@@ -1137,8 +1145,10 @@ val OneUiLibrary: List<LibItem> by lazy {
             }.nodes
         }),
         oneScreen("oui-screen-settings", "Settings screen", "Экран настроек", "Built from the kit", "Собран из деталей", listOf(
-            OnePart(OneAppBar, 0f, 44f, mapOf("actions" to "2")), OnePart(OneList, 0f, 290f, mapOf("details" to "Home,,")),
-            OnePart(OneList, 0f, 522f, mapOf("accessory" to "none", "colored" to "true", "items" to "Sounds and vibration,Notifications,Display", "details" to "Sound mode • Ringtone,Status bar • Do not disturb,Brightness • Dark mode", "icon1" to "Speaker", "icon2" to "Notifications", "icon3" to "WbSunny")),
+            OnePart(OneAppBar, 0f, 40f, mapOf("actions" to "0")),
+            OnePart(OneList, 0f, 264f, mapOf("accessory" to "none", "colored" to "true", "items" to "Connections,Connected devices", "details" to "", "icon1" to "one:wifi", "icon2" to "one:network")),
+            OnePart(OneList, 0f, 408f, mapOf("accessory" to "none", "colored" to "true", "items" to "Modes and Routines,Sounds and vibration,Notifications", "details" to "", "icon1" to "one:routines", "icon2" to "one:sounds", "icon3" to "one:notifications")),
+            OnePart(OneList, 0f, 616f, mapOf("accessory" to "none", "colored" to "true", "items" to "Display,Battery,Home screen", "details" to "", "icon1" to "one:display", "icon2" to "one:battery", "icon3" to "one:home")),
             OnePart(OneSearch, 68f, 806f),
         )),
         oneScreen("oui-screen-app", "App screen", "Экран приложения", "Header, cards and a glass bar", "Шапка, карточки, стеклянная панель", listOf(
@@ -1208,6 +1218,7 @@ private fun oneScreen(key: String, en: String, ru: String, nEn: String, nRu: Str
 
 /** Russian for the kit's default texts (chosen when a component is placed). */
 internal val oneUiRu: Map<String, String> = mapOf(
+    "Connections,Connected devices" to "Подключения,Подключённые устройства", "Modes and Routines,Sounds and vibration,Notifications" to "Режимы и сценарии,Звуки и вибрация,Уведомления", "Display,Battery,Home screen" to "Дисплей,Батарея,Главный экран",
     "Button" to "Кнопка", "Little button" to "Кнопка поменьше", "Connected" to "Подключено", "Images,Album,Stories,Search" to "Снимки,Альбомы,Истории,Поиск", "Images,Album,Stories,Search,Menu" to "Снимки,Альбомы,Истории,Поиск,Меню",
     "Images,Album,Stories" to "Снимки,Альбомы,Истории", "Receive,Send" to "Получить,Отправить", "Option 1,Option 2,Selected,Option 3,Option 4" to "Ночь,Фото,Портрет,Видео,Ещё", "Title" to "Заголовок", "Subtitle" to "Подзаголовок",
     "Enlarged headers" to "Крупная шапка", "This is text inside a header." to "Это текст внутри шапки.", "Add to,Copy,Share,Delete,More" to "Добавить,Копия,Отправить,Удалить,Ещё", "Cancel,Save" to "Отмена,Сохранить",

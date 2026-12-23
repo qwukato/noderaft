@@ -239,18 +239,23 @@ actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
 @Composable
 actual fun dynamicColorScheme(dark: Boolean): ColorScheme? = null
 
-private val googleSans: FontFamily by lazy {
+private fun bundled(prefix: String): FontFamily {
     fun load(name: String, weight: FontWeight): androidx.compose.ui.text.font.Font? {
         val path = NSBundle.mainBundle.pathForResource(name, ofType = "ttf") ?: return null
         val bytes = readBinaryFile(path) ?: return null
         return androidx.compose.ui.text.platform.Font(identity = "noderaft-$name", data = bytes, weight = weight)
     }
     val fonts = listOfNotNull(
-        load("GoogleSans-Regular", FontWeight.Normal), load("GoogleSans-Medium", FontWeight.Medium),
-        load("GoogleSans-SemiBold", FontWeight.SemiBold), load("GoogleSans-Bold", FontWeight.Bold),
+        load("$prefix-Regular", FontWeight.Normal), load("$prefix-Medium", FontWeight.Medium),
+        load("$prefix-SemiBold", FontWeight.SemiBold), load("$prefix-Bold", FontWeight.Bold),
     )
-    if (fonts.isEmpty()) FontFamily.Default else FontFamily(fonts)
+    return if (fonts.isEmpty()) FontFamily.Default else FontFamily(fonts)
 }
+
+private val googleSans: FontFamily by lazy { bundled("GoogleSans") }
+private val oneFont: FontFamily by lazy { bundled("NoderaftOne") }
+
+actual fun oneFontFamily(): FontFamily = oneFont
 
 actual fun appFontFamily(): FontFamily = googleSans
 

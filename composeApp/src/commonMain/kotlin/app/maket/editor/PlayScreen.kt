@@ -1236,6 +1236,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                         IosKind.SWITCH, IosKind.SLIDER, IosKind.LENS -> iosPress.animateTo(1f, spring(dampingRatio = 1f, stiffness = 1000f))
                                         // One UI buttons sink in smoothly
                                         IosKind.DIM, IosKind.STEPPER -> if (isOneUi(ios.key)) iosPress.animateTo(1f, spring(dampingRatio = 1f, stiffness = 1200f)) else iosPress.snapTo(1f)
+                                        IosKind.HIGHLIGHT, IosKind.SCRUB -> if (!isOneUi(ios.key)) iosPress.snapTo(1f) else iosPress.animateTo(1f, spring(dampingRatio = 1f, stiffness = 1200f))
                                         // Rows, menu items, keys, dimming: at once, like UIKit
                                         else -> iosPress.snapTo(1f)
                                     }
@@ -1537,9 +1538,16 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                         }, { iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.5f, stiffness = 300f)) })
                                         return false
                                     }
-                                    // A row fades back the way a table cell does
-                                    IosKind.HIGHLIGHT -> { iosSettle(s, { iosPress.animateTo(0f, tween(320)) }); return false }
-                                    IosKind.DIM, IosKind.STEPPER -> { iosSettle(s, { iosPress.animateTo(0f, tween(200)) }); return false }
+                                    IosKind.HIGHLIGHT, IosKind.DIM, IosKind.STEPPER -> {
+                                        if (isOneUi(t.key)) iosSettle(s, {
+                                            // One UI rebounds: even a quick tap sinks all the way, then springs back past its place
+                                            if (iosPress.value < 0.85f) iosPress.animateTo(1f, spring(dampingRatio = 1f, stiffness = 2600f))
+                                            iosPress.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 380f))
+                                        })
+                                        // A row fades back the way a table cell does
+                                        else iosSettle(s, { iosPress.animateTo(0f, tween(if (t.kind == IosKind.HIGHLIGHT) 320 else 200)) })
+                                        return false
+                                    }
                                     IosKind.NONE -> { iosSettle(s, { iosPress.snapTo(0f) }); return false }
                                 }
                                 @Suppress("UNREACHABLE_CODE")

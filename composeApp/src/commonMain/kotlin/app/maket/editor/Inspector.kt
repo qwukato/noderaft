@@ -1393,11 +1393,12 @@ private fun ParamBody(state: EditorState, n: Node, comp: ParamComponent) {
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable { iconFor = p.key }.padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (ic != null) Icon(ic, null, Modifier.size(24.dp))
+                    val art = OneIcons.byName(name)
+                    if (art != null) OneIconArt(art, Modifier.size(28.dp)) else if (ic != null) Icon(ic, null, Modifier.size(24.dp))
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.title(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(name.removePrefix(BasicIcons.PREFIX).replace('-', ' '), style = MaterialTheme.typography.bodyLarge)
+                        Text(art?.title ?: name.removePrefix(BasicIcons.PREFIX).replace('-', ' '), style = MaterialTheme.typography.bodyLarge)
                     }
                     Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -1405,7 +1406,7 @@ private fun ParamBody(state: EditorState, n: Node, comp: ParamComponent) {
         }
     }
     iconFor?.let { key ->
-        IconPickerSheet(basic = isOneUi(comp.id), onDismiss = { iconFor = null }) { name -> set(key, name); iconFor = null }
+        IconPickerSheet(basic = isOneUi(comp.id), samsung = comp.id == "oui-seticon" || comp.id == "oui-list" && values["colored"] == "true", onDismiss = { iconFor = null }) { name -> set(key, name); iconFor = null }
     }
     Hint(tr("Change any setting — the component is rebuilt in place, keeping its position.", "Меняйте любые параметры — компонент перестраивается на месте."))
 }

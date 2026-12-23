@@ -69,17 +69,18 @@ jobs:
           sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1 | grep . || ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           xcodebuild -version
 
+      # (a release build: what is optimised away or drawn beside the main thread is what people get)
       - name: App for the simulator
         if: inputs.what != 'tests'
         run: |
           chmod +x gradlew
-          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug -sdk iphonesimulator \
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Release -sdk iphonesimulator ARCHS=arm64 \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO -quiet build
 
       - name: Run it
         if: inputs.what != 'tests'
         timeout-minutes: 45
-        run: iosApp/try.sh build/ios/Build/Products/Debug-iphonesimulator/Noderaft.app
+        run: iosApp/try.sh build/ios/Build/Products/Release-iphonesimulator/Noderaft.app
 
       - name: Publish pictures
         if: always() && inputs.what != 'tests'

@@ -20,6 +20,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.withPermit
 
+/** The typeface of Samsung's One UI, as layers of that kit name it. */
+const val ONE_FONT = "One UI Sans"
+
 /**
  * Fonts the user added (from .ttf / .otf files, .zip archives or Google Fonts).
  * Stored in the app folder as fonts/<Family>/<weight>[i].ttf, so every file can use them.
@@ -57,7 +60,7 @@ object FontRegistry {
     fun weights(name: String?): List<Int>? {
         if (name == null) return null
         ensure()
-        return weightMap[name] ?: IosFonts.resolve(name, 17f, ::has)?.let { weightMap[it] }
+        return weightMap[name] ?: (if (name == ONE_FONT) listOf(400, 500, 600, 700) else null) ?: IosFonts.resolve(name, 17f, ::has)?.let { weightMap[it] }
     }
 
     /** Whether the family's files are here (not an iOS name standing for another family). */
@@ -70,6 +73,8 @@ object FontRegistry {
     fun family(name: String?, size: Float = 17f): FontFamily? {
         if (name == null) return null
         ensure()
+        // One UI Sans isn't free to ship: the file you added, else the open face made to its measure
+        if (name == ONE_FONT) return families[name] ?: families["SamsungOneUI"] ?: app.maket.platform.oneFontFamily()
         return families[name] ?: IosFonts.resolve(name, size, ::has)?.let { families[it] }
     }
 

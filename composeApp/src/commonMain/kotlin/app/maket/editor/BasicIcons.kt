@@ -186,7 +186,8 @@ object BasicIcons {
 
 /** An icon chosen in a component's settings: "ph:name" from the basic pack, otherwise a bundled Material icon. */
 fun iconByName(name: String?, filled: Boolean = false): ImageVector? =
-    if (name != null && name.startsWith(BasicIcons.PREFIX)) BasicIcons.vector(name.removePrefix(BasicIcons.PREFIX), filled)
+    if (name != null && name.startsWith(OneIcons.PREFIX)) OneIcons.byName(name)?.vector
+    else if (name != null && name.startsWith(BasicIcons.PREFIX)) BasicIcons.vector(name.removePrefix(BasicIcons.PREFIX), filled)
     else BundledIcons.firstOrNull { it.name == name }?.vector?.invoke(if (filled) 1 else 0)
 
 /** The same, but in the basic pack's look when it has that icon (the One UI kit). */
