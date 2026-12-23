@@ -81,3 +81,15 @@ or fonts are included. One UI and Galaxy are trademarks of Samsung Electronics; 
 
 Apache License 2.0: http://www.apache.org/licenses/LICENSE-2.0 — compatible with GPL-3.0; these parts keep
 their Apache-2.0 notices.
+
+## FFmpeg, JavaCV and JavaCPP (videos on Windows and Linux)
+
+Videos are decoded with [FFmpeg](https://ffmpeg.org), under the GNU LGPL 2.1 or later, in the unmodified LGPL build
+published by [Bytedeco](https://github.com/bytedeco/javacpp-presets) (`org.bytedeco:ffmpeg`; its source and build scripts
+are there). [JavaCV](https://github.com/bytedeco/javacv) and [JavaCPP](https://github.com/bytedeco/javacpp) connect it to
+the app; both are used under the Apache License 2.0. Android and iPhone use the decoder of the system itself.
+
+## JetBrains Runtime (Linux)
+
+The Linux packages carry [JetBrains Runtime](https://github.com/JetBrains/JetBrainsRuntime), a build of OpenJDK, under the
+GNU GPL 2 with the Classpath Exception.

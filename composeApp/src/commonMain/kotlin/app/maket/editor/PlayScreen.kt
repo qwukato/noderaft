@@ -1089,8 +1089,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     }
 
     val bg = state.page.protoBg.let { if (it == 0L) Color(0xFF121016) else Color(it) }
-    // iPhone: the clock and the battery stay readable on this background, whatever the app's own theme is
-    if (app.maket.platform.systemName == "iOS") {
+    // The clock and the battery stay readable on this background, whatever the app's own theme is
+    if (!app.maket.platform.isDesktopPlatform) {
         val scheme = MaterialTheme.colorScheme
         val dark = bg.luminance() < 0.5f
         DisposableEffect(dark) {
