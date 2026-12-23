@@ -148,6 +148,32 @@ fun TextMeasurer.layoutNode(node: Node, maxWidthOverride: Float? = null): TextLa
 }
 
 /** Image cache keyed by image id. Decoding happens once per document image. */
+/** Photos of a design decoded in the background before it is shown: opening it doesn't stop the app for them. */
+internal object PhotosAhead {
+    private val ready = kotlinx.coroutines.flow.MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
+    private fun key(id: String, data: String) = "$id|${data.length}"
+
+    /** The photos of a design's first page. Up to a sensible amount: the rest are decoded as they come into view. */
+    suspend fun decode(doc: app.maket.model.Document, page: app.maket.model.Page? = doc.pages.firstOrNull()) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val out = HashMap<String, ImageBitmap>()
+        var area = 0L
+        for (id in photosOf(page)) {
+            val data = doc.images[id] ?: continue
+            if (area > 60_000_000L) break
+            val b = runCatching { app.maket.platform.decodeImage(Base64.Default.decode(data)) }.getOrNull() ?: continue
+            area += b.width.toLong() * b.height
+            out[key(id, data)] = b
+        }
+        ready.value = out
+    }
+
+    fun photosOf(page: app.maket.model.Page?): Set<String> =
+        page?.nodes.orEmpty().flatMapTo(LinkedHashSet()) { n -> listOfNotNull(n.imageId) + n.fills.mapNotNull { it.imageId } }
+
+    fun take(id: String, data: String): ImageBitmap? = ready.value[key(id, data)]
+    fun forget() { ready.value = emptyMap() }
+}
+
 class ImageCache {
     private val cache = HashMap<String, ImageBitmap?>()
     /** Images decoded so far (a picture that just loaded changes what's behind a glass). */
@@ -247,11 +273,19 @@ class ImageCache {
         return small
     }
 
+    /** Small versions of a design's photos, for its thumbnail; made in the background. */
+    internal fun fillSmall(doc: app.maket.model.Document) {
+        for (id in PhotosAhead.photosOf(doc.pages.firstOrNull())) {
+            val data = doc.images[id] ?: continue
+            cache[id] = runCatching { app.maket.platform.decodeImage(Base64.Default.decode(data))?.shrunkTo(400_000) }.getOrNull()
+        }
+    }
+
     fun get(id: String?, images: Map<String, String>): ImageBitmap? {
         if (id == null) return null
         if (cache.containsKey(id)) return cache[id]
         val data = images[id] ?: return null
-        val bmp = try {
+        val bmp = PhotosAhead.take(id, data) ?: try {
             app.maket.platform.decodeImage(Base64.Default.decode(data))
         } catch (e: Throwable) {
             null

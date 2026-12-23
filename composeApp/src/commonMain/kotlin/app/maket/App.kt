@@ -161,7 +161,12 @@ fun App() {
                                 opening = id
                                 try {
                                     val d = Repository.load(id)
-                                    if (d != null) screen = Screen.Editor(d)
+                                    if (d != null) {
+                                        app.maket.editor.PhotosAhead.decode(d)
+                                        screen = Screen.Editor(d)
+                                        // (the editor has taken them by now)
+                                        scope.launch { kotlinx.coroutines.delay(4000); app.maket.editor.PhotosAhead.forget() }
+                                    }
                                 } finally { opening = null }
                             }
                         },

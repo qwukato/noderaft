@@ -413,7 +413,11 @@ fun HomeScreen(
                     item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { EmptyRecents(onExample = onOpenExample) }
                 }
                 itemsIndexed(sorted, key = { _, m -> m.id }) { idx, meta ->
-                    LaunchedEffect(meta.id, meta.updatedAt) { thumbs[meta.id] = Repository.load(meta.id) }
+                    LaunchedEffect(meta.id, meta.updatedAt) {
+                        val d = Repository.load(meta.id)
+                        if (d != null) ThumbPhotos.fill(d)
+                        thumbs[meta.id] = d
+                    }
                     Box(Modifier.animateItem()) {
                         DocCard(
                             meta = meta,
@@ -971,7 +975,7 @@ internal fun Thumbnail(doc: Document, pad: androidx.compose.ui.unit.Dp = 12.dp) 
                     val ox = (size.width - bounds.width * s) / 2f
                     val oy = (size.height - bounds.height * s) / 2f
                     val tree = buildTree(page.nodes)
-                    val env = RenderEnv(measurer, doc.images, ImageCache(), background = bg, pixelScale = s,
+                    val env = RenderEnv(measurer, doc.images, ThumbPhotos.of(doc) ?: ImageCache(), background = bg, pixelScale = s,
                         trackBackdrop = page.nodes.any { n -> n.effects.any { it.seesBackdrop() } }, cacheBackdrops = false)
                     withTransform({
                         translate(ox, oy)
@@ -988,6 +992,18 @@ internal fun Thumbnail(doc: Document, pad: androidx.compose.ui.unit.Dp = 12.dp) 
 }
 
 private data class ThumbKey(val id: String, val updated: Long, val w: Int, val h: Int, val bg: ULong, val pad: Float)
+
+/** The photos on thumbnails, small, decoded in the background before the thumbnail is drawn. */
+private object ThumbPhotos {
+    private val all = kotlinx.coroutines.flow.MutableStateFlow<Map<String, ImageCache>>(emptyMap())
+    private fun key(d: Document) = d.id + "|" + d.updatedAt
+    suspend fun fill(d: Document) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        if (key(d) in all.value) return@withContext
+        val c = ImageCache().apply { fillSmall(d) }
+        all.update { m -> m.filterKeys { !it.startsWith(d.id + "|") } + (key(d) to c) }
+    }
+    fun of(d: Document): ImageCache? = all.value[key(d)]
+}
 
 /** The last few dozen thumbnails, as small pictures. They are made beside the main thread: the list scrolls meanwhile. */
 private object ThumbCache {
