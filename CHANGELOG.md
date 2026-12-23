@@ -2,6 +2,16 @@
 
 A short list of what changed in each version. The newest version is at the top.
 
+## 1.14.0
+
+- **One UI kit:** Samsung components, Settings icons, ready-made screens and One UI motion
+- **Video layers** with triggers, trimming and sound, in Play mode too
+- **PC works like Figma:** drag to change numbers, sideways scroll, right-drag to pan, compact right-click menu, drop files
+- **Linux:** sharp and smooth on Wayland, drawn by the graphics card
+- **Liquid Glass in 3D**
+- **iPhone and all devices:** much less redrawing on the canvas, faster home screen and photos
+- Circles stay round in boolean shapes and SVG export, fixes and more
+
 ## 1.13.1
 
 - Fixed a dark border around PNG exports
