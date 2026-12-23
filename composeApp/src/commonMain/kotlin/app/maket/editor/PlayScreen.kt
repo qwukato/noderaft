@@ -217,6 +217,16 @@ private fun keysOf(list: List<Node>, anchor: (Node) -> String?): Map<String, Str
     return keys
 }
 
+/** A vector figure between two states: the same figure bends point by point, another one is only stretched to the size on the way. */
+private fun blendSegs(o: Node, n: Node, t: Float): List<app.maket.model.Seg> {
+    if (n.segs.isEmpty() || o.w == n.w && o.h == n.h && o.segs == n.segs) return n.segs
+    if (o.segs.size == n.segs.size && o.segs.indices.all { o.segs[it].k == n.segs[it].k && o.segs[it].p.size == n.segs[it].p.size })
+        return n.segs.mapIndexed { i, s -> s.copy(p = s.p.mapIndexed { j, v -> lerp(o.segs[i].p[j], v, t) }) }
+    if (n.w <= 0f || n.h <= 0f) return n.segs
+    val sx = lerp(o.w, n.w, t).coerceAtLeast(0f) / n.w; val sy = lerp(o.h, n.h, t).coerceAtLeast(0f) / n.h
+    return n.segs.map { s -> s.copy(p = s.p.mapIndexed { j, v -> v * if (j % 2 == 0) sx else sy }) }
+}
+
 /**
  * The list [to] on its way from [from] (0 → 1): matched layers glide and change colour, new ones fade
  * in, gone ones fade out. [shift] moves [from]'s layers into [to]'s space (frame-to-frame Smart animate).
@@ -287,16 +297,27 @@ internal fun blend(
             strokes = if (o.strokes.size == n.strokes.size) n.strokes.mapIndexed { i, s ->
                 s.copy(color = lerpColor(o.strokes[i].color, s.color, te), width = lerp(o.strokes[i].width, s.width, te))
             } else n.strokes,
-            points = if (o.points.size == n.points.size && o.points.isNotEmpty()) n.points.mapIndexed { i, p -> app.maket.model.Pt(lerp(o.points[i].x, p.x, t), lerp(o.points[i].y, p.y, t)) } else n.points,
+            points = if (o.points.size == n.points.size && o.points.isNotEmpty()) n.points.mapIndexed { i, p ->
+                val q = o.points[i]
+                p.copy(x = lerp(q.x, p.x, t), y = lerp(q.y, p.y, t), ix = lerp(q.ix, p.ix, t), iy = lerp(q.iy, p.iy, t), ox = lerp(q.ox, p.ox, t), oy = lerp(q.oy, p.oy, t), r = if (q.r >= 0f && p.r >= 0f) lerp(q.r, p.r, t) else p.r)
+            } else if (o.w == n.w && o.h == n.h || n.w <= 0f || n.h <= 0f) n.points else {
+                val sx = lerp(o.w, n.w, t).coerceAtLeast(0f) / n.w; val sy = lerp(o.h, n.h, t).coerceAtLeast(0f) / n.h
+                n.points.map { p -> p.copy(x = p.x * sx, y = p.y * sy, ix = p.ix * sx, iy = p.iy * sy, ox = p.ox * sx, oy = p.oy * sy) }
+            },
+            segs = blendSegs(o, n, t),
         )
     }
     // Layers that are going away fade out where they were (inside the parent that matches theirs)
+    val leaving = HashSet<String>()
     for (o in from) {
         val k = fromKeys[o.id] ?: o.id
         if (k in toKeySet) continue
-        val pk = o.parentId?.let { fromKeys[it] ?: it } ?: continue
-        val parent = toIdByKey[pk] ?: continue
-        out += o.copy(id = o.id + "~out", parentId = parent, x = o.x + shift.x, y = o.y + shift.y, opacity = o.opacity * (1f - te))
+        val pid = o.parentId ?: continue
+        // Inside a layer that goes too: it fades with that one
+        val inside = pid in leaving
+        val parent = if (inside) "$pid~out" else toIdByKey[fromKeys[pid] ?: pid] ?: continue
+        leaving += o.id
+        out += o.copy(id = o.id + "~out", parentId = parent, x = o.x + shift.x, y = o.y + shift.y, opacity = if (inside) o.opacity else o.opacity * (1f - te))
         if (scalesOut != null && max(o.w, o.h) <= 48f) scalesOut[o.id + "~out"] = lerp(1f, 0.4f, te)
     }
     return out

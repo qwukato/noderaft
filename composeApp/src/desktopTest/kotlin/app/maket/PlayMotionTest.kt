@@ -26,6 +26,7 @@ import app.maket.editor.ImageCache
 import app.maket.editor.ParamComponents
 import app.maket.editor.RenderEnv
 import app.maket.editor.blend
+import app.maket.editor.outline
 import app.maket.editor.buildTree
 import app.maket.editor.drawNodes
 import app.maket.editor.fitTextNodes
@@ -57,6 +58,23 @@ class PlayMotionTest {
         val c = ParamComponents.first { it.id == id }
         val built = c.build(at, props).themed()
         return built.map { if (built.none { p -> p.id == it.parentId }) it.copy(libKey = id, libProps = props) else it }
+    }
+
+    /** Half way through a Smart animate a vector figure has half the way's size, and what goes away is still there with all it holds. */
+    @Test
+    fun halfWay() {
+        val frame = Node("f", NodeType.FRAME, "Screen", null, 0f, 0f, 400f, 800f)
+        val fig = { size: Float -> app.maket.editor.ExpressiveShapes.first { it.key == "cookie-12" }.build(size).copy(id = "big", name = "Big", parentId = "f") }
+        val from = listOf(frame, fig(200f), Node("s", NodeType.FRAME, "Heading", "f", 10f, 10f, 100f, 40f), Node("t", NodeType.TEXT, "Title", "s", 10f, 10f, 100f, 20f, text = "Hi"))
+        val to = listOf(frame, fig(100f))
+        val ids = { l: List<Node> -> l.associate { it.id to it.id } }
+        val mid = blend(from, to, 0.5f, ids(from), ids(to))
+        val b = mid.first { it.id == "big" }.outline().getBounds()
+        kotlin.test.assertEquals(150f, b.width, 2f)
+        val out = mid.first { it.id == "t~out" }
+        kotlin.test.assertEquals("s~out", out.parentId)
+        kotlin.test.assertEquals(1f, out.opacity)
+        kotlin.test.assertEquals(0.5f, mid.first { it.id == "s~out" }.opacity)
     }
 
     @Test
