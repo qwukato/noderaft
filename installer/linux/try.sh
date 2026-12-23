@@ -49,7 +49,10 @@ way() { # name, value of NODERAFT_WINDOWS
 way wayland ""
 grep -q '"shell": "xdg_shell"' "$OUT/wayland.txt" || bad "no Wayland window on a scaled Wayland screen"
 wtype -k F1 2>/dev/null; sleep 2; grim "$OUT/wayland_keys.png"
+grep -q "Graphics: Wayland" "$OUT/wayland.log" || bad "the graphics card isn't used on Wayland"
 stop; sleep 2
+# How many pictures a second, drawing without a pause (no graphics card here: Mesa does it on the processor)
+export NODERAFT_FPS=1; way wayland_fps ""; stop; sleep 1; way x11_fps x11; stop; unset NODERAFT_FPS; sleep 1
 way wayland_as_x11 x11; stop; pkill sway; unset WAYLAND_DISPLAY; sleep 1
 APPIMAGE_EXTRACT_AND_RUN=1 run appimage ./out/noderaft-*.AppImage
 pkill -f Noderaft; sleep 1

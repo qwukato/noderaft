@@ -18,6 +18,8 @@ case "$(uname -m)" in
 esac
 [ -x "$APP/bin/Noderaft" ] || { echo "Build the app image first: ./gradlew :composeApp:createDistributable"; exit 1; }
 mkdir -p "$OUT"
+# The graphics card on Wayland's own windows (needs libwayland-dev and libegl-dev)
+cc -shared -fPIC -O2 -fvisibility=hidden -Wall "$HERE/native/noderaft_wayland.c" -o "$APP/lib/app/libnoderaft_wayland.so" -lwayland-client -lwayland-egl -lEGL -ldl
 
 # What is the same in every package: /opt/noderaft, a command, a menu entry, icons, the .noderaft file type
 TREE="$WORK/tree"

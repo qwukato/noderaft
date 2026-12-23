@@ -168,7 +168,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq rpm imagemagick xvfb x11-utils xdotool openbox x11-xserver-utils sway grim xwayland wtype desktop-file-utils shared-mime-info libgl1 libglib2.0-bin
+          sudo apt-get install -yq libwayland-dev libegl-dev rpm imagemagick xvfb x11-utils xdotool openbox x11-xserver-utils sway grim xwayland wtype desktop-file-utils shared-mime-info libgl1 libglib2.0-bin
           curl -fsSL -o /tmp/appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.arch }}.AppImage"
           chmod +x /tmp/appimagetool
 

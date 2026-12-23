@@ -12,6 +12,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 /** True on PC (Windows / macOS / Linux). */
 expect val isDesktopPlatform: Boolean
 
+/** What draws the window on a computer ("OPENGL", "DIRECT3D", "Wayland · name of the card"): shown in About, for reports. */
+var graphicsUsed = ""
+
 /** The system the app runs on, as people call it: Android, iOS, Windows, macOS, Linux. */
 expect val systemName: String
 

@@ -199,14 +199,17 @@ compose.desktop {
         // and the JIT's code cache is capped. Nothing about how the app looks changes.
         jvmArgs += listOf(
             "-XX:+UseG1GC",
-            "-XX:G1PeriodicGCInterval=8000",
-            "-XX:MinHeapFreeRatio=10",
-            "-XX:MaxHeapFreeRatio=25",
+            "-XX:G1PeriodicGCInterval=30000",
+            "-XX:MaxGCPauseMillis=12",
+            "-XX:MinHeapFreeRatio=25",
+            "-XX:MaxHeapFreeRatio=50",
             "-XX:+UseStringDeduplication",
             "-XX:ReservedCodeCacheSize=96m",
             "-XX:MaxMetaspaceSize=192m",
             "-Xss1m",
         )
+        // Wayland windows drawn by the graphics card (WaylandGpu) need what Java keeps to itself
+        if (System.getProperty("os.name").lowercase().contains("linux")) jvmArgs += listOf("--add-opens=java.desktop/sun.awt=ALL-UNNAMED", "--add-opens=java.desktop/sun.awt.wl=ALL-UNNAMED")
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Noderaft"

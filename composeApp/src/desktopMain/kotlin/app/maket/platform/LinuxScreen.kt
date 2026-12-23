@@ -26,29 +26,48 @@ internal object LinuxScreen {
     var wayland = false
         private set
 
+    /** The scale of the (largest scaled) Wayland screen, as the compositor tells it. */
+    var scale = 1f
+        private set
+    /** What the person chose by hand (NODERAFT_WINDOWS), if anything. */
+    val asked = System.getenv("NODERAFT_WINDOWS").orEmpty().lowercase()
+
     /** Must run before anything touches AWT. */
     fun prepare() {
         if (!Os.linux) return
-        val asked = System.getenv("NODERAFT_WINDOWS").orEmpty().lowercase()
         if (asked == "x11") return
         val display = System.getenv("WAYLAND_DISPLAY").orEmpty()
         if (display.isEmpty()) return
         if (runCatching { Class.forName("sun.awt.wl.WLToolkit", false, null) }.isFailure) return
+        scale = runCatching { waylandScale(display) }.onFailure { println("Wayland scale: $it") }.getOrDefault(1f)
         if (asked != "wayland") {
             if (trying.exists()) { trying.delete(); println("Wayland windows failed last time: using X11"); return }
-            val s = runCatching { waylandScale(display) }.onFailure { println("Wayland scale: $it") }.getOrNull() ?: return
-            println("Wayland screen scale: $s")
-            if (s < 1.02f) return
+            println("Wayland screen scale: $scale")
+            if (scale < 1.02f) return
         }
+        // Without the graphics card such a window would be sharp but slow: better an ordinary one
+        if (!WaylandGpu.prepare()) { println("Wayland windows can't use the graphics card here: using X11"); return }
         runCatching { cache.mkdirs(); trying.writeText("") }
         System.setProperty("awt.toolkit.name", "WLToolkit")
-        // Compose paints into Swing's own picture: Skia can't yet open a graphics context on a Wayland window itself
+        // Compose lives in a Swing panel; what it draws goes to the graphics card (WaylandGpu), Skiko's own ways aren't used
         System.setProperty("compose.swing.render.on.graphics", "true")
+        System.setProperty("skiko.renderApi", "SOFTWARE_FAST")
         wayland = true
     }
 
     /** The window is up. */
     fun shown() { trying.delete() }
+
+    /** Starts the app once more with the other kind of windows, and ends this one. */
+    fun restart(windows: String) {
+        println("Starting again with $windows windows")
+        val me = System.getProperty("jpackage.app-path") ?: return
+        trying.delete()
+        runCatching {
+            ProcessBuilder("sh", "-c", "sleep 1; exec \"$0\"", me).apply { environment()["NODERAFT_WINDOWS"] = windows }.inheritIO().start()
+            Runtime.getRuntime().halt(0)
+        }
+    }
 
     /** How much larger than Java thinks everything should be on this X11 screen. */
     fun x11Scale(javaScale: Float): Float {

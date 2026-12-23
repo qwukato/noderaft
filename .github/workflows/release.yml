@@ -161,7 +161,7 @@ jobs:
       - name: Pack
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq rpm imagemagick
+          sudo apt-get install -yq libwayland-dev libegl-dev rpm imagemagick
           curl -fsSL -o /tmp/appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.arch }}.AppImage"
           chmod +x /tmp/appimagetool
           export APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL=/tmp/appimagetool

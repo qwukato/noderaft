@@ -107,7 +107,7 @@ private fun runWayland() = java.awt.EventQueue.invokeLater {
     val panel = androidx.compose.ui.awt.ComposePanel()
     panel.setContent {
         // (keys nobody in the window took)
-        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().onKeyEvent { app.maket.platform.WindowKeys.handler?.invoke(it) ?: false }) { WithLinks { App() } }
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().onKeyEvent { app.maket.platform.WindowKeys.handler?.invoke(it) ?: false }) { WithLinks { Measured { App() } } }
         androidx.compose.runtime.LaunchedEffect(Unit) {
             repeat(5) { androidx.compose.runtime.withFrameNanos { } }
             app.maket.platform.LinuxScreen.shown()
@@ -117,6 +117,31 @@ private fun runWayland() = java.awt.EventQueue.invokeLater {
     focusWindow = { frame.toFront(); frame.requestFocus() }
     frame.isVisible = true
     panel.requestFocusInWindow()
+    // (once the window is really on the screen)
+    java.awt.EventQueue.invokeLater {
+        runCatching { app.maket.platform.WaylandGpu.take(frame) }
+            .onSuccess { println("Graphics: Wayland, ${app.maket.platform.WaylandGpu.name}"); app.maket.platform.graphicsUsed = "Wayland · ${app.maket.platform.WaylandGpu.name}" }
+            .onFailure { it.printStackTrace(); app.maket.platform.LinuxScreen.restart("x11") }
+    }
+}
+
+/** NODERAFT_FPS=1: draws without a pause and says how many pictures a second that makes (for checks). */
+@androidx.compose.runtime.Composable
+private fun Measured(content: @androidx.compose.runtime.Composable () -> Unit) {
+    if (System.getenv("NODERAFT_FPS") == null) { content(); return }
+    val tick = androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        var from = 0L; var n = 0
+        while (true) androidx.compose.runtime.withFrameNanos { t ->
+            tick.longValue = t
+            val now = System.nanoTime(); n++
+            if (now - from > 1_000_000_000L) { if (from != 0L) println("fps: " + (n * 1e9 / (now - from)).toInt()); from = now; n = 0 }
+        }
+    }
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+        content()
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRect(Color.Red, size = Size(4f + tick.longValue / 16_000_000 % 60, 3f)) }
+    }
 }
 
 @androidx.compose.runtime.Composable
@@ -157,6 +182,14 @@ private fun runApp() = application {
             }
             onDispose { focusWindow = null }
         }
+        androidx.compose.runtime.LaunchedEffect(window) {
+            repeat(10) { androidx.compose.runtime.withFrameNanos { } }
+            val api = window.renderApi.toString()
+            app.maket.platform.graphicsUsed = api
+            println("Graphics: $api")
+            // Skia found no way to the graphics card through X11: Wayland's own windows may have one
+            if (app.maket.platform.Os.linux && "SOFTWARE" in api && app.maket.platform.LinuxScreen.asked.isEmpty() && !System.getenv("WAYLAND_DISPLAY").isNullOrEmpty()) app.maket.platform.LinuxScreen.restart("wayland")
+        }
         // Title bar in the app's colours (Windows 11), kept in step with the theme
         androidx.compose.runtime.DisposableEffect(window) {
             val restyle = { app.maket.platform.Dwm.style(window.windowHandle) }
@@ -167,6 +200,6 @@ private fun runApp() = application {
         // A Linux screen whose scale Java doesn't know: everything in the window grows by what is missing
         val d = androidx.compose.ui.platform.LocalDensity.current
         val grown = androidx.compose.runtime.remember(d) { androidx.compose.ui.unit.Density(d.density * grow, d.fontScale) }
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides grown) { WithLinks { App() } }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides grown) { WithLinks { Measured { App() } } }
     }
 }

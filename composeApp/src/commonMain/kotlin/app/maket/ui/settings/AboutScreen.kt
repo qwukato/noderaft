@@ -86,7 +86,7 @@ fun AboutScreen(onBack: () -> Unit) {
                     // Tap the version to copy it (handy for bug reports)
                     val cb = androidx.compose.ui.platform.LocalClipboardManager.current
                     androidx.compose.material3.TextButton(onClick = {
-                        cb.setText(androidx.compose.ui.text.AnnotatedString("${AppInfo.NAME} ${AppInfo.VERSION}"))
+                        cb.setText(androidx.compose.ui.text.AnnotatedString("${AppInfo.NAME} ${AppInfo.VERSION}" + app.maket.platform.graphicsUsed.let { if (it.isEmpty()) "" else " · $it" }))
                         app.maket.ui.Haptics.play(app.maket.ui.Haptic.CONFIRM)
                     }) {
                         Text(tr("Version ${AppInfo.VERSION} · tap to copy", "Версия ${AppInfo.VERSION} · нажмите, чтобы скопировать"), style = MaterialTheme.typography.titleSmall, color = colors.primary)
@@ -211,6 +211,8 @@ fun AboutScreen(onBack: () -> Unit) {
                 // A compact footer: name, version, what it is
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 40.dp)) {
                     Text("${AppInfo.NAME} ${AppInfo.VERSION}", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                    // (what draws the window: the first thing to know when it is slow)
+                    if (app.maket.platform.graphicsUsed.isNotEmpty()) Text(tr("Graphics: ", "Графика: ") + app.maket.platform.graphicsUsed, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     Text("© 2026 qwukato · GPL-3.0", style = MaterialTheme.typography.labelSmall, color = colors.outline)
                     Text(
                         tr("Free · no account · works offline · files stay on your device", "Бесплатно · без аккаунта · без сети · файлы остаются на устройстве"),
