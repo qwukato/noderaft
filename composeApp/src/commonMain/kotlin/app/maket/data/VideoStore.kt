@@ -27,6 +27,9 @@ object VideoStore {
     /** A new name with the ending of the file it is for. */
     fun fresh(extension: String): String = newId() + "." + extension.lowercase().filter { it.isLetterOrDigit() }.take(5).ifEmpty { "mp4" }
 
+    /** Arrived since the start: their designs may not be saved yet, so [sweep] leaves them alone. */
+    private val arrived = kotlinx.coroutines.flow.MutableStateFlow(emptySet<String>())
+
     /** How much video a design may carry inside itself: more would not fit into a phone's memory in one piece. */
     private val carry: Long get() = if (isDesktopPlatform) 160_000_000L else 32_000_000L
 
@@ -50,6 +53,7 @@ object VideoStore {
     /** A design that came from elsewhere: its videos go to the video folder. */
     suspend fun unpacked(doc: Document): Document {
         if (doc.videos.isEmpty()) return doc
+        arrived.value += doc.videos.keys
         return withContext(ioDispatcher) {
             doc.videos.forEach { (name, data) ->
                 val safe = name.filter { it.isLetterOrDigit() || it == '.' }
@@ -72,6 +76,6 @@ object VideoStore {
             val text = readTextFile(f) ?: continue
             left.removeAll { it in text }
         }
-        left.forEach { deleteFile(path(it)) }
+        (left - arrived.value).forEach { deleteFile(path(it)) }
     }
 }

@@ -124,6 +124,7 @@ fun App() {
                     }
                     updateSettings(settings.copy(seeded = true))
                 }
+                if (StartAt.words.isNotEmpty()) println("start: ${StartAt.words.joinToString(" ")}; files: ${docs.joinToString { "${it.id} ${it.name} ${it.updatedAt}" }}")
                 if ("editor" in StartAt) docs.firstOrNull()?.let { m -> Repository.load(m.id)?.let { screen = Screen.Editor(it) } }
             }
 

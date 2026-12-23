@@ -22,7 +22,9 @@ shot() { # name, words, seconds
   export SIMCTL_CHILD_NODERAFT_START="$2"; xc launch --stdout="$PWD/$OUT/$1.log" --stderr="$PWD/$OUT/$1.err" "$PHONE" $ID
   sleep "${3:-8}"
   xc io "$PHONE" screenshot "$OUT/$1.png"
-  xc spawn "$PHONE" launchctl list | grep -q $ID || { echo "$1: the app is not running any more"; fail=1; }
+  # (kept first: with pipefail a `grep -q` that finds it early makes the whole line fail)
+  local running; running=$(xc spawn "$PHONE" launchctl list)
+  [[ $running == *$ID* ]] || { echo "$1: the app is not running any more"; fail=1; }
 }
 shot first "" 25
 shot home "ru" 10
