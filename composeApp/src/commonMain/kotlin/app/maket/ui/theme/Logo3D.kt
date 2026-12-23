@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.ui.theme
 
+import app.maket.editor.pieces
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -71,7 +72,7 @@ private val SILHOUETTE: Path by lazy {
 private val CONTOURS: List<List<Offset>> by lazy {
     val out = ArrayList<List<Offset>>()
     var cur = ArrayList<Offset>()
-    val it = SILHOUETTE.iterator(androidx.compose.ui.graphics.PathIterator.ConicEvaluation.AsQuadratics, 0.2f)
+    val it = SILHOUETTE.pieces()
     fun flush() { if (cur.size > 2) out += cur; cur = ArrayList() }
     while (it.hasNext()) {
         val seg = it.next()

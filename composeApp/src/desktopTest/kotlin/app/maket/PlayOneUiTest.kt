@@ -23,6 +23,7 @@ import app.maket.editor.iosTouchStart
 import app.maket.editor.playHit
 import app.maket.editor.startProps
 import app.maket.editor.tapComponent
+import app.maket.editor.toPolygons
 import app.maket.model.Fill
 import app.maket.model.Node
 import app.maket.model.NodeType
@@ -107,6 +108,14 @@ class PlayOneUiTest {
             assertEquals(IosKind.HIGHLIGHT, t.kind)
             iosLook(nodes, t, 1f, Offset.Zero, 0f, fit)
         }
+    }
+
+    /** A circle turned into curves is still a circle. */
+    @Test
+    fun circlesStayRound() {
+        val p = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(0f, 0f, 20f, 20f)) }
+        val far = p.toPolygons().flatten().maxOf { kotlin.math.abs((it - Offset(10f, 10f)).getDistance() - 10f) }
+        assertTrue(far < 0.02f, "off by $far")
     }
 
     @Test

@@ -178,7 +178,7 @@ private fun pathData(n: Node): String {
             sb.append(t)
         }
     }
-    val it = n.outline().iterator(androidx.compose.ui.graphics.PathIterator.ConicEvaluation.AsQuadratics, 0.01f)
+    val it = n.outline().pieces()
     while (it.hasNext()) {
         val seg = it.next()
         val q = seg.points

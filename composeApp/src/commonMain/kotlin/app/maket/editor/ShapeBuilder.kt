@@ -7,7 +7,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.PathIterator
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.PathSegment
 import app.maket.model.Fill
@@ -51,7 +50,7 @@ fun Node.worldPath(): Path {
 fun Path.toPolygons(): List<List<Offset>> {
     val out = mutableListOf<List<Offset>>()
     var cur = mutableListOf<Offset>()
-    val it = iterator(PathIterator.ConicEvaluation.AsQuadratics, 0.5f)
+    val it = pieces()
     while (it.hasNext()) {
         val s = it.next()
         val q = s.points
@@ -96,8 +95,7 @@ fun List<List<Offset>>.containsPoint(p: Offset): Boolean {
 
 fun Path.toSegs(origin: Offset): List<Seg> {
     val segs = mutableListOf<Seg>()
-    // (a loose tolerance turns a small circle into a soft square)
-    val it = iterator(PathIterator.ConicEvaluation.AsQuadratics, 0.01f)
+    val it = pieces()
     while (it.hasNext()) {
         val s = it.next()
         val q = s.points
