@@ -48,13 +48,14 @@ kotlin {
     jvm("desktop") {
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
     }
+    // -PfastTests: the tests on the simulator are built like a release, so that what they measure means something
+    if (project.hasProperty("fastTests")) iosSimulatorArm64 {
+        val release = org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE
+        binaries.test("fast", listOf(release)) { binaryOption("gc", (project.findProperty("fastGc") as String?) ?: "cms") }
+        testRuns.getByName("test").setExecutionSourceFrom(binaries.getTest("fast", release))
+    }
     // iPhone and iPad: a static framework that iosApp/ (a few lines of Swift) puts into an app
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
-        // -PfastTests: the tests on the simulator are built like a release, so that what they measure means something
-        if (target.name == "iosSimulatorArm64" && project.hasProperty("fastTests")) {
-            target.binaries.test("fast", listOf(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE)) { binaryOption("gc", (project.findProperty("fastGc") as String?) ?: "cms") }
-            (target as org.jetbrains.kotlin.gradle.targets.native.KotlinNativeTargetWithSimulatorTests).testRuns.getByName("test").setExecutionSourceFrom(target.binaries.getTest("fast", org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE))
-        }
         target.binaries.framework {
             baseName = "ComposeApp"
             isStatic = true
