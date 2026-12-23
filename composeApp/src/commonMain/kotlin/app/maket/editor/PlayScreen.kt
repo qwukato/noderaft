@@ -85,6 +85,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -1088,6 +1089,15 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     }
 
     val bg = state.page.protoBg.let { if (it == 0L) Color(0xFF121016) else Color(it) }
+    // iPhone: the clock and the battery stay readable on this background, whatever the app's own theme is
+    if (app.maket.platform.systemName == "iOS") {
+        val scheme = MaterialTheme.colorScheme
+        val dark = bg.luminance() < 0.5f
+        DisposableEffect(dark) {
+            app.maket.platform.onWindowColors(0L, 0L, dark)
+            onDispose { app.maket.platform.onWindowColors(0L, 0L, scheme.surface.luminance() < 0.5f) }
+        }
+    }
     val onBg = if (bg.red * 0.3f + bg.green * 0.59f + bg.blue * 0.11f > 0.5f) Color.Black else Color.White
 
     Box(

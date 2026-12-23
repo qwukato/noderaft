@@ -1,0 +1,12 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Installs the app and its tests on the running emulator, runs them, collects pictures and the log (out/android).
+OUT=out/android; mkdir -p $OUT
+APK=$(find composeApp/build/outputs/apk -name "*debug.apk" -not -path "*androidTest*" | head -1)
+TEST=$(find composeApp/build/outputs/apk -name "*androidTest.apk" | head -1)
+adb install -r -g "$APK" && adb install -r -g "$TEST" || exit 1
+adb logcat -c
+adb shell am instrument -w -r app.maket.test/androidx.test.runner.AndroidJUnitRunner | tee $OUT/result.txt
+adb logcat -d > $OUT/logcat_all.txt; grep -E "Noderaft|AndroidRuntime|app\\.maket|MediaPlayer" $OUT/logcat_all.txt | tail -400 > $OUT/log.txt; rm $OUT/logcat_all.txt
+for n in play_1 play_2 editor; do adb exec-out run-as app.maket cat cache/$n.png > $OUT/$n.png; done
+grep -q "^OK (" $OUT/result.txt

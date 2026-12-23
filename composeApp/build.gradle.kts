@@ -90,7 +90,17 @@ kotlin {
             // The swipe back from the edge of the screen
             implementation("org.jetbrains.compose.ui:ui-backhandler:1.8.2")
         }
+        // What the tests on phones have in common: a small video, a screen of glass and 3D
+        iosTest.configure { kotlin.srcDir("src/deviceTest/kotlin") }
         iosTest.dependencies { implementation(kotlin("test")) }
+        val androidInstrumentedTest by getting {
+            kotlin.srcDir("src/deviceTest/kotlin")
+            dependencies {
+                implementation("androidx.test:core:1.6.1")
+                implementation("androidx.test:runner:1.6.2")
+                implementation("androidx.test.ext:junit:1.2.1")
+            }
+        }
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation(compose.foundation)
@@ -126,6 +136,7 @@ kotlin {
             for (lib in listOf("org.bytedeco:javacpp:1.5.12", "org.bytedeco:ffmpeg:7.1.1-1.5.12")) { implementation(lib); implementation("$lib:$natives") }
         }
         val desktopTest by getting {
+            kotlin.srcDir("src/deviceTest/kotlin")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(compose.desktop.uiTestJUnit4)
@@ -145,6 +156,7 @@ android {
         targetSdk = 35
         versionCode = appVersionCode
         versionName = appVersion
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {

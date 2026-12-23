@@ -23,6 +23,8 @@ import app.maket.platform.unzip
 import app.maket.platform.writeTextFile
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import platform.Foundation.dateWithTimeIntervalSinceNow
+import platform.Foundation.runUntilDate
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
@@ -73,6 +75,35 @@ class PhonePartsTest {
         readPixelsArgb(back, out, 0, 0, 4, 1)
         assertEquals(0xFF6750A4.toInt(), out[0])
     }
+
+    /** A video: read, its first picture while it stands, then played to the end in its own time. */
+    @Test
+    fun video() = runBlocking {
+        val path = app.maket.data.VideoStore.path(TestClip.NAME)
+        app.maket.platform.writeBinaryFile(path, TestClip.bytes)
+        val info = assertNotNull(app.maket.platform.videoInfo(path))
+        assertEquals(160 to 120, info.width to info.height); assertTrue(info.sound); assertTrue(info.length in 1.8f..2.3f, "${info.length}")
+        val p = assertNotNull(app.maket.platform.openVideo(path, 160, 120))
+        fun red(b: androidx.compose.ui.graphics.ImageBitmap): Int {
+            val o = IntArray(1)
+            readPixelsArgb(b, o, b.width / 2, b.height / 16, 1, 1); assertTrue(o[0] and 255 > 120, "the blue band is on top")
+            readPixelsArgb(b, o, b.width / 2, b.height * 3 / 4, 1, 1); return o[0] shr 16 and 255
+        }
+        val t = kotlin.time.TimeSource.Monotonic
+        var first: androidx.compose.ui.graphics.ImageBitmap? = null
+        val t0 = t.markNow()
+        while (first == null && t0.elapsedNow().inWholeSeconds < 15) { first = p.frame(); turn() }
+        assertTrue(red(assertNotNull(first, "the first picture comes while it stands")) < 60)
+        p.play()
+        val began = t.markNow(); var n = 0; var last = 0
+        while (!p.ended && began.elapsedNow().inWholeSeconds < 15) { p.frame()?.let { n++; last = red(it) }; turn() }
+        println("video: $n pictures, last $last, ${began.elapsedNow()}")
+        assertTrue(p.ended, "ends"); assertTrue(n > 10, "$n pictures"); assertTrue(last > 150, "goes on: $last")
+        p.close()
+    }
+
+    /** The main thread's own work goes on (the player's notices come there). */
+    private fun turn() { platform.Foundation.NSRunLoop.currentRunLoop.runUntilDate(platform.Foundation.NSDate.dateWithTimeIntervalSinceNow(0.008)) }
 
     @Test
     fun outlines() {

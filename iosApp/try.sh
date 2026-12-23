@@ -38,8 +38,10 @@ shot nearby "nearby ru" 8
 # Phone and computer, for real: the app above stays open on its "Phone and computer" sheet
 within 900 ./gradlew :composeApp:desktopTest --tests "app.maket.LanPhoneTest" -Pphone=127.0.0.1 --no-daemon || fail=1
 xc io "$PHONE" screenshot "$OUT/nearby_after.png"
-# (the test left a design with 3D and glass on the phone: it is the newest one now)
-shot editor_3d "editor ru" 90
+# (the test left a design with a video, 3D and glass on the phone: it is the newest one now)
+shot editor_3d "editor ru" 45
+shot play_video "editor play ru" 45
+sleep 1; xc io "$PHONE" screenshot "$OUT/play_video_later.png"
 find ~/Library/Logs/DiagnosticReports ~/Library/Developer/CoreSimulator/Devices/"$PHONE"/data/Library/Logs/CrashReporter -name "Noderaft*" -exec cp {} $OUT/ \; 2>/dev/null
 xc shutdown "$PHONE"
 # The same on an iPad

@@ -40,9 +40,10 @@ class LanPhoneTest {
             val after = Repository.json.decodeFromString(metas, assertNotNull(Lan.request(peer, "LIST")))
             assertTrue(after.any { it.id == "from-computer" })
             assertNull(Lan.request(peer, "GET", "no-such-file"))
-            // A second one with all that is hard to draw (3D, glass, blurs): it stays on the phone as its newest file, for a picture
-            val hard = Document("hard-to-draw", "3D", listOf(app.maket.model.Page("p", "Page", PlaySolidTest().scene())), createdAt = 1L, updatedAt = 4_102_444_800_000L)
-            assertEquals("OK", Lan.request(peer, "PUT", "Компьютер\n" + Repository.json.encodeToString(Document.serializer(), hard)))
+            // A second one with a video, glass and 3D (the film travels inside it): it stays on the phone as its newest file, for pictures
+            java.io.File(app.maket.data.VideoStore.path(TestClip.NAME)).apply { parentFile.mkdirs(); writeBytes(TestClip.bytes) }
+            val film = app.maket.data.VideoStore.packed(TestClip.document().copy(createdAt = 1L, updatedAt = 4_102_444_800_000L))
+            assertEquals("OK", Lan.request(peer, "PUT", "Компьютер\n" + Repository.json.encodeToString(Document.serializer(), film)))
             // The phone also finds devices by itself: it asks every address of its network
             println("Found by asking around: " + Lan.discover(2500).joinToString { "${it.name} ${it.address}:${it.port}" })
         }

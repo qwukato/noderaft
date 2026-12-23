@@ -7,6 +7,8 @@ package app.maket.platform
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.plus
+import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.readValue
 import kotlinx.cinterop.useContents
 import kotlinx.cinterop.usePinned
@@ -37,9 +39,8 @@ import platform.AVFoundation.preferredTransform
 import platform.AVFoundation.rate
 import platform.AVFoundation.replaceCurrentItemWithPlayerItem
 import platform.AVFoundation.seekToTime
-import platform.AVFoundation.tracksWithMediaType
 import platform.AVFoundation.videoComposition
-import platform.AVFoundation.videoCompositionWithPropertiesOfAsset
+import platform.AVFoundation.tracksWithMediaType
 import platform.AVFoundation.volume
 import platform.CoreGraphics.CGRectApplyAffineTransform
 import platform.CoreGraphics.CGRectMake
@@ -172,12 +173,16 @@ private class IosVideo(path: String, private val width: Int, private val height:
             CVPixelBufferLockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly)
             val w = CVPixelBufferGetWidth(buffer).toInt(); val h = CVPixelBufferGetHeight(buffer).toInt(); val row = CVPixelBufferGetBytesPerRow(buffer).toInt()
             val from = CVPixelBufferGetBaseAddress(buffer) ?: return null
-            val bytes = ByteArray(row * h)
-            bytes.usePinned { memcpy(it.addressOf(0), from, (row * h).toULong()) }
-            CVPixelBufferUnlockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly)
+            // (straight into the picture's own memory: one copy, nothing for the garbage collector)
             val b = org.jetbrains.skia.Bitmap()
-            val info = org.jetbrains.skia.ImageInfo(w, h, org.jetbrains.skia.ColorType.BGRA_8888, org.jetbrains.skia.ColorAlphaType.OPAQUE)
-            b.installPixels(info, bytes, row)
+            b.allocPixels(org.jetbrains.skia.ImageInfo(w, h, org.jetbrains.skia.ColorType.BGRA_8888, org.jetbrains.skia.ColorAlphaType.OPAQUE))
+            val to = b.peekPixels()!!
+            val into = kotlinx.cinterop.interpretCPointer<kotlinx.cinterop.ByteVar>(to.addr)!!
+            val src = from.reinterpret<kotlinx.cinterop.ByteVar>()
+            if (to.rowBytes == row) memcpy(into, src, (row * h).toULong())
+            else for (y in 0 until h) memcpy(into + y.toLong() * to.rowBytes, src + y.toLong() * row, (w * 4).toULong())
+            to.close()
+            CVPixelBufferUnlockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly)
             b.setImmutable()
             given.addLast(b)
             while (given.size > 4) given.removeFirst().close()

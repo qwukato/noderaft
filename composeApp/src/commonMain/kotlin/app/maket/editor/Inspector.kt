@@ -729,7 +729,7 @@ private fun SliderRow(
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun <T> ChipRow(options: List<Pair<T, String>>, selected: T?, wrap: Boolean = false, onPick: (T) -> Unit) {
     if (wrap) {
-        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEach { (v, label) -> app.maket.ui.components.TonalChip(selected = v == selected, onClick = { Haptics.play(Haptic.TICK); onPick(v) }, label = { Text(label) }) }
         }
         return
