@@ -1033,7 +1033,13 @@ private object ThumbCache {
             work.launch {
                 val img = runCatching { paint() }.getOrNull()
                 done.update { it + (k to img) }
-                ready.value = Any()
+                // Told on the main thread, and once more a little later: a picture ready before the frame that asked for
+                // it was finished went unnoticed, and the card stayed grey until something else moved
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    ready.value = Any()
+                    kotlinx.coroutines.delay(150)
+                    ready.value = Any()
+                }
             }
         }
         return map.entries.lastOrNull { it.key.id == k.id }?.value
