@@ -237,8 +237,9 @@ object Example {
         m.text(tr("Initial", "Буква"), W - 80f, 84f, tr("A", "А"), home.id, 24f, WINE, 600, w = 48f, align = TextAlignment.CENTER)
 
         val sleep = m.frame(tr("Sleep", "Сон"), 16f, 164f, W - 32f, 300f, home.id, listOf(Fill(LILAC)), 44f, clip = true)
-        m.shape("cookie-12", big, 172f, 184f, 200f, sleep.id, VIOLET)
-        m.text(tr("Hours", "Часы"), 172f, 256f, tr("7 h 20", "7 ч 20"), sleep.id, 36f, WHITE, 600, w = 200f, align = TextAlignment.CENTER)
+        // On the screen itself, like the timer's: Smart animate grows the one into the other
+        val sleepShape = m.shape("cookie-12", big, 172f, 184f, 200f, home.id, VIOLET)
+        val hours = m.text(tr("Hours", "Часы"), 172f, 256f, tr("7 h 20", "7 ч 20"), home.id, 36f, WHITE, 600, w = 200f, align = TextAlignment.CENTER)
         val st = m.stack(tr("Sleep text", "Текст про сон"), 40f, 192f, 124f, sleep.id, gap = 4f)
         m.text(tr("Title", "Заголовок"), 0f, 0f, tr("Sleep", "Сон"), st.id, 28f, DEEP, 600, w = 124f)
         m.text(tr("Text", "Текст"), 0f, 0f, tr("40 minutes more than usual", "На 40 минут дольше обычного"), st.id, 15f, DEEP, w = 124f)
@@ -296,7 +297,7 @@ object Example {
 
         fun open(to: String, anim: ProtoAnim, dir: ProtoDir = ProtoDir.LEFT) = listOf(Reaction(ProtoTrigger.TAP, ProtoAction.NAVIGATE, target = to, anim = anim, dir = dir, easing = ProtoEasing.GENTLE, duration = 500))
         val links = mapOf(
-            sleep.id to open(timer.id, ProtoAnim.SMART), stretch.id to open(timer.id, ProtoAnim.SMART),
+            sleep.id to open(timer.id, ProtoAnim.SMART), sleepShape.id to open(timer.id, ProtoAnim.SMART), hours.id to open(timer.id, ProtoAnim.SMART), stretch.id to open(timer.id, ProtoAnim.SMART),
             back to listOf(Reaction(ProtoTrigger.TAP, ProtoAction.BACK)),
             go.id to open(done.id, ProtoAnim.SMART),
             again.id to open(home.id, ProtoAnim.SMART),
