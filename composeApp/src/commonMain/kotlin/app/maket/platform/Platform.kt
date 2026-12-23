@@ -227,6 +227,22 @@ object WindowKeys {
 /** The ↔ cursor for dragging panel edges (desktop). */
 expect val resizeHorizontalPointer: androidx.compose.ui.input.pointer.PointerIcon
 
+/** Mouse pointers beyond Compose's own four (a computer has them; elsewhere the ordinary one). */
+enum class MousePointer { EW, NS, NWSE, NESW, MOVE, ROTATE }
+expect fun mousePointer(kind: MousePointer): androidx.compose.ui.input.pointer.PointerIcon
+
+/** The key by its place on a Latin keyboard: shortcuts work the same while a Russian (or another) layout is on. */
+expect fun latinKey(e: androidx.compose.ui.input.key.KeyEvent): androidx.compose.ui.input.key.Key
+
+/** Pictures waiting in the system clipboard (a screenshot, an image copied in a browser, picture files), PNG or as they were. */
+expect fun clipboardPictures(): List<ByteArray>
+
+/** A file dragged onto the window from outside. */
+class DroppedFile(val name: String, val read: () -> ByteArray?, val copyTo: (String) -> Boolean)
+
+/** Files dragged from outside and dropped here; the place is within this element, in pixels. */
+expect fun androidx.compose.ui.Modifier.onFilesDropped(action: (List<DroppedFile>, androidx.compose.ui.geometry.Offset) -> Unit): androidx.compose.ui.Modifier
+
 /** Reads pixels of [bitmap] as ARGB, also from a GPU-only bitmap (which Android can't read directly). */
 /** A new bitmap from ARGB pixels (row by row). */
 expect fun imageFromArgb(width: Int, height: Int, pixels: IntArray): ImageBitmap?

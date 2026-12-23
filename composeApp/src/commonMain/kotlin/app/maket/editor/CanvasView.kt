@@ -53,6 +53,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import app.maket.platform.onFilesDropped
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
@@ -174,6 +175,8 @@ fun EditorCanvas(
 
     val cursor = when {
         state.tool == Tool.HAND || state.spaceDown || state.panning -> PointerIcon.Hand
+        state.zoomKeyDown -> PointerIcon.Crosshair
+        state.tool == Tool.SELECT && state.handlePointer != null -> app.maket.platform.mousePointer(state.handlePointer!!)
         state.prototypeMode && state.protoCursor -> PointerIcon.Hand
         state.tool == Tool.TEXT -> PointerIcon.Text
         state.tool != Tool.SELECT -> PointerIcon.Crosshair
@@ -196,6 +199,7 @@ fun EditorCanvas(
     Box(
         modifier
             .clipToBounds()
+            .onFilesDropped { files, at -> state.dropFiles?.invoke(files, at) }
             .onSizeChanged {
                 val old = state.canvasSize
                 val first = old == Size.Zero
@@ -358,6 +362,8 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.hoverAn
                 PointerEventType.Move -> {
                     if (ch.type == PointerType.Mouse && !e.buttons.isPrimaryPressed) {
                         val w = state.toWorld(ch.position)
+                        val hp = if (state.tool == Tool.SELECT && !state.prototypeMode && !e.buttons.isTertiaryPressed && !e.buttons.isSecondaryPressed) state.handlePointerAt(ch.position) else null
+                        if (hp != state.handlePointer) state.handlePointer = hp
                         if (state.tool == Tool.PEN) state.penHover = w
                         // Prototype mode: the layer keeps its ⊕ while the pointer is on it; a connection under it lights up
                         val onHandle = state.prototypeMode && state.protoHandleNodes().any { (state.protoHandlePos(it) - ch.position).getDistance() <= 14f * state.density }
@@ -375,11 +381,37 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.hoverAn
                         if (!onHandle) state.hoverId = if (state.tool == Tool.SELECT) state.hitTest(w, false)?.let { state.selectable(it, e.keyboardModifiers.isCtrlPressed) }?.id else null
                     }
                 }
-                PointerEventType.Exit -> { state.hoverId = null; state.protoHover = null; state.protoCursor = false }
+                PointerEventType.Exit -> { state.hoverId = null; state.handlePointer = null; state.protoHover = null; state.protoCursor = false }
                 else -> {}
             }
         }
     }
+}
+
+/** What the mouse pointer says over a handle: which way it pulls, turned along with the layer. */
+private fun EditorState.handlePointerAt(p: Offset): app.maket.platform.MousePointer? {
+    if (selection.isEmpty()) return null
+    val h = handleAt(p, false) ?: return null
+    if (h.rotate) return app.maket.platform.MousePointer.ROTATE
+    val turn = selectedNodes.singleOrNull()?.rotation ?: 0f
+    val a = kotlin.math.atan2(h.hy.toFloat(), h.hx.toFloat()) * 180f / kotlin.math.PI.toFloat() + turn
+    return when ((((a % 180f) + 180f) % 180f / 45f).roundToInt() % 4) {
+        0 -> app.maket.platform.MousePointer.EW
+        1 -> app.maket.platform.MousePointer.NWSE
+        2 -> app.maket.platform.MousePointer.NS
+        else -> app.maket.platform.MousePointer.NESW
+    }
+}
+
+/** How far the canvas slides on by itself while something is dragged against its edge with the mouse. */
+private fun EditorState.edgePush(p: Offset): Offset {
+    val zone = 14f * density
+    fun push(at: Float, size: Float) = when {
+        at < zone -> ((zone - at) / density * 0.6f).coerceIn(2f, 26f)
+        at > size - zone -> -((at - size + zone) / density * 0.6f).coerceIn(2f, 26f)
+        else -> 0f
+    } * density
+    return Offset(push(p.x, canvasSize.width), push(p.y, canvasSize.height))
 }
 
 private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures(
@@ -431,12 +463,18 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                 }
             }
             // The menu opens when the button comes up: opened on the press, the release that follows
-            // could land outside the fresh popup and close it straight away
+            // could land outside the fresh popup and close it straight away. Dragged instead, it moves the canvas
+            var lastR = startPos
+            var pulled = false
             while (true) {
                 val ev = awaitPointerEvent()
                 ev.changes.forEach { it.consume() }
+                val at = ev.changes.firstOrNull { it.id == down.id }?.position ?: lastR
+                if (!pulled && (at - startPos).getDistance() > 5f * state.density) { pulled = true; state.panning = true; lastR = startPos }
+                if (pulled) { state.panBy(at - lastR); lastR = at }
                 if (ev.changes.none { it.pressed }) break
             }
+            if (pulled) { state.panning = false; return@awaitEachGesture }
             // Vector points: the one under the cursor is picked, the menu is about points
             if (state.editingPathId != null) {
                 (state.vectorHitAt(startPos) as? VHit.Point)?.let { v -> if (v.i !in state.editingPoints) { state.editingPoint = v.i; state.editingPoints = setOf(v.i) } }
@@ -449,6 +487,26 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
             else if (hit.id !in state.selection) state.selection = setOf(hit.id)
             state.contextMenuAt = startPos
             down.consume()
+            return@awaitEachGesture
+        }
+
+        // ---- Z held: click zooms in, Alt+click out, a drag zooms to what it frames
+        if (state.zoomKeyDown && !touch) {
+            down.consume()
+            var framed = false
+            var at = startPos
+            while (true) {
+                val ev = awaitPointerEvent()
+                val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                ch.consume()
+                at = ch.position
+                if ((at - startPos).getDistance() > 4f * state.density) framed = true
+                if (framed) { val w = state.toWorld(at); state.marquee = Rect(min(w.x, startWorld.x), min(w.y, startWorld.y), max(w.x, startWorld.x), max(w.y, startWorld.y)) }
+                if (!ch.pressed) break
+            }
+            val r = state.marquee
+            state.marquee = null
+            if (framed && r != null) state.zoomToRect(r, 64f) else state.wheelZoom(if (alt) 0.5f else 2f, startPos)
             return@awaitEachGesture
         }
 
@@ -711,6 +769,11 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                         intent = Intent.MOVE
                     } else if (huge) {
                         intent = Intent.PAN
+                    } else if (!touch && target != null && target.id !in state.selection && !shift && (ctrl || (target.type == NodeType.FRAME && target.parentId == null && state.nodes.any { it.parentId == target.id }))) {
+                        // The mouse, like Figma: a click picks the screen, a drag that starts on its background draws a
+                        // selection box inside it (Ctrl does so over anything)
+                        pendingSelect = target.id
+                        intent = Intent.MARQUEE
                     } else if (target != null) {
                         if (target.id !in state.selection) {
                             // Touch: wait until we know it's a tap or a drag, so a pinch never selects things
@@ -819,6 +882,8 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                 val isDouble = now - taps.lastTime < 350 && (startPos - taps.lastPos).getDistance() < 32f * state.density
                 taps.lastTime = if (isDouble) 0L else now
                 taps.lastPos = startPos
+                // A double click on a side: the selection takes the size of what is in it
+                if (isDouble && !touch && handle != null && !handle.rotate) { state.fitToContent(); return@awaitEachGesture }
                 handleTap(state, tool, startWorld, target, selectedOnDown, shift, ctrl, isDouble, touch)
                 return@awaitEachGesture
             }
@@ -826,6 +891,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
         }
 
         // ---- phase 2: dragging
+        state.dragCancelled = false
         state.interacting = true
         try {
         when (intent) {
@@ -848,8 +914,29 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
         }
         if (intent == Intent.PAN) state.panBy(lastPos - startPos)
         var prev = lastPos
+        val slides = !touch && (intent == Intent.MOVE || intent == Intent.RESIZE || intent == Intent.MARQUEE || intent == Intent.CREATE)
+        var lastSh = shift; var lastAl = alt
         while (true) {
-            val ev = awaitPointerEvent()
+            val push = if (slides) state.edgePush(prev) else Offset.Zero
+            val ev = if (push == Offset.Zero) awaitPointerEvent() else withTimeoutOrNull(16L) { awaitPointerEvent() }
+            if (ev == null) {
+                // Held against the edge: the canvas goes on, and what is dragged with it
+                if (state.dragCancelled) continue
+                state.panBy(push)
+                val w = state.toWorld(prev)
+                when (intent) {
+                    Intent.MOVE -> state.updateMove(w, lastSh)
+                    Intent.RESIZE -> state.updateResize(w, lastSh, lastAl)
+                    Intent.MARQUEE -> state.updateMarquee(w)
+                    else -> state.updateCreate(w, lastSh, lastAl)
+                }
+                continue
+            }
+            if (state.dragCancelled) {
+                ev.changes.forEach { it.consume() }
+                if (ev.changes.none { it.pressed }) break
+                continue
+            }
             if (ev.changes.count { it.pressed } >= 2 && touch) {
                 state.cancelGesture()
                 // A pinch that started as a quick drag must not leave a new selection behind
@@ -861,6 +948,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
             val m = ev.keyboardModifiers
             val sh = m.isShiftPressed
             val al = m.isAltPressed
+            lastSh = sh; lastAl = al
             val w = state.toWorld(ch.position)
             if (!ch.pressed) {
                 when (intent) {

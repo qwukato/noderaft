@@ -82,6 +82,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.pointer.isAltPressed
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.isTertiaryPressed
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
@@ -243,9 +249,18 @@ fun NumberField(
             .pointerInput(enabled, step, min, max) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    if (focused) return@awaitEachGesture
-                    val slop = viewConfiguration.touchSlop
+                    // A finger, the left button — or the wheel pressed, which works on a field being typed in too
+                    var ev0 = awaitPointerEvent(PointerEventPass.Initial)
+                    while (ev0.changes.none { it.changedToDownIgnoreConsumed() }) ev0 = awaitPointerEvent(PointerEventPass.Initial)
+                    val down = ev0.changes.first { it.changedToDownIgnoreConsumed() }
+                    val mouse = down.type == androidx.compose.ui.input.pointer.PointerType.Mouse
+                    val middle = mouse && ev0.buttons.isTertiaryPressed
+                    if (mouse && !middle && !ev0.buttons.isPrimaryPressed) return@awaitEachGesture
+                    if (focused && !middle) return@awaitEachGesture
+                    if (middle) down.consume()
+                    val slop = if (mouse) 3.dp.toPx() else viewConfiguration.touchSlop
+                    var way = 0f
+                    var lastX = down.position.x
                     var start: Float? = null
                     var acc = 0f
                     var lastSteps = 0
@@ -258,14 +273,25 @@ fun NumberField(
                         }
                         val d = ch.position - down.position
                         if (start == null) {
-                            if (kotlin.math.abs(d.y) > slop && kotlin.math.abs(d.y) > kotlin.math.abs(d.x)) break // vertical: let the list scroll
+                            if (!middle && kotlin.math.abs(d.y) > slop && kotlin.math.abs(d.y) > kotlin.math.abs(d.x)) break // vertical: let the list scroll
                             if (kotlin.math.abs(d.x) > slop) {
                                 start = current
                                 scrubbing = true
                                 focusManager.clearFocus()
+                                lastX = ch.position.x
                             }
                         }
-                        if (start != null) {
+                        if (start != null && mouse) {
+                            // The mouse: evenly, a step every 2 dp. Shift — ten times faster, Alt — ten times finer
+                            val m = ev.keyboardModifiers
+                            val k = if (m.isShiftPressed) 10f else if (m.isAltPressed) 0.1f else 1f
+                            way += (ch.position.x - lastX) / density / 2f * k
+                            lastX = ch.position.x
+                            val whole = if (m.isAltPressed) kotlin.math.round(way * 10f) / 10f else kotlin.math.round(way)
+                            val v = (start + whole * step).coerceIn(min, max)
+                            if (v != current) onValueLatest(v)
+                            ch.consume()
+                        } else if (start != null) {
                             acc = (ch.position.x - down.position.x) / density
                             // Finer near the start, faster for long swipes
                             val px = acc
@@ -291,7 +317,7 @@ fun NumberField(
             Modifier
                 .then(if (label.isEmpty() && leading == null) Modifier.width(12.dp) else Modifier.widthIn(min = 32.dp).padding(start = 12.dp, end = 6.dp))
                 .fillMaxHeight()
-                .pointerHoverIcon(PointerIcon.Hand),
+                .pointerHoverIcon(if (app.maket.platform.isDesktopPlatform) app.maket.platform.resizeHorizontalPointer else PointerIcon.Hand),
             contentAlignment = Alignment.Center,
         ) {
             if (leading != null) leading()
@@ -324,8 +350,8 @@ fun NumberField(
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (e.key) {
                         Key.Enter, Key.NumPadEnter -> { commit(); focusManager.clearFocus(); true }
-                        Key.DirectionUp -> { onValueLatest((current + step).coerceIn(min, max)); true }
-                        Key.DirectionDown -> { onValueLatest((current - step).coerceIn(min, max)); true }
+                        Key.DirectionUp -> { onValueLatest((current + step * if (e.isShiftPressed) 10f else 1f).coerceIn(min, max)); true }
+                        Key.DirectionDown -> { onValueLatest((current - step * if (e.isShiftPressed) 10f else 1f).coerceIn(min, max)); true }
                         Key.Escape -> { text = TextFieldValue(fmt(current)); focusManager.clearFocus(); true }
                         else -> false
                     }
@@ -830,11 +856,13 @@ fun Modifier.wheelHorizontal(state: androidx.compose.foundation.gestures.Scrolla
         this.pointerInput(state) {
             awaitPointerEventScope {
                 while (true) {
-                    // Final pass: a vertical list around this row has had its turn and didn't take the wheel
-                    val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                    // The row under the pointer is asked before the list around it. A wheel already turning that list
+                    // keeps turning it (WheelTurn.free), so a panel full of rows still scrolls through
+                    val e = awaitPointerEvent()
                     if (e.type != androidx.compose.ui.input.pointer.PointerEventType.Scroll) continue
-                    if (e.keyboardModifiers.isShiftPressed) continue
+                    if (e.keyboardModifiers.isShiftPressed || e.keyboardModifiers.isCtrlPressed) continue
                     val c = e.changes.firstOrNull() ?: continue
+                    if (!WheelTurn.free(state, c.uptimeMillis)) continue
                     // (consumed, but by lists around that had nowhere to go: the wheel is still free)
                     if (c.isConsumed && (WheelTurn.at != c.uptimeMillis || WheelTurn.taken)) continue
                     val d = c.scrollDelta
@@ -843,9 +871,13 @@ fun Modifier.wheelHorizontal(state: androidx.compose.foundation.gestures.Scrolla
                     if (v == 0f) continue
                     val fine = v != kotlin.math.round(v)
                     val px = v * (if (fine) 40f else step)
-                    if ((px > 0 && !state.canScrollForward) || (px < 0 && !state.canScrollBackward)) continue
+                    if ((px > 0 && !state.canScrollForward) || (px < 0 && !state.canScrollBackward)) {
+                        // At its end: the same turn of the wheel doesn't jump over to the list around
+                        if (WheelTurn.owner === state && c.uptimeMillis - WheelTurn.ownerAt < 350L) { c.consume(); WheelTurn.at = c.uptimeMillis; WheelTurn.taken = true }
+                        continue
+                    }
                     c.consume()
-                    WheelTurn.at = c.uptimeMillis; WheelTurn.taken = true
+                    WheelTurn.at = c.uptimeMillis; WheelTurn.take(state, c.uptimeMillis)
                     pending[0] += px
                     if (job[0]?.isActive != true) job[0] = scope.launch {
                         var last = 0L
@@ -871,7 +903,7 @@ fun Modifier.horizontalScroll(
     state: androidx.compose.foundation.ScrollState,
     enabled: Boolean = true,
     reverseScrolling: Boolean = false,
-): Modifier = this.wheelHorizontal(state).foundationHorizontalScroll(state, enabled, reverseScrolling = reverseScrolling)
+): Modifier = this.wheelHorizontal(state).mouseDrag(state, vertical = false, reverse = reverseScrolling).foundationHorizontalScroll(state, enabled, reverseScrolling = reverseScrolling)
 
 /** Drop-in for LazyRow that also follows the mouse wheel on desktop. */
 @androidx.compose.runtime.Composable
@@ -886,7 +918,7 @@ fun LazyRow(
     userScrollEnabled: Boolean = true,
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) = FoundationLazyRow(
-    modifier = modifier.wheelHorizontal(state), state = state, contentPadding = contentPadding, reverseLayout = reverseLayout,
+    modifier = modifier.wheelHorizontal(state).mouseDrag(state, vertical = false, reverse = reverseLayout), state = state, contentPadding = contentPadding, reverseLayout = reverseLayout,
     horizontalArrangement = horizontalArrangement, verticalAlignment = verticalAlignment, userScrollEnabled = userScrollEnabled, content = content,
 )
 

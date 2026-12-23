@@ -4,6 +4,7 @@
 
 package app.maket.platform
 
+import androidx.compose.ui.input.key.key
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -338,3 +339,11 @@ actual fun HtmlPreview(html: String, modifier: androidx.compose.ui.Modifier) {
         modifier = modifier,
     )
 }
+
+actual fun mousePointer(kind: MousePointer): androidx.compose.ui.input.pointer.PointerIcon = androidx.compose.ui.input.pointer.PointerIcon.Default
+
+actual fun latinKey(e: androidx.compose.ui.input.key.KeyEvent): androidx.compose.ui.input.key.Key = e.key
+
+actual fun clipboardPictures(): List<ByteArray> = emptyList()
+
+actual fun androidx.compose.ui.Modifier.onFilesDropped(action: (List<DroppedFile>, androidx.compose.ui.geometry.Offset) -> Unit): androidx.compose.ui.Modifier = this

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.platform
 
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
@@ -873,3 +874,11 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlass33(
 }
 
 actual val meshSupported: Boolean = Build.VERSION.SDK_INT >= 29
+
+actual fun mousePointer(kind: MousePointer): androidx.compose.ui.input.pointer.PointerIcon = androidx.compose.ui.input.pointer.PointerIcon.Default
+
+actual fun latinKey(e: androidx.compose.ui.input.key.KeyEvent): androidx.compose.ui.input.key.Key = e.key
+
+actual fun clipboardPictures(): List<ByteArray> = emptyList()
+
+actual fun androidx.compose.ui.Modifier.onFilesDropped(action: (List<DroppedFile>, androidx.compose.ui.geometry.Offset) -> Unit): androidx.compose.ui.Modifier = this

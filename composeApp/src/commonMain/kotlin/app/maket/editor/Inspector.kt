@@ -71,6 +71,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import app.maket.ui.components.LazyRow
+import app.maket.ui.components.mouseScrub
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -716,9 +717,10 @@ private fun SliderRow(
     fieldRange: ClosedFloatingPointRange<Float> = range,
     onChange: (Float) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = H)) {
+    val per = (range.endInclusive - range.start) / 240f
+    Column(Modifier.fillMaxWidth().padding(horizontal = H).mouseScrub(value, range, per) { onChange(it.roundToInt().toFloat()) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).mouseScrub(value, range, per, left = true) { onChange(it.roundToInt().toFloat()) })
             NumberField("", value, onChange, Modifier.width(96.dp), min = fieldRange.start, max = fieldRange.endInclusive, suffix = suffix)
         }
         Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = { onChange(it.roundToInt().toFloat()) }, valueRange = range)
@@ -1962,9 +1964,10 @@ private fun CompactSlider(
 ) {
     val colors = MaterialTheme.colorScheme
     val changed = kotlin.math.abs(value - default) > 0.01f
-    Row(Modifier.fillMaxWidth().padding(horizontal = H).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+    val per = (range.endInclusive - range.start) / 240f
+    Row(Modifier.fillMaxWidth().padding(horizontal = H).height(44.dp).mouseScrub(value, range, per) { onChange(it.roundToInt().toFloat()) }, verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.width(112.dp).height(36.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = changed) { Haptics.play(Haptic.TICK); onChange(default) },
+            Modifier.mouseScrub(value, range, per, left = true) { onChange(it.roundToInt().toFloat()) }.width(112.dp).height(36.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = changed) { Haptics.play(Haptic.TICK); onChange(default) },
             contentAlignment = Alignment.CenterStart,
         ) {
             Box(Modifier.padding(end = 8.dp)) { app.maket.ui.components.FitText(label, MaterialTheme.typography.bodyMedium, if (changed) colors.primary else colors.onSurface) }

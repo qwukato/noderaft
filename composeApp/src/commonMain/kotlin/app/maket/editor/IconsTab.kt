@@ -153,7 +153,7 @@ private fun BasicIconsTab(state: EditorState, query: String, compact: Boolean, o
         Box(Modifier.then(app.maket.ui.components.LocalSheetDragArea.current).padding(horizontal = 16.dp, vertical = 8.dp)) {
             ConnectedToggle(listOf(tr("Outline", "Контур"), tr("Fill", "Заливка")), if (fill) 1 else 0, { fill = it == 1 }, height = 40.dp)
         }
-        if (!searching) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!searching) app.maket.ui.components.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(BasicIconCategory.entries.size) { i ->
                 val c = BasicIconCategory.entries[i]
                 app.maket.ui.components.TonalChip(c == cat, { Haptics.play(Haptic.TICK); cat = c }, label = { Text(c.title, maxLines = 1, softWrap = false) })
@@ -206,7 +206,7 @@ private fun IosIconsTab(state: EditorState, query: String, compact: Boolean, onC
             }
         }
         if (!searching) {
-            androidx.compose.foundation.lazy.LazyRow(
+            app.maket.ui.components.LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -312,7 +312,7 @@ private fun MaterialIconsTab(state: EditorState, query: String, compact: Boolean
             )
         }
         if (!searching && MaterialSymbols.state == 2) {
-            androidx.compose.foundation.lazy.LazyRow(
+            app.maket.ui.components.LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {

@@ -545,7 +545,7 @@ private fun SectionTitle(text: String) {
 @Composable
 private fun M3TemplateRow(onPick: (DocTemplate) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+    app.maket.ui.components.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         items(DocTemplates.size) { i ->
             val t = DocTemplates[i]
             Column(Modifier.width(160.dp).clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer).clickable { onPick(t) }) {

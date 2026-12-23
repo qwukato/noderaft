@@ -1567,7 +1567,7 @@ fun ConnectPicker(state: EditorState, fromId: String?, modifier: Modifier = Modi
             }
             Spacer(Modifier.height(10.dp))
             if (frames.isEmpty()) ProtoHint(tr("Add another frame to go to.", "Добавьте ещё один фрейм, чтобы было куда перейти."))
-            else androidx.compose.foundation.lazy.LazyRow(
+            else app.maket.ui.components.LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -1590,7 +1590,7 @@ fun ConnectPicker(state: EditorState, fromId: String?, modifier: Modifier = Modi
                 }
             }
             Spacer(Modifier.height(10.dp))
-            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            app.maket.ui.components.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     app.maket.ui.components.TonalChip(
                         selected = overlay, onClick = { Haptics.play(Haptic.TICK); overlay = !overlay },

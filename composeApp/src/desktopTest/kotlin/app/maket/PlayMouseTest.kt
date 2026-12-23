@@ -37,6 +37,10 @@ import app.maket.platform.backdropsPainted
 import app.maket.ui.AppLanguage
 import app.maket.ui.I18n
 import app.maket.ui.components.LazyColumn
+import app.maket.ui.components.horizontalScroll
+import app.maket.ui.components.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import app.maket.ui.theme.MaketTheme
 import app.maket.ui.theme.ThemeMode
 import org.jetbrains.skia.EncodedImageFormat
@@ -58,13 +62,21 @@ class PlayMouseTest {
             scene.sendPointerEvent(PointerEventType.Press, p, timeMillis = t, type = PointerType.Mouse, buttons = PointerButtons(isSecondaryPressed = true), button = PointerButton.Secondary); frames(2)
             scene.sendPointerEvent(PointerEventType.Release, p, timeMillis = t, type = PointerType.Mouse, buttons = PointerButtons(), button = PointerButton.Secondary); frames(40)
         }
+        /** Presses at [p] with one button and pulls to [to]. */
+        fun drag(p: Offset, to: Offset, button: PointerButton = PointerButton.Primary, steps: Int = 12) {
+            val held = PointerButtons(isPrimaryPressed = button == PointerButton.Primary, isSecondaryPressed = button == PointerButton.Secondary, isTertiaryPressed = button == PointerButton.Tertiary)
+            scene.sendPointerEvent(PointerEventType.Move, p, timeMillis = t, type = PointerType.Mouse); frames(2)
+            scene.sendPointerEvent(PointerEventType.Press, p, timeMillis = t, type = PointerType.Mouse, buttons = held, button = button); frames(1)
+            for (i in 1..steps) { scene.sendPointerEvent(PointerEventType.Move, p + (to - p) * (i / steps.toFloat()), timeMillis = t, type = PointerType.Mouse, buttons = held); frames(1) }
+            scene.sendPointerEvent(PointerEventType.Release, to, timeMillis = t, type = PointerType.Mouse, buttons = PointerButtons(), button = button); frames(3)
+        }
         fun wheel(p: Offset, d: Offset) = scene.sendPointerEvent(PointerEventType.Scroll, p, scrollDelta = d, timeMillis = t, type = PointerType.Mouse)
         fun shot(name: String) { File(out, "$name.png").writeBytes(scene.render(t * 1_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
     }
 
-    private fun with(w: Int, h: Int, content: @Composable () -> Unit, act: Hand.() -> Unit) {
+    private fun with(w: Int, h: Int, expressive: Boolean = false, content: @Composable () -> Unit, act: Hand.() -> Unit) {
         I18n.language = AppLanguage.RU
-        val scene = ImageComposeScene(w, h, Density(1f)) { MaketTheme(mode = ThemeMode.LIGHT, expressive = false) { Surface(Modifier.fillMaxSize()) { content() } } }
+        val scene = ImageComposeScene(w, h, Density(1f)) { MaketTheme(mode = ThemeMode.LIGHT, expressive = expressive) { Surface(Modifier.fillMaxSize()) { content() } } }
         try { Hand(scene, out).apply { frames(8); Thread.sleep(200); frames(20) }.act() } finally { scene.close(); I18n.language = AppLanguage.EN }
     }
 
@@ -82,7 +94,7 @@ class PlayMouseTest {
     @Test
     fun rightClickOnTheCanvas() {
         lateinit var st: EditorState
-        with(800, 800, {
+        with(800, 800, content = {
             st = remember { EditorState(doc()) }
             EditorCanvas(st, Modifier.fillMaxSize(), onCanvasFocus = {}, contextMenu = {})
         }) {
@@ -101,13 +113,13 @@ class PlayMouseTest {
     }
 
     @Test
-    fun menusLook() = with(1440, 900, { EditorScreen(doc(), AppSettings(showHints = false), {}, {}, {}) }) {
+    fun menusLook() = with(1440, 900, content = { EditorScreen(doc(), AppSettings(showHints = false), {}, {}, {}) }) {
         right(Offset(720f, 450f)); shot("mouse_canvas_menu")
         frames(10)
     }
 
     @Test
-    fun layersMenuLooks() = with(1440, 900, { EditorScreen(doc(), AppSettings(showHints = false), {}, {}, {}) }) {
+    fun layersMenuLooks() = with(1440, 900, content = { EditorScreen(doc(), AppSettings(showHints = false), {}, {}, {}) }) {
         shot("mouse_before")
         right(Offset(140f, 800f)); shot("mouse_layers_empty_menu")
     }
@@ -115,7 +127,7 @@ class PlayMouseTest {
     @Test
     fun wheelGlides() {
         lateinit var list: androidx.compose.foundation.lazy.LazyListState
-        with(400, 400, {
+        with(400, 400, content = {
             list = rememberLazyListState()
             LazyColumn(state = list) { items(100) { Column(Modifier.fillMaxWidth().height(50.dp).background(if (it % 2 == 0) Color.White else MaterialTheme.colorScheme.primaryContainer)) {} } }
         }) {
@@ -143,7 +155,7 @@ class PlayMouseTest {
             Node("f", NodeType.FRAME, "Screen", w = 1000f, h = 620f, fills = listOf(Fill(0xFFFFD8E4))),
             Node("c", NodeType.ELLIPSE, "Ball", parentId = "f", x = 200f, y = 80f, w = 500f, h = 400f, fills = listOf(Fill(0xFF6750A4))),
         ) + glass)))
-        with(1000, 700, {
+        with(1000, 700, content = {
             st = remember { EditorState(d) }
             EditorCanvas(st, Modifier.fillMaxSize(), onCanvasFocus = {}, contextMenu = {})
         }) {
@@ -158,4 +170,83 @@ class PlayMouseTest {
             println("60 glass layers: ${(System.nanoTime() - t0) / 20_000_000f} ms a frame (software)")
         }
     }
+
+    /** The menu of a layer and its side list, in both looks. */
+    @Test
+    fun layerMenuLooks() {
+        for (e in listOf(false, true)) with(1440, 900, e, { EditorScreen(doc(), AppSettings(showHints = false), {}, {}, {}) }) {
+            right(Offset(700f, 420f)); shot("mouse_layer_menu_$e")
+            // (somewhere among the lists that open to the side)
+            for (y in 420..800 step 6) { scene.sendPointerEvent(PointerEventType.Move, Offset(800f, y.toFloat()), timeMillis = t, type = PointerType.Mouse); frames(1) }
+            for (y in 800 downTo 620 step 6) { scene.sendPointerEvent(PointerEventType.Move, Offset(800f, y.toFloat()), timeMillis = t, type = PointerType.Mouse); frames(1) }
+            frames(30); Thread.sleep(300); frames(30); shot("mouse_layer_side_$e")
+        }
+    }
+
+    /** Rows: pulled with the left button or the wheel pressed, turned by the wheel, left alone while the panel is scrolling. */
+    @Test
+    fun rowsFollowTheMouse() {
+        lateinit var row: androidx.compose.foundation.ScrollState
+        lateinit var column: androidx.compose.foundation.ScrollState
+        with(400, 400, content = {
+            column = androidx.compose.foundation.rememberScrollState(); row = androidx.compose.foundation.rememberScrollState()
+            Column(Modifier.fillMaxSize().verticalScroll(column)) {
+                Column(Modifier.fillMaxWidth().height(100.dp)) {}
+                androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().height(60.dp).horizontalScroll(row)) { repeat(20) { androidx.compose.foundation.layout.Box(Modifier.size(100.dp, 60.dp).background(if (it % 2 == 0) Color.Red else Color.Blue)) } }
+                Column(Modifier.fillMaxWidth().height(2000.dp)) {}
+            }
+        }) {
+            drag(Offset(300f, 130f), Offset(200f, 130f)); frames(60)
+            assertTrue(row.value >= 90, "the left button pulls: ${row.value}")
+            val a = row.value
+            drag(Offset(300f, 130f), Offset(200f, 130f), PointerButton.Tertiary); frames(60)
+            assertTrue(row.value >= a + 90, "the wheel pressed pulls: ${row.value}")
+            val b = row.value
+            wheel(Offset(200f, 130f), Offset(0f, 1f)); frames(50)
+            assertTrue(row.value > b, "the wheel turns the row under it"); assertEquals(0, column.value)
+            wheel(Offset(200f, 300f), Offset(0f, 1f)); frames(3)
+            val c = row.value
+            assertTrue(column.value > 0, "the panel elsewhere")
+            wheel(Offset(200f, 60f), Offset(0f, 1f)); frames(50)
+            assertEquals(c, row.value, "a panel being scrolled isn't caught by a row")
+            drag(Offset(200f, 300f), Offset(200f, 250f), PointerButton.Tertiary); frames(20)
+        }
+    }
+
+    /** A number: pulled sideways with the left button and with the wheel pressed. */
+    @Test
+    fun numbersArePulled() {
+        val v = androidx.compose.runtime.mutableStateOf(100f)
+        with(300, 200, content = { app.maket.ui.components.NumberField("W", v.value, { v.value = it }, Modifier.width(140.dp)) }) {
+            drag(Offset(30f, 22f), Offset(70f, 22f))
+            assertTrue(v.value in 110f..125f, "left: ${v.value}")
+            val was = v.value
+            drag(Offset(90f, 22f), Offset(50f, 22f), PointerButton.Tertiary)
+            assertTrue(v.value in was - 25f..was - 10f, "wheel pressed: ${v.value}")
+        }
+    }
+
+    /** The canvas: a drag of the right button moves it, one from a screen's background draws a selection box, Z zooms. */
+    @Test
+    fun canvasGestures() {
+        lateinit var st: EditorState
+        with(800, 800, content = {
+            st = remember { EditorState(doc()) }
+            EditorCanvas(st, Modifier.fillMaxSize(), onCanvasFocus = {}, contextMenu = {})
+        }) {
+            val o = st.offset
+            drag(Offset(400f, 400f), Offset(460f, 430f), PointerButton.Secondary)
+            assertTrue((st.offset - o - Offset(60f, 30f)).getDistance() < 2f, "moved ${st.offset - o}"); assertEquals(null, st.contextMenuAt)
+            st.selection = emptySet()
+            val f = st.nodes.first { it.id == "f" }
+            drag(st.toScreen(Offset(20f, 20f)), st.toScreen(Offset(250f, 250f)))
+            assertEquals(f, st.nodes.first { it.id == "f" }, "the screen stays"); assertEquals(setOf("r"), st.selection)
+            val s = st.scale
+            st.zoomKeyDown = true
+            drag(st.toScreen(Offset(100f, 100f)), st.toScreen(Offset(200f, 200f))); frames(80)
+            assertTrue(st.scale > s * 1.5f, "zoomed to the frame: ${st.scale} from $s"); assertEquals(null, st.marquee)
+            st.zoomKeyDown = false
+        }
+    }
 }
+

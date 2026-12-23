@@ -184,6 +184,14 @@ class EditorState(initial: Document) {
     var pencilPoints by mutableStateOf<List<Offset>>(emptyList())
     var presenting by mutableStateOf(false)
     var spaceDown by mutableStateOf(false)
+    /** Z is held: a click zooms in (with Alt out), a drag zooms to what it frames, as in Figma. */
+    var zoomKeyDown by mutableStateOf(false)
+    /** Esc in the middle of a drag: everything goes back and the rest of the drag does nothing. */
+    var dragCancelled = false
+    /** The mouse pointer over the selection's handles. */
+    var handlePointer by mutableStateOf<app.maket.platform.MousePointer?>(null)
+    /** Files dragged onto the canvas from outside (a computer). */
+    var dropFiles: ((List<app.maket.platform.DroppedFile>, Offset) -> Unit)? = null
     /** Alt / Option held over the canvas: shows distance guides. */
     var altDown by mutableStateOf(false)
     /** Command palette (Ctrl+/) */
@@ -1973,6 +1981,32 @@ class EditorState(initial: Document) {
         editingTextId = n.id
     }
 
+    /** A finished text layer in the middle of the view. */
+    fun addText(text: String) {
+        createText(toWorld(canvasCenter()))
+        updateEditingText(text)
+        finishTextEditing()
+        selectedNodes.singleOrNull()?.let { centerSelectionAt(toWorld(canvasCenter())) }
+    }
+
+    /** Moves the selected layers so that their middle lies at [world]. */
+    fun centerSelectionAt(world: Offset) {
+        val b = selectionBounds ?: return
+        val roots = nodeMap.topLevelOf(selection)
+        if (roots.isNotEmpty()) commitCoalesced("paste-here", nodes.translateSubtrees(roots, (world.x - b.center.x).roundToInt().toFloat(), (world.y - b.center.y).roundToInt().toFloat()))
+    }
+
+    /** Double click on a side of the selection: a text takes the size of its words, a frame the size of what is in it (Figma). */
+    fun fitToContent() {
+        val n = selectedNodes.singleOrNull() ?: return
+        if (n.type == NodeType.TEXT) { if (!n.autoWidth) { updateSelected { it.copy(autoWidth = true) }; refitTexts() }; return }
+        if (n.type != NodeType.FRAME || n.layout != null) return
+        val kids = nodes.filter { it.parentId == n.id && it.visible }.map { it.bounds() }
+        if (kids.isEmpty()) return
+        val l = kids.minOf { it.left }; val t = kids.minOf { it.top }; val r = kids.maxOf { it.right }; val b = kids.maxOf { it.bottom }
+        updateSelected { it.copy(x = l, y = t, w = r - l, h = b - t) }
+    }
+
     fun startTextEditing(id: String) {
         val n = nodeMap[id] ?: return
         if (n.type != NodeType.TEXT) return
@@ -2180,6 +2214,8 @@ class EditorState(initial: Document) {
     /** Reads the system clipboard's text (set by the screen); used to paste SVG copied from Figma or a browser. */
     var systemClipText: (() -> String?)? = null
     private var systemClipAtCopy: String? = null
+    /** A computer: our copy takes the system clipboard too, so what is newer there (a screenshot, a text) is known by itself. */
+    var systemClipTake: ((String) -> Unit)? = null
 
     /** SVG text waiting in the system clipboard that is newer than our own last copy, or null. */
     fun clipboardSvg(): String? {
@@ -2191,6 +2227,8 @@ class EditorState(initial: Document) {
     fun copy() {
         val roots = nodeMap.topLevelOf(selection)
         if (roots.isEmpty()) return
+        val take = systemClipTake
+        if (take != null) runCatching { take(roots.mapNotNull { nodeMap[it]?.let { n -> if (n.type == NodeType.TEXT) n.text else n.name } }.joinToString("\n")) }
         systemClipAtCopy = runCatching { systemClipText?.invoke() }.getOrNull()
         val all = mutableSetOf<String>()
         roots.forEach { all += it; all += nodes.descendantIds(it) }
@@ -2321,6 +2359,13 @@ class EditorState(initial: Document) {
     fun paste() {
         // SVG copied elsewhere (Figma "Copy as SVG", a browser, an icon site) pastes as editable layers
         clipboardSvg()?.let { importSvgText(it, "SVG"); return }
+        // A computer: a picture or a text copied in another program becomes a layer
+        if (systemClipTake != null) {
+            val pics = app.maket.platform.clipboardPictures()
+            if (pics.isNotEmpty()) { selection = emptySet(); insertImages(pics); return }
+            val t = runCatching { systemClipText?.invoke() }.getOrNull()?.takeIf { it.isNotBlank() && it != systemClipAtCopy }
+            if (t != null) { addText(t.trim().take(20_000)); return }
+        }
         if (Clipboard.nodes.isEmpty()) return
         val src = Clipboard.nodes
         val srcIds = src.map { it.id }.toSet()

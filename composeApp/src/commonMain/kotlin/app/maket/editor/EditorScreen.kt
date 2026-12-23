@@ -311,7 +311,38 @@ fun EditorScreen(
 
     // System clipboard for SVG paste (Figma's "Copy as SVG", code from icon sites)
     val systemClipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    SideEffect { state.systemClipText = { systemClipboard.getText()?.text } }
+    SideEffect {
+        state.systemClipText = { systemClipboard.getText()?.text }
+        if (isDesktopPlatform) state.systemClipTake = { systemClipboard.setText(androidx.compose.ui.text.AnnotatedString(it)) }
+    }
+    // Files dragged onto the canvas: pictures, videos, SVG; a Noderaft file opens
+    SideEffect {
+        state.dropFiles = { files, at ->
+            val world = state.toWorld(if (at == Offset.Unspecified) state.canvasCenter() else at)
+            fun ext(f: app.maket.platform.DroppedFile) = f.name.substringAfterLast('.', "").lowercase()
+            val pics = files.filter { ext(it) in setOf("png", "jpg", "jpeg", "webp", "gif", "bmp") }
+            val films = files.filter { ext(it) in setOf("mp4", "mov", "m4v", "webm", "mkv", "avi") }
+            val svgs = files.filter { ext(it) == "svg" }
+            val ours = files.filter { ext(it) == "noderaft" }
+            scope.launch {
+                state.selection = emptySet()
+                if (pics.isNotEmpty()) {
+                    val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { pics.take(60).mapNotNull { it.read() } }
+                    if (bytes.isNotEmpty()) { state.insertImages(bytes); state.centerSelectionAt(world) }
+                }
+                svgs.forEach { f -> f.read()?.decodeToString()?.let { if (state.importSvgText(it, f.name.substringBeforeLast('.'))) state.centerSelectionAt(world) } }
+                films.forEach { f ->
+                    val name = app.maket.data.VideoStore.fresh(ext(f))
+                    val path = app.maket.data.VideoStore.path(name)
+                    val info = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { if (f.copyTo(path)) app.maket.platform.videoInfo(path) else null }
+                    if (info == null || info.width < 2 || info.height < 2) { app.maket.platform.deleteFile(path); state.toast(tr("Couldn’t open this video", "Не удалось открыть видео")) }
+                    else { state.insertVideo(name, info, f.name.substringBeforeLast('.'), null); state.centerSelectionAt(world) }
+                }
+                ours.forEach { f -> f.read()?.let { app.maket.ui.home.IncomingFiles.offer(it) } }
+                if (pics.isEmpty() && films.isEmpty() && svgs.isEmpty() && ours.isEmpty()) state.toast(tr("This kind of file can’t be placed", "Такие файлы вставить нельзя"))
+            }
+        }
+    }
 
     fun importSvgFile() {
         scope.launch {
@@ -359,7 +390,6 @@ fun EditorScreen(
         val expanded = maxWidth >= 840.dp
         // "Layers and pages" asked for from elsewhere (the command palette)
         LaunchedEffect(state.layersRequest) { if (state.layersRequest > 0) { if (expanded) showLayersPanel = true else drawer.open() } }
-        val maxMenuHeight = (maxHeight - 24.dp).coerceAtLeast(240.dp)
         val density = LocalDensity.current
         val onCanvasFocus = {
             focusManager.clearFocus()
@@ -380,10 +410,10 @@ fun EditorScreen(
                 val desktopMenu = isDesktopPlatform && expanded
                 DropdownMenu(
                     expanded = state.contextMenuAt != null, onDismissRequest = { state.contextMenuAt = null }, atPoint = desktopMenu,
-                    shape = if (desktopMenu) RoundedCornerShape(18.dp) else MaterialTheme.shapes.large,
+                    segmented = desktopMenu, shape = if (desktopMenu) RoundedCornerShape(18.dp) else MaterialTheme.shapes.large,
                     containerColor = if (desktopMenu) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
                 ) {
-                    if (desktopMenu) DesktopContextMenu(state, pos, maxMenuHeight, onDismiss = { state.contextMenuAt = null }, onInsertImage = ::insertImage)
+                    if (desktopMenu) DesktopContextMenu(state, pos, onDismiss = { state.contextMenuAt = null }, onInsertImage = ::insertImage)
                     else ActionMenu(state, compact = !expanded, onDismiss = { state.contextMenuAt = null }, onInsertImage = ::insertImage)
                 }
             }
@@ -1521,6 +1551,12 @@ private fun ShortcutsDialog(onDismiss: () -> Unit) {
         tr("Alt+drag", "Alt+перетащить") to tr("Drag out a copy", "Вытащить копию"),
         tr("Double click", "Двойной клик") to tr("Go inside / edit text", "Войти внутрь / править текст"),
         "Ctrl+wheel" to tr("Zoom", "Масштаб"),
+        tr("Z + click / drag", "Z + клик / рамка") to tr("Zoom in / to an area", "Приблизить / к области"),
+        tr("Right button + drag", "Правая кнопка + вести") to tr("Move the canvas", "Двигать холст"),
+        tr("Ctrl + drag", "Ctrl + вести") to tr("Selection box over anything", "Рамка выделения поверх всего"),
+        tr("Wheel pressed on a number", "Колёсико нажать на числе") to tr("Drag to change it (Shift ×10, Alt ×0.1)", "Вести — менять (Shift ×10, Alt ×0,1)"),
+        tr("Double click on a side", "Двойной клик по стороне") to tr("Size to fit the contents", "Размер по содержимому"),
+        tr("Drop a file on the canvas", "Файл перетащить на холст") to tr("Picture, video, SVG", "Картинка, видео, SVG"),
         "Shift+wheel" to tr("Scroll sideways", "Прокрутка вбок"),
         "Space+drag" to tr("Move the canvas", "Двигать холст"),
         tr("Middle button", "Средняя кнопка") to tr("Move the canvas", "Двигать холст"),
@@ -1561,52 +1597,64 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
     if (state.editingTextId != null) return false
     // Play mode has its own keys
     if (state.presenting) return false
-    if (e.key == Key.Spacebar) {
+    val key = app.maket.platform.latinKey(e)
+    if (key == Key.Spacebar) {
         state.spaceDown = e.type == KeyEventType.KeyDown
         return true
     }
-    if (e.key == Key.AltLeft || e.key == Key.AltRight) {
+    if (key == Key.AltLeft || key == Key.AltRight) {
         state.altDown = e.type == KeyEventType.KeyDown
         return true
     }
+    if (key == Key.Z && isDesktopPlatform && !e.isCtrlPressed && !e.isMetaPressed && !e.isShiftPressed || key == Key.Z && e.type == KeyEventType.KeyUp) {
+        state.zoomKeyDown = e.type == KeyEventType.KeyDown
+        return true
+    }
     if (e.type != KeyEventType.KeyDown) return false
+    // Esc while something is being dragged puts it back
+    if (key == Key.Escape && state.interacting && isDesktopPlatform) {
+        val was = state.selection
+        state.cancelGesture(); state.dragCancelled = true
+        state.selection = was.filter { id -> state.nodeMap[id] != null }.toSet()
+        return true
+    }
     val ctrl = e.isCtrlPressed || e.isMetaPressed
     val shift = e.isShiftPressed
     val alt = e.isAltPressed
     val step = if (shift) 10f else 1f
-    if (e.key == Key.F1) { state.shortcutsOpen = true; return true }
-    if (e.key == Key.F2 && state.selection.size == 1) {
+    if (key == Key.F1) { state.shortcutsOpen = true; return true }
+    if (key == Key.F2 && state.selection.size == 1) {
         state.renamingId = state.selection.first()
         return true
     }
     // Prototype mode: Delete removes the picked connection, Esc closes the frame strip / unpicks it
     if (state.prototypeMode && !ctrl && !alt) {
         val pn = state.protoNoodle
-        if ((e.key == Key.Delete || e.key == Key.Backspace) && pn != null && pn.second < state.interactionsOf(pn.first).size) {
+        if ((key == Key.Delete || key == Key.Backspace) && pn != null && pn.second < state.interactionsOf(pn.first).size) {
             state.removeInteraction(pn.first, pn.second)
             state.protoNoodle = null
             return true
         }
-        if (e.key == Key.Escape && (state.protoPick != null || pn != null || state.protoMenu != null)) {
+        if (key == Key.Escape && (state.protoPick != null || pn != null || state.protoMenu != null)) {
             state.protoPick = null; state.protoNoodle = null; state.protoMenu = null
             return true
         }
     }
     // Figma's Alt+8 / Alt+9: the Design and Prototype tabs
-    if (alt && !ctrl && (e.key == Key.Eight || e.key == Key.NumPad8)) { state.setPrototypeMode(false); return true }
-    if (alt && !ctrl && (e.key == Key.Nine || e.key == Key.NumPad9)) { state.setPrototypeMode(true); return true }
+    if (alt && !ctrl && (key == Key.Eight || key == Key.NumPad8)) { state.setPrototypeMode(false); return true }
+    if (alt && !ctrl && (key == Key.Nine || key == Key.NumPad9)) { state.setPrototypeMode(true); return true }
     // Figma's Alt + A/D/H/W/S/V alignment
     if (alt && !ctrl) {
-        val op = when (e.key) {
+        val op = when (key) {
             Key.A -> AlignOp.LEFT; Key.D -> AlignOp.RIGHT; Key.H -> AlignOp.HCENTER
             Key.W -> AlignOp.TOP; Key.S -> AlignOp.BOTTOM; Key.V -> AlignOp.VCENTER
             else -> null
         }
         if (op != null) { state.align(op); return true }
     }
-    if (e.key == Key.Tab && !ctrl) { state.selectSibling(if (shift) -1 else 1); return true }
+    if (key == Key.Tab && !ctrl) { state.selectSibling(if (shift) -1 else 1); return true }
     if (ctrl) {
-        when (e.key) {
+        when (key) {
             Key.R -> if (shift && !alt) state.pasteReplace() else if (alt && state.selectedNodes.any { it.type == NodeType.TEXT }) setTextAlign(state, TextAlignment.RIGHT) else if (state.selection.size == 1) state.renamingId = state.selection.first() else if (state.selection.size > 1) state.renamingMany = true else return false
             Key.S -> state.toast(tr("Saved — Noderaft saves by itself", "Сохранено — Noderaft сохраняет сам"))
             Key.B -> if (state.selectedNodes.any { it.type == NodeType.TEXT }) state.updateSelected("bold") { n -> if (n.type == NodeType.TEXT) n.copy(fontWeight = if (n.fontWeight >= 600) 400 else 700) else n } else return false
@@ -1615,7 +1663,7 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
             Key.I -> if (state.selectedNodes.any { it.type == NodeType.TEXT }) state.updateSelected("italic") { n -> if (n.type == NodeType.TEXT) n.copy(italic = !n.italic) else n } else insertImage()
             Key.U -> if (state.selectedNodes.any { it.type == NodeType.TEXT }) state.updateSelected("underline") { n -> if (n.type == NodeType.TEXT) n.copy(textDecoration = n.textDecoration xor 1) else n } else return false
             Key.Period, Key.Comma -> if (shift && state.selectedNodes.any { it.type == NodeType.TEXT }) {
-                val dv = if (e.key == Key.Period) 1f else -1f
+                val dv = if (key == Key.Period) 1f else -1f
                 state.updateSelected("fontSize") { n -> if (n.type == NodeType.TEXT) n.copy(fontSize = (n.fontSize + dv * if (alt) 10f else 1f).coerceIn(1f, 999f)) else n }
                 state.refitTexts()
             } else return false
@@ -1629,7 +1677,7 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
             Key.Y -> state.redo()
             Key.Delete, Key.Backspace -> if (state.selection.isNotEmpty()) state.deleteSelection() else return false
         Key.Backslash -> state.selectParent()
-        Key.Comma, Key.Period -> if (alt && state.selectedNodes.any { it.type == NodeType.TEXT }) state.letterSpacingBy(if (e.key == Key.Period) 0.5f else -0.5f) else return false
+        Key.Comma, Key.Period -> if (alt && state.selectedNodes.any { it.type == NodeType.TEXT }) state.letterSpacingBy(if (key == Key.Period) 0.5f else -0.5f) else return false
             Key.C -> if (alt) state.copyStyle() else state.copy()
             Key.X -> if (shift && state.selectedNodes.any { it.type == NodeType.TEXT }) state.toggleStrike() else state.cut()
             Key.V -> if (alt) state.pasteStyle() else if (shift) state.pasteInPlace() else state.paste()
@@ -1654,7 +1702,7 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
         }
         return true
     }
-    when (e.key) {
+    when (key) {
         Key.Delete, Key.Backspace -> state.deleteSelection()
         Key.Escape -> when {
             state.shapeBuilder != null -> state.shapeBuilderCancel()
