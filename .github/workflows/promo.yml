@@ -27,7 +27,7 @@ jobs:
         timeout-minutes: 40
         run: |
           chmod +x gradlew
-          ./gradlew :composeApp:desktopTest --tests "app.maket.PromoTest.flyBy" --tests "app.maket.PromoTest.logo" --no-daemon
+          ./gradlew :composeApp:desktopTest --tests "app.maket.PromoTest.play" --no-daemon
       - name: Publish
         if: always()
         run: |
