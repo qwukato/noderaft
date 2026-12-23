@@ -309,6 +309,9 @@ internal fun blend(
     }
     // Layers that are going away fade out where they were (inside the parent that matches theirs)
     val leaving = HashSet<String>()
+    // …and where they were among the others: under the next one that stays, not over everything
+    val under = HashMap<String, ArrayList<Node>>()
+    val siblings by lazy { from.groupBy { it.parentId } }
     for (o in from) {
         val k = fromKeys[o.id] ?: o.id
         if (k in toKeySet) continue
@@ -317,10 +320,12 @@ internal fun blend(
         val inside = pid in leaving
         val parent = if (inside) "$pid~out" else toIdByKey[fromKeys[pid] ?: pid] ?: continue
         leaving += o.id
-        out += o.copy(id = o.id + "~out", parentId = parent, x = o.x + shift.x, y = o.y + shift.y, opacity = if (inside) o.opacity else o.opacity * (1f - te))
+        val gone = o.copy(id = o.id + "~out", parentId = parent, x = o.x + shift.x, y = o.y + shift.y, opacity = if (inside) o.opacity else o.opacity * (1f - te))
+        val next = if (inside) null else siblings[pid].orEmpty().let { l -> l.subList(l.indexOf(o) + 1, l.size).firstNotNullOfOrNull { s -> toIdByKey[fromKeys[s.id] ?: s.id] } }
+        if (next == null) out += gone else under.getOrPut(next) { ArrayList() } += gone
         if (scalesOut != null && max(o.w, o.h) <= 48f) scalesOut[o.id + "~out"] = lerp(1f, 0.4f, te)
     }
-    return out
+    return if (under.isEmpty()) out else out.flatMap { n -> under[n.id]?.let { it + n } ?: listOf(n) }
 }
 
 // ------------------------------------------------------------------ overlay
