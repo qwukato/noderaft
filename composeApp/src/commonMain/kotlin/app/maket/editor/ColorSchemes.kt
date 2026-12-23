@@ -197,7 +197,10 @@ val RoleDefs: List<RoleDef> = listOf(
 )
 
 /** Makes the open file's choice current (scheme, seed and its colors.xml values). */
-fun EditorState.useFileColors() = DesignColors.useDocument(document.colorScheme, document.colorSeed, document.roleValues)
+fun EditorState.useFileColors() {
+    DesignColors.docSeeds = document.schemeSeeds
+    DesignColors.useDocument(document.colorScheme, document.colorSeed, document.roleValues)
+}
 
 /**
  * The scheme for what you add from now on. Layers already in the file keep their colours — "Apply" recolours them

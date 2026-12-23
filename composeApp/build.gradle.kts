@@ -179,7 +179,7 @@ compose.desktop {
             "-Xss1m",
         )
         nativeDistributions {
-            targetFormats(TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Dmg)
+            targetFormats(TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Noderaft"
             packageVersion = appVersion
             description = "Noderaft"
@@ -202,4 +202,8 @@ tasks.withType<Test>().configureEach {
     timeout.set(Duration.ofMinutes(15))
     // The address of a phone with Noderaft open on "Phone and computer" (see LanPhoneTest)
     (findProperty("phone") as String?)?.let { (this as Test).systemProperty("phone", it) }
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
+    testLogging { showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

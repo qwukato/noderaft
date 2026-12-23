@@ -66,6 +66,8 @@ object DesignColors {
         recompute()
     }
     private var docValues: Map<String, String> = emptyMap()
+    /** Accents picked by hand in the open file: its components may still wear any of them. */
+    var docSeeds: List<Long> = emptyList()
 
     /** The device accent (Monet primary; the app's primary where there is none) — ?android:attr/colorAccent. */
     fun systemAccent(dark: Boolean): Long =
@@ -180,8 +182,8 @@ private fun Long.role(m: Map<Long, Long>): Long {
 }
 
 /** Library pieces in the current scheme's colours, or in their own palette ([colors], see [DesignColors.mapsOf]). */
-fun List<Node>.themed(colors: String? = null): List<Node> {
-    val m = DesignColors.mapsOf(colors).first
+fun List<Node>.themed(colors: String? = null, maps: Pair<Map<Long, Long>, Map<Long, Long>> = DesignColors.mapsOf(colors)): List<Node> {
+    val m = maps.first
     if (m.isEmpty()) return this
     // iOS components keep Apple's colours
     if (firstOrNull()?.let { ownKit(it.libKey) || it.libProps["kit"] == "ios" || it.libProps["kit"] == "oneui" } == true) return this
@@ -208,9 +210,9 @@ val M3Dark: Map<Long, Long> = mapOf(
  * the other scheme, in one pass (so a colour is never mapped twice). Works on the baseline colours and on the ones
  * the current scheme (wallpaper / accent) gave them.
  */
-fun List<Node>.m3Appearance(dark: Boolean, colors: String? = null): List<Node> {
+fun List<Node>.m3Appearance(dark: Boolean, colors: String? = null, maps: Pair<Map<Long, Long>, Map<Long, Long>> = DesignColors.mapsOf(colors)): List<Node> {
     // The same accent in both: the file's own light and dark schemes (not the baseline lavender)
-    val (roles, darks) = DesignColors.mapsOf(colors)
+    val (roles, darks) = maps
     val m = HashMap<Long, Long>()
     for (k in M3Dark.keys) {
         val d = darks[k] ?: M3Dark.getValue(k)
