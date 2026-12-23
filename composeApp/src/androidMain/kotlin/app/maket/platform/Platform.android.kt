@@ -707,7 +707,8 @@ actual fun inflateBytes(data: ByteArray): ByteArray? = runCatching {
 /** The clock and the battery read well on what is under them: the app's own theme (not the phone's), or Play mode's background (without [background]: only the top). */
 actual fun onWindowColors(background: Long, foreground: Long, dark: Boolean) {
     val view = AndroidBridge.view ?: return
-    var c = view.context
+    // (the window's own root doesn't know its activity, what lies in it does)
+    var c = view.findViewById<android.view.View>(android.R.id.content)?.context ?: return
     while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
     val window = (c as? android.app.Activity)?.window ?: return
     val bars = androidx.core.view.WindowInsetsControllerCompat(window, view)

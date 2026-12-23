@@ -86,8 +86,11 @@ class PhoneTest {
     @Test
     fun editor() {
         val doc = TestClip.document()
-        scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = false) { EditorScreen(doc, AppSettings(showHints = false), {}, {}, {}, initialSelection = setOf("v")) } } }
-        Thread.sleep(6000)
+        // (twice: a freshly booted emulator may start the activity anew in between)
+        repeat(2) {
+            scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = false) { EditorScreen(doc, AppSettings(showHints = false), {}, {}, {}, initialSelection = setOf("v")) } } }
+            Thread.sleep(6000)
+        }
         shot("editor")
     }
 }
