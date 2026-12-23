@@ -262,10 +262,10 @@ class PromoTest {
 
     /** A flat cookie swells into a solid; more solids join it. */
     @Test
-    fun solids() = world("solid", 200) { t, _, _ ->
+    fun solids() = world("solidc", 230, clear = true) { t, _, _ ->
         val p = spring(t - 0.35f, 0.55f, 120f)
         val sway = (t - 0.35f).coerceAtLeast(0f)
-        val out = mutableListOf(back(0xFFEADDFF))
+        val out = mutableListOf<Node>()
         val more = listOf(
             listOf("heart", 0xFFEC6A93, 96f, 262f, 156f, 0.95f), listOf("flower", 0xFFFFB955, 446f, 270f, 164f, 1.10f),
             listOf("clover-4", 0xFF4FB6C6, 98f, 640f, 158f, 1.25f), listOf("soft-burst", 0xFFFF8A65, 440f, 648f, 168f, 1.40f),
