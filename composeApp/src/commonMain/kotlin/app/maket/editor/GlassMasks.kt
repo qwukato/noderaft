@@ -67,8 +67,8 @@ object GlassMasks {
         val m = build(w, h, bevel, amount, silhouette) ?: return null
         cache[key] = m
         pixels += m.w * m.h
-        // Keep a handful of shapes (a resize makes a new one every frame): at most ~2.5 M pixels
-        while (cache.size > 1 && (cache.size > 24 || pixels > 2_500_000)) {
+        // Keep a handful of shapes (a resize makes a new one every frame): at most ~6 M pixels
+        while (cache.size > 1 && (cache.size > 128 || pixels > 6_000_000)) {
             val k = cache.keys.first()
             cache.remove(k)?.let { pixels -= it.w * it.h }
         }

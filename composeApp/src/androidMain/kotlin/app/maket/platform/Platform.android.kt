@@ -752,7 +752,10 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
 
 private var glassShader: android.graphics.RuntimeShader? = null
 private var glassRRectShader: android.graphics.RuntimeShader? = null
+private var glassPlaneShader: android.graphics.RuntimeShader? = null
+private var glassRRectPlaneShader: android.graphics.RuntimeShader? = null
 private var glassShaderFailed = false
+private val PLANE_ROWS = listOf("toA", "toB", "toC", "backA", "backB", "backC")
 
 @androidx.annotation.RequiresApi(33)
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlass33(
@@ -764,7 +767,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlass33(
 ): Boolean {
     if (glassShaderFailed) return false
     val rr = g.rrect
-    val shader = if (rr != null) {
+    val shader = if (g.plane != null) {
+        // (glass on a turned layer: the same lens, worked out on the layer's plane)
+        val had = if (rr != null) glassRRectPlaneShader else glassPlaneShader
+        had ?: runCatching { android.graphics.RuntimeShader(if (rr != null) GLASS_RRECT_PLANE_SHADER else GLASS_PLANE_SHADER) }
+            .onFailure { android.util.Log.w("Noderaft", "glass", it) }.getOrNull()?.also { if (rr != null) glassRRectPlaneShader = it else glassPlaneShader = it } ?: return false
+    } else if (rr != null) {
         glassRRectShader ?: runCatching { android.graphics.RuntimeShader(GLASS_RRECT_SHADER) }
             .onFailure { glassShaderFailed = true }.getOrNull()?.also { glassRRectShader = it } ?: return false
     } else {
@@ -802,12 +810,13 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlass33(
         val look = floatArrayOf(
             s, g.maskX, g.maskY, g.centerX, g.centerY, g.cos, g.sin, g.bevel, g.refraction, g.dispersion, g.lightX, g.lightY, g.light, g.frost,
             g.maskSX, g.maskSY, g.chromatic, g.saturation, g.highlight, g.rimWidth, g.glow,
-        ) + (rr ?: FloatArray(0))
+        ) + (rr ?: FloatArray(0)) + (g.plane ?: FloatArray(0))
         if (!wears(slot, "glass:", node, look, g.mask)) {
         shader.setFloatUniform("coordScale", 1f / s)
         shader.setFloatUniform("coordOffset", r.left, r.top)
         shader.setFloatUniform("center", g.centerX, g.centerY)
         shader.setFloatUniform("rot", g.cos, g.sin)
+        g.plane?.let { p -> PLANE_ROWS.forEachIndexed { i, name -> shader.setFloatUniform(name, p[i * 3], p[i * 3 + 1], p[i * 3 + 2]) } }
         if (rr != null) {
             // A rounded rectangle: the exact edge, nothing to bake (AndroidLiquidGlass's lens)
             shader.setFloatUniform("halfSize", rr[0], rr[1])

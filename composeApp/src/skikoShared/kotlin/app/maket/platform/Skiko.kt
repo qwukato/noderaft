@@ -75,8 +75,9 @@ private class Lens(val look: FloatArray, val mask: GlassMask?, val shader: org.j
 private fun GlassSpec.numbers(): FloatArray = floatArrayOf(
     maskX, maskY, centerX, centerY, cos, sin, bevel, refraction, dispersion, lightX, lightY, light, frost, maskSX, maskSY,
     chromatic, saturation, highlight, rimWidth, glow,
-) + (rrect ?: FloatArray(0))
+) + (rrect ?: FloatArray(0)) + (plane ?: FloatArray(0))
 
+private val PLANE_ROWS = listOf("toA", "toB", "toC", "backA", "backB", "backC")
 private const val KEPT = 400
 
 /** How many backdrops were painted anew since the start (the tests watch it: still glass must not add to it). */
@@ -216,6 +217,13 @@ private val glassRRectEffect: org.jetbrains.skia.RuntimeEffect? by lazy {
         .onFailure { println("Glass shader: ${it.message}") }.getOrNull()
 }
 
+private val glassPlaneEffect: org.jetbrains.skia.RuntimeEffect? by lazy {
+    runCatching { org.jetbrains.skia.RuntimeEffect.makeForShader(GLASS_PLANE_SHADER) }.onFailure { println("Glass shader: ${it.message}") }.getOrNull()
+}
+private val glassRRectPlaneEffect: org.jetbrains.skia.RuntimeEffect? by lazy {
+    runCatching { org.jetbrains.skia.RuntimeEffect.makeForShader(GLASS_RRECT_PLANE_SHADER) }.onFailure { println("Glass shader: ${it.message}") }.getOrNull()
+}
+
 private fun GlassMask.skiaImage(): org.jetbrains.skia.Image {
     (native as? org.jetbrains.skia.Image)?.let { return it }
     val bytes = ByteArray(w * h * 4)
@@ -268,7 +276,11 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
     val rr = g.rrect
     val m = g.mask
     val maskShader = if (rr == null && m != null) m.skiaImage().makeShader(org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.SamplingMode.LINEAR, null) else null
-    val b = org.jetbrains.skia.RuntimeShaderBuilder(if (rr != null) (glassRRectEffect ?: return false) else effect)
+    val b = org.jetbrains.skia.RuntimeShaderBuilder(
+        if (g.plane != null) ((if (rr != null) glassRRectPlaneEffect else glassPlaneEffect) ?: return false)
+        else if (rr != null) (glassRRectEffect ?: return false) else effect,
+    )
+    g.plane?.let { p -> PLANE_ROWS.forEachIndexed { i, name -> b.uniform(name, p[i * 3], p[i * 3 + 1], p[i * 3 + 2]) } }
     b.uniform("coordScale", 1f)
     b.uniform("coordOffset", 0f, 0f)
     b.uniform("center", g.centerX, g.centerY)

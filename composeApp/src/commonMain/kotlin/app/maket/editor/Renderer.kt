@@ -380,7 +380,7 @@ class RenderEnv(
      */
     fun forFace(): RenderEnv = RenderEnv(
         measurer, images, imageCache, hiddenTextId, Color.Transparent, pixelScale, view = null, trackBackdrop = trackBackdrop, scales = scales,
-        cacheBackdrops = false, rawPhotos = rawPhotos, photos = photos,
+        cacheBackdrops = cacheBackdrops, rawPhotos = rawPhotos, photos = photos, zooming = zooming,
     ).also { it.inBackdrop = inBackdrop }
 
     /** Re-paints what was drawn before, as it was clipped, skipping what lies outside [area]. */
@@ -395,7 +395,7 @@ class RenderEnv(
                 // Glass on glass: the frosted layer underneath shows frosted (what was behind it, blurred, in its shape),
                 // so a drop of glass over a tab bar bends the bar, not the page under the bar
                 val prog = n.effects.firstOrNull { it.visible && it.type == app.maket.model.EffectType.BACKGROUND_BLUR && it.progressive }
-                if (f > 0.5f && n.type != NodeType.TEXT && prog != null) {
+                if (f > 0.5f && n.type != NodeType.TEXT && prog != null && !n.has3d()) {
                     // A progressive blur seen through glass stays progressive
                     val sub = n.paintBounds().inflate(f * 3f + 2f)
                     clipPath(n.outlineCached()) {
@@ -404,11 +404,11 @@ class RenderEnv(
                             paintBehind(i, sub, tree)
                         }
                     }
-                } else if (f > 0.5f && n.type != NodeType.TEXT) {
+                } else if (f > 0.5f && (n.type != NodeType.TEXT || n.has3d())) {
                     val sub = n.paintBounds().inflate(f * 3f + 2f)
-                    clipPath(n.outlineCached()) {
+                    clipPath((if (n.has3d()) solidOutline(n, tree, this@RenderEnv) else null) ?: n.outlineCached()) {
                         // Cached like any backdrop: re-made only when what is under that layer changes
-                        drawBlurredLayer(n.bounds(), f, pixelScale, (if (cacheBackdrops) app.maket.platform.BackdropSlot(n.id + "#under", backdropKey(i, sub), zooming) else null), clampEdges = true) {
+                        drawBlurredLayer(if (n.has3d()) n.paintBounds() else n.bounds(), f, pixelScale, (if (cacheBackdrops) app.maket.platform.BackdropSlot(n.id + "#under", backdropKey(i, sub), zooming) else null), clampEdges = true) {
                             if (background.alpha > 0f) drawRect(background, Offset(sub.left, sub.top), Size(sub.width, sub.height))
                             paintBehind(i, sub, tree)
                         }
@@ -856,7 +856,7 @@ internal fun DrawScope.drawProgressiveBlur(node: Node, e: app.maket.model.Effect
 }
 
 /** Liquid Glass (Figma's Glass effect): what is behind, frosted, bent through the rim and lit. Fills and strokes go on top. */
-internal fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.model.Effect>, tree: Map<String?, List<Node>>, env: RenderEnv, alpha: Float) {
+internal fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.model.Effect>, tree: Map<String?, List<Node>>, env: RenderEnv, alpha: Float, plane: GlassPlane? = null) {
     if (env.inBackdrop) return
     val e = fx.firstOrNull { it.visible && it.type == app.maket.model.EffectType.GLASS } ?: return
     val minHalf = min(node.w, node.h) / 2f
@@ -865,7 +865,7 @@ internal fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.mod
     val layout = if (node.type == NodeType.TEXT) env.measurer.layoutNodeCached(node) else null
     val rrect = node.glassRRect()
     if (rrect != null) {
-        drawGlassOver(node, path, e, tree, env, alpha, null, rrect, layout)
+        drawGlassOver(node, path, e, tree, env, alpha, null, rrect, layout, plane)
         return
     }
     // Largest shift through the rim: a lens as strong as the rim is deep (folds are eased off in the mask)
@@ -880,8 +880,11 @@ internal fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.mod
             translate(-node.x, -node.y) { drawPath(path, Color.Black) }
         }
     } ?: return
-    drawGlassOver(node, path, e, tree, env, alpha, sized, null, layout)
+    drawGlassOver(node, path, e, tree, env, alpha, sized, null, layout, plane)
 }
+
+/** Where the glass of a layer turned in 3D lies: the [shape] it covers on screen and the way between the screen and its plane. */
+internal class GlassPlane(val shape: Path, val box: Rect, val maps: FloatArray)
 
 /**
  * A rectangle, rounded rectangle, capsule or circle as AndroidLiquidGlass draws it: half size, then the radii
@@ -906,7 +909,7 @@ private fun Node.glassRRect(): FloatArray? {
 
 private fun DrawScope.drawGlassOver(
     node: Node, path: Path?, e: app.maket.model.Effect, tree: Map<String?, List<Node>>, env: RenderEnv, alpha: Float,
-    sized: GlassMasks.Sized?, rrect: FloatArray?, layout: TextLayoutResult?,
+    sized: GlassMasks.Sized?, rrect: FloatArray?, layout: TextLayoutResult?, plane: GlassPlane? = null,
 ) {
     val minHalf = min(node.w, node.h) / 2f
     val depth = e.depth.coerceAtLeast(0f)
@@ -934,13 +937,14 @@ private fun DrawScope.drawGlassOver(
         rrect = rrect,
         chromatic = if (rrect != null) (e.dispersion / 50f).coerceIn(0f, 1f) else 0f,
         saturation = if (rrect != null) 1.5f else 1f,
+        plane = plane?.maps,
     )
     // Axis-aligned box around the (rotated) layer
     val hw = node.w / 2f
     val hh = node.h / 2f
     val ex = abs(hw * cs) + abs(hh * sn)
     val ey = abs(hw * sn) + abs(hh * cs)
-    val region = Rect(c.x - ex - 1f, c.y - ey - 1f, c.x + ex + 1f, c.y + ey + 1f)
+    val region = plane?.box?.inflate(1f) ?: Rect(c.x - ex - 1f, c.y - ey - 1f, c.x + ex + 1f, c.y + ey + 1f)
     val history = env.drawn.size
     val area = region.inflate(spec.frost * 3f + 2f)
     val behind: DrawScope.() -> Unit = {
@@ -950,12 +954,12 @@ private fun DrawScope.drawGlassOver(
     val paint: DrawScope.() -> Unit = {
         env.inBackdrop = true
         try {
-            val slot = if (env.cacheBackdrops) app.maket.platform.BackdropSlot(node.id, env.backdropKey(history, area), env.zooming) else null
+            val slot = if (env.cacheBackdrops) app.maket.platform.BackdropSlot(if (plane != null) node.id + "#plane" else node.id, env.backdropKey(history, area), env.zooming) else null
             val ok = drawGlassLayer(region, spec, env.pixelScale, slot, behind)
             if (!ok) {
                 // No shader here (older Android, software canvas): frosted backdrop and a painted rim
                 if (!drawBlurredLayer(region, spec.frost, env.pixelScale, slot, content = behind)) behind()
-                if (path != null) rot(node.rotation, c) {
+                if (path != null && plane == null) rot(node.rotation, c) {
                     val lx = spec.lightX * hw
                     val ly = spec.lightY * hh
                     val l = spec.light
@@ -980,7 +984,8 @@ private fun DrawScope.drawGlassOver(
             cv.restore()
         } else paint()
     }
-    if (layout != null) {
+    if (plane != null) clipPath(plane.shape) { faded() }
+    else if (layout != null) {
         // Text: keep the glass only where the letters are
         drawIntoCanvas { cv ->
             cv.saveLayer(region, Paint())
@@ -1367,7 +1372,7 @@ fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEn
     if (node.has3d()) {
         drawNode3d(node, tree, env, parentAlpha)
         // What looks through later layers sees the finished object
-        if (env.trackBackdrop && !env.inBackdrop) env.remember(node, inside = if (node.isContainer) descendants(node.id, tree) else emptyList())
+        if (env.trackBackdrop && !env.inBackdrop) env.remember(node, node.backdropFrost(), inside = if (node.isContainer) descendants(node.id, tree) else emptyList())
         return
     }
     val alpha = (parentAlpha * node.opacity).coerceIn(0f, 1f)

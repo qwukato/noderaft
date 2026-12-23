@@ -122,7 +122,7 @@ internal class SolidCache {
         var key = node.matrix3dValues(0f).contentHashCode()
         for (v in floatArrayOf(node.lightDir, node.gloss, node.depthShade, node.tiltX, node.tiltY, node.x, node.y, bleed)) key = key * 31 + v.hashCode()
         views[node.id]?.let { if (it.shape === shape && it.key == key) return it.view }
-        if (views.size > 64) views.clear()
+        if (views.size > 256) views.clear()
         return SolidView(node, shape, bleed).also { views[node.id] = Turned(shape, key, it) }
     }
 
@@ -132,7 +132,7 @@ internal class SolidCache {
     /** The glass bend of layer [id], kept while it stands still. */
     fun glass(id: String, shape: SolidShape, turned: Int, make: () -> app.maket.platform.GlassMask?): app.maket.platform.GlassMask? {
         bends[id]?.let { if (it.shape === shape && it.turned == turned) return it.mask }
-        if (bends.size > 32) bends.clear()
+        if (bends.size > 128) bends.clear()
         return make().also { bends[id] = Bend(shape, turned, it) }
     }
 
@@ -151,7 +151,7 @@ internal class SolidCache {
         val shape = runCatching { buildSolid(node, flat, tree, env) }.getOrNull()
         map.remove(node.id)
         map[node.id] = SolidEntry(key, kids, flat, stamp, shape)
-        while (map.size > 64) map.remove(map.keys.first())
+        while (map.size > 256) map.remove(map.keys.first())
         return shape
     }
 
@@ -589,6 +589,10 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
     val fine = if (rounded) (max(flat.w, flat.h) * 2.5f).toInt().coerceIn(320, 1024) else 320
     if ((node.depthColor == 0L || rounded) && !plain || !exact) {
         raster = rasterOf(flat, tree, env, if (exact) fine else max(fine, 480)) ?: return null
+        // Clear glass (no paint, or next to none) still has a body: its edge is taken from the layer as if it were painted
+        if (!exact && raster.px.maxOf { it ushr 24 } < 24 && kids.isEmpty()) {
+            raster = rasterOf(flat.copy(fills = listOf(app.maket.model.Fill(0xFF000000))), tree, env, max(fine, 480)) ?: return null
+        }
         // A cut-out photo: its own silhouette, not its box
         if (exact && flat.type == NodeType.IMAGE) {
             val r = raster
@@ -1492,6 +1496,35 @@ private fun SolidView.glassMask(light: Light): app.maket.platform.GlassMask? {
     return app.maket.platform.GlassMask(w, h, out, p, b.left - pad * p, b.top - pad * p)
 }
 
+/** The face of a turned layer as a pane of glass: its outline on screen and the maps between the screen and the layer. */
+private fun Node.glassPlane(view: SolidView): GlassPlane? {
+    val shape = Path()
+    for (l in view.cap) { l.forEachIndexed { k, i -> if (k == 0) shape.moveTo(view.x[i], view.y[i]) else shape.lineTo(view.x[i], view.y[i]) }; shape.close() }
+    if (shape.isEmpty) return null
+    var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
+    for (c in view.cap) for (i in c) { l = min(l, view.x[i]); r = max(r, view.x[i]); t = min(t, view.y[i]); b = max(b, view.y[i]) }
+    val m = matrix3dValues(if (view.facing) 0f else -depth)
+    // Layer (from its centre, before its own flat turn) → screen
+    val c = center()
+    val a = rotation * PI.toFloat() / 180f
+    val cs = cos(a); val sn = sin(a)
+    fun row(k: Int): FloatArray { val x = m[k]; val y = m[4 + k]; return floatArrayOf(x * cs + y * sn, -x * sn + y * cs, x * c.x + y * c.y + m[12 + k]) }
+    val f = row(0) + row(1) + row(3)
+    val inv = FloatArray(9)
+    val det = f[0] * (f[4] * f[8] - f[5] * f[7]) - f[1] * (f[3] * f[8] - f[5] * f[6]) + f[2] * (f[3] * f[7] - f[4] * f[6])
+    if (abs(det) < 1e-9f) return null
+    inv[0] = f[4] * f[8] - f[5] * f[7]; inv[1] = f[2] * f[7] - f[1] * f[8]; inv[2] = f[1] * f[5] - f[2] * f[4]
+    inv[3] = f[5] * f[6] - f[3] * f[8]; inv[4] = f[0] * f[8] - f[2] * f[6]; inv[5] = f[2] * f[3] - f[0] * f[5]
+    inv[6] = f[3] * f[7] - f[4] * f[6]; inv[7] = f[1] * f[6] - f[0] * f[7]; inv[8] = f[0] * f[4] - f[1] * f[3]
+    // (scaled so that its numbers stay in a range every graphics chip handles)
+    for (i in 0..8) inv[i] /= det
+    return GlassPlane(shape, Rect(l, t, r, b), inv + f)
+}
+
+/** The outline a 3D layer has on screen, null when nothing of it can be seen. */
+internal fun solidOutline(node: Node, tree: Map<String?, List<Node>>, env: RenderEnv): Path? =
+    env.imageCache.solids.get(node, node.flatFace(), tree, env)?.let { env.imageCache.solids.view(node, it, if (it.alpha >= 250) (0.8f / env.pixelScale).coerceIn(0.05f, 3f) else 0f).silhouette }
+
 /** A copy of [node] whose outline is [shape] (already on screen): lets glass and background blur work on a turned layer. */
 private fun Node.screenProxy(shape: Path, b: Rect): Node = copy(
     type = NodeType.PATH, x = b.left, y = b.top, w = b.width, h = b.height, rotation = 0f, tiltX = 0f, tiltY = 0f, depth = 0f, bevel = 0f,
@@ -1521,7 +1554,14 @@ internal fun DrawScope.drawNode3d(node: Node, tree: Map<String?, List<Node>>, en
         val turned = node.matrix3dValues(0f).contentHashCode() * 31 + node.lightDir.hashCode()
         val mask = env.imageCache.solids.glass(node.id, view.s, turned) { view.glassMask(Light(node, view.facing)) }
         val reach = min(min(node.w, node.h) * 0.45f, max(8f, max(node.bevel * 1.1f, node.depth * 0.55f)))
-        if (mask != null) drawSolidGlass(node, view.silhouette, view.bounds, mask, reach, glass, tree, env)
+        // A face with sharp edges is a pane: the very lens a flat layer has, lying on the face
+        val pane = if (!view.s.rounded && view.capArea > 0.3f) node.glassPlane(view) else null
+        if (node.depth > 0f && mask != null) {
+            if (pane == null) drawSolidGlass(node, view.silhouette, view.bounds, mask, reach, glass, tree, env)
+            else clipPath(pane.shape, androidx.compose.ui.graphics.ClipOp.Difference) { drawSolidGlass(node, view.silhouette, view.bounds, mask, reach, glass, tree, env) }
+        }
+        if (pane != null) drawGlass(flat, if (flat.type == NodeType.TEXT) null else flat.outlineCached(), fx, tree, env, 1f, pane)
+        else if (node.depth <= 0f && mask != null) drawSolidGlass(node, view.silhouette, view.bounds, mask, reach, glass, tree, env)
     }
     val solid: DrawScope.() -> Unit = {
         if (view != null) {
@@ -1567,7 +1607,7 @@ internal fun DrawScope.drawNode3d(node: Node, tree: Map<String?, List<Node>>, en
             if (rim != null) clipPath(rim) { face() } else face()
             c.restore()
         }
-        if (view != null && glass != null) drawGlassLight(view, light, (glass.light / 100f).coerceIn(0f, 1f) * (glass.highlight / 100f).coerceIn(0f, 2f).coerceAtMost(1.4f))
+        if (view != null && glass != null && node.depth > 0f) drawGlassLight(view, light, (glass.light / 100f).coerceIn(0f, 1f) * (glass.highlight / 100f).coerceIn(0f, 2f).coerceAtMost(1.4f))
     }
     val blur = fx.firstOrNull { it.type == EffectType.LAYER_BLUR && it.blur > 0.3f }
     val blurred: DrawScope.() -> Unit = if (blur == null) solid else ({ if (!drawBlurredLayer(area, blur.blur, env.pixelScale, content = solid)) solid() })

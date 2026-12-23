@@ -54,7 +54,49 @@ class GlassSpec(
     val highlight: Float = 1f,
     val rimWidth: Float = 1f,
     val glow: Float = 1f,
+    /**
+     * Glass on a layer turned in 3D: screen (world units) → the layer's own plane from its centre, then the way back, each a
+     * 3 × 3 homography row by row. The lens is worked out on the plane, so it leans, narrows and shines with the layer.
+     */
+    val plane: FloatArray? = null,
 )
+
+private const val PLANE_HEAD = """
+uniform float3 toA;
+uniform float3 toB;
+uniform float3 toC;
+uniform float3 backA;
+uniform float3 backB;
+uniform float3 backC;
+
+float2 onPlane(float2 w) {
+    float3 p = float3(w, 1.0);
+    return float2(dot(toA, p), dot(toB, p)) / dot(toC, p);
+}
+
+float2 onScreen(float2 c) {
+    float3 p = float3(c, 1.0);
+    return float2(dot(backA, p), dot(backB, p)) / max(dot(backC, p), 0.02);
+}
+"""
+
+private fun String.swap(what: String, with: String): String { check(contains(what)) { "glass shader: $what" }; return replace(what, with) }
+
+/** [GLASS_RRECT_SHADER] on a plane turned in space. */
+val GLASS_RRECT_PLANE_SHADER: String by lazy {
+    GLASS_RRECT_SHADER.swap("uniform shader content;\n", "uniform shader content;\n" + PLANE_HEAD)
+        .swap("float2 c = float2(dw.x * rot.x + dw.y * rot.y, -dw.x * rot.y + dw.y * rot.x);", "float2 c = onPlane(w);")
+        .swap("float2 refracted = w + toWorld(d * grad);", "float2 refracted = onScreen(c + d * grad);")
+        .swap("toWorld(d * grad * intensity)", "(onScreen(c + d * grad * intensity) - w)")
+}
+
+/** [GLASS_SHADER] on a plane turned in space. */
+val GLASS_PLANE_SHADER: String by lazy {
+    GLASS_SHADER.swap("uniform shader content;\n", "uniform shader content;\n" + PLANE_HEAD)
+        .swap("float2 l = float2(d.x * rot.x + d.y * rot.y, -d.x * rot.y + d.y * rot.x) + center;", "float2 c0 = onPlane(w);\n    float2 l = c0 + center;")
+        .swap("float2 v = float2(vl.x * rot.x - vl.y * rot.y, vl.x * rot.y + vl.y * rot.x);", "float2 v = vl;")
+        .swap("float2 disp = v * refraction;", "float2 disp = onScreen(c0 + v * refraction) - w;")
+}
 
 /**
  * Liquid Glass of a rounded rectangle, ported from Kyant0/AndroidLiquidGlass (Copyright 2025 Kyant, Apache License 2.0,
