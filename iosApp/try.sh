@@ -46,7 +46,8 @@ shot play_video "editor play ru" 45
 sleep 1; xc io "$PHONE" screenshot "$OUT/play_video_later.png"
 find ~/Library/Logs/DiagnosticReports ~/Library/Developer/CoreSimulator/Devices/"$PHONE"/data/Library/Logs/CrashReporter -name "Noderaft*" -exec cp {} $OUT/ \; 2>/dev/null
 xc shutdown "$PHONE"
-# The same on an iPad
+# The same on an iPad (booted with the words still set, it would keep them for every start)
+unset SIMCTL_CHILD_NODERAFT_START
 PAD=$(xc list devices available | grep -E "iPad" | tail -1 | grep -oE "[0-9A-F-]{36}")
 if [ -n "$PAD" ]; then
   PHONE=$PAD; xc boot "$PHONE"; within 600 xcrun simctl bootstatus "$PHONE" -b
