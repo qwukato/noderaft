@@ -32,4 +32,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidEnterBackground(_ scene: UIScene) {
         MainViewControllerKt.saveNow()
     }
+
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        MainViewControllerKt.appIsBack()
+    }
 }

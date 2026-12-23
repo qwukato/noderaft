@@ -55,6 +55,14 @@ kotlin {
             isStatic = true
             binaryOption("bundleId", "io.github.qwukato.noderaft.kit")
             if (project.hasProperty("profileLink")) freeCompilerArgs += "-Xprofile-phases"
+            // The release link is one long single-threaded optimisation (half an hour). What costs minutes and gives the
+            // running app next to nothing is left out: optimising everything a second time, hunting for calls to
+            // initialisers that turned out to be needless, and the slowest level of turning it into machine code
+            if (buildType == org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE) freeCompilerArgs += listOf(
+                "-Xdisable-phases=RemoveRedundantCallsToStaticInitializersPhase",
+                "-Xllvm-lto-passes=globaldce",
+                "-Xoverride-konan-properties=clangOptFlags.ios_arm64=-O1 -ffunction-sections",
+            )
         }
     }
 

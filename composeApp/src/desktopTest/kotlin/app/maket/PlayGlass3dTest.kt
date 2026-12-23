@@ -145,7 +145,7 @@ class PlayGlass3dTest {
         cell { x, y -> listOf(t(card("lb", x, y, Effect(EffectType.LAYER_BLUR, blur = 6f)))) }
         cell { x, y -> listOf(t(card("ti", x, y, Effect(EffectType.TINT, color = 0xFF00C853, light = 80f)))) }
         cell { x, y -> listOf(t(card("ds", x, y, Effect(EffectType.DROP_SHADOW, color = 0x66000000, y = 16f, blur = 24f, spread = 6f)))) }
-        cell { x, y -> listOf(t(Node("line", NodeType.LINE, "", null, x, y + 60f, 150f, 0f, strokes = listOf(StrokeStyle(0xFF6750A4, 10f))), 20f)) }
+        cell { x, y -> listOf(t(Node("line", NodeType.LINE, "", null, x, y + 60f, 150f, 0f, points = listOf(app.maket.model.Pt(0f, 0f), app.maket.model.Pt(150f, 0f)), strokes = listOf(StrokeStyle(0xFF6750A4, 10f))), 20f)) }
         cell { x, y -> listOf(t(Node("open", NodeType.PATH, "", null, x, y, 150f, 120f, points = listOf(app.maket.model.Pt(0f, 100f), app.maket.model.Pt(70f, 0f), app.maket.model.Pt(150f, 120f)), strokes = listOf(StrokeStyle(0xFFE8437A, 8f))), 20f)) }
         cell { x, y -> listOf(t(card("out", x, y).copy(strokes = listOf(StrokeStyle(0xFF1D1B20, 8f, align = 2))), 24f)) }
         cell { x, y -> listOf(t(card("flip", x, y).copy(cornerRadii = listOf(0f, 60f, 0f, 60f), rotation = 25f, flipX = true), 24f)) }

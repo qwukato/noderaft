@@ -726,7 +726,14 @@ private fun SliderRow(
 }
 
 @Composable
-private fun <T> ChipRow(options: List<Pair<T, String>>, selected: T?, onPick: (T) -> Unit) {
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+private fun <T> ChipRow(options: List<Pair<T, String>>, selected: T?, wrap: Boolean = false, onPick: (T) -> Unit) {
+    if (wrap) {
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (v, label) -> app.maket.ui.components.TonalChip(selected = v == selected, onClick = { Haptics.play(Haptic.TICK); onPick(v) }, label = { Text(label) }) }
+        }
+        return
+    }
     LazyRow(contentPadding = PaddingValues(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(options) { (v, label) ->
             app.maket.ui.components.TonalChip(
@@ -1920,15 +1927,15 @@ private fun VideoBody(state: EditorState, n: Node) {
         app.maket.model.VideoStart.TAP to if (isDesktopPlatform) tr("On click", "По клику") else tr("On tap", "По нажатию"),
         app.maket.model.VideoStart.HOVER to tr("Under the mouse", "При наведении"),
         app.maket.model.VideoStart.ACTION to tr("By an interaction", "По действию"),
-    ), v.start) { s -> state.setVideo { it.copy(start = s) } }
-    if (v.start == app.maket.model.VideoStart.DELAY) CompactSlider(tr("Delay", "Задержка"), v.delay.toFloat(), 0f..10000f, tr(" ms", " мс"), default = 500f, fieldMax = 60000f) { d -> state.setVideo("video-delay") { it.copy(delay = d.roundToInt()) } }
+    ), v.start, wrap = true) { s -> state.setVideo { it.copy(start = s) } }
+    if (v.start == app.maket.model.VideoStart.DELAY) CompactSlider(tr("Delay", "Задержка"), v.delay.toFloat(), 0f..10000f, tr(" ms", " мс"), default = 500f, fieldMax = 60000f, fieldWidth = 104.dp) { d -> state.setVideo("video-delay") { it.copy(delay = d.roundToInt()) } }
     if (v.start == app.maket.model.VideoStart.ACTION) Hint(tr("Give any layer an interaction “Play video” in the Prototype tab.", "Дайте любому слою действие «Видео: включить» на вкладке «Прототип»."))
     GroupLabel(tr("At the end", "Когда закончится"))
     ChipRow(listOf(
         app.maket.model.VideoEnd.LOOP to tr("Again from the start", "По кругу"),
         app.maket.model.VideoEnd.STOP to tr("Stay on the last frame", "Замереть на последнем кадре"),
         app.maket.model.VideoEnd.REWIND to tr("Back to the first frame", "Вернуться к первому кадру"),
-    ), v.end) { e -> state.setVideo { it.copy(end = e) } }
+    ), v.end, wrap = true) { e -> state.setVideo { it.copy(end = e) } }
     if (v.sound) {
         SwitchRow(tr("Sound", "Звук"), !v.muted) { on -> state.setVideo { it.copy(muted = !on) } }
         if (!v.muted) CompactSlider(tr("Volume", "Громкость"), v.volume * 100f, 0f..100f, "%", default = 100f) { x -> state.setVideo("video-volume") { it.copy(volume = x / 100f) } }
@@ -1951,7 +1958,7 @@ private fun VideoBody(state: EditorState, n: Node) {
 @Composable
 private fun CompactSlider(
     label: String, value: Float, range: ClosedFloatingPointRange<Float>, suffix: String = "", default: Float = 0f, fieldMax: Float = range.endInclusive,
-    stops: List<Float> = emptyList(), onChange: (Float) -> Unit,
+    stops: List<Float> = emptyList(), fieldWidth: androidx.compose.ui.unit.Dp = 68.dp, onChange: (Float) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val changed = kotlin.math.abs(value - default) > 0.01f
@@ -1970,7 +1977,7 @@ private fun CompactSlider(
             if (nv != value) { if (stop != null) Haptics.play(Haptic.TICK); onChange(nv) }
         }, valueRange = range, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
-        NumberField("", value, onChange, Modifier.width(68.dp), min = range.start, max = fieldMax, suffix = suffix)
+        NumberField("", value, onChange, Modifier.width(fieldWidth), min = range.start, max = fieldMax, suffix = suffix)
     }
 }
 

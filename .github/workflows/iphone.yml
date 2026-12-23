@@ -1,15 +1,15 @@
 name: iPhone (preview)
 
 # Builds the app for iPhone and iPad, runs it on simulators (pictures go to the branch ios-shots) and makes an unsigned .ipa.
-# It takes half an hour and a rare Mac, so it is started by hand (Actions → iPhone → Run workflow), not by every push.
+# It takes a while and a rare Mac, so it is started by hand (Actions → iPhone → Run workflow), not by every push.
 on:
   workflow_dispatch:
     inputs:
       what:
         description: What to do
         type: choice
-        options: [ all, ipa, tests ]
-        default: all
+        options: [ ipa, all, tests ]
+        default: ipa
 
 permissions:
   contents: write

@@ -135,6 +135,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The Java inside the package: JetBrains Runtime opens Wayland's own windows, sharp on scaled screens
+      - uses: actions/setup-java@v4
+        id: jbr
+        with:
+          distribution: jetbrains
+          java-version: 21
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -143,6 +152,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build app image
+        env:
+          NODERAFT_JDK: ${{ steps.jbr.outputs.path }}
         run: |
           chmod +x gradlew
           ./gradlew :composeApp:createDistributable "-PappVersion=${{ needs.android.outputs.version }}" --no-daemon

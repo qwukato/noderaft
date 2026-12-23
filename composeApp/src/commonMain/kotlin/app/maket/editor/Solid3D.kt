@@ -584,6 +584,8 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
     // A plain colour needs no pixels at all
     val plain = shapeLike && !strokes && kids.isEmpty() && flat.type != NodeType.IMAGE && flat.effects.isEmpty() && fills.all { it.type == FillType.SOLID }
     var raster: Raster? = null
+    // The paint of a layer whose body had to be traced from something more solid
+    var bare: Raster? = null
     var exact = shapeLike && !outside
     // The rounding shows the layer's picture, so it has to be sharp; plain sides only need its edge
     val fine = if (rounded) (max(flat.w, flat.h) * 2.5f).toInt().coerceIn(320, 1024) else 320
@@ -591,6 +593,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         raster = rasterOf(flat, tree, env, if (exact) fine else max(fine, 480)) ?: return null
         // Clear glass (no paint, or next to none) still has a body: its edge is taken from the layer as if it were painted
         if (!exact && raster.px.maxOf { it ushr 24 } < 24 && kids.isEmpty()) {
+            bare = raster
             raster = rasterOf(flat.copy(fills = listOf(app.maket.model.Fill(0xFF000000))), tree, env, max(fine, 480)) ?: return null
         }
         // A cut-out photo: its own silhouette, not its box
@@ -962,7 +965,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         }
     }
     val own = node.depthColor
-    val r0 = raster
+    val r0 = bare ?: raster
     var plainColor: Int
     var alpha: Int
     var picture: ImageBitmap? = null
@@ -1582,7 +1585,9 @@ internal fun DrawScope.drawNode3d(node: Node, tree: Map<String?, List<Node>>, en
         // Edge-on: there is no face to see
         if (view == null || view.capArea > 0.3f) drawIntoCanvas { c ->
             c.save()
-            c.concat(Matrix(node.matrix3dValues(if (view == null || view.facing) 0f else -view.s.depth)))
+            // Flattened: what comes out lies on the plane it is drawn on. Kept, its depth would go through the
+            // perspective of a turned frame around it once more, and the face would part from its sides
+            c.concat(Matrix(node.matrix3dValues(if (view == null || view.facing) 0f else -view.s.depth).also { it[2] = 0f; it[6] = 0f; it[10] = 1f; it[14] = 0f }))
             val inner = env.forFace()
             val rim = view?.rim
             val face: DrawScope.() -> Unit = face@{
