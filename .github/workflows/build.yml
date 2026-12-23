@@ -58,7 +58,7 @@ jobs:
         timeout-minutes: 30
         run: |
           chmod +x gradlew
-          ./gradlew :composeApp:desktopTest --tests "app.maket.Play*" --no-daemon
+          ./gradlew :composeApp:desktopTest --tests "app.maket.Play*" -Ptalk --no-daemon
       - name: Publish pictures
         if: always()
         run: |

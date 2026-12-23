@@ -8,7 +8,7 @@ on:
       what:
         description: What to do
         type: choice
-        options: [ ipa, all, tests ]
+        options: [ ipa, all, tests, speed ]
         default: ipa
 
 permissions:
@@ -21,7 +21,7 @@ concurrency:
 jobs:
   simulator:
     name: Simulator (${{ matrix.os }})
-    if: inputs.what != 'ipa'
+    if: inputs.what == 'all' || inputs.what == 'tests'
     strategy:
       # GitHub has few Macs and sometimes gives none within its 15 minutes: both kinds are asked, one is enough
       fail-fast: false
@@ -100,7 +100,7 @@ jobs:
 
   ipa:
     name: .ipa (${{ matrix.os }})
-    if: inputs.what != 'tests'
+    if: inputs.what == 'ipa' || inputs.what == 'all'
     strategy:
       # GitHub has few Macs and sometimes gives none within its 15 minutes: both kinds are asked, one is enough
       fail-fast: false
@@ -156,3 +156,58 @@ jobs:
         with:
           name: noderaft-iphone-${{ matrix.os }}
           path: out/noderaft.ipa
+
+  # What a frame costs on the phone, in a release build (see PlayBenchTest)
+  speed:
+    name: Speed (${{ matrix.os }})
+    if: inputs.what == 'speed'
+    strategy:
+      # GitHub has few Macs and sometimes gives none within its 15 minutes: both kinds are asked, one is enough
+      fail-fast: false
+      matrix: { os: [ macos-latest, macos-15 ] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Memory for the linker
+        run: |
+          # The Kotlin/Native compiler gets a process and most of the memory for itself: inside Gradle on a 7 GB Mac
+          # it spent its time swapping
+          GB=$(( $(sysctl -n hw.memsize) / 1073741824 )); echo "$GB GB, $(sysctl -n hw.ncpu) cores"
+          [ $GB -gt 10 ] && HEAP=9g || HEAP=4500m
+          mkdir -p ~/.gradle
+          cat >> ~/.gradle/gradle.properties <<EOF
+          org.gradle.jvmargs=-Xmx1500m -Dfile.encoding=UTF-8
+          kotlin.native.disableCompilerDaemon=true
+          kotlin.native.jvmArgs=-Xmx$HEAP
+          EOF
+          sed -i '' 's/^ *//' ~/.gradle/gradle.properties; cat ~/.gradle/gradle.properties
+          sudo mdutil -a -i off >/dev/null 2>&1 || true
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ matrix.os }}-${{ hashFiles('build.gradle.kts', 'composeApp/build.gradle.kts') }}
+
+      - name: Xcode
+        run: |
+          ls -d /Applications/Xcode_*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1 | grep . || ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Measure
+        timeout-minutes: 90
+        run: |
+          chmod +x gradlew
+          PHONE=$(xcrun simctl list devices available | grep -E "iPhone 1[5-9]" | tail -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$PHONE" || true
+          perl -e 'alarm shift; exec @ARGV' 600 xcrun simctl bootstatus "$PHONE" -b
+          ./gradlew :composeApp:iosSimulatorArm64Test -PfastTests=1 -PbootedPhone="$PHONE" --tests "app.maket.PlayBenchTest" --info --no-daemon | grep -E "bench|PASSED|FAILED|error|BUILD|e: "

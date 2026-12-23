@@ -219,8 +219,10 @@ fun EditorScreen(
     initialPrototype: Boolean = false,
     initialProtoOpen: Pair<String, Int>? = null,
     initialProtoPick: String? = null,
+    /** For the tests: the state this screen works with. */
+    onState: (EditorState) -> Unit = {},
 ) {
-    val state = remember(initial.id) { EditorState(initial).apply { selection = initialSelection; prototypeMode = initialPrototype; protoOpen = initialProtoOpen; protoPick = initialProtoPick; dockOpen = initialDockOpen } }
+    val state = remember(initial.id) { EditorState(initial).apply { selection = initialSelection; prototypeMode = initialPrototype; protoOpen = initialProtoOpen; protoPick = initialProtoPick; dockOpen = initialDockOpen; onState(this) } }
     // The file's Material colours (its colors.xml) for the library while it's open; back to the app's on leaving
     androidx.compose.runtime.LaunchedEffect(state.document.colorScheme, state.document.colorSeed, state.document.roleValues) { state.useFileColors() }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { DesignColors.useDocument("", 0xFF6750A4) } }

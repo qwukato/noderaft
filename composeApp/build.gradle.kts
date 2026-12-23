@@ -50,6 +50,11 @@ kotlin {
     }
     // iPhone and iPad: a static framework that iosApp/ (a few lines of Swift) puts into an app
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+        // -PfastTests: the tests on the simulator are built like a release, so that what they measure means something
+        if (target.name == "iosSimulatorArm64" && project.hasProperty("fastTests")) {
+            target.binaries.test("fast", listOf(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE)) { binaryOption("gc", (project.findProperty("fastGc") as String?) ?: "cms") }
+            (target as org.jetbrains.kotlin.gradle.targets.native.KotlinNativeTargetWithSimulatorTests).testRuns.getByName("test").setExecutionSourceFrom(target.binaries.getTest("fast", org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE))
+        }
         target.binaries.framework {
             baseName = "ComposeApp"
             isStatic = true
@@ -95,7 +100,7 @@ kotlin {
             implementation("org.jetbrains.compose.ui:ui-backhandler:1.8.2")
         }
         // What the tests on phones have in common: a small video, a screen of glass and 3D
-        iosTest.configure { kotlin.srcDir("src/deviceTest/kotlin") }
+        iosTest.configure { kotlin.srcDir("src/deviceTest/kotlin"); kotlin.srcDir("src/skikoTest/kotlin") }
         iosTest.dependencies { implementation(kotlin("test")) }
         val androidInstrumentedTest by getting {
             kotlin.srcDir("src/deviceTest/kotlin")
@@ -141,6 +146,7 @@ kotlin {
         }
         val desktopTest by getting {
             kotlin.srcDir("src/deviceTest/kotlin")
+            kotlin.srcDir("src/skikoTest/kotlin")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(compose.desktop.uiTestJUnit4)
@@ -234,14 +240,14 @@ compose.desktop {
 }
 
 tasks.withType<Test>().configureEach {
-    testLogging { events("started", "passed", "failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    testLogging { events("started", "passed", "failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; if (project.hasProperty("talk")) showStandardStreams = true }
     timeout.set(Duration.ofMinutes(15))
     // The address of a phone with Noderaft open on "Phone and computer" (see LanPhoneTest)
     (findProperty("phone") as String?)?.let { (this as Test).systemProperty("phone", it) }
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
-    testLogging { showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    testLogging { showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; if (project.hasProperty("talk")) showStandardStreams = true }
 }
 
 // Started alone, outside a booted iPhone, the tests have nobody to check certificates and every https request fails:
