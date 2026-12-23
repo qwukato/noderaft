@@ -13,7 +13,7 @@ A short list of what changed in each version. The newest version is at the top.
 - **Photos:** chroma key, adjustments, an eyedropper with a loupe
 - **Star gradients**, gradient handles on the canvas, corner smoothing
 - **A bottom bar you set up yourself**, new menus
-- **1500+ basic icons**, import several files at once, more exact auto layout
+- **1400+ basic icons**, import several files at once, more exact auto layout
 - **Computer:** mouse gestures like Figma, compact right-click menu
 - Much faster, lots of fixes
 
