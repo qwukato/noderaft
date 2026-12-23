@@ -1363,7 +1363,7 @@ private fun DrawScope.drawSides(v: SolidView, light: Light) {
                 if (twice) {
                     translate(v.bleed * 0.8f, v.bleed * 0.8f) { paint(it) }
                     // (the skin that lies over everything else, the other way too: a gap may run along the first shift)
-                    if (i == near.lastIndex) translate(-v.bleed * 0.8f, v.bleed * 0.8f) { paint(it) }
+                    if (i == near.lastIndex) translate(-v.bleed * 0.8f, v.bleed * 0.8f) { paint(it, topOnly = true) }
                 }
                 // (what is turned away has been laid under already; painted again it would show in the same gaps)
                 paint(it, topOnly = twice)
