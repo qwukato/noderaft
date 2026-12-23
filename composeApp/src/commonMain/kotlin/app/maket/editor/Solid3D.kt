@@ -1145,7 +1145,8 @@ internal class SolidView(val node: Node, val s: SolidShape, val bleed: Float = 0
             // (of a rounded face everything is painted, first of all what is turned away: nearer pieces cover it, and nothing shows through)
             if (seen[q] != front && !(front && part == (if (facing) 0 else 1)) || dome != null && dome != (part == 0)) continue
             val low = s.spare[q] || seen[q] != front
-            val rank = when (part) { 0 -> slabs; 1 -> 0; else -> slabs + 1 - part }.let { if (faceLast) it else slabs - it } * 2 + (if (low) 0 else 1)
+            // What is turned away goes under all the rest, the straight sides too: edge-on it would show through as a slit
+            val rank = if (seen[q] != front) 0 else 1 + when (part) { 0 -> slabs; 1 -> 0; else -> slabs + 1 - part }.let { if (faceLast) it else slabs - it } * 2 + (if (low) 0 else 1)
             var near = 0f
             if (!s.convex) for (c in 0..3) { val i = place(q, c); near += if (part < 2) z[i] - up * s.z[i] else z[i] }
             keys[k++] = (rank.toLong() shl 48) or (((near * 32f).toLong().coerceIn(-8_000_000L, 8_000_000L) + 8_388_608L) shl 24) or q.toLong()
