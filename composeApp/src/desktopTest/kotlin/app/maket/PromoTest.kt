@@ -236,7 +236,7 @@ class PromoTest {
 
     private fun world(name: String, frames: Int, w: Float = 540f, h: Float = 720f, d: Float = 2f, clear: Boolean = false, nodes: (Float, (List<Node>) -> List<Node>, MutableMap<String, Float>) -> List<Node>) {
         var clock by mutableFloatStateOf(0f)
-        film(name, w, h, d, clear, { f -> f.skip(3); for (i in 0 until frames) { clock = i / 60f; f.shoot() } }) {
+        film(name, w, h, d, clear, { f -> f.skip(3); for (i in 0 until frames) { clock = i / 60f; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); f.shoot() } }) {
             val m = rememberTextMeasurer(cacheSize = 512)
             val cache = remember { ImageCache() }
             Canvas(Modifier.fillMaxSize()) {
