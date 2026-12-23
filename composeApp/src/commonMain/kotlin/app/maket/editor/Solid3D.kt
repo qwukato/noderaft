@@ -1187,6 +1187,8 @@ private class Light(node: Node, facing: Boolean) {
     private val faceK: Float
     /** The highlight the flat face itself catches. */
     val faceShine: Float
+    /** How much darker or lighter than its own colours the face looks: 1 until it stands nearly edge-on. */
+    val faceLevel: Float
 
     init {
         val a = node.lightDir * PI.toFloat() / 180f
@@ -1197,7 +1199,12 @@ private class Light(node: Node, facing: Boolean) {
         val h = sqrt(lx * lx + ly * ly + (lz + 1f) * (lz + 1f))
         hx = lx / h; hy = ly / h; hz = (lz + 1f) / h
         val f = if (facing) 1f else -1f
-        faceK = k(dot(0f, 0f, f))
+        // Everything is lit against the face that is seen. As the solid turns past its edge the back takes the face's
+        // place, in quite another light: near the edge both count alike, so nothing jumps
+        val own = k(dot(0f, 0f, f))
+        val c = min(1f, abs(cx * cy) / 0.4f)
+        faceK = own + ((own + k(dot(0f, 0f, -f))) / 2f - own) * (1f - c * c * (3f - 2f * c))
+        faceLevel = own / faceK
         faceShine = shine(0f, 0f, f)
     }
 
@@ -1278,10 +1285,11 @@ private fun DrawScope.drawSides(v: SolidView, light: Light) {
     val opaque = s.alpha >= 250
     val sideArgb = if (s.sideColor != 0) s.sideColor else s.plain
     // The face's rounding and the rest are separate meshes (one may have a picture, the other a colour)
-    fun build(front: Boolean, dome: Boolean): Mesh = v.painted.getOrPut("$front$dome") {
+    fun build(front: Boolean, dome: Boolean, away: Boolean? = null): Mesh = v.painted.getOrPut("$front$dome$away") {
         val m = Mesh()
         val pictured = s.picture != null && (dome || s.sideColor == 0)
         for (q in v.order(front, v.facing, dome)) {
+            if (away != null && away != (v.seen[q] != front)) continue
             for (k in 0..3) {
                 val c = s.quad[q * 4 + k]
                 val at = s.at[c]
@@ -1325,7 +1333,8 @@ private fun DrawScope.drawSides(v: SolidView, light: Light) {
         }
     }
     val order = if (v.facing) booleanArrayOf(false, true) else booleanArrayOf(true, false)
-    val near = order.map { build(true, it) }
+    // The far half of the face's rounding goes under the sides, not over them: edge-on it would show through as a slit
+    val near = if (v.facing) listOf(build(true, true, away = true), build(true, false), build(true, true, away = false)) else order.map { build(true, it) }
     // A see-through material shows its far walls too
     val far = if (opaque && !s.soft) emptyList() else order.reversed().map { build(false, it) }
     val under: Color? = if (s.soft) null else near.lastOrNull { !it.empty }?.let { m ->
@@ -1538,6 +1547,10 @@ internal fun DrawScope.drawNode3d(node: Node, tree: Map<String?, List<Node>>, en
             val face: DrawScope.() -> Unit = face@{
                 drawNode(flat, tree, inner, scaled = true)
                 val shine = light.faceShine
+                // Nearly edge-on the face goes along with the light on the sides
+                val lv = light.faceLevel
+                if (view != null && view.s.quads > 0 && abs(lv - 1f) > 0.004f)
+                    drawPath(rim ?: view.flatOutline, if (lv < 1f) Color.Black.copy(alpha = 1f - lv) else Color.White.copy(alpha = min(0.6f, (lv - 1f) * 0.75f)))
                 if (view != null && light.gloss > 0f) {
                     // Gloss: the light the face catches (as its rounded edges do), and on a sharp-edged one a soft sheen
                     if (rim != null) { drawPath(rim, Color.White.copy(alpha = (shine * 0.85f).coerceIn(0f, 1f))); return@face }
