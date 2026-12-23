@@ -248,5 +248,47 @@ class PlayMouseTest {
             st.zoomKeyDown = false
         }
     }
-}
 
+    /** The view moves what has been painted instead of painting it again: the picture must be the same as one painted afresh. */
+    @Test
+    fun movedViewIsTheSamePicture() {
+        for (glass in listOf(false, true)) {
+            val d = Document("d", "Many", listOf(Page("p", "P", nodes = buildList {
+                for (k in 0..3) {
+                    add(Node("f$k", NodeType.FRAME, "Screen $k", x = k * 420f, w = 390f, h = 600f, clip = true, fills = listOf(Fill(0xFFF3EDF7))))
+                    for (i in 0..5) {
+                        add(Node("r$k$i", NodeType.RECT, "Card", parentId = "f$k", x = k * 420f + 20f, y = 20f + i * 95f, w = 350f, h = 80f, cornerRadius = 24f, fills = listOf(Fill(0xFF6750A4 + i * 0x101800))))
+                        add(Node("t$k$i", NodeType.TEXT, "T", parentId = "f$k", x = k * 420f + 44f, y = 44f + i * 95f, w = 200f, h = 30f, text = "Строка $i", fontSize = 22f, fills = listOf(Fill(0xFFFFFFFF))))
+                    }
+                }
+                if (glass) add(Node("g", NodeType.RECT, "Glass", x = 300f, y = 150f, w = 260f, h = 200f, cornerRadius = 60f, fills = listOf(Fill(0x14FFFFFF)), effects = listOf(Effect(EffectType.GLASS, blur = 3f))))
+            })))
+            fun pixels(act: Hand.(EditorState) -> Unit): IntArray {
+                lateinit var st: EditorState
+                var out = IntArray(0)
+                with(900, 700, content = { st = remember { EditorState(d) }; EditorCanvas(st, Modifier.fillMaxSize(), onCanvasFocus = {}, contextMenu = {}) }) {
+                    act(st)
+                    val img = scene.render(t * 1_000_000L)
+                    val b = org.jetbrains.skia.Bitmap().apply { allocPixels(org.jetbrains.skia.ImageInfo.makeN32Premul(900, 700)) }
+                    img.readPixels(b, 0, 0)
+                    val bytes = b.readPixels()!!
+                    out = IntArray(900 * 700) { i -> (bytes[i * 4].toInt() and 255) or ((bytes[i * 4 + 1].toInt() and 255) shl 8) or ((bytes[i * 4 + 2].toInt() and 255) shl 16) }
+                }
+                return out
+            }
+            var scale = 0f; var offset = Offset.Zero
+            val moved = pixels { st ->
+                repeat(12) { st.panBy(Offset(-17f, 9f)); frames(1) }
+                repeat(6) { st.zoomBy(1.06f, Offset(450f, 350f)); frames(1) }
+                Thread.sleep(300); frames(30)
+                repeat(5) { st.panBy(Offset(-11f, -6f)); frames(1) }
+                scale = st.scale; offset = st.offset
+            }
+            val fresh = pixels { st -> st.scale = scale; st.offset = offset; frames(4); Thread.sleep(300); frames(30) }
+            fun far(a: Int, b: Int) = maxOf(kotlin.math.abs((a and 255) - (b and 255)), kotlin.math.abs((a shr 8 and 255) - (b shr 8 and 255)), kotlin.math.abs((a shr 16 and 255) - (b shr 16 and 255)))
+            val off = moved.indices.count { far(moved[it], fresh[it]) > 24 }
+            println("moved view, glass $glass: $off pixels of ${moved.size} differ")
+            assertTrue(off < moved.size / 500, "$off pixels differ (glass $glass)")
+        }
+    }
+}

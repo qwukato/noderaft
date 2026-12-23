@@ -2931,7 +2931,7 @@ class EditorState(initial: Document) {
     /** Asks for a video file; with a layer's id, the video goes into that layer (set by the screen). */
     var pickVideo: ((String?) -> Unit)? = null
     /** Plays videos right on the canvas while they are looked at in the panel. */
-    var videos: VideoStage? = null
+    var videos by mutableStateOf<VideoStage?>(null)
 
     /** Plays or pauses the video of layer [id] on the canvas. */
     fun previewVideo(id: String) {

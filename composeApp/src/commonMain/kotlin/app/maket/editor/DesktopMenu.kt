@@ -220,8 +220,8 @@ private fun LayerMenu(state: EditorState, sel: List<Node>, at: Offset?, act: (()
             Item(tr("To back", "На задний план"), "Ctrl+Shift+[", onClick = act { state.reorder(ZOrder.BACK) })
         }
         Side(tr("Transform", "Изменить"), "change") {
-            Item(tr("Flip horizontally", "Отразить вбок"), "Shift+H", onClick = act { state.flip(true) })
-            Item(tr("Flip vertically", "Отразить вверх ногами"), "Shift+V", onClick = act { state.flip(false) })
+            Item(tr("Flip horizontally", "Отразить по ширине"), "Shift+H", onClick = act { state.flip(true) })
+            Item(tr("Flip vertically", "Отразить по высоте"), "Shift+V", onClick = act { state.flip(false) })
             Item(tr("Swap fill and stroke", "Заливка ⇄ обводка"), "Shift+X", onClick = act { state.swapFillAndStroke() })
             if (sel.any { n -> n.strokes.any { it.visible && it.width > 0f } }) Item(tr("Outline stroke", "Обводку в контур"), "Ctrl+Shift+O", onClick = act { state.outlineStroke() })
             if (texts) Item(tr("Text to vector", "Текст в вектор"), onClick = act { state.textToVector() })
@@ -359,7 +359,7 @@ private fun Side(label: String, key: String, content: @Composable ColumnScope.()
                 ) {
                     // (rows in here have no say in which list is open)
                     androidx.compose.runtime.CompositionLocalProvider(LocalFly provides null) {
-                        Column(Modifier.width(232.dp).verticalScroll(rememberScrollState()).padding(vertical = 4.dp), content = content)
+                        Column(Modifier.width(248.dp).verticalScroll(rememberScrollState()).padding(vertical = 4.dp), content = content)
                     }
                 }
             }

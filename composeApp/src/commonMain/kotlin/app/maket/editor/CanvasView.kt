@@ -214,34 +214,12 @@ fun EditorCanvas(
                 }
             }
     ) {
-        // Zooming: frosted backdrops keep the size they were made at until it stops (see BackdropSlot.loose)
-        val zooming = remember { mutableStateOf(false) }
-        LaunchedEffect(state) {
-            androidx.compose.runtime.snapshotFlow { state.scale }.drop(1).collectLatest {
-                zooming.value = true
-                kotlinx.coroutines.delay(140)
-                zooming.value = false
-            }
-        }
-        // The document on its own layer: selection, hover and guides (drawn above) change without repainting it
+        // The document on its own layers: selection, hover and guides (drawn above) change without repainting it
         Canvas(Modifier.fillMaxSize().graphicsLayer()) {
             drawRect(bg)
             if (state.scale >= 8f) drawPixelGrid(state, if (bg.luminanceApprox() < 0.5f) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f))
-            // The visible world rectangle: layers outside it are skipped (the biggest win with many objects)
-            val s = state.scale
-            val view = Rect(-state.offset.x / s, -state.offset.y / s, (size.width - state.offset.x) / s, (size.height - state.offset.y) / s)
-            val env = RenderEnv(
-                measurer, state.document.images, state.imageCache, hiddenTextId = state.editingTextId, background = bg, pixelScale = state.scale,
-                view = view, trackBackdrop = state.hasBackdropBlur, rawPhotos = state.eyedropperRaw, zooming = zooming.value, videos = state.videos,
-            )
-            val tree = state.tree
-            withTransform({
-                translate(state.offset.x, state.offset.y)
-                scale(state.scale, state.scale, Offset.Zero)
-            }) {
-                drawNodes(tree[null].orEmpty(), tree, env)
-            }
         }
+        DocumentLayers(state, measurer, bg)
         Canvas(
             Modifier
                 .fillMaxSize()
@@ -265,6 +243,111 @@ fun EditorCanvas(
         app.maket.ui.components.lingering(state.contextMenuAt)?.let { contextMenu(it) }
         // A connection's menu (long press or right click on it)
         app.maket.ui.components.lingering(state.protoMenu)?.let { (key, pos) -> ConnectionMenu(state, key, pos) }
+    }
+}
+
+/** Where the document was last painted from: moving and zooming the view only moves what is painted, see [DocumentLayers]. */
+private class PaintedFrom(val scale: Float, val offset: Offset, val view: Rect, var tick: Int, val size: Size)
+
+/** Some neighbouring screens (or loose layers) of the page, with everything in them: painted together, kept while none of it changes. */
+@androidx.compose.runtime.Immutable
+private class Sheaf(val roots: List<Node>, val all: List<Node>, val tree: Map<String?, List<Node>>) {
+    fun same(o: Sheaf): Boolean {
+        if (all.size != o.all.size || roots.size != o.roots.size) return false
+        for (i in all.indices) if (all[i] !== o.all[i]) return false
+        return true
+    }
+}
+
+@androidx.compose.runtime.Immutable
+private class Pictures(val map: Map<String, String>)
+
+private const val MANY = 1200
+
+/**
+ * The page. Its layers are painted once and kept as the system's own drawing lists: moving the view or pinching only
+ * moves and scales those, which costs next to nothing however much is on the page (and stays sharp, they aren't pixels).
+ * They are painted anew when the view leaves what was painted, and when a zoom comes to rest. A change repaints only the
+ * screens it is in — unless something on the page is glass, which has to know all that lies below it.
+ */
+@Composable
+private fun DocumentLayers(state: EditorState, measurer: androidx.compose.ui.text.TextMeasurer, bg: Color) {
+    // Counts the times a zoom has come to rest
+    val rest = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(state) {
+        androidx.compose.runtime.snapshotFlow { state.scale }.drop(1).collectLatest { kotlinx.coroutines.delay(140); rest.intValue++ }
+    }
+    val tree = state.tree
+    val glass = state.hasBackdropBlur
+    val held = remember { arrayOf(emptyList<Sheaf>()) }
+    val sheaves = remember(tree, glass) {
+        val roots = tree[null].orEmpty()
+        fun gather(some: List<Node>): Sheaf {
+            val all = ArrayList<Node>()
+            fun add(n: Node) { all += n; tree[n.id]?.forEach(::add) }
+            some.forEach(::add)
+            return Sheaf(some, all, tree)
+        }
+        // (a mask at the top level clips all that follows: nothing to take apart)
+        val made = if (glass || roots.size <= 1 || roots.any { it.isMask }) listOf(gather(roots))
+            else roots.chunked(((roots.size + 39) / 40).coerceAtLeast(1)).map(::gather)
+        val old = held[0]
+        made.mapIndexed { i, m -> old.getOrNull(i)?.takeIf { it.same(m) } ?: m }.also { held[0] = it }
+    }
+    val images = state.document.images
+    val pictures = remember { arrayOf(Pictures(images)) }.let { h -> if (h[0].map !== images) h[0] = Pictures(images); h[0] }
+    // Small pages are painted whole; from large ones, and under glass, only what is near the view
+    val whole = !glass && state.nodes.size <= MANY
+    val last = remember { arrayOfNulls<PaintedFrom>(1) }
+    val from = remember(state, whole) {
+        last[0] = null
+        androidx.compose.runtime.derivedStateOf(androidx.compose.runtime.referentialEqualityPolicy()) {
+            val s = state.scale; val o = state.offset; val size = state.canvasSize; val tick = rest.intValue
+            val was = last[0]
+            val view = Rect(-o.x / s, -o.y / s, (size.width - o.x) / s, (size.height - o.y) / s)
+            val fits = was != null && was.size == size && s / was.scale in 0.55f..1.8f && (was.tick == tick || was.scale == s) &&
+                (whole || (was.view.left <= view.left && was.view.top <= view.top && was.view.right >= view.right && was.view.bottom >= view.bottom))
+            if (fits) was!!.also { it.tick = tick } else {
+                val mx = view.width * 0.4f; val my = view.height * 0.4f
+                PaintedFrom(s, o, Rect(view.left - mx, view.top - my, view.right + mx, view.bottom + my), tick, size).also { last[0] = it }
+            }
+        }
+    }
+    val moved = Modifier.fillMaxSize().graphicsLayer {
+        val f = from.value
+        val k = state.scale / f.scale
+        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+        scaleX = k; scaleY = k
+        translationX = state.offset.x - f.offset.x * k
+        translationY = state.offset.y - f.offset.y * k
+    }
+    Box(moved) {
+        val hidden = state.editingTextId
+        sheaves.forEachIndexed { i, sheaf ->
+            androidx.compose.runtime.key(i) {
+                SheafLayer(sheaf, pictures, state.imageCache, measurer, bg, hidden?.takeIf { id -> sheaf.all.any { it.id == id } }, glass, whole, state.eyedropperRaw, state.videos, from)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheafLayer(
+    sheaf: Sheaf, pictures: Pictures, cache: ImageCache, measurer: androidx.compose.ui.text.TextMeasurer, bg: Color, hiddenText: String?,
+    glass: Boolean, whole: Boolean, rawPhotos: Boolean, videos: VideoStage?, from: androidx.compose.runtime.State<PaintedFrom>,
+) {
+    Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+        val f = from.value
+        val env = RenderEnv(
+            measurer, pictures.map, cache, hiddenTextId = hiddenText, background = bg, pixelScale = f.scale,
+            view = if (whole) null else f.view, trackBackdrop = glass, rawPhotos = rawPhotos, videos = videos,
+        )
+        withTransform({
+            translate(f.offset.x, f.offset.y)
+            scale(f.scale, f.scale, Offset.Zero)
+        }) {
+            drawNodes(sheaf.roots, sheaf.tree, env)
+        }
     }
 }
 
