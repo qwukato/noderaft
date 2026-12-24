@@ -44,11 +44,19 @@ class PlayBenchTest {
     private val w = 1179
     private val h = 2556
 
-    private inner class Run(val scene: ComposeScene) {
+    /** Everything the screen starts runs between frames on this very thread, as on a phone's main thread: never beside a frame. */
+    private class Between : kotlinx.coroutines.CoroutineDispatcher() {
+        private val queue = kotlinx.coroutines.channels.Channel<kotlinx.coroutines.Runnable>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: kotlinx.coroutines.Runnable) { queue.trySend(block) }
+        fun run() { var left = 10_000; while (left-- > 0) (queue.tryReceive().getOrNull() ?: return).run() }
+    }
+
+    private inner class Run(val scene: ComposeScene, val between: Between) {
         var t = 0L
         val rec = PictureRecorder()
         fun frame(): Double {
             val m = TimeSource.Monotonic.markNow()
+            between.run()
             val c = rec.beginRecording(Rect.makeWH(w.toFloat(), h.toFloat()))
             scene.render(c.asComposeCanvas(), t * 1_000_000L)
             rec.finishRecordingAsPicture().close()
@@ -67,9 +75,10 @@ class PlayBenchTest {
     }
 
     private fun on(content: @Composable () -> Unit, act: Run.() -> Unit) {
-        val scene = CanvasLayersComposeScene(density = Density(3f), size = IntSize(w, h), coroutineContext = kotlinx.coroutines.Dispatchers.Unconfined)
+        val between = Between()
+        val scene = CanvasLayersComposeScene(density = Density(3f), size = IntSize(w, h), coroutineContext = between)
         scene.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { Surface(Modifier.fillMaxSize()) { content() } } }
-        try { Run(scene).apply { repeat(40) { frame() } }.act() } finally { scene.close() }
+        try { Run(scene, between).apply { repeat(40) { frame() } }.act() } finally { scene.close() }
     }
 
     private fun glassy(n: Int) = Document("d", "Glass", listOf(Page("p", "P", nodes = listOf(
