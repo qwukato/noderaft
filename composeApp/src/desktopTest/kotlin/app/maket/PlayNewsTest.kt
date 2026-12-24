@@ -118,12 +118,12 @@ class PlayNewsTest {
             l.map { n -> n.copy(y = n.y - r.y + 400f, parentId = n.parentId ?: "l", libKey = if (n.id == r.id) c.id else n.libKey, libProps = if (n.id == r.id) c.defaults else n.libProps) } }
         for ((name, extra, way) in listOf(
             Triple("curve", emptyList(), List(12) { Offset(200f + minOf(it, 4) * 9f, 560f - maxOf(0, it - 3) * 30f) }),
-            Triple("edge", emptyList(), List(12) { Offset(8f, 560f - it * 25f) }),
+            Triple("edge", emptyList(), List(12) { Offset(20f, 560f - it * 25f) }),
             Triple("hotspot", listOf(spot), List(12) { Offset(200f, 480f - it * 20f) }),
-            Triple("slider", bar, List(12) { Offset(200f + it, 415f - it * 20f) }),
+            Triple("slider", bar, List(12) { Offset(200f + it, 476f - it * 20f) }),
         )) {
             val st = EditorState(Document("d", "Scroll", listOf(Page("p", "P", nodes = feed() + extra, protoEdge = "ANDROID"))))
-            with(400, 800, content = { PlayScreen(remember { st }) { } }) {
+            with(400, 1000, content = { PlayScreen(remember { st }) { } }) {
                 frames(20); val a = scene.render(t * 1_000_000L).peekPixels()!!.buffer.bytes
                 touch(PointerEventType.Press, way[0]); frames(1)
                 way.drop(1).forEach { touch(PointerEventType.Move, it); frames(1) }
