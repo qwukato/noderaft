@@ -127,7 +127,7 @@ class PhoneTest {
             a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { PlayScreen(remember { EditorState(doc) }) {} } }
         }
         Thread.sleep(6000); shot("feed_0"); draws.clear()
-        repeat(6) { swipe(500f, 1500f, 600f, 130); Thread.sleep(900) }
+        repeat(4) { swipe(500f, 1500f, 600f, 130); Thread.sleep(900) }
         shot("feed_1")
         val s = draws.toList().sorted()
         android.util.Log.i("Noderaft", "feed: ${s.size} frames, half ${s.getOrNull(s.size / 2)} ms, slow ${s.getOrNull(s.size * 95 / 100)} ms")

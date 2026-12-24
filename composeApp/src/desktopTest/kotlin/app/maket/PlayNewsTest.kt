@@ -113,7 +113,7 @@ class PlayNewsTest {
     @Test
     fun scrollsHoweverTheFingerGoes() {
         val spot = Node("spot", NodeType.RECT, "Hotspot", parentId = "s", x = 0f, y = 300f, w = 400f, h = 200f)
-        val bar = app.maket.editor.M3Library.first { it.key == "p-slider" }.build(Offset(40f, 0f)).let { l -> val r = l.first { it.parentId == null }; l.map { n -> n.copy(y = n.y - r.y + 400f, parentId = n.parentId ?: "l") } }
+        val bar = app.maket.editor.M3Library.firstNotNullOf { i -> i.build(Offset(40f, 0f)).takeIf { l -> l.any { it.libKey == "p-slider" } } }.let { l -> val r = l.first { it.parentId == null }; l.map { n -> n.copy(y = n.y - r.y + 400f, parentId = n.parentId ?: "l") } }
         for ((name, extra, way) in listOf(
             Triple("curve", emptyList(), List(12) { Offset(200f + minOf(it, 4) * 9f, 560f - maxOf(0, it - 3) * 30f) }),
             Triple("edge", emptyList(), List(12) { Offset(8f, 560f - it * 25f) }),
@@ -146,7 +146,7 @@ class PlayNewsTest {
             assertEquals(id, files.accept(doc, "file").id); assertEquals(doc, repo.load(id))
             files.accept(doc.copy(name = "New", updatedAt = 200L), "file")
             assertEquals("New", repo.load(id)!!.name); assertTrue(repo.listVersions(id).any { repo.loadVersion(id, it)!!.name == doc.name }, "ours is in the history")
-            val old = files.accept(doc, "file"); assertTrue(old.id != id && "file" in old.name); assertEquals("New", repo.load(id)!!.name); repo.deleteForever(old.id); repo.delete(old.id)
+            val old = files.accept(doc, "file"); assertTrue(old.id != id && "file" in old.name); assertEquals("New", repo.load(id)!!.name); repo.delete(old.id); repo.deleteForever(old.id)
         } finally { repo.delete(id); repo.deleteForever(id) }
         for (junk in listOf("", "hello", "{\"oops\":", "[1]", "{}")) assertEquals(null, files.read(junk.encodeToByteArray()), junk)
         val bad = Document("../x", "Bad", listOf(Page("p", "P", nodes = listOf(Node("a", NodeType.GROUP, "A", parentId = "b", w = 5f, h = 5f), Node("b", NodeType.GROUP, "B", parentId = "a", w = 5f, h = 5f), Node("a", NodeType.RECT, "A", w = Float.POSITIVE_INFINITY, h = 5f)))))
