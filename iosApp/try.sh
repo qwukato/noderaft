@@ -43,8 +43,13 @@ within 900 ./gradlew :composeApp:desktopTest --tests "app.maket.LanPhoneTest" -P
 xc io "$PHONE" screenshot "$OUT/nearby_after.png"
 # (the test left a design with a video, 3D and glass on the phone: it is the newest one now)
 shot editor_3d "editor ru" 45
-shot play_video "editor play ru" 45
-sleep 1; xc io "$PHONE" screenshot "$OUT/play_video_later.png"
+shot play_video "editor play ru" 20
+alive() { local r; r=$(xc spawn "$PHONE" launchctl list); [[ $r == *$ID* ]] && echo "$(date +%T) $1: alive" || echo "$(date +%T) $1: gone"; }
+alive "after its picture"; for i in 1 2 3 4 5 6 7 8; do sleep 5; alive "on its own $((i*5))"; done
+xc io "$PHONE" screenshot "$OUT/play_video_later.png"
+alive "after the second picture"; sleep 25
+xc spawn "$PHONE" log show --last 3m --style compact --predicate 'process == "Noderaft" OR eventMessage CONTAINS "noderaft"' 2>/dev/null | tail -150 | cut -c1-400 > $OUT/system.log
+ls -la ~/Library/Logs/DiagnosticReports | tail -5
 find ~/Library/Logs/DiagnosticReports ~/Library/Developer/CoreSimulator/Devices/"$PHONE"/data/Library/Logs/CrashReporter -name "Noderaft*" -exec cp {} $OUT/ \; 2>/dev/null
 xc shutdown "$PHONE"
 # The same on an iPad (booted with the words still set, it would keep them for every start)
