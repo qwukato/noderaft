@@ -13,17 +13,17 @@ import kotlin.math.min
  * its own. Backgrounds, rows, tracks and pills stretch with the room they hold, so a row stays round its text, a pill
  * stays a pill and a circle a circle, however far the handles are pulled.
  */
-fun List<Node>.stretchRoom(rootId: String, w: Float, h: Float): List<Node> {
+fun List<Node>.stretchRoom(rootId: String, w: Float, h: Float, how: RoomRule = RoomRule()): List<Node> {
     val root = firstOrNull { it.id == rootId } ?: return this
     val inside = descendantIds(rootId)
     // Only the component's own layers are looked at
     if (size > inside.size + 1) {
-        val now = filter { it.id == rootId || it.id in inside }.map { if (it.id == rootId) it.copy(parentId = null) else it }.stretchRoom(rootId, w, h).associateBy { it.id }
+        val now = filter { it.id == rootId || it.id in inside }.map { if (it.id == rootId) it.copy(parentId = null) else it }.stretchRoom(rootId, w, h, how).associateBy { it.id }
         return map { n -> now[n.id]?.let { if (n.id == rootId) it.copy(parentId = n.parentId) else it } ?: n }
     }
     val parts = filter { it.id in inside && it.visible }
-    val xs = if (abs(w - root.w) < 0.5f) null else Seams.of(root, parts, false, w)
-    val ys = if (abs(h - root.h) < 0.5f) null else Seams.of(root, parts, true, h)
+    val xs = if (abs(w - root.w) < 0.5f) null else Seams.of(root, parts, false, w, how)
+    val ys = if (abs(h - root.h) < 0.5f) null else Seams.of(root, parts, true, h, how)
     if (xs == null && ys == null) return this
     val out = map { n ->
         if (n.id != rootId && n.id !in inside) return@map n
@@ -34,8 +34,8 @@ fun List<Node>.stretchRoom(rootId: String, w: Float, h: Float): List<Node> {
             val a = s.map(at); val b = s.map(at + size)
             return a to max(b - a, 0f)
         }
-        val (nx, nw) = side(xs, n.x, n.w, turned || n.id != rootId && n.stiff(false, root) != null && n.type != NodeType.TEXT)
-        val (ny, nh) = side(ys, n.y, n.h, turned || n.id != rootId && n.stiff(true, root) != null)
+        val (nx, nw) = side(xs, n.x, n.w, turned || n.id != rootId && n.stiff(false, root, how) != null && n.type != NodeType.TEXT)
+        val (ny, nh) = side(ys, n.y, n.h, turned || n.id != rootId && n.stiff(true, root, how) != null)
         if (abs(nw - n.w) < 0.01f && abs(nh - n.h) < 0.01f) return@map n.copy(x = nx, y = ny)
         if (n.type == NodeType.TEXT) return@map n.copy(x = nx, y = ny, w = nw)
         val m = n.scaledInto(Rect(n.x, n.y, n.x + n.w, n.y + n.h), Rect(nx, ny, nx + nw, ny + nh))
@@ -78,8 +78,14 @@ fun List<Node>.stretchRoom(rootId: String, w: Float, h: Float): List<Node> {
     return tuned.map { if (it.id in broken && it.layout != null) it.copy(layout = null) else it }
 }
 
+/**
+ * How a component's room is shared out sideways: [wideFirst] — the widest room takes most (rows of a list, a menu); [bare] — only
+ * the frame grows; [loose] — layers other parts don't have to make way for; [squares] — square parts keep their size.
+ */
+class RoomRule(val wideFirst: Boolean = false, val bare: Boolean = false, val loose: Set<String> = emptySet(), val squares: Boolean = true)
+
 /** Where a layer may not change along one side: the part of it that must keep its size, or null if all of it may stretch. */
-private fun Node.stiff(vertical: Boolean, root: Node): ClosedFloatingPointRange<Float>? {
+private fun Node.stiff(vertical: Boolean, root: Node, how: RoomRule): ClosedFloatingPointRange<Float>? {
     val at = if (vertical) y else x
     val size = if (vertical) h else w
     val across = if (vertical) w else h
@@ -105,7 +111,10 @@ private fun Node.stiff(vertical: Boolean, root: Node): ClosedFloatingPointRange<
                 type == NodeType.PATH || type == NodeType.LINE || type == NodeType.POLYGON || type == NodeType.STAR || type == NodeType.IMAGE ->
                     if (max(w, h) / min(w, h) < 3f && size < side * 0.9f) whole else null
                 // Round and square buttons, avatars, app tiles, a dial
-                even && (size <= 66f || cornerRadius >= min(w, h) / 2f - 1f) && size < side * 0.97f -> whole
+                size / max(across, 1f) in 0.9f..1.1f && cornerRadius >= min(w, h) / 2f - 1f -> whole
+                even && how.squares && (size <= 66f && size < side * 0.97f || size <= 100f && size < side * 0.5f) -> whole
+                // Small round-ended buttons and markers inside something larger
+                h <= 44f && w > h && cornerRadius >= h / 2f - 1f && w < root.w * (if (vertical) 0.45f else 0.3f) && h < root.h * 0.6f -> whole
                 // Switches
                 w <= 72f && h <= 36f && cornerRadius >= h / 2f - 1f && w > h -> whole
                 else -> null
@@ -128,11 +137,11 @@ private class Seams(private val from: FloatArray, private val to: FloatArray) {
     }
 
     companion object {
-        fun of(root: Node, parts: List<Node>, vertical: Boolean, size: Float): Seams {
+        fun of(root: Node, parts: List<Node>, vertical: Boolean, size: Float, how: RoomRule): Seams {
             val a = if (vertical) root.y else root.x
             val old = if (vertical) root.h else root.w
             val b = a + old
-            val stiff = parts.mapNotNull { it.stiff(vertical, root) }
+            val stiff = parts.filter { vertical || it.name !in how.loose }.mapNotNull { it.stiff(vertical, root, how) }
                 .map { max(it.start, a)..min(it.endInclusive, b) }.filter { it.endInclusive > it.start }.sortedBy { it.start }
             // Room between the stiff pieces
             val room = ArrayList<ClosedFloatingPointRange<Float>>()
@@ -142,13 +151,13 @@ private class Seams(private val from: FloatArray, private val to: FloatArray) {
             val delta = size - old
             fun len(r: ClosedFloatingPointRange<Float>) = r.endInclusive - r.start
             // Nothing painted behind the parts (a check box with its words, a row of icons): they stay where they begin
-            val bare = !vertical && !root.painted() && parts.none { it.type != NodeType.TEXT && it.painted() && it.w > max(old * 0.3f, 48f) && it.w > it.h * 1.35f }
+            val bare = !vertical && how.bare || !vertical && !root.painted() && parts.none { it.type != NodeType.TEXT && it.painted() && it.w > max(old * 0.3f, 48f) && it.w > it.h * 1.35f }
             val total = room.sumOf { len(it).toDouble() }.toFloat()
             if (bare || total < 1f) return if (bare) Seams(floatArrayOf(a, b), floatArrayOf(a, b)).widened(delta, b) else Seams(floatArrayOf(a, a, b, b), floatArrayOf(a, a + delta / 2f, b + delta / 2f, b + delta)).sane(a, b, delta)
-            // Growing: wide room takes most of it, hairline gaps next to none. Shrinking: all give way alike, down to a third
+            // Everything gives way alike (a list's rows: the wide room after the words first), down to a third
             val grow = delta > 0f
             val d = if (grow) delta else max(delta, -total * 0.67f)
-            val weight = room.map { val l = len(it); if (grow) l * l else l }
+            val weight = room.map { val l = len(it); if (grow && !vertical && how.wideFirst) l * l else l }
             val sum = weight.sum()
             val from = ArrayList<Float>(); val to = ArrayList<Float>()
             from += a; to += a

@@ -54,7 +54,7 @@ val OneBigChips = oui(
         val q = frame("Tile", (i % cols) * (cw + 13f), (i / cols) * 92f, cw, 79f, f, fill = c.card, radius = 22f)
         oIcon(v["icon${i + 1}"], q, c.text, 24f, x = 13f, y = 15f, filled = true)
         val line = oCell("Line", 12f, 51f, cw - 24f, 20f, q, justify = LayoutAlign.START)
-        oText("Label", oFit(s, cw - 48f, 13f), line, oSize(s, cw - 48f, 13f), 400, c.text, width = cw - 52f)
+        oText("Label", oFit(s, cw - 53f, 13f), line, oSize(s, cw - 53f, 13f), 400, c.text, width = cw - 52f)
         oText("Count", counts.getOrNull(i).orEmpty().ifEmpty { "0" }, line, 13f, 700, c.text, width = 28f, align = TextAlignment.RIGHT)
     }
 }
@@ -238,10 +238,11 @@ val OneDock = oui("oui-dock", t("One UI app dock", "Док One UI"), iconProps(4
     val w = v.owide(398f, 240f)
     val f = frame(tr("App dock", "Док"), 0f, 0f, w, 99f, fill = c.card, radius = 28f)
     val step = (w - 34f) / 4.55f
+    val ic = min(60f, step * 0.84f)
     val looks = listOf(0xFF38D07AL to 0xFF11A858L, 0xFF6C8BFFL to 0xFF2F5BF0L, 0xFFFF5FA8L to 0xFFFF7A1AL, 0xFFFF6B6BL to 0xFFE0323AL)
     for (i in 0..3) {
-        val q = squircle("App", 17f + i * step, 19.5f, 60f, f, Fill(type = FillType.LINEAR, angle = 60f, stops = listOf(GradientStop(0f, looks[i].first), GradientStop(1f, looks[i].second))))
-        oIcon(v["icon${i + 1}"], q, c.white, 34f, filled = true)
+        val q = squircle("App", 17f + i * step, 49.5f - ic / 2f, ic, f, Fill(type = FillType.LINEAR, angle = 60f, stops = listOf(GradientStop(0f, looks[i].first), GradientStop(1f, looks[i].second))))
+        oIcon(v["icon${i + 1}"], q, c.white, ic * 0.567f, filled = true)
     }
     val a = oCell("All apps", w - 58f, 26f, 47f, 47f, f, radius = 23f)
     oIcon(O_DOTS, a, c.text, 26f)

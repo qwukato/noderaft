@@ -579,7 +579,7 @@ val IosTabBar = ios(
         val c = if (i == sel) tint else lk.label
         val tab = frame("Tab", 4f + i * iw, 4f, iw, h - 8f, bar, layout = column(gap = 1f, justify = LayoutAlign.CENTER))
         glyph(g, 0f, 0f, tab, c, 26f)
-        itext("Label", 0f, 0f, tabTitle(en), tab, 10f, if (i == sel) 600 else 500, c, width = iw - 4f, align = TextAlignment.CENTER)
+        itext("Label", 0f, 0f, tabTitle(en), tab, min(10f, (iw - 4f) / (tabTitle(en).length * 0.6f)).coerceAtLeast(7f), if (i == sel) 600 else 500, c, width = iw - 4f, align = TextAlignment.CENTER)
         // Any tab can carry a badge (older files: one "badge", on the second tab); "•" is a dot without a number
         val badges = v["badges"]?.split(',')?.map { it.trim() } ?: listOf("", v["badge"].orEmpty())
         val badge = badges.getOrNull(i).orEmpty()
@@ -765,9 +765,10 @@ val IosList = ios(
     val rows = settingsRows
     val textX = if (icons) 58f else 16f
     val accW = when (acc) { "chevron" -> 14f; "detail" -> 14f; "toggle" -> 64f; "check" -> 20f; else -> 0f }
-    val detailW = if (acc == "detail") 120f else 0f
     for (i in 0 until n) {
         val r = rows[i % rows.size]
+        // A narrow list gives the value only what it needs, so the name has room
+        val detailW = if (acc == "detail") min(120f, max(r.detail.length * 9.6f + 4f, rw - 250f)) else 0f
         val rowF = frame("Row", 0f, i * rowH, rw, rowH, sec, layout = row(gap = 12f, padH = 16f))
         if (icons) {
             val ic = cell("Icon", 0f, 0f, 30f, 30f, rowF, fill = r.color, radius = 8f)

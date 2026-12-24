@@ -166,10 +166,25 @@ fun Map<String, String>.buildProps(comp: ParamComponent): Map<String, String> =
 /** Parts of the Material kit made of several pieces side by side: the room between them stretches (see [stretchRoom]). */
 private val roomKeys = setOf(
     "p-button-group", "p-toolbar", "p-navbar", "p-fab-menu", "icon-buttons", "segmented", "radio", "badges", "tooltip", "list", "menu", "dialog", "sheet", "tabs",
-    "m3e-button-sizes", "m3e-split", "m3e-segmented-list", "m3e-carousel", "date-picker", "time-picker", "chip-filter",
+    "m3e-button-sizes", "m3e-split", "m3e-segmented-list", "m3e-carousel", "date-picker", "time-picker", "chip-filter", "ios-date-compact", "ios-pulldown", "ios-edit-menu",
 )
 
 internal fun stretchesRoom(key: String?) = key in roomKeys
+
+private fun roomRule(key: String?) = app.maket.model.RoomRule(
+    wideFirst = key == "list" || key == "menu" || key == "m3e-segmented-list" || key == "ios-date-compact", bare = key == "tooltip",
+    loose = if (key == "date-picker") setOf("Label", "Headline", "Month") else emptySet(), squares = key == null || "keyboard" !in key,
+)
+
+/** These follow their edges sideways and share out the room only up and down. */
+private val sideways = setOf("dialog", "sheet", "p-fab-menu")
+
+private fun List<Node>.roomFor(key: String?, id: String, w: Float, h: Float): List<Node> {
+    if (key !in sideways) return stretchRoom(id, w, h, roomRule(key))
+    val r = first { it.id == id }
+    val wide = if (kotlin.math.abs(r.w - w) < 0.5f) this else resizeComponent(id, androidx.compose.ui.geometry.Rect(r.x, r.y, r.x + w, r.y + r.h)).normalized()
+    return wide.stretchRoom(id, w, h, roomRule(key))
+}
 
 private val wholeKeys = setOf("p-loading", "p-switch", "ios-toggle", "ios-activity", "oui-switch", "oui-appicon", "oui-seticon")
 
@@ -195,7 +210,7 @@ internal fun List<Node>.broughtTo(rootId: String, comp: ParamComponent, props: M
         val new = androidx.compose.ui.geometry.Rect(r.x, r.y, r.x + r.w * k, r.y + r.h * k)
         return map { it.scaledContent(old, new) }
     }
-    if (comp.drawsAtSize || stretchesRoom(comp.id)) return stretchRoom(rootId, w, h)
+    if (comp.drawsAtSize || stretchesRoom(comp.id)) return roomFor(comp.id, rootId, w, h)
     // A row round its words (a button, a chip) never gets smaller than they are; a card keeps all it says
     val l = r.layout
     var nw = w
@@ -231,6 +246,6 @@ private fun List<Node>.stretchedStatic(single: Node, box: androidx.compose.ui.ge
     val ids = descendantIds(single.id) + single.id
     val pivot = single.center()
     val flat = if (single.rotation != 0f) rotateSubtree(ids, pivot, -single.rotation) else this
-    val out = flat.stretchRoom(single.id, box.width, box.height).translateSubtrees(listOf(single.id), box.left - single.x, box.top - single.y)
+    val out = flat.roomFor(single.libKey, single.id, box.width, box.height).translateSubtrees(listOf(single.id), box.left - single.x, box.top - single.y)
     return if (single.rotation != 0f) out.rotateSubtree(ids, pivot, single.rotation) else out
 }
