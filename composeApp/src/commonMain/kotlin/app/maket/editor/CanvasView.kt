@@ -128,6 +128,50 @@ fun canvasBackground(state: EditorState): Color {
 
 fun Color.luminanceApprox(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
 
+/**
+ * The view on its way to another place and size. Size changes by equal shares in equal times and the point that stays in
+ * place stays exactly there, so it looks like moving nearer or away and not like a stretch; asked for another place on
+ * the way, it goes on with the speed it has.
+ */
+private class ViewFlight {
+    private var pan = Offset.Zero
+    private var zoom = 0f
+    private var at = 0L
+
+    suspend fun fly(state: EditorState, to: ViewTarget) {
+        val s0 = state.scale
+        val o0 = state.offset
+        val path = kotlin.math.ln(to.scale / s0)
+        val way = to.offset - o0
+        val zooms = kotlin.math.abs(path) > 0.01f
+        // The point of the screen that doesn't move
+        val still = if (zooms) (o0 * to.scale - to.offset * s0) / (to.scale - s0) else Offset.Zero
+        val far = way.getDistance()
+        // (stopped or slowed down since: no speed is carried over)
+        val v0 = if (at == 0L || now() - at > 60_000_000L) 0f
+            else if (zooms) (zoom / path).coerceIn(-12f, 12f) else if (far > 1f) ((pan.x * way.x + pan.y * way.y) / (far * far)).coerceIn(-12f, 12f) else 0f
+        Animatable(0f).animateTo(1f, spring(dampingRatio = 1f, stiffness = 330f, visibilityThreshold = 0.0004f), initialVelocity = v0) {
+            val t = value
+            if (zooms) {
+                val s = s0 * kotlin.math.exp(path * t)
+                state.scale = s
+                state.offset = still + (o0 - still) * (s / s0)
+            } else {
+                state.scale = s0 + (to.scale - s0) * t
+                state.offset = o0 + way * t
+            }
+            zoom = path * velocity
+            pan = way * velocity
+            at = now()
+        }
+        state.scale = to.scale
+        state.offset = to.offset
+    }
+
+    private val start = kotlin.time.TimeSource.Monotonic.markNow()
+    private fun now() = start.elapsedNow().inWholeNanoseconds
+}
+
 @Composable
 fun EditorCanvas(
     state: EditorState,
@@ -183,16 +227,10 @@ fun EditorCanvas(
         else -> PointerIcon.Default
     }
 
+    val flight = remember { ViewFlight() }
     LaunchedEffect(state.viewTarget) {
         val target = state.viewTarget ?: return@LaunchedEffect
-        val s0 = state.scale
-        val o0 = state.offset
-        val anim = Animatable(0f)
-        anim.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 260f)) {
-            val t = value
-            state.scale = s0 + (target.scale - s0) * t
-            state.offset = Offset(o0.x + (target.offset.x - o0.x) * t, o0.y + (target.offset.y - o0.y) * t)
-        }
+        flight.fly(state, target)
         state.viewTarget = null
     }
 
@@ -404,7 +442,7 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.hoverAn
             if (ch.type == PointerType.Mouse) state.altDown = e.keyboardModifiers.isAltPressed
             if (ch.type == PointerType.Mouse && e.buttons.isTertiaryPressed && e.type == PointerEventType.Press) {
                 state.panning = true
-                state.viewTarget = null
+                state.stopGlide()
                 var last = ch.position
                 ch.consume()
                 while (true) {
@@ -434,7 +472,7 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.hoverAn
                         state.wheelPanBy(dd * 40f, soft = true)
                     } else if (ctrl) {
                         val z = if (kotlin.math.abs(d.y) >= kotlin.math.abs(d.x)) d.y else d.x
-                        state.wheelZoom(1.14f.pow(-z), ch.position)
+                        state.wheelZoom(1.14f.pow(-z), ch.position, soft = fine)
                     } else if (shift) {
                         state.wheelPanBy(Offset(-side * 64f, 0f))
                     } else {
@@ -506,7 +544,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
         // (any button: a right click begins here too)
         val down = awaitAnyDown()
         val ev0 = currentEvent
-        state.viewTarget = null
+        state.stopGlide()
         onCanvasFocus()
         state.contextMenuAt = null
         val touch = down.type == PointerType.Touch

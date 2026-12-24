@@ -63,35 +63,67 @@ suspend fun AwaitPointerEventScope.awaitAnyDown(): PointerInputChange {
 }
 
 /**
+ * The way a wheel still has to go, covered without a single jolt: a notch doesn't start the motion at full speed but
+ * bends the one there is, and it dies away just as softly (a critically damped spring, exact for any frame time).
+ * A touchpad already moves evenly: it is followed closely and only smoothed a little.
+ */
+class GlideWay {
+    var left = 0f
+        private set
+    private var speed = 0f
+    private var soft = false
+
+    fun add(d: Float, soft: Boolean) {
+        // Turned round: at once, without finishing the old way first
+        if (left * d < 0f) { left = 0f; speed = 0f }
+        left += d
+        this.soft = soft
+    }
+
+    /** What to move in this frame; [done] below that much is finished off at once. */
+    fun step(dt: Float, done: Float): Float {
+        if (left == 0f) return 0f
+        val was = left
+        if (soft) { left *= exp(-dt / 0.026f); speed = (was - left) / dt }
+        else {
+            val w = 25f
+            val c = w * left - speed
+            val e = exp(-w * dt)
+            left = (left + c * dt) * e
+            speed = -(c * e - w * left)
+            if (left * was < 0f) left = 0f
+        }
+        if (abs(left) < done) { left = 0f; speed = 0f }
+        return was - left
+    }
+
+    fun stop() { left = 0f; speed = 0f }
+}
+
+/**
  * Wheel steps turned into one continuous glide: every notch adds to what is left to go, and each frame covers a part
  * of it that depends only on the time passed — the same at 60, 144 or 240 Hz, with no restart at each notch.
  */
 class WheelGlide(private val scope: CoroutineScope, private val onEnd: suspend () -> Unit = {}, private val move: (Float) -> Boolean) {
-    private var left = 0f
-    private var tau = 0.075f
+    private val way = GlideWay()
     private var job: Job? = null
 
     /** [soft]: a touchpad — it follows the fingers and only smooths out uneven steps. */
     fun add(px: Float, soft: Boolean) {
-        if (left * px < 0f) left = 0f // turned round: at once, without finishing the old way first
-        left += px
-        tau = if (soft) 0.028f else 0.075f
+        way.add(px, soft)
         if (job?.isActive == true) return
         job = scope.launch {
             var last = 0L
-            while (abs(left) > 0.4f) withFrameNanos { now ->
+            while (way.left != 0f) withFrameNanos { now ->
                 val dt = if (last == 0L) 1f / 120f else ((now - last) / 1e9f).coerceIn(0.001f, 0.05f)
                 last = now
-                val s = left * (1f - exp(-dt / tau))
-                left -= s
-                if (!move(s)) left = 0f
+                if (!move(way.step(dt, 0.4f))) way.stop()
             }
-            left = 0f
             onEnd()
         }
     }
 
-    fun stop() { left = 0f }
+    fun stop() = way.stop()
 }
 
 /** Whose turn the wheel is: lists inside lists all hear it, the innermost one that can still move takes it. */

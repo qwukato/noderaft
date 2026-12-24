@@ -444,8 +444,10 @@ class EditorState(initial: Document) {
 
     fun zoomByAnimated(factor: Float) {
         val c = canvasCenter()
-        val s = (scale * factor).coerceIn(MIN_SCALE, MAX_SCALE)
-        val w = toWorld(c)
+        // Pressed again before it got there: from where it is going, not from where it is
+        val from = viewTarget ?: ViewTarget(scale, offset)
+        val s = (from.scale * factor).coerceIn(MIN_SCALE, MAX_SCALE)
+        val w = (c - from.offset) / from.scale
         applyView(s, c - w * s, true)
     }
 
@@ -506,34 +508,29 @@ class EditorState(initial: Document) {
     }
 
     // Smooth mouse-wheel scrolling and zooming: wheel steps are queued and played out over a few frames
-    var wheelPan = Offset.Zero
-    var wheelZoomLog = 0f
-    var wheelZoomAt = Offset.Zero
+    private val glideX = app.maket.ui.components.GlideWay()
+    private val glideY = app.maket.ui.components.GlideWay()
+    private val glideZoom = app.maket.ui.components.GlideWay()
+    private var wheelZoomAt = Offset.Zero
     var wheelKick by mutableStateOf(0)
-    /** How long the glide takes to die away (s): a wheel's notch is spread out, a touchpad only smoothed. */
-    private var wheelTau = 0.07f
     fun wheelPanBy(d: Offset, soft: Boolean = false) {
-        // Turned round: the rest of the old way isn't played out first
-        wheelPan = Offset(if (wheelPan.x * d.x < 0f) d.x else wheelPan.x + d.x, if (wheelPan.y * d.y < 0f) d.y else wheelPan.y + d.y)
-        wheelTau = if (soft) 0.026f else 0.07f
+        viewTarget = null
+        if (d.x != 0f) glideX.add(d.x, soft)
+        if (d.y != 0f) glideY.add(d.y, soft)
         wheelKick++
     }
-    fun wheelZoom(factor: Float, at: Offset) { wheelTau = 0.07f; wheelZoomLog += kotlin.math.ln(factor); wheelZoomAt = at; wheelKick++ }
+    fun wheelZoom(factor: Float, at: Offset, soft: Boolean = false) { viewTarget = null; glideZoom.add(kotlin.math.ln(factor), soft); wheelZoomAt = at; wheelKick++ }
+
+    /** The hand is on the canvas: nothing glides on by itself. */
+    fun stopGlide() { viewTarget = null; glideX.stop(); glideY.stop(); glideZoom.stop() }
 
     /** Plays out a slice of the queued wheel motion; false when nothing is left. */
     fun wheelStep(dt: Float = 1f / 60f): Boolean {
-        var busy = false
-        // Exponential glide with a ~70 ms time constant
-        val k = 1f - kotlin.math.exp(-dt / wheelTau)
-        if (wheelPan.getDistance() > 0.5f) {
-            val st = wheelPan * k
-            panBy(st); wheelPan -= st; busy = true
-        } else if (wheelPan != Offset.Zero) { panBy(wheelPan); wheelPan = Offset.Zero }
-        if (kotlin.math.abs(wheelZoomLog) > 0.002f) {
-            val st = wheelZoomLog * k
-            zoomAt(scale * kotlin.math.exp(st), wheelZoomAt); wheelZoomLog -= st; busy = true
-        } else if (wheelZoomLog != 0f) { zoomAt(scale * kotlin.math.exp(wheelZoomLog), wheelZoomAt); wheelZoomLog = 0f }
-        return busy
+        val d = Offset(glideX.step(dt, 0.4f), glideY.step(dt, 0.4f))
+        if (d != Offset.Zero) panBy(d)
+        val z = glideZoom.step(dt, 0.0015f)
+        if (z != 0f) zoomAt(scale * kotlin.math.exp(z), wheelZoomAt)
+        return glideX.left != 0f || glideY.left != 0f || glideZoom.left != 0f
     }
 
     /** Tab / Shift+Tab: the next or previous layer beside the selected one. */

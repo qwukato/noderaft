@@ -214,7 +214,7 @@ compose.desktop {
             "-XX:MaxHeapFreeRatio=50",
             "-XX:+UseStringDeduplication",
             "-XX:ReservedCodeCacheSize=96m",
-            "-XX:MaxMetaspaceSize=192m",
+            "-XX:MaxMetaspaceSize=256m",
             "-Xss1m",
         )
         // Wayland windows drawn by the graphics card (WaylandGpu) need what Java keeps to itself

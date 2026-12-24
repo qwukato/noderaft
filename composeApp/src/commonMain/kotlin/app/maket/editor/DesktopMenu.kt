@@ -293,10 +293,12 @@ private fun Rest(hovered: Boolean, key: String?) {
 private fun RowBase(enabled: Boolean, on: Boolean, source: MutableInteractionSource, onClick: () -> Unit, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     val e = app.maket.ui.theme.isExpressive
+    val mark = if (e) colors.secondaryContainer else colors.onSurface.copy(alpha = 0.08f)
+    val lit by androidx.compose.animation.animateColorAsState(if (on) mark else mark.copy(alpha = 0f), app.maket.ui.Motion.fastEffects(), label = "row")
     Row(
         Modifier.fillMaxWidth()
             .then(if (e) Modifier.padding(horizontal = 4.dp).clip(RoundedCornerShape(12.dp)) else Modifier)
-            .background(if (on) (if (e) colors.secondaryContainer else colors.onSurface.copy(alpha = 0.08f)) else Color.Transparent)
+            .background(lit)
             .clickable(source, androidx.compose.foundation.LocalIndication.current, enabled = enabled, onClick = onClick)
             .height(rowHeight).padding(horizontal = if (e) 10.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically, content = content,
@@ -386,9 +388,10 @@ private fun androidx.compose.foundation.layout.RowScope.Tool(icon: ImageVector, 
     val hovered by source.collectIsHoveredAsState()
     Rest(hovered, null)
     val says = "$label · $keys"
+    val corner by androidx.compose.animation.core.animateDpAsState(if (hovered) 18.dp else 10.dp, app.maket.ui.Motion.fastSpatial(), label = "corner")
     LaunchedEffect(hovered) { if (hovered) fly?.hint = says else if (fly?.hint == says) { kotlinx.coroutines.delay(60); if (fly.hint == says) fly.hint = null } }
     Box(
-        Modifier.weight(1f).height(36.dp).clip(if (e) RoundedCornerShape(if (hovered) 18.dp else 10.dp) else RoundedCornerShape(50))
+        Modifier.weight(1f).height(36.dp).clip(if (e) RoundedCornerShape(corner) else RoundedCornerShape(50))
             .background(if (!e) Color.Transparent else if (danger) colors.errorContainer.copy(alpha = 0.6f) else colors.surfaceContainerHighest)
             .clickable(source, androidx.compose.foundation.LocalIndication.current, onClick = onClick)
             .semantics { contentDescription = label },

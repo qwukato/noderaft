@@ -82,6 +82,7 @@ fun main(args: Array<String>) {
             focusWindow?.invoke()
         }
     }
+    app.maket.platform.Warmup.start()
     if (app.maket.platform.LinuxScreen.wayland) runWayland() else runApp()
 }
 

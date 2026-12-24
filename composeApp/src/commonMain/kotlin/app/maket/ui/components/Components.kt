@@ -850,8 +850,7 @@ private fun Modifier.rightClickInput(action: (androidx.compose.ui.geometry.Offse
 fun Modifier.wheelHorizontal(state: androidx.compose.foundation.gestures.ScrollableState): Modifier =
     if (!app.maket.platform.isDesktopPlatform) this else this.composed {
         val scope = androidx.compose.runtime.rememberCoroutineScope()
-        val pending = androidx.compose.runtime.remember { floatArrayOf(0f) }
-        val job = androidx.compose.runtime.remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+        val glide = androidx.compose.runtime.remember(state) { WheelGlide(scope) { s -> kotlin.math.abs(s) < 0.01f || kotlin.math.abs(state.dispatchRawDelta(s)) > 0.001f } }
         val step = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
         this.pointerInput(state) {
             awaitPointerEventScope {
@@ -878,21 +877,7 @@ fun Modifier.wheelHorizontal(state: androidx.compose.foundation.gestures.Scrolla
                     }
                     c.consume()
                     WheelTurn.at = c.uptimeMillis; WheelTurn.take(state, c.uptimeMillis)
-                    pending[0] += px
-                    if (job[0]?.isActive != true) job[0] = scope.launch {
-                        var last = 0L
-                        while (kotlin.math.abs(pending[0]) > 0.5f) {
-                            androidx.compose.runtime.withFrameNanos { now ->
-                                val dt = if (last == 0L) 1f / 120f else ((now - last) / 1e9f).coerceIn(0.001f, 0.05f)
-                                last = now
-                                val k = 1f - kotlin.math.exp(-dt / 0.06f)
-                                val s = pending[0] * k
-                                pending[0] -= s
-                                state.dispatchRawDelta(s)
-                            }
-                        }
-                        pending[0] = 0f
-                    }
+                    glide.add(px, fine)
                 }
             }
         }
