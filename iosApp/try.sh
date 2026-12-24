@@ -20,7 +20,8 @@ shot() { # name, words, seconds
   echo "$(date +%T) $1"
   xc terminate "$PHONE" $ID 2>/dev/null
   export SIMCTL_CHILD_NODERAFT_START="$2"; xc launch --stdout="$PWD/$OUT/$1.log" --stderr="$PWD/$OUT/$1.err" "$PHONE" $ID
-  sleep "${3:-8}"
+  # (what the app takes, every five seconds: a leak shows as a number that only grows)
+  local t=0; while [ $t -lt "${3:-8}" ]; do sleep 5; t=$((t+5)); ps -Ao rss,comm | grep -i "Noderaft.app/Noderaft" | grep -v grep | awk '{printf "%d MB ", $1/1024}'; done; echo
   xc io "$PHONE" screenshot "$OUT/$1.png"
   # (kept first: with pipefail a `grep -q` that finds it early makes the whole line fail)
   local running; running=$(xc spawn "$PHONE" launchctl list)
