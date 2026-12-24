@@ -1,0 +1,1 @@
+30 solids, one frame: 308.05078 ms
