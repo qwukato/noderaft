@@ -2,7 +2,7 @@
 
 A short list of what changed in each version. The newest version is at the top.
 
-## 1.14.5
+## 1.14.6
 
 - **Now on Linux and iPhone**
 - **3D for any layer:** tilt, thickness, rounded edges, light, Liquid Glass in 3D
