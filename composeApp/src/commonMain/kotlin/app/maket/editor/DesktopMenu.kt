@@ -129,6 +129,8 @@ private fun CanvasMenu(state: EditorState, at: Offset?, act: (() -> Unit) -> () 
     }
     Divider()
     MenuGroup(first = false, last = false) {
+        Item(tr("Find and replace…", "Найти и заменить…"), "Ctrl+F", onClick = act { state.findOpen = true })
+        Item(tr("Actions…", "Действия…"), onClick = act { state.stepsOpen = true })
         Item(tr("Select all", "Выделить всё"), "Ctrl+A", onClick = act { state.selectAll() })
         if (state.nodes.any { !it.visible }) Item(tr("Show hidden layers", "Показать скрытые"), onClick = act { state.showAllLayers() })
         if (state.nodes.any { it.locked }) Item(tr("Unlock all", "Открепить всё"), onClick = act { state.unlockAllLayers() })
@@ -200,6 +202,7 @@ private fun LayerMenu(state: EditorState, sel: List<Node>, at: Offset?, act: (()
         if (sel.all { it.layout != null }) Item(tr("Remove auto layout", "Убрать автолэйаут"), onClick = act { state.setAutoLayout(false) })
         else Item(tr("Auto layout", "Автолэйаут"), "Shift+A", onClick = act { state.addAutoLayout() })
         Item(tr("Create component", "Создать компонент"), "Ctrl+Alt+K", onClick = act { state.createComponent() })
+        if (remember { state.canRepeat() }) Item(tr("Repeat last action", "Повторить действие"), "F4", onClick = act { state.repeatLast() })
         Side(tr("Combine", "Объединить"), "join") {
             Item(tr("Group", "Сгруппировать"), "Ctrl+G", onClick = act { state.group() })
             Item(tr("Put in a frame", "Обернуть во фрейм"), "Ctrl+Alt+G", onClick = act { state.wrapInFrame() })

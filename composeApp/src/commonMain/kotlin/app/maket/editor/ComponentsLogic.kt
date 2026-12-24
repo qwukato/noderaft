@@ -64,6 +64,7 @@ fun EditorState.insertLibraryItem(item: LibItem) {
     // The iPhone screen is a plain frame (it resizes by its constraints), not a component
     else insertNodes(item.build(Offset.Zero), libKey = item.key.takeUnless { it == "ios-screen" || it.startsWith("oui-screen") })
     toast(tr("${item.title()} added", "Добавлено: ${item.title()}"))
+    changeSettings { s -> s.copy(recents = (listOf(item.key) + s.recents.filter { it != item.key }).take(12)) }
 }
 
 /** Saves the selection to this file's component library. */

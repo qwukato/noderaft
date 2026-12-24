@@ -43,6 +43,11 @@ data class AppSettings(
     /** The bottom bar as set up by the user: button ids in order, for the tools and for a selected layer; empty = standard. */
     val barTools: List<String> = emptyList(),
     val barActions: List<String> = emptyList(),
+    /** First steps on the canvas: a bit for each one done; 32 = not for whoever used the app before they existed, 33 = over. */
+    val lesson: Int = 32,
+    /** Library components: the starred ones and the last ones placed (keys, newest first). */
+    val favorites: List<String> = emptyList(),
+    val recents: List<String> = emptyList(),
 )
 
 object Repository {
@@ -148,8 +153,9 @@ object Repository {
     }
 
     fun loadSettings(): AppSettings =
-        readTextFile(settingsPath)?.let { runCatching { json.decodeFromString(AppSettings.serializer(), it) }.getOrNull() }
-            ?: AppSettings()
+        readTextFile(settingsPath)?.let { runCatching { json.decodeFromString(AppSettings.serializer(), it) }.getOrNull() ?: AppSettings() }
+            // (nobody has been here yet: the first steps wait on the canvas)
+            ?: AppSettings(lesson = 0)
 
     suspend fun saveSettings(s: AppSettings) = withContext(ioDispatcher) {
         writeTextFile(settingsPath, json.encodeToString(AppSettings.serializer(), s))

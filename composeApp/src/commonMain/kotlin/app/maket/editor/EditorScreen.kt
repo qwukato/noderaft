@@ -18,6 +18,8 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.TouchApp
 import app.maket.model.TextAlignment
 import androidx.compose.runtime.SideEffect
+import app.maket.ui.components.holdClickable
+import app.maket.ui.components.onRightClick
 import app.maket.ui.components.slideTarget
 import app.maket.ui.components.slideToMenu
 import androidx.compose.material.icons.outlined.CallSplit
@@ -118,6 +120,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import app.maket.ui.components.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.FindReplace
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Undo
@@ -228,6 +233,7 @@ fun EditorScreen(
     androidx.compose.runtime.LaunchedEffect(state.document.colorScheme, state.document.colorSeed, state.document.roleValues) { state.useFileColors() }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { DesignColors.useDocument("", 0xFF6750A4) } }
     state.settings = settings
+    SideEffect { state.changeSettings = { f -> val s = f(state.settings); state.settings = s; onSettingsChange(s) } }
     app.maket.ui.Tips.enabled = settings.showHints
     state.canvasIsDark = canvasBackground(state).luminanceApprox() < 0.5f
     val scope = rememberCoroutineScope()
@@ -480,7 +486,9 @@ fun EditorScreen(
                                 enter = fadeIn(Motion.effects()) + expandVertically(Motion.intSizeSmooth, clip = false),
                                 exit = fadeOut(Motion.effects()) + shrinkVertically(Motion.intSizeSmooth, clip = false),
                             ) {
-                                HintCard(expanded) { onSettingsChange(settings.copy(showHints = false)) }
+                                // New here: five first steps done by hand; later, the gestures in one card
+                                if (settings.lesson <= Lesson.ALL) LessonCard(state, settings.lesson, expanded, onDone = { onSettingsChange(settings.copy(lesson = it)) })
+                                else if (settings.lesson != Lesson.OVER) HintCard(expanded) { onSettingsChange(settings.copy(showHints = false)) }
                             }
                             // Prototype mode's first steps (a tip: off with the other tips in Settings)
                             AnimatedVisibility(
@@ -692,6 +700,8 @@ fun EditorScreen(
     state.htmlPreviewId?.let { id -> HtmlPreviewSheet(state, id) { state.htmlPreviewId = null } }
     NoticeCard(state)
     if (state.versionsOpen) VersionsSheet(state) { state.versionsOpen = false }
+    if (state.stepsOpen) StepsSheet(state) { state.stepsOpen = false }
+    if (state.findOpen) FindSheet(state, compact = !expanded) { state.findOpen = false }
     // Dev mode code editor, full screen; keeps showing its last target while it slides away
     var lastCode by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     state.codeEditor?.let { lastCode = it }
@@ -759,7 +769,7 @@ private fun FloatingTopBar(
             // Undo / redo as one connected pair
             app.maket.ui.components.ConnectedIcons(
                 listOfNotNull(
-                    app.maket.ui.components.ConnectedIcon(Icons.AutoMirrored.Outlined.Undo, tr("Undo", "Отменить"), enabled = state.canUndo, onClick = { state.undo() }),
+                    app.maket.ui.components.ConnectedIcon(Icons.AutoMirrored.Outlined.Undo, tr("Undo", "Отменить"), enabled = state.canUndo, onHold = { state.stepsOpen = true }, onClick = { state.undo() }),
                     app.maket.ui.components.ConnectedIcon(Icons.AutoMirrored.Outlined.Redo, tr("Redo", "Повторить"), enabled = state.canRedo, onClick = { state.redo() }),
                     if (expanded) app.maket.ui.components.ConnectedIcon(Icons.Outlined.PlayArrow, tr("Play", "Запустить"), onClick = { state.play() }) else null,
                 ),
@@ -840,7 +850,10 @@ private fun M3EditorTopBar(
                 }
             }
             app.maket.ui.components.Tip(tr("Undo", "Отменить")) {
-                androidx.compose.material3.IconButton(onClick = { state.undo() }, enabled = state.canUndo) { Icon(Icons.AutoMirrored.Outlined.Undo, tr("Undo", "Отменить")) }
+                val on = state.canUndo
+                Box(Modifier.size(48.dp).clip(CircleShape).onRightClick { state.stepsOpen = true }.holdClickable(on, null, { state.stepsOpen = true }) { state.undo() }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Outlined.Undo, tr("Undo", "Отменить"), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (on) 1f else 0.38f))
+                }
             }
             app.maket.ui.components.Tip(tr("Redo", "Повторить")) {
                 androidx.compose.material3.IconButton(onClick = { state.redo() }, enabled = state.canRedo) { Icon(Icons.AutoMirrored.Outlined.Redo, tr("Redo", "Повторить")) }
@@ -964,6 +977,8 @@ private fun EditorOverflowPages(
                     MenuRow(Icons.Outlined.Movie, tr("Place video", "Видео"), onClick = act { state.pickVideo?.invoke(null) })
                     MenuRow(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() })
                     MenuRow(Icons.Outlined.Contrast, tr("Variations", "Вариации"), onClick = act { state.variationsOpen = true })
+                    MenuRow(Icons.Outlined.FindReplace, tr("Find and replace", "Найти и заменить"), onClick = act { state.findOpen = true }) { Shortcut("Ctrl+F") }
+                    MenuRow(Icons.Outlined.FormatListBulleted, tr("Actions", "Действия"), onClick = act { state.stepsOpen = true })
                     MenuRow(Icons.Outlined.History, tr("Version history", "История версий"), onClick = act { state.versionsOpen = true })
                     if (isDesktopPlatform) MenuRow(Icons.Outlined.Keyboard, tr("Keyboard shortcuts", "Горячие клавиши"), onClick = act { onShortcuts() })
                 }
@@ -1230,6 +1245,7 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
                     MenuRow(MaketIcons.Vector, tr("Edit points", "Редактировать точки"), onClick = act { state.startPointEditing(single.id) })
                 }
             }
+            if (remember { state.canRepeat() }) MenuRow(Icons.Outlined.Replay, tr("Repeat last action", "Повторить действие"), onClick = act { state.repeatLast() }) { Shortcut("F4") }
             // Styles: the row opens the styles panel; the two buttons copy and paste a look between layers
             MenuRow(Icons.Outlined.Palette, tr("Styles", "Стили"), onClick = act { state.stylesOpen = true }) {
                 app.maket.ui.components.ConnectedIcons(listOf(
@@ -1518,6 +1534,8 @@ internal fun ZoomChip(state: EditorState, modifier: Modifier) {
 private fun ShortcutsDialog(onDismiss: () -> Unit) {
     val rows = listOf(
         "V" to tr("Move", "Выделение"), "H" to tr("Hand", "Рука"), "F / A" to tr("Frame", "Фрейм"),
+        "Ctrl+Y / F4" to tr("Repeat the last action on another layer", "Повторить действие на другом слое"),
+        "Ctrl+F" to tr("Find and replace", "Найти и заменить"),
         "R" to tr("Rectangle", "Прямоугольник"), "O" to tr("Ellipse", "Эллипс"), "L" to tr("Line", "Линия"),
         "Shift+L" to tr("Arrow", "Стрелка"), "T" to tr("Text", "Текст"), "P" to tr("Pen", "Перо"), "Shift+P" to tr("Pencil", "Карандаш"),
         "Ctrl+Z / Ctrl+Shift+Z" to tr("Undo / redo", "Отменить / повторить"),
@@ -1627,6 +1645,7 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
     val alt = e.isAltPressed
     val step = if (shift) 10f else 1f
     if (key == Key.F1) { state.shortcutsOpen = true; return true }
+    if (key == Key.F4 && !alt) { state.repeatLast(); return true }
     if (key == Key.F2 && state.selection.size == 1) {
         state.renamingId = state.selection.first()
         return true
@@ -1678,7 +1697,9 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
             Key.DirectionUp -> state.resizeBy(0f, -step)
             Key.DirectionDown -> state.resizeBy(0f, step)
             Key.Z -> if (shift) state.redo() else state.undo()
-            Key.Y -> state.redo()
+            // Redo, and when there is nothing to redo — the last action once more
+            Key.Y -> if (state.canRedo) state.redo() else state.repeatLast()
+            Key.F -> state.findOpen = true
             Key.Delete, Key.Backspace -> if (state.selection.isNotEmpty()) state.deleteSelection() else return false
         Key.Backslash -> state.selectParent()
         Key.Comma, Key.Period -> if (alt && state.selectedNodes.any { it.type == NodeType.TEXT }) state.letterSpacingBy(if (key == Key.Period) 0.5f else -0.5f) else return false
@@ -1696,7 +1717,7 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
                 shift -> state.ungroup()
                 else -> state.group()
             }
-            Key.H -> if (shift) state.toggleVisible() else return false
+            Key.H -> if (shift) state.toggleVisible() else state.findOpen = true
             Key.RightBracket -> state.reorder(if (shift) ZOrder.FRONT else ZOrder.FORWARD)
             Key.LeftBracket -> state.reorder(if (shift) ZOrder.BACK else ZOrder.BACKWARD)
             Key.Equals, Key.Plus, Key.NumPadAdd -> state.zoomByAnimated(1.5f)

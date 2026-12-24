@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import app.maket.ui.components.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -197,6 +198,15 @@ fun SettingsScreen(
                         SwitchRowItem(Icons.Outlined.Lightbulb, tr("Tips", "Подсказки"), tr("Turns off every tip at once: tools, gestures, explanations in properties", "Выключает сразу все подсказки: по инструментам, жестам и пояснения в свойствах"), settings.showHints) {
                             onChange(settings.copy(showHints = it))
                         }
+                    }
+                    item {
+                        val again = settings.lesson > app.maket.editor.Lesson.ALL
+                        SegmentedItem(
+                            tr("First steps", "Первые шаги"),
+                            supporting = if (again) tr("Go through the five steps on the canvas again", "Пройти пять шагов на холсте ещё раз") else tr("They are waiting on the canvas", "Ждут вас на холсте"),
+                            leading = { Icon(Icons.Outlined.School, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                            onClick = { onChange(settings.copy(lesson = 0, showHints = true)) },
+                        )
                     }
                     // A computer doesn't vibrate
                     if (!app.maket.platform.isDesktopPlatform) item {

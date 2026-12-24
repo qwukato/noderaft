@@ -548,6 +548,36 @@ class EditorState(initial: Document) {
     /** Variations of the page (same layout, own look): the sheet is open. */
     var variationsOpen by mutableStateOf(false)
 
+    /** The list of actions, and find and replace: open sheets. */
+    var stepsOpen by mutableStateOf(false)
+    var findOpen by mutableStateOf(false)
+
+    /** Changes the app's settings from inside the editor (set by the screen). */
+    var changeSettings: ((AppSettings) -> AppSettings) -> Unit = {}
+
+    /** Every state of the file the history has, oldest first, and which of them is on the screen. */
+    fun historyDocs(): Pair<List<Document>, Int> = (undoStack + document + redoStack.reversed()) to undoStack.size
+
+    /** Goes to the [i]-th state of [historyDocs] at once. */
+    fun goToStep(i: Int) {
+        finishTextEditing()
+        while (undoStack.size > i) { redoStack.addLast(document); document = undoStack.removeLast() }
+        while (undoStack.size < i && redoStack.isNotEmpty()) { undoStack.addLast(document); document = redoStack.removeLast() }
+        distort = null
+        fixState()
+        updateFlags()
+    }
+
+    /** [doc] with its texts measured again and its rows laid out (after a change on several pages). */
+    fun refitted(doc: Document): Document = doc.copy(pages = doc.pages.map { p -> if (document.pages.any { it.nodes === p.nodes }) p else p.copy(nodes = fitTexts(p.nodes).normalized()) })
+
+    /** Picks a layer wherever it is and brings it into view. */
+    fun showLayer(page: String, id: String) {
+        if (page != pageId) pageId = page
+        selection = setOf(id)
+        zoomToRect(selectionBounds?.inflate(40f), 3f)
+    }
+
     /** Version history: open sheet. */
     var versionsOpen by mutableStateOf(false)
 

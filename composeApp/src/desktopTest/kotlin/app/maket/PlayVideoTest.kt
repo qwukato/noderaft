@@ -180,6 +180,22 @@ class PlayVideoTest {
     @Test
     fun panelLooks() = with(1440, 1000, { EditorScreen(doc(clip.copy(start = VideoStart.DELAY, muted = false)), AppSettings(showHints = false), {}, {}, {}, initialSelection = setOf("v")) }) { live(900); shot("video_panel") }
 
+    /** Started on the canvas, a video goes on whatever is picked, beside another one, on the faces of a solid too. */
+    @Test
+    fun goesOnWhileYouWork() {
+        lateinit var st: EditorState
+        with(1440, 1000, { EditorScreen(doc(clip), AppSettings(showHints = false), {}, {}, {}, initialSelection = setOf("v"), onState = { st = it }) }) {
+            live(500); st.previewVideo("v"); live(900)
+            val s = assertNotNull(st.videos); assertTrue(s.isPlaying("v"))
+            st.selection = emptySet(); st.dockOpen = false; live(400); assertTrue(s.isPlaying("v"), "nothing picked")
+            st.previewVideo("t"); live(700); assertTrue(s.isPlaying("v") && s.isPlaying("t"), "both")
+            st.selection = setOf("b"); live(300); st.updateSelected { it.copy(cornerRadius = 4f) }; live(300); assertTrue(s.isPlaying("v") && s.isPlaying("t"), "while other layers change")
+            shot("video_two")
+            live(1500); assertTrue(s.isPlaying("v"), "goes round")
+            st.previewVideo("v"); live(200); assertTrue(!s.isPlaying("v") && s.isPlaying("t"), "stopped by hand")
+        }
+    }
+
     @Test
     fun travelsInsideItsDesign() = runBlocking {
         val packed = VideoStore.packed(doc(clip))

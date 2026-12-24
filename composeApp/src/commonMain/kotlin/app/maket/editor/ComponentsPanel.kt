@@ -44,6 +44,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
@@ -292,6 +294,18 @@ private fun LibraryGrid(
         }
         val grouped = items.groupBy { it.category }.entries.sortedBy { it.key.ordinal }.associate { it.key to it.value }
         val gridState = rememberLazyGridState()
+        val fav = state.settings.favorites
+        fun star(key: String) {
+            Haptics.play(Haptic.TICK)
+            state.changeSettings { s -> s.copy(favorites = if (key in s.favorites) s.favorites - key else s.favorites + key) }
+        }
+        // (the recent row is as it was when the library opened: it doesn't move under the finger)
+        val recent = remember(kit) { state.settings.recents }
+        val tops = remember(fav, recent, kit) {
+            val here = source.associateBy { it.key }
+            val stars = fav.mapNotNull { here[it] }
+            listOf("fav" to stars, "recent" to recent.mapNotNull { here[it] }.filter { it !in stars }.take(4))
+        }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(152.dp),
             state = gridState,
@@ -304,6 +318,19 @@ private fun LibraryGrid(
             if (kit == 0 && query.isBlank()) item(key = "scheme", span = { GridItemSpan(maxLineSpan) }) {
                 FileColorsRow(state) { colorsSheet = true }
             }
+            // On top, while nothing is searched for: the starred ones and the last ones placed
+            if (category == null && query.isBlank()) for ((title, picked) in tops) if (picked.isNotEmpty()) {
+                item(key = "h-$title", span = { GridItemSpan(maxLineSpan) }) {
+                    Text(if (title == "fav") tr("Favourites", "Избранное") else tr("Recent", "Недавние"), style = MaterialTheme.typography.titleSmall, color = colors.primary, modifier = Modifier.padding(top = 8.dp, start = 4.dp).animateItem())
+                }
+                items(picked.size, key = { title + picked[it].key }) { i ->
+                    val entry = picked[i]
+                    val nodes = remember(entry.key, DesignColors.roles) { prepare(entry.build(Offset.Zero).themed(), measurer) }
+                    Box(Modifier.animateItem()) {
+                        ComponentTile(entry.title(), entry.note(), nodes, measurer, star = entry.key in fav, onStar = { star(entry.key) }, onClick = { state.insertLibraryItem(entry); if (compact) onClose() })
+                    }
+                }
+            }
             grouped.forEach { (cat, list) ->
                 if (category == null) {
                     item(key = "h-${cat.name}", span = { GridItemSpan(maxLineSpan) }) {
@@ -313,7 +340,7 @@ private fun LibraryGrid(
                 items(list.size, key = { list[it].key }) { i ->
                     val entry = list[i]
                     val nodes = remember(entry.key, DesignColors.roles) { prepare(entry.build(Offset.Zero).themed(), measurer) }
-                    ComponentTile(entry.title(), entry.note(), nodes, measurer, onClick = {
+                    ComponentTile(entry.title(), entry.note(), nodes, measurer, star = entry.key in fav, onStar = { star(entry.key) }, onClick = {
                         state.insertLibraryItem(entry)
                         if (compact) onClose()
                     })
@@ -446,6 +473,8 @@ internal fun ComponentTile(
     note: String,
     nodes: List<Node>,
     measurer: androidx.compose.ui.text.TextMeasurer,
+    star: Boolean = false,
+    onStar: (() -> Unit)? = null,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -480,6 +509,20 @@ internal fun ComponentTile(
                             drawNodes(roots, tree, env)
                         }
                     }
+                }
+            }
+            // The star stays out of the way: a faint outline until it is given
+            if (onStar != null) {
+                val tint by androidx.compose.animation.animateColorAsState(if (star) Color(0xFF6750A4) else Color(0x5949454F), Motion.effects(), label = "star")
+                val grow by androidx.compose.animation.core.animateFloatAsState(if (star) 1f else 0.86f, Motion.fastSpatial(), label = "starSize")
+                Box(
+                    Modifier.align(Alignment.TopEnd).size(40.dp).clip(CircleShape).combinedClickable(onClick = onStar, onLongClick = null),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (star) Icons.Filled.Star else Icons.Outlined.StarBorder, if (star) tr("Remove from favourites", "Убрать из избранного") else tr("Add to favourites", "В избранное"),
+                        Modifier.size(20.dp).graphicsLayer { scaleX = grow; scaleY = grow }, tint = tint,
+                    )
                 }
             }
         }

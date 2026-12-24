@@ -638,6 +638,8 @@ data class ConnectedIcon(
     val danger: Boolean = false,
     val selected: Boolean = false,
     val enabled: Boolean = true,
+    /** Held (or clicked with the right button): something more than its name. */
+    val onHold: (() -> Unit)? = null,
     val onClick: () -> Unit,
 )
 
@@ -673,7 +675,7 @@ fun ConnectedIcons(
                         Box(
                             Modifier.size(40.dp).clip(CircleShape).background(bg)
                                 .then(if (it.enabled) Modifier.slideTarget("ci:" + it.label, onPick = it.onClick) else Modifier)
-                                .holdClickable(it.enabled, null, { hold = true }) { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); it.onClick() }
+                                .then(it.onHold?.let { h -> Modifier.onRightClick { h() } } ?: Modifier).holdClickable(it.enabled, null, it.onHold ?: { hold = true }) { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); it.onClick() }
                                 .semantics { contentDescription = it.label },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -723,7 +725,7 @@ fun ConnectedIcons(
                     .background(bg)
                     // A finger sliding through an open popup menu can pick these too
                     .then(if (it.enabled) Modifier.slideTarget("ci:" + it.label, onPick = it.onClick) else Modifier)
-                    .holdClickable(it.enabled, interaction, { hold = true }) {
+                    .then(it.onHold?.let { h -> Modifier.onRightClick { h() } } ?: Modifier).holdClickable(it.enabled, interaction, it.onHold ?: { hold = true }) {
                         app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK)
                         it.onClick()
                     }

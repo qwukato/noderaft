@@ -27,6 +27,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import app.maket.ui.components.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.FindReplace
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Add
@@ -160,6 +163,8 @@ val ToolBarButtons: List<BarButton> by lazy {
         act("prototype", "Prototype", "Прототип", Icons.Outlined.TouchApp) { it.setPrototypeMode(!it.prototypeMode) },
         act("find", "Find a command", "Найти команду", Icons.Outlined.Search) { it.quickActionsOpen = true },
         act("variations", "Variations", "Вариации", Icons.Outlined.Contrast) { it.variationsOpen = true },
+        act("steps", "Actions", "Действия", Icons.Outlined.FormatListBulleted) { it.stepsOpen = true },
+        act("replace", "Find & replace", "Найти и заменить", Icons.Outlined.FindReplace) { it.findOpen = true },
         act("versions", "Version history", "История версий", Icons.Outlined.History) { it.versionsOpen = true },
         BarButton("dev", { tr("Dev mode", "Разработчику") }, { Icons.Outlined.Code }, { it.devMode }) { s, _ -> s.devMode = !s.devMode; if (s.devMode) s.dockSection = Section.CODE },
     )
@@ -208,6 +213,7 @@ val SelectionBarButtons: List<BarButton> by lazy {
         act("flip", "Mirror", "Отразить", Icons.Outlined.Flip) { it.flip(true) },
         BarButton("hide", { tr("Hide", "Скрыть") }, { s -> if (s.selectedNodes.isNotEmpty() && s.selectedNodes.all { !it.visible }) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff }) { s, _ -> s.toggleVisible() },
         BarButton("lock", { tr("Lock", "Закрепить") }, { s -> if (s.selectedNodes.isNotEmpty() && s.selectedNodes.all { it.locked }) Icons.Outlined.LockOpen else Icons.Outlined.Lock }) { s, _ -> s.toggleLocked() },
+        act("repeat", "Repeat action", "Повторить действие", Icons.Outlined.Replay) { it.repeatLast() },
         act("copystyle", "Copy style", "Копировать стиль", Icons.Outlined.FormatPaint) { it.copyStyle() },
         act("pastestyle", "Paste style", "Вставить стиль", Icons.Outlined.ContentPaste, { it.styleSource != null }) { it.pasteStyle() },
         act("mask", "Mask", "Маска", MaketIcons.Mask) { it.useAsMask() },
