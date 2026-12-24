@@ -158,21 +158,31 @@ internal class SolidBody(val parts: List<Node>, val zones: List<Node>, val at: O
     val outline: List<Node> = parts.map { it.bareOutline(at) }
     private val shared = zones.size == parts.size
     /** Where the colours of the sides change. */
-    val places: List<Node> = if (shared && !union) emptyList() else zones.map { Node(id = "", type = NodeType.RECT, name = "", x = it.bounds().left - at.x, y = it.bounds().top - at.y, w = it.bounds().width, h = it.bounds().height) }
+    val places: List<Node> = if (shared && !union) emptyList() else zones.map { Node(id = "", type = NodeType.RECT, name = "", x = it.bounds().left - at.x, y = it.bounds().top - at.y, w = it.bounds().width, h = it.bounds().height, cornerRadius = it.roundness()) }
     val alpha = paint.maxOf { it ushr 24 }
     private val boxes by lazy { zones.map { it.bounds().translate(-at) } }
+    private val rounds by lazy { FloatArray(zones.size) { zones[it].roundness() } }
+    /** How far [x], [y] is from zone [i], its round corners counted. */
+    private fun away(i: Int, x: Float, y: Float): Float {
+        val b = boxes[i]; val q = rounds[i]
+        val dx = max(b.left + q - x, x - b.right + q); val dy = max(b.top + q - y, y - b.bottom + q)
+        return if (dx > 0f && dy > 0f) hypot(dx, dy) - q else max(dx, dy) - q
+    }
     /** One colour for all, or the colour of each corner. */
     fun colors(s: SolidShape): IntArray? {
         if (paint.all { it == paint[0] }) return null
         return IntArray(s.at.size) { c ->
             val x = s.x[s.at[c]]; val y = s.y[s.at[c]]
             var best = 0; var far = Float.MAX_VALUE
-            for (i in boxes.indices) { val b = boxes[i]; val d = max(0.05f, max(max(b.left - x, x - b.right), max(b.top - y, y - b.bottom))); if (d <= far) { far = d; best = i } }
+            for (i in boxes.indices) { val d = max(0.12f, away(i, x, y)); if (d <= far) { far = d; best = i } }
             paint[best] or (0xFF shl 24)
         }
     }
     val box: Rect = outline.map { it.bounds() }.reduce { a, b -> Rect(min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom)) }
 }
+
+/** How round the corners of its box are, about. */
+private fun Node.roundness(): Float = if (rotation != 0f) 0f else min(min(w, h) / 2f, if (type == NodeType.ELLIPSE) Float.MAX_VALUE else if (cornerRadii.isNotEmpty()) cornerRadii.min() else cornerRadius)
 
 /** A piece or a ring of a circle: its box says little about where it is. */
 private fun Node.isArc() = type == NodeType.ELLIPSE && (abs(arcSweep) < 359.5f || arcRatio > 0.01f)
@@ -386,7 +396,7 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
         var d = node.depth; var b = node.bevel
         val glass = if (m?.body == null && b > 0.25f) lift(node, tree) else null
         if (glass != null) glass.kids.filter { it.id in glass.panes }.maxByOrNull { it.w * it.h }?.let { b = min(b, min(it.w, it.h) * 0.36f) }
-        else if (m?.body != null) { val p = m.body.parts.maxBy { it.w * it.h }; b = min(b, max(1f, min(p.w, p.h) * (if (p.fills.none { it.visible } && !p.isLineBody()) 0.16f else 0.36f))) }
+        else if (m?.body != null) { val p = m.body.parts.maxBy { it.w * it.h }; b = min(b, max(1f, min(p.w, p.h) * (if (m.body.parts.any { !it.isLineBody() && it.strokes.any { s -> s.visible && s.width > 0f } }) 0.2f else 0.36f))) }
         else if (m != null && !node.allEffects().any { it.seesBackdrop() }) { d = if (m.words <= 14 && m.size >= 12f) min(d, m.size * 0.16f) else 0f; b = 0f }
         if (d == node.depth && b == node.bevel) return node
         thins[node.id]?.let { (a, x) -> if (a === node && x.depth == d && x.bevel == b) return x }
@@ -517,7 +527,7 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
     /** The same shapes, each stretched as the box around them all. */
     private fun List<Node>.stretchedTo(o: List<Node>, b0: Rect, b1: Rect, kx: Float, ky: Float) = size == o.size && indices.all { i ->
         val a = this[i]; val b = o[i]
-        a.type == b.type && a.rotation == b.rotation && a.sides == b.sides && a.segs.size == b.segs.size && a.points.size == b.points.size && a.arcSweep == b.arcSweep &&
+        a.type == b.type && a.rotation == b.rotation && a.sides == b.sides && a.segs.size == b.segs.size && a.points.size == b.points.size && a.arcSweep == b.arcSweep && abs(a.roundness() * ky - b.roundness()) < 1.5f &&
             abs(b1.left + (a.x - b0.left) * kx - b.x) < 1.5f && abs(b1.top + (a.y - b0.top) * ky - b.y) < 1.5f && abs(a.w * kx - b.w) < 1.5f && abs(a.h * ky - b.h) < 1.5f
     }
 
@@ -649,8 +659,8 @@ private fun Pts.cutAt(places: List<Node>): Pts {
         val e = 0.12f / l
         val ts = ArrayList<Float>()
         for (p in places) {
-            if (abs(dx) > 1e-3f) for (v in floatArrayOf(p.x, p.x + p.w)) { val t = (v - x[i]) / dx; val q = y[i] + dy * t; if (t > e * 2f && t < 1f - e * 2f && q > p.y - 1f && q < p.y + p.h + 1f) ts += t }
-            if (abs(dy) > 1e-3f) for (v in floatArrayOf(p.y, p.y + p.h)) { val t = (v - y[i]) / dy; val q = x[i] + dx * t; if (t > e * 2f && t < 1f - e * 2f && q > p.x - 1f && q < p.x + p.w + 1f) ts += t }
+            if (abs(dx) > 1e-3f) for (v in floatArrayOf(p.x, p.x + p.cornerRadius, p.x + p.w - p.cornerRadius, p.x + p.w)) { val t = (v - x[i]) / dx; val q = y[i] + dy * t; if (t > e * 2f && t < 1f - e * 2f && q > p.y - 1f && q < p.y + p.h + 1f) ts += t }
+            if (abs(dy) > 1e-3f) for (v in floatArrayOf(p.y, p.y + p.cornerRadius, p.y + p.h - p.cornerRadius, p.y + p.h)) { val t = (v - y[i]) / dy; val q = x[i] + dx * t; if (t > e * 2f && t < 1f - e * 2f && q > p.x - 1f && q < p.x + p.w + 1f) ts += t }
         }
         ts.sort()
         var last = -1f
@@ -2030,6 +2040,8 @@ internal fun DrawScope.drawNode3d(given: Node, tree: Map<String?, List<Node>>, e
     val shape = env.imageCache.solids.get(node, node.flatFace(), tree, env)
     val flat = node.flatFace()
     val body = if (shape != null) env.imageCache.solids.body(node.id) else null
+    // (a fading veil of the whole component lies behind its parts)
+    val veiled = body != null && node.depth > 0f && flat.type != NodeType.GROUP && body.zones.none { it.id == flat.id } && flat.fills.any { it.visible }
     // A see-through component is one film: face and sides together, or their seams and its own back would show through
     val filmed = body != null && node.depth > 0f && body.alpha in 3..249 && (shape!!.rounded || !body.sheer) && body.parts.none { it.fills.none { f -> f.visible } && it.strokes.isNotEmpty() }
     val view = shape?.let { env.imageCache.solids.view(node, it, if (it.alpha >= 250 || filmed) (0.8f / env.pixelScale).coerceIn(0.05f, 3f) else 0f) }
@@ -2093,7 +2105,8 @@ internal fun DrawScope.drawNode3d(given: Node, tree: Map<String?, List<Node>>, e
         val film: (DrawScope.() -> Unit)? = if (!filmed || view!!.capArea <= 0.3f) null else ({
             drawIntoCanvas { c -> c.save(); c.concat(Matrix(m)); zones(view.rim ?: view.flatOutline); c.restore() }
         })
-        if (view != null && shape.alpha >= 250 && node.depth > 0f && fx.any { it.type == EffectType.DROP_SHADOW }) drawPath(view.silhouette, Color(shape.plain).copy(alpha = 1f).let { androidx.compose.ui.graphics.lerp(it, Color.Black, 0.3f) })
+        if (view != null && shape.alpha >= 250 && node.depth > 0f && fx.any { it.type == EffectType.DROP_SHADOW }) drawPath(view.silhouette, if (shape.colors != null || shape.picture != null) Color.Black.copy(alpha = 0.15f) else androidx.compose.ui.graphics.lerp(Color(shape.plain).copy(alpha = 1f), Color.Black, 0.25f))
+        if (veiled) drawIntoCanvas { c -> c.save(); c.concat(Matrix(m)); drawNode(flat.copy(id = flat.id + "#veil"), emptyMap(), env.forFace(tree, floatArrayOf(m[0], m[4], m[12], m[1], m[5], m[13], m[3], m[7], m[15])), scaled = true); c.restore() }
         if (view != null) drawSides(view, light, if (node.video != null) env.videos?.picture(node.id) else null, body != null, film)
         // Edge-on: there is no face to see
         if (view == null || view.capArea > 0.3f || body != null && view.s.rounded && view.bounds.width > 1f && view.bounds.height > 1f) drawIntoCanvas { c ->
@@ -2102,6 +2115,7 @@ internal fun DrawScope.drawNode3d(given: Node, tree: Map<String?, List<Node>>, e
             val inner = env.forFace(tree, floatArrayOf(m[0], m[4], m[12], m[1], m[5], m[13], m[3], m[7], m[15]))
             val rim = view?.rim
             val from = lift?.tree ?: tree
+            val top = if (veiled) flat.copy(fills = emptyList()) else flat
             // The layers without what the body itself already is
             val bared: Pair<Node, Map<String?, List<Node>>>? = if (body == null || !(filmed || rim != null)) null else {
                 val ids = body.zones.mapTo(HashSet()) { it.id }
@@ -2109,10 +2123,10 @@ internal fun DrawScope.drawNode3d(given: Node, tree: Map<String?, List<Node>>, e
                 fun Node.bared() = if (id !in ids) this else copy(fills = fills.filter { it.isTouch() }, strokes = if (rim != null) emptyList() else strokes, effects = effects.filter { filmed && it.type != EffectType.DROP_SHADOW }, shadow = null).also { was[id] = this }
                 val near = HashMap<String?, List<Node>>()
                 for (p in descendants(node.id, from).mapTo(HashSet<String?>()) { it.parentId } + node.id) from[p]?.let { l -> near[p] = if (l.any { it.id in ids }) l.map { it.bared() } else l }
-                (flat.bared() to near).also { inner.painted = was }
+                (top.bared() to near).also { inner.painted = was }
             }
             val face: DrawScope.() -> Unit = face@{
-                if (bared == null) drawNode(flat, from, inner, scaled = true) else if (!filmed && rim != null) zones(rim)
+                if (bared == null) drawNode(top, from, inner, scaled = true) else if (!filmed && rim != null) zones(rim)
                 val shine = light.faceShine
                 // Nearly edge-on the face goes along with the light on the sides
                 val lv = light.faceLevel
