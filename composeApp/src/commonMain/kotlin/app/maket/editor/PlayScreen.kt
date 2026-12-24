@@ -1675,7 +1675,9 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             val turned = plane?.ids?.mapNotNull { id -> base.firstOrNull { it.id == id } }.orEmpty()
                             // A turned component shrinks as it is seen, so the layer on its face shrinks with the whole picture
                             val whole = press != null && turned.any { it.id == press.first }
-                            onTurned(turned, press?.takeIf { whole }) {
+                            // (a part as wide as the rounded body itself lies where the body is widest)
+                            val sunk = turned.lastOrNull()?.takeIf { it.bevel > 0.25f && it.depth > 0f && h.unit.w * h.unit.h > it.w * it.h * 0.9f }?.let { min(it.bevel, min(it.depth / 2f, min(it.w, it.h) * 0.36f)) } ?: 0f
+                            onTurned(turned, press?.takeIf { whole }, sunk) {
                                 drawStateLayer(base, h, alpha, press?.takeIf { !whole }, ripple = if (ripple) rippleAt else null, rippleGrow = rippleGrow.value, rippleAlpha = rippleAlpha.value)
                             }
                         }
@@ -2169,12 +2171,12 @@ internal fun DrawScope.drawStateLayer(
 }
 
 /** Draws [block] on the plane of the layers [turned] in 3D (the outermost first), the way they show it; [press]: one of them shrunk as a whole. */
-private fun DrawScope.onTurned(turned: List<Node>, press: Pair<String, Float>?, block: DrawScope.() -> Unit) {
+private fun DrawScope.onTurned(turned: List<Node>, press: Pair<String, Float>?, sunk: Float = 0f, block: DrawScope.() -> Unit) {
     if (turned.isEmpty()) return block()
     drawContext.canvas.save()
     for (n in turned) {
         if (press != null && press.first == n.id) drawContext.transform.scale(press.second, press.second, n.center())
-        drawContext.canvas.concat(androidx.compose.ui.graphics.Matrix(n.matrix3dValues(n.faceZ()).also { it[2] = 0f; it[6] = 0f; it[10] = 1f; it[14] = 0f }))
+        drawContext.canvas.concat(androidx.compose.ui.graphics.Matrix(n.matrix3dValues(n.faceZ().let { z -> if (n !== turned.last()) z else if (z == 0f) -sunk else z + sunk }).also { it[2] = 0f; it[6] = 0f; it[10] = 1f; it[14] = 0f }))
     }
     try { block() } finally { drawContext.canvas.restore() }
 }

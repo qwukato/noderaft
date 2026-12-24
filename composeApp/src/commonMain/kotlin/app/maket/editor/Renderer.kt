@@ -385,6 +385,8 @@ class RenderEnv(
     /** The clip of the frames being painted into right now (world, upright box). */
     var clip: Rect? = null
     var inBackdrop = false
+    /** Layers whose own paint a 3D body has already put down, as they really are: glass over them sees that. */
+    internal var painted: Map<String, Node> = emptyMap()
 
     private val subPaint = HashMap<String, Rect>()
 
@@ -435,7 +437,7 @@ class RenderEnv(
 
     fun remember(n: Node, frost: Float = 0f, inside: List<Node> = emptyList()) {
         if (inside.isNotEmpty()) drawnInside[drawn.size] = inside
-        drawn += n
+        drawn += painted[n.id.removeSuffix("#fill")]?.let { o -> if (n.id.endsWith("#fill")) o.faceOnly() else o } ?: n
         drawnClip += clip
         drawnFrost += frost
     }

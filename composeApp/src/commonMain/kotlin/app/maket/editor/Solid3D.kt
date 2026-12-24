@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import app.maket.model.EffectType
+import app.maket.model.Fill
 import app.maket.model.FillType
 import app.maket.model.LayerBlend
 import app.maket.model.Node
@@ -153,7 +154,7 @@ private fun Node.isLineBody() = fills.none { it.visible } && strokes.count { it.
  * the panes of a component), each in one colour. Labels and icons lie on it and don't change it. [zones]: everything that
  * colours the sides, in painting order ([paint] is theirs). [union]: the shapes run into each other.
  */
-internal class SolidBody(val parts: List<Node>, val zones: List<Node>, val at: Offset, val paint: IntArray, val spill: Boolean, val union: Boolean, val sheer: Boolean) {
+internal class SolidBody(val parts: List<Node>, val zones: List<Node>, val at: Offset, val paint: IntArray, val union: Boolean, val sheer: Boolean) {
     val outline: List<Node> = parts.map { it.bareOutline(at) }
     private val shared = zones.size == parts.size
     /** Where the colours of the sides change. */
@@ -173,6 +174,15 @@ internal class SolidBody(val parts: List<Node>, val zones: List<Node>, val at: O
     val box: Rect = outline.map { it.bounds() }.reduce { a, b -> Rect(min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom)) }
 }
 
+/** A piece or a ring of a circle: its box says little about where it is. */
+private fun Node.isArc() = type == NodeType.ELLIPSE && (abs(arcSweep) < 359.5f || arcRatio > 0.01f)
+
+/** A gradient that runs out to nothing: a veil over the page, not a thing. */
+private fun Fill.fades() = type != FillType.SOLID && type != FillType.IMAGE && stops.any { ((it.color ushr 24) and 0xFFL) < 24L }
+
+/** A touch of light or shade over the paint (glass under a finger): it doesn't change what the body is made of. */
+private fun Fill.isTouch() = type != FillType.SOLID && type != FillType.IMAGE && stops.isNotEmpty() && stops.all { ((it.color ushr 24) and 0xFFL) <= 0x44L }
+
 private val cutTypes = setOf(NodeType.RECT, NodeType.FRAME, NodeType.ELLIPSE, NodeType.POLYGON, NodeType.STAR, NodeType.PATH, NodeType.LINE)
 
 /** What a component is made of in 3D: its body, or only words and icons ([words], and how high they are). */
@@ -182,7 +192,7 @@ internal class SolidMake(val body: SolidBody?, val words: Int = 0, val size: Flo
 private fun Node.onePaint(bevel: Float, sheer: Boolean, comp: Boolean): Int? {
     if (effects.any { it.visible && it.type.onSurface() }) return null
     var acc = Color.Transparent
-    for (f in fills) if (f.visible) { if (f.type != FillType.SOLID || f.imageId != null) return null; acc = f.color.toColor().over(acc) }
+    for (f in fills) if (f.visible && !(comp && f.isTouch())) { if (f.type != FillType.SOLID || f.imageId != null) return null; acc = f.color.toColor().over(acc) }
     val line = strokes.filter { it.visible && it.width > 0f }
     if (isLineBody()) return line[0].color.toInt()
     val empty = acc.alpha < 0.03f
@@ -191,25 +201,27 @@ private fun Node.onePaint(bevel: Float, sheer: Boolean, comp: Boolean): Int? {
         if (line.any { it.width > 3f }) return null
         val c = line.last().color.toColor()
         // A plate that is only outlined: a clear face in a light frame; else its sides go on from its outline
-        if (empty) { if (!comp) return null; acc = if (bevel > 0.25f) androidx.compose.ui.graphics.lerp(c, Color.White, 0.72f) else c }
+        if (empty) { if (!comp) return null; acc = c }
         else if (bevel <= 0.25f) acc = c.over(acc)
     }
     val c = acc.toArgbLong().toInt()
     return if ((c ushr 24) < 8 && !sheer) null else c
 }
 
+private fun Node.looksBehind() = allEffects().any { it.seesBackdrop() }
+
 internal fun solidMake(node: Node, flat: Node, tree: Map<String?, List<Node>>, sheer: Set<String>): SolidMake? {
     val bevel = node.bevel
     val comp = node.libKey != null
     val parts = ArrayList<Node>(); val zones = ArrayList<Node>(); val paint = ArrayList<Int>(); val thin = ArrayList<Node>()
-    var spill = false; var union = false; var words = 0; var size = 0f
+    var union = false; var words = 0; var size = 0f
     fun Rect.has(b: Rect) = contains(b.topLeft) && contains(Offset(b.right, b.bottom)) || b.left >= left && b.top >= top && b.right <= right && b.bottom <= bottom
     fun cuts(k: Node) = k.type in cutTypes && (k.type != NodeType.PATH || k.closed || k.segs.any { it.k == 4 } || comp && k.isLineBody()) && (k.type != NodeType.LINE || comp && k.isLineBody())
     fun part(k: Node): Boolean {
         if (!cuts(k) || k.opacity < 0.98f || parts.size >= 24) return false
         val b = k.bounds()
         for (o in parts) if (o.bounds().inflate(0.4f).overlaps(b)) {
-            if (!comp || k.isLineBody() || o.isLineBody()) return false
+            if (!comp || k.isLineBody() || o.isLineBody() || k.isArc() || o.isArc()) return false
             union = true
         }
         paint += k.onePaint(bevel, k.id in sheer, comp) ?: return false
@@ -223,15 +235,14 @@ internal fun solidMake(node: Node, flat: Node, tree: Map<String?, List<Node>>, s
             val clear = k.id !in sheer && k.isContainer && k.fills.none { it.visible } && k.strokes.none { it.visible && it.width > 0f }
             if (clear) { if (!go(k.id, held)) return false; continue }
             val b = k.bounds()
-            val on = held ?: parts.lastOrNull { !it.isLineBody() && it.bounds().inflate(0.6f).has(b) }
+            val on = held ?: parts.lastOrNull { !it.isLineBody() && !it.isArc() && it.bounds().inflate(0.6f).has(b) }
             val icon = k.type == NodeType.PATH && max(k.w, k.h) <= 34f && !(k.isLineBody() && max(k.w, k.h) > 26f) || k.type != NodeType.TEXT && !k.isContainer && max(k.w, k.h) < 14f && min(k.w, k.h) < 5f
             if (on != null) {
                 val pane = on.bounds()
                 if (!pane.deflate(max(1f, bevel)).has(b)) {
-                    spill = true
                     val edge = b.left <= pane.left + 0.8f || b.top <= pane.top + 0.8f || b.right >= pane.right - 0.8f || b.bottom >= pane.bottom - 0.8f
                     // What reaches the edge goes on down the side
-                    if (edge && k.type != NodeType.TEXT && !icon && min(b.width, b.height) > 4f && on.id !in sheer && k.id !in sheer) {
+                    if (edge && k.type != NodeType.TEXT && !icon && (min(b.width, b.height) > 4f || min(b.width, b.height) > min(pane.width, pane.height) * 0.6f) && on.id !in sheer && k.id !in sheer && !(comp && (k.opacity < 0.98f || k.looksBehind()))) {
                         if (zones.size >= 32 || k.opacity < 0.98f) return false
                         zones += k; paint += k.onePaint(bevel, false, false)?.takeIf { (it ushr 24) > 250 } ?: return false
                     }
@@ -239,26 +250,29 @@ internal fun solidMake(node: Node, flat: Node, tree: Map<String?, List<Node>>, s
                 if (k.isContainer && !go(k.id, if (held != null || k.clip) (held ?: k) else null)) return false
                 continue
             }
-            if (k.type == NodeType.TEXT) { if (!comp && k.fontSize > 28f) return false; words += k.text.length; size = max(size, k.fontSize); spill = true; continue }
+            if (k.type == NodeType.TEXT) { if (!comp && k.fontSize > 28f) return false; words += k.text.length; size = max(size, k.fontSize); continue }
             if (!comp && (icon || k.isLineBody() || k.fills.none { it.visible } && k.id !in sheer)) return false
-            if (icon) { words += 3; size = max(size, min(k.w, k.h)); spill = true; continue }
+            if (icon) { words += 3; size = max(size, min(k.w, k.h)); continue }
             // A veil that fades away isn't a thing
-            if (comp && k.fills.any { f -> f.visible && f.type != FillType.SOLID && f.stops.any { (it.color ushr 24) < 24L } }) { spill = true; if (k.isContainer && !go(k.id, null)) return false; continue }
-            if (min(b.width, b.height) < 2.5f) { if (!comp) return false; thin += k; continue }
+            if (comp && k.id !in sheer && (k.opacity < 0.98f || k.fills.any { it.visible && it.fades() && !it.isTouch() })) { if (k.isContainer && !go(k.id, k)) return false; continue }
+            if (min(b.width, b.height) < 1.6f) { if (!comp) return false; thin += k; continue }
             // A notch for a label in an outline
             val over = parts.firstOrNull { it.bounds().overlaps(b) }
-            if (comp && over != null && b.height < over.h && b.width * b.height < over.w * over.h * 0.15f) { spill = true; if (k.isContainer && !go(k.id, k)) return false; continue }
+            // (and a drop of glass that has swollen over the edge under a finger)
+            if (comp && over != null && k.id !in sheer && (k.looksBehind() || b.height < over.h && b.width * b.height < over.w * over.h * 0.15f)) { if (k.isContainer && !go(k.id, k)) return false; continue }
             if (!part(k)) return false
             if (k.isContainer && !go(k.id, k.takeIf { it.clip })) return false
         }
         return true
     }
-    val own = flat.type != NodeType.GROUP && (flat.id in sheer || flat.fills.any { it.visible } || comp && flat.strokes.any { it.visible && it.width > 0f })
+    val own = flat.type != NodeType.GROUP && !(comp && flat.id !in sheer && flat.fills.any { it.visible && it.fades() && !it.isTouch() }) && (flat.id in sheer || flat.fills.any { it.visible } || comp && flat.strokes.any { it.visible && it.width > 0f })
     if (own) { if (!part(flat)) return null } else if (!flat.isContainer) return null
     if (!go(flat.id, flat.takeIf { own && it.clip })) return null
     if (parts.isEmpty()) for (k in thin) if (!part(k)) return null
     if (parts.isEmpty()) return if (comp && words > 0) SolidMake(null, words, size) else null
-    return SolidMake(SolidBody(parts, zones, flat.center(), paint.toIntArray(), spill || thin.isNotEmpty(), union, parts.any { it.id in sheer }))
+    // See-through and solid shapes in one body: it is all solid, in the colours they have on white
+    if (sheer.isEmpty() && paint.any { (it ushr 24) != (paint[0] ushr 24) }) for (i in paint.indices) paint[i] = Color(paint[i]).over(Color.White).toArgbLong().toInt()
+    return SolidMake(SolidBody(parts, zones, flat.center(), paint.toIntArray(), union, parts.any { it.id in sheer }))
 }
 
 /** Kept per open file (in its [ImageCache]). */
@@ -355,21 +369,29 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
     private val makes = HashMap<String, Made>()
     private fun make(node: Node, flat: Node, whole: Map<String?, List<Node>>, tree: Map<String?, List<Node>>, sheer: Set<String>): SolidMake? {
         val kids = if (node.isContainer) descendants(node.id, whole) else emptyList()
-        makes[node.id]?.let { m -> if (m.node === node && m.sheer == sheer && m.kids.size == kids.size && kids.indices.all { kids[it] === m.kids[it] }) return m.make }
+        val at = if (whole === tree) node.id + "?" else node.id
+        makes[at]?.let { m -> if (m.node === node && m.sheer == sheer && m.kids.size == kids.size && kids.indices.all { kids[it] === m.kids[it] }) return m.make }
         if (makes.size > 256) makes.clear()
-        return solidMake(node, flat, tree, sheer).also { makes[node.id] = Made(node, kids, sheer, it) }
+        return solidMake(node, flat, tree, sheer).also { makes[at] = Made(node, kids, sheer, it) }
     }
 
     private val thins = HashMap<String, Pair<Node, Node>>()
-    /** A component of nothing but words and icons is never a block: short ones get a little of the thickness, long ones only turn. */
+    /**
+     * A component as thick and as round as suits it: one of nothing but words and icons is never a block (a short one gets
+     * a little of the thickness, a long one only turns), and the rounding leaves room for what lies on the face.
+     */
     fun fitted(node: Node, tree: Map<String?, List<Node>>): Node {
-        if (node.libKey == null || node.depth <= 0f || !node.isContainer || node.fills.any { it.visible } || node.allEffects().any { it.seesBackdrop() }) return node
+        if (node.libKey == null || node.depth <= 0f || !node.isContainer) return node
         val m = make(node, node.flatFace(), tree, tree, emptySet())
-        if (m == null || m.body != null) return node
-        val d = if (m.words <= 14 && m.size >= 12f) min(node.depth, m.size * 0.16f) else 0f
-        thins[node.id]?.let { (a, b) -> if (a === node && b.depth == d) return b }
+        var d = node.depth; var b = node.bevel
+        val glass = if (m?.body == null && b > 0.25f) lift(node, tree) else null
+        if (glass != null) glass.kids.filter { it.id in glass.panes }.maxByOrNull { it.w * it.h }?.let { b = min(b, min(it.w, it.h) * 0.36f) }
+        else if (m?.body != null) { val p = m.body.parts.maxBy { it.w * it.h }; b = min(b, max(1f, min(p.w, p.h) * (if (p.fills.none { it.visible } && !p.isLineBody()) 0.16f else 0.36f))) }
+        else if (m != null && !node.allEffects().any { it.seesBackdrop() }) { d = if (m.words <= 14 && m.size >= 12f) min(d, m.size * 0.16f) else 0f; b = 0f }
+        if (d == node.depth && b == node.bevel) return node
+        thins[node.id]?.let { (a, x) -> if (a === node && x.depth == d && x.bevel == b) return x }
         if (thins.size > 128) thins.clear()
-        return node.copy(depth = d, bevel = 0f).also { thins[node.id] = node to it }
+        return node.copy(depth = d, bevel = b).also { thins[node.id] = node to it }
     }
 
     fun get(node: Node, flat: Node, whole: Map<String?, List<Node>>, env: RenderEnv): SolidShape? {
@@ -378,6 +400,8 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
         // Glass and frosted panes are next to nothing in a picture, yet it is they that are the body
         val sheer = if (lift != null && lift.effects.any { it.seesBackdrop() }) lift.panes else if (node.isContainer && node.allEffects().any { it.seesBackdrop() }) setOf(node.id) else emptySet()
         val body = make(node, flat, whole, tree, sheer)?.body
+        // Something passing (a glow, a fade) that can't be told so: what it was goes on for that moment
+        if (body == null && env.live && node.libKey != null) cuts[node.id]?.let { c -> if (c.depth == node.depth && app.maket.platform.nowMillis() - c.at < 700L && c.shape != null) { wake(); return c.shape } }
         bodies[node.id] = body
         if (bodies.size > 256) bodies.clear()
         if (body != null) return cut(node, flat, tree, env, body, sheer)
@@ -2007,7 +2031,7 @@ internal fun DrawScope.drawNode3d(given: Node, tree: Map<String?, List<Node>>, e
     val flat = node.flatFace()
     val body = if (shape != null) env.imageCache.solids.body(node.id) else null
     // A see-through component is one film: face and sides together, or their seams and its own back would show through
-    val filmed = body != null && body.alpha in 3..249 && (shape!!.rounded || !body.sheer) && body.parts.none { it.fills.none { f -> f.visible } && it.strokes.isNotEmpty() }
+    val filmed = body != null && node.depth > 0f && body.alpha in 3..249 && (shape!!.rounded || !body.sheer) && body.parts.none { it.fills.none { f -> f.visible } && it.strokes.isNotEmpty() }
     val view = shape?.let { env.imageCache.solids.view(node, it, if (it.alpha >= 250 || filmed) (0.8f / env.pixelScale).coerceIn(0.05f, 3f) else 0f) }
     val area = node.solidBounds(subtreeBounds(flat, tree))
     val seesBehind = fx.any { it.type == EffectType.BACKGROUND_BLUR || it.type == EffectType.GLASS }
@@ -2051,36 +2075,44 @@ internal fun DrawScope.drawNode3d(given: Node, tree: Map<String?, List<Node>>, e
         // Flattened: what comes out lies on the plane it is drawn on. Kept, its depth would go through the
         // perspective of a turned frame around it once more, and the face would part from its sides
         val m = node.matrix3dValues(if (view == null || view.facing) 0f else -view.s.depth).also { it[2] = 0f; it[6] = 0f; it[10] = 1f; it[14] = 0f }
+        // The face's own paint, cut to its flat part
+        fun DrawScope.zones(whole: Path) {
+            clipPath(whole) { body!!.zones.forEachIndexed { i, z ->
+                val line = z.isLineBody()
+                // (only outlined: clear inside)
+                if (!line && z.fills.none { it.visible } && !body.sheer) return@forEachIndexed
+                val p = z.outlineCached(); val color = Color(body.paint[i] or (0xFF shl 24))
+                rotate(z.rotation, z.center()) {
+                    if (line) { val s = z.strokes.first { it.visible }; drawPath(p, color, style = androidx.compose.ui.graphics.drawscope.Stroke(s.width, cap = if (s.effectiveCap(true) == 1) androidx.compose.ui.graphics.StrokeCap.Round else androidx.compose.ui.graphics.StrokeCap.Butt, join = androidx.compose.ui.graphics.StrokeJoin.Round)) }
+                    else drawPath(p, color)
+                }
+            } }
+            // Where one lies on another both edges are soft, and the lower one would show as a thread between the face and the side
+            if (body!!.zones.size > 1) body.zones.forEachIndexed { i, z -> if (i > 0 && z.rotation == 0f && !z.isLineBody() && z.fills.any { it.visible }) clipPath(z.outlineCached()) { drawPath(whole, Color(body.paint[i] or (0xFF shl 24)), style = androidx.compose.ui.graphics.drawscope.Stroke(1.4f / env.pixelScale)) } }
+        }
         val film: (DrawScope.() -> Unit)? = if (!filmed || view!!.capArea <= 0.3f) null else ({
-            drawIntoCanvas { c ->
-                c.save()
-                c.concat(Matrix(m))
-                val whole = view.rim ?: view.flatOutline
-                clipPath(whole) { body!!.zones.forEachIndexed { i, z ->
-                    val p = z.outlineCached(); val color = Color(body.paint[i] or (0xFF shl 24))
-                    if (z.rotation == 0f) drawPath(p, color) else rotate(z.rotation, z.center()) { drawPath(p, color) }
-                } }
-                c.restore()
-            }
+            drawIntoCanvas { c -> c.save(); c.concat(Matrix(m)); zones(view.rim ?: view.flatOutline); c.restore() }
         })
+        if (view != null && shape.alpha >= 250 && node.depth > 0f && fx.any { it.type == EffectType.DROP_SHADOW }) drawPath(view.silhouette, Color(shape.plain).copy(alpha = 1f).let { androidx.compose.ui.graphics.lerp(it, Color.Black, 0.3f) })
         if (view != null) drawSides(view, light, if (node.video != null) env.videos?.picture(node.id) else null, body != null, film)
         // Edge-on: there is no face to see
-        if (view == null || view.capArea > 0.3f) drawIntoCanvas { c ->
+        if (view == null || view.capArea > 0.3f || body != null && view.s.rounded && view.bounds.width > 1f && view.bounds.height > 1f) drawIntoCanvas { c ->
             c.save()
             c.concat(Matrix(m))
             val inner = env.forFace(tree, floatArrayOf(m[0], m[4], m[12], m[1], m[5], m[13], m[3], m[7], m[15]))
             val rim = view?.rim
             val from = lift?.tree ?: tree
             // The layers without what the body itself already is
-            val bared: Pair<Node, Map<String?, List<Node>>>? = if (body == null || !(filmed || rim != null && body.spill)) null else {
+            val bared: Pair<Node, Map<String?, List<Node>>>? = if (body == null || !(filmed || rim != null)) null else {
                 val ids = body.zones.mapTo(HashSet()) { it.id }
-                fun Node.bared() = if (id !in ids || isLineBody()) this else copy(fills = emptyList(), strokes = if (rim != null) emptyList() else strokes, effects = effects.filter { filmed && it.type != EffectType.DROP_SHADOW }, shadow = null)
+                val was = HashMap<String, Node>()
+                fun Node.bared() = if (id !in ids) this else copy(fills = fills.filter { it.isTouch() }, strokes = if (rim != null) emptyList() else strokes, effects = effects.filter { filmed && it.type != EffectType.DROP_SHADOW }, shadow = null).also { was[id] = this }
                 val near = HashMap<String?, List<Node>>()
                 for (p in descendants(node.id, from).mapTo(HashSet<String?>()) { it.parentId } + node.id) from[p]?.let { l -> near[p] = if (l.any { it.id in ids }) l.map { it.bared() } else l }
-                flat.bared() to near
+                (flat.bared() to near).also { inner.painted = was }
             }
             val face: DrawScope.() -> Unit = face@{
-                if (filmed) drawNode(bared!!.first, bared.second, inner, scaled = true) else drawNode(flat, from, inner, scaled = true)
+                if (bared == null) drawNode(flat, from, inner, scaled = true) else if (!filmed && rim != null) zones(rim)
                 val shine = light.faceShine
                 // Nearly edge-on the face goes along with the light on the sides
                 val lv = light.faceLevel
@@ -2098,11 +2130,9 @@ internal fun DrawScope.drawNode3d(given: Node, tree: Map<String?, List<Node>>, e
                     ))
                 }
             }
-            if (rim != null) {
-                clipPath(rim) { face() }
-                // Words and icons that reach past the flat part lie on the rounding, whole
-                if (bared != null && body!!.spill) clipPath(rim, androidx.compose.ui.graphics.ClipOp.Difference) { drawNode(bared.first, bared.second, inner, scaled = true) }
-            } else face()
+            if (rim == null) face() else if (bared == null) clipPath(rim) { face() } else if (view.capArea > 0.3f) face()
+            // Words, icons, knobs: whole, over the rounding too
+            if (bared != null) drawNode(bared.first, bared.second, inner, scaled = true)
             c.restore()
         }
         if (view != null && glass != null && node.depth > 0f) drawGlassLight(view, light, (glass.light / 100f).coerceIn(0f, 1f) * (glass.highlight / 100f).coerceIn(0f, 2f).coerceAtMost(1.4f))
