@@ -547,11 +547,11 @@ fun PrototypePanel(state: EditorState, compact: Boolean) {
                 if (!compact) LayerHeader(state, n)
                 if (n.parentId == null && n.type == NodeType.FRAME && n.libKey == null) FlowStartGroup(state, n, compact)
                 InteractionsGroup(state, n, compact)
-                if (n.type == NodeType.FRAME && n.libKey == null) ScrollGroup(state, n, compact)
+                if ((n.type == NodeType.FRAME || n.type == NodeType.GROUP) && n.libKey == null) ScrollGroup(state, n, compact)
                 val map = state.nodeMap
                 var p = n.parentId?.let { map[it] }
                 var scroller: Node? = null
-                while (p != null) { if (p.overflow != 0) { scroller = p; break }; p = p.parentId?.let { map[it] } }
+                while (p != null) { if (p.overflow != 0 || p.parentId == null && p.type == NodeType.FRAME && state.page.protoDevice.isNotEmpty()) { scroller = p; break }; p = p.parentId?.let { map[it] } }
                 if (scroller != null) PositionGroup(state, n, scroller, compact)
             }
         }
@@ -1163,14 +1163,33 @@ private fun OverlayPositionGrid(value: OverlayPos, onPick: (OverlayPos) -> Unit)
 @Composable
 private fun ScrollGroup(state: EditorState, n: Node, compact: Boolean) {
     ProtoGroup(tr("Scroll behavior", "Прокрутка"), compact) {
+        val now = if (n.type == NodeType.FRAME) n.overflow else 0
         SelectField(
-            tr("Overflow", "Переполнение"), n.overflow, listOf(listOf(0, 1, 2, 3)),
+            tr("Overflow", "Переполнение"), now, listOf(listOf(0, 1, 2, 3)),
             { when (it) { 1 -> tr("Vertical", "Вертикальная"); 2 -> tr("Horizontal", "Горизонтальная"); 3 -> tr("Both directions", "В обе стороны"); else -> tr("No scrolling", "Без прокрутки") } },
             icon = { when (it) { 1 -> Icons.Outlined.SwapVert; 2 -> Icons.Outlined.SwapHoriz; 3 -> Icons.Outlined.Gesture; else -> Icons.Outlined.Close } },
-        ) { v -> state.updateProto(n.id) { it.copy(overflow = v, clip = if (v != 0) true else it.clip) } }
-        ProtoHint(
-            if (n.overflow == 0) tr("Content outside the frame can scroll into view in Play mode.", "Содержимое за краем фрейма можно будет прокрутить в запуске.")
-            else tr("Content beyond the frame's edge scrolls in Play mode.", "Содержимое за краем фрейма прокручивается в запуске.")
+        ) { v -> state.setScrolling(n.id, v) }
+        if (now != 0) {
+            // How much there is to scroll, or what to do so that there is something
+            val r = remember(state.nodes, n) { scrollRange(state.nodes, n) }
+            val far = maxOf(r.x, r.y)
+            ProtoHint(
+                if (far > 0.5f) tr("${far.toInt()} more fits past the edge: it scrolls in Play mode.", "За краем ещё ${far.toInt()} — это прокрутится в запуске.")
+                else tr("Everything fits, so there is nothing to scroll. Make the frame smaller than what's in it: drag its edge.", "Всё помещается, прокручивать нечего. Сделайте фрейм меньше содержимого: потяните за его край.")
+            )
+            SelectField(
+                tr("Past the end", "За краем"), runCatching { ScrollEdge.valueOf(state.page.protoEdge) }.getOrDefault(ScrollEdge.AUTO), listOf(ScrollEdge.entries.toList()),
+                { when (it) {
+                    ScrollEdge.AUTO -> tr("Automatic", "Автоматически")
+                    ScrollEdge.IOS -> tr("Pulls and springs back (iOS)", "Оттягивается (iOS)")
+                    ScrollEdge.ANDROID -> tr("Stretches (Android)", "Растягивается (Android)")
+                    ScrollEdge.NONE -> tr("Just stops", "Просто останавливается")
+                } },
+                icon = { when (it) { ScrollEdge.NONE -> Icons.Outlined.Close; ScrollEdge.AUTO -> Icons.Outlined.TouchApp; else -> Icons.Outlined.SwapVert } },
+            ) { v -> state.updatePage("protoEdge") { it.copy(protoEdge = if (v == ScrollEdge.AUTO) "" else v.name) } }
+        } else ProtoHint(
+            if (n.type == NodeType.GROUP) tr("The group becomes a window: what doesn't fit in it scrolls in Play mode.", "Группа станет окном: что не поместится, прокрутится в запуске.")
+            else tr("Content outside the frame can scroll into view in Play mode.", "Содержимое за краем фрейма можно будет прокрутить в запуске.")
         )
     }
 }
@@ -1178,12 +1197,17 @@ private fun ScrollGroup(state: EditorState, n: Node, compact: Boolean) {
 @Composable
 private fun PositionGroup(state: EditorState, n: Node, scroller: Node, compact: Boolean) {
     ProtoGroup(tr("When scrolling", "При прокрутке"), compact) {
+        val now = if (n.scrollFixed) 1 else if (n.scrollSticky) 2 else 0
         Connected(
-            listOf(false, true), n.scrollFixed,
-            { if (it) Icons.Outlined.PanTool else Icons.Outlined.SwapVert },
-            { if (it) tr("Fixed (stays in place)", "Закреплён на месте") else tr("Scrolls with “${scroller.name}”", "Прокручивается с «${scroller.name}»") },
-        ) { v -> state.updateProto(n.id) { it.copy(scrollFixed = v) } }
-        ProtoHint(if (n.scrollFixed) tr("Stays in place — like a top bar or a button.", "Стоит на месте — как верхняя панель или кнопка.") else tr("Moves with the content.", "Двигается вместе с содержимым."))
+            listOf(0, 2, 1), now,
+            { when (it) { 1 -> Icons.Outlined.PanTool; 2 -> Icons.Outlined.Flag; else -> Icons.Outlined.SwapVert } },
+            { when (it) { 1 -> tr("Fixed (stays in place)", "Закреплён на месте"); 2 -> tr("Sticks to the edge", "Прилипает к краю"); else -> tr("Scrolls with “${scroller.name}”", "Прокручивается с «${scroller.name}»") } },
+        ) { v -> state.updateProto(n.id) { it.copy(scrollFixed = v == 1, scrollSticky = v == 2) } }
+        ProtoHint(when (now) {
+            1 -> tr("Stays in place — like a top bar or a button.", "Стоит на месте — как верхняя панель или кнопка.")
+            2 -> tr("Moves with the content up to the edge, then stays there — like a section's title.", "Едет до края и остаётся там — как заголовок раздела.")
+            else -> tr("Moves with the content.", "Двигается вместе с содержимым.")
+        })
     }
 }
 

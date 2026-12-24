@@ -97,6 +97,7 @@ internal fun quickCommands(state: EditorState, insertImage: () -> Unit, showShor
         cmd("Group", "Группировать", "Ctrl+G", sel) { state.group() },
         cmd("Ungroup", "Разгруппировать", "Ctrl+Shift+G", sel) { state.ungroup() },
         cmd("Frame selection", "Обернуть во фрейм", "Ctrl+Alt+G", sel) { state.wrapInFrame() },
+        cmd("Make scrollable", "Сделать прокручиваемым", "", sel) { state.makeScrollable() },
         cmd("Add auto layout", "Добавить автолэйаут", "Shift+A", sel) { state.addAutoLayout() },
         cmd("Create component", "Создать компонент", "Ctrl+Alt+K", sel) { state.createComponent() },
         cmd("Use as mask", "Использовать как маску", "Ctrl+Alt+M", sel) { state.useAsMask() },

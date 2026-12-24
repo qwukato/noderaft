@@ -428,6 +428,8 @@ data class Node(
     val overflow: Int = 0,
     /** Prototype: stays in place while the frame around it scrolls (Figma "Fixed"). */
     val scrollFixed: Boolean = false,
+    /** Prototype: scrolls with the rest until it reaches the edge of the frame, then stays there (Figma "Sticky"). */
+    val scrollSticky: Boolean = false,
     /** Prototype: how this frame shows when it is opened as an overlay. */
     val overlay: OverlaySettings? = null,
     /** On a variation page: the layer of the main page this one mirrors (same place, its own look). */
@@ -533,6 +535,8 @@ data class Page(
     val protoBg: Long = 0L,
     /** Prototype: the device Play mode shows the screens in ("" = none, see [PlayDevice]). */
     val protoDevice: String = "",
+    /** Prototype: what scrolling does past the ends (a name of ScrollEdge; "" = as on the screen's own system). */
+    val protoEdge: String = "",
     /** A variation of another page: the same layout as that page, with its own colours, corners and effects. */
     val variantOf: String? = null,
     /** Its name within the set of variations ("Light", "Dark"…); empty = the page's name. */

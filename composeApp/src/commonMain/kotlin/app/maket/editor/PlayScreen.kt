@@ -443,9 +443,19 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     val current = stack.lastOrNull()?.frame
     fun cur(): String? = stack.lastOrNull()?.frame
     val overlays = remember { mutableStateListOf<Overlay>() }
-    // Scroll offsets of frames that scroll (Figma's overflow), by frame id
-    var scrolls by remember { mutableStateOf<Map<String, Offset>>(emptyMap()) }
-    val flingJob = remember { arrayOfNulls<Job>(1) }
+    // Frames that scroll (Figma's overflow): offsets, flicks and what happens past the ends (PlayScroll)
+    val asked = runCatching { ScrollEdge.valueOf(state.page.protoEdge) }.getOrDefault(ScrollEdge.AUTO)
+    val edges = remember(asked, device, startId) { HashMap<String, ScrollEdge>() }
+    val edgeNow = rememberUpdatedState<(Node) -> ScrollEdge> { n ->
+        if (asked != ScrollEdge.AUTO) asked else {
+            val list = nodesNow.value
+            var top = n
+            while (true) top = list.firstOrNull { it.id == (top.parentId ?: break) } ?: break
+            edges.getOrPut(top.id) { autoEdge(device?.kind, top, list) }
+        }
+    }
+    val viewHNow = rememberUpdatedState<(Node) -> Float> { viewH(it) }
+    val scroll = remember { PlayScroll(scope, { nodesNow.value }, { viewHNow.value(it) }, { edgeNow.value(it) }) }
 
     // --- videos: only those on view are open (see VideoStage); one that runs out may start an interaction of its layer
     val videoEnded = remember { mutableStateOf<(String) -> Unit>({}) }
@@ -523,15 +533,15 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     // The page as seen, frames scrolled (worked out once per change, not every frame)
     val scrollMemo = remember { arrayOfNulls<Any>(3) }
     fun scrolledOf(list: List<Node>): List<Node> {
-        val sc = scrolls
-        if (sc.isEmpty()) return list
+        val sc = scroll.offsets
+        if (sc.isEmpty() && device == null) return list
         @Suppress("UNCHECKED_CAST")
         if (scrollMemo[0] === list && scrollMemo[1] === sc) return scrollMemo[2] as List<Node>
-        val r = applyScroll(list, sc, 1f)
+        val r = applyScroll(list, sc, 1f, viewH = ::viewH)
         scrollMemo[0] = list; scrollMemo[1] = sc; scrollMemo[2] = r
         return r
     }
-    fun unscroll(list: List<Node>) = if (scrolls.isEmpty()) list else applyScroll(list, scrolls, -1f)
+    fun unscroll(list: List<Node>) = if (scroll.offsets.isEmpty() && device == null) list else applyScroll(list, scroll.offsets, -1f, base = nodesNow.value, viewH = ::viewH)
 
     /** What is on screen: the play copy, mid-way through a change if one is gliding. */
     // Scales of layers fading in or out this frame (filled by settled())
@@ -659,8 +669,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
 
     /** A new screen (or overlay) starts scrolled to the top. */
     fun resetScroll(frameId: String) {
-        val ids = nodes.descendantIds(frameId) + frameId
-        if (scrolls.keys.any { it in ids }) scrolls = scrolls.filterKeys { it !in ids }
+        scroll.reset(nodes.descendantIds(frameId) + frameId)
     }
 
     fun navigate(to: String, r: Reaction, mode: Nav = Nav.PUSH): Visit? {
@@ -721,22 +730,17 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         var p = t.parentId?.let { map[it] }
         while (p != null && p.overflow == 0 && !(p.parentId == null && p.h > viewH(p) + 0.5f)) p = p.parentId?.let { map[it] }
         val sc = p ?: return
-        val r0 = scrollRange(list, sc)
-        val range = if (sc.parentId == null && device != null) Offset(r0.x, r0.y + (sc.h - viewH(sc)).coerceAtLeast(0f)) else r0
-        val from = scrolls[sc.id] ?: Offset.Zero
+        val range = scroll.range(sc)
+        val from = scroll.position(sc.id)
         val goal = Offset(
             if (range.x > 0f) (t.x - sc.x).coerceIn(0f, range.x) else from.x,
             if (range.y > 0f) (t.y - sc.y).coerceIn(0f, range.y) else from.y,
         )
         val rc = r.canonical()
-        if (rc.anim == ProtoAnim.INSTANT || rc.motionMillis() <= 0) { scrolls = scrolls + (sc.id to goal); return }
-        flingJob[0]?.cancel()
-        flingJob[0] = scope.launch {
+        if (rc.anim == ProtoAnim.INSTANT || rc.motionMillis() <= 0) { scroll.animate { scroll.jump(sc.id, goal) }; return }
+        scroll.animate {
             val a = Animatable(0f)
-            a.animateTo(1f, tween(rc.motionMillis(), easing = LinearEasing)) {
-                val k = rc.ease(value)
-                scrolls = scrolls + (sc.id to (from + (goal - from) * k))
-            }
+            a.animateTo(1f, tween(rc.motionMillis(), easing = LinearEasing)) { scroll.jump(sc.id, from + (goal - from) * rc.ease(value)) }
         }
     }
 
@@ -878,72 +882,15 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     fun restart(to: String? = startId) {
         stopEditing()
         closeAllOverlays(instant = true)
-        flingJob[0]?.cancel()
         nodes = setup.first
         videos.close(); videoRound++
         compFrom = null
-        scrolls = emptyMap()
+        scroll.reset()
         val first = to ?: return
         startId = first
         val was = cur()
         stack.clear(); stack.add(Visit(first, null))
         if (was != null && was != first) runTrans(Trans(was, first, ProtoAnim.DISSOLVE, ProtoDir.LEFT, PickNav, back = false))
-    }
-
-    // ------------------------------------------------ scrolling
-
-    /** Frames under [w] that scroll (deepest first), as laid out (not scrolled). */
-    fun scrollersAt(chain: List<Node>): List<Node> {
-        val orig = nodesNow.value.associateBy { it.id }
-        // In a device, a screen taller than it scrolls by itself (Figma)
-        return chain.filter { it.type == NodeType.FRAME && (it.overflow != 0 || (it.parentId == null && it.h > viewH(it) + 0.5f)) }.mapNotNull { orig[it.id] }
-    }
-
-    /** How far [sc] scrolls: its overflowing content, plus (in a device) what doesn't fit the screen. */
-    fun rangeOf(sc: Node): Offset {
-        val r = scrollRange(nodesNow.value, sc)
-        return if (sc.parentId == null && device != null) Offset(r.x, r.y + (sc.h - viewH(sc)).coerceAtLeast(0f)) else r
-    }
-
-    /** Scrolls [sc] by [d] (world units); returns what it couldn't take (for the frame around it). */
-    fun scrollBy(sc: Node, d: Offset): Offset {
-        val range = rangeOf(sc)
-        val old = scrolls[sc.id] ?: Offset.Zero
-        val nw = Offset((old.x + d.x).coerceIn(0f, range.x), (old.y + d.y).coerceIn(0f, range.y))
-        if (nw != old) scrolls = scrolls + (sc.id to nw)
-        return d - (nw - old)
-    }
-
-    fun scrollChain(scs: List<Node>, d0: Offset): Offset {
-        var d = d0
-        for (sc in scs) {
-            d = scrollBy(sc, d)
-            if (abs(d.x) < 0.01f && abs(d.y) < 0.01f) return Offset.Zero
-        }
-        return d
-    }
-
-    // The mouse wheel: an even glide over whatever it was turned above
-    val wheelOver = remember { arrayOf<List<Node>>(emptyList()) }
-    val wheelX = remember { app.maket.ui.components.WheelGlide(scope) { v -> scrollChain(wheelOver[0], Offset(v, 0f)); true } }
-    val wheelY = remember { app.maket.ui.components.WheelGlide(scope) { v -> scrollChain(wheelOver[0], Offset(0f, v)); true } }
-
-    /** A flick keeps the content going and slows it down, like a phone list. */
-    fun fling(scs: List<Node>, v0: Offset) {
-        flingJob[0]?.cancel()
-        if (v0.getDistance() < 60f) return
-        flingJob[0] = scope.launch {
-            var v = v0
-            var last = withFrameNanos { it }
-            while (v.getDistance() > 25f) {
-                val now = withFrameNanos { it }
-                val dt = ((now - last) / 1e9f).coerceIn(0.001f, 0.05f)
-                last = now
-                val left = scrollChain(scs, v * dt)
-                // Hit an end: stop that way
-                v = Offset(if (abs(left.x) > 0.01f) 0f else v.x, if (abs(left.y) > 0.01f) 0f else v.y) * exp(-dt * 4.2f)
-            }
-        }
     }
 
     // ------------------------------------------------ hover (mouse)
@@ -1164,11 +1111,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                         val fine = sd.x != kotlin.math.round(sd.x) || sd.y != kotlin.math.round(sd.y)
                                         val k = (if (fine) 40f else 64f) * dens.density / surf.pl.s
                                         val d = if (e.keyboardModifiers.isShiftPressed) Offset(if (abs(sd.x) >= abs(sd.y)) sd.x else sd.y, 0f) else sd
-                                        val scs = scrollersAt(playChain(listS, surf.frame.id, surf.toWorld(c.position)))
-                                        if (scs.isNotEmpty()) { 
-                                            flingJob[0]?.cancel(); wheelOver[0] = scs
-                                            wheelX.add(d.x * k, fine); wheelY.add(d.y * k, fine); c.consume()
-                                        }
+                                        val scs = scroll.under(listS, surf.frame.id, surf.toWorld(c.position))
+                                        if (scs.isNotEmpty()) { scroll.wheel(scs, d * k, fine); c.consume() }
                                     }
                                     continue
                                 }
@@ -1187,7 +1131,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown()
-                            flingJob[0]?.cancel()
+                            // A touch that stops moving content only stops it: nothing under it is pressed
+                            val caught = scroll.grab()
                             if (trans != null) return@awaitEachGesture
                             val listS = scrolledOf(nodesNow.value)
                             val surf = surfaceAt(listS, down.position)
@@ -1201,6 +1146,28 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             val pl = surf.pl
                             fun toWorld(p: Offset) = surf.toWorld(p)
                             val w0 = toWorld(down.position)
+                            val scs = scroll.under(listS, f.id, w0)
+                            if (caught) {
+                                val track = VelocityTracker()
+                                track.addPosition(down.uptimeMillis, down.position)
+                                var on = false
+                                var last = down.position
+                                try {
+                                    while (true) {
+                                        val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                        track.addPosition(ch.uptimeMillis, ch.position)
+                                        if (!ch.pressed) break
+                                        val d = (last - ch.position) / pl.s
+                                        if (!on && (ch.position - down.position).getDistance() > 2f * dens.density) { on = scroll.begin(scs, (down.position - ch.position) / pl.s) }
+                                        if (on) { scroll.drag(d); ch.consume() }
+                                        last = ch.position
+                                    }
+                                } finally {
+                                    val v = track.calculateVelocity()
+                                    scroll.release(if (on) Offset(-v.x, -v.y) / pl.s else Offset.Zero)
+                                }
+                                return@awaitEachGesture
+                            }
                             val hit = playHit(listS, f.id, w0)
                             val chain = playChain(listS, f.id, w0)
                             fun reactor(t: ProtoTrigger) = firstInteraction(chain) { it.trigger == t }
@@ -1208,7 +1175,6 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             val whilePress = reactor(ProtoTrigger.PRESS)?.let { (n, r) -> perform(r, n.id) }
                             val dragR = reactor(ProtoTrigger.DRAG)
                             val longR = reactor(ProtoTrigger.LONG_PRESS)
-                            val scs = scrollersAt(chain)
                             // iOS parts answer with their own motion (IosPlay); everything else with the M3 press
                             iosSerial[0]++
                             val ios = hit?.let { iosTouchStart(listS, it, w0, f.id, iosSerial[0]) }
@@ -1326,8 +1292,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             fun iosScrollsAlong(d: Offset): Boolean {
                                 val vertical = abs(d.y) >= abs(d.x)
                                 return scs.any { sc ->
-                                    val r = rangeOf(sc)
-                                    if (vertical) r.y > 0.5f && sc.overflow != 2 else r.x > 0.5f && (sc.overflow == 2 || sc.overflow == 3)
+                                    val r = scroll.range(sc)
+                                    if (vertical) r.y > 0.5f else r.x > 0.5f
                                 }
                             }
                             fun iosMove(pScreen: Offset) {
@@ -1571,7 +1537,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                             // On drag: the interaction runs as soon as the finger moves
                                             Haptics.play(Haptic.TICK)
                                             perform(dragR.second, dragR.first.id)
-                                        } else if (!slider && !iosOwns && scs.isNotEmpty() && !edgeStart && (ios == null || iosScrollsAlong(ch.position - down.position))) {
+                                        } else if (!slider && !iosOwns && scs.isNotEmpty() && !edgeStart && (ios == null || iosScrollsAlong(ch.position - down.position)) && scroll.begin(scs, (down.position - ch.position) / pl.s)) {
                                             scrolling = true
                                             release()
                                             // Scrolling takes the finger from an iOS button
@@ -1585,7 +1551,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                     if (slider && ch.pressed && moved) { sliderTo(ch.position, glide = false); ch.consume() }
                                     if (ios != null && !scrolling && ch.pressed) { iosMove(ch.position); if (iosOwns) ch.consume() }
                                     if (scrolling && ch.pressed) {
-                                        scrollChain(scs, (last - ch.position) / pl.s)
+                                        scroll.drag((last - ch.position) / pl.s)
                                         ch.consume()
                                     }
                                     last = ch.position
@@ -1599,6 +1565,10 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             } finally {
                                 // Always, even if the gesture is cut short
                                 release()
+                                if (scrolling) {
+                                    val v = tracker.calculateVelocity()
+                                    scroll.release(if (cancelled) Offset.Zero else Offset(-v.x, -v.y) / pl.s)
+                                }
                                 repeatJob?.cancel()
                                 if (cancelled && ios != null) iosSettle(
                                     ios.serial, { iosPress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 500f)) }, { iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.7f, stiffness = 400f)) },
@@ -1613,10 +1583,6 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                     back()
                                     return@awaitEachGesture
                                 }
-                            }
-                            if (scrolling) {
-                                val v = tracker.calculateVelocity()
-                                fling(scs, Offset(-v.x, -v.y) / pl.s)
                             }
                             if (cancelled) return@awaitEachGesture
                             reactor(ProtoTrigger.TOUCH_UP)?.let { (n, r) -> perform(r, n.id) }
@@ -1673,8 +1639,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                 val depthK = ph?.let { motionOf(it.root).depth } ?: 1f
                 val sq = sq0?.let { (id, k) -> id to (1f - (1f - k) * depthK * pressProg.value) }
                 val allScales = if (sq != null && sq.second != 1f) blendScales + sq else blendScales.toMap()
-                val env = RenderEnv(measurer, state.document.images, state.imageCache, scales = allScales, videos = videos)
-                val plain = RenderEnv(measurer, state.document.images, state.imageCache, videos = videos)
+                val env = RenderEnv(measurer, state.document.images, state.imageCache, scales = allScales, videos = videos, stretches = scroll.stretches)
+                val plain = RenderEnv(measurer, state.document.images, state.imageCache, videos = videos, stretches = scroll.stretches)
 
                 // Feedback on a screen: hover and press state layers, ripple, the hotspot flash
                 fun feedback(f: Node, pl: Placement) {

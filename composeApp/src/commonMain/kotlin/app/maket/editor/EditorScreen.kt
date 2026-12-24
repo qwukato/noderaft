@@ -3,6 +3,7 @@
 package app.maket.editor
 
 import androidx.compose.material.icons.outlined.Css
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.ViewAgenda
@@ -303,13 +304,13 @@ fun EditorScreen(
         }
     }
     SideEffect { state.pickVideo = ::insertVideo }
-    // Videos on the canvas: open while their layer is picked and was started, closed with it
+    // Videos on the canvas
     val stage = remember(state) { VideoStage(scope) }
     SideEffect { state.videos = stage }
     androidx.compose.runtime.DisposableEffect(stage) { onDispose { stage.close(); if (VideoStage.playing === stage) VideoStage.playing = null; state.videos = null } }
-    LaunchedEffect(state.selection, state.pageId, state.presenting) {
-        if (state.presenting || state.selection.none { stage.isOpen(it) }) { stage.close(); if (VideoStage.playing === stage) VideoStage.playing = null } else VideoStage.playing = stage
-    }
+    // (they play on while you work: only another page, Play mode or the layer's removal takes them off)
+    val films = remember(state.nodes) { state.nodes.filter { it.video != null }.map { it.id } }
+    LaunchedEffect(films, state.pageId, state.presenting) { state.syncVideos() }
 
     // System clipboard for SVG paste (Figma's "Copy as SVG", code from icon sites)
     val systemClipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -1247,6 +1248,7 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
             else MenuRow(Icons.Outlined.Edit, tr("Rename all…", "Переименовать все…"), onClick = act { state.renamingMany = true })
             MenuRow(MaketIcons.Components, tr("Create component", "Создать компонент"), onClick = act { state.createComponent() })
             MenuRow(Icons.Outlined.CropFree, tr("Wrap in frame", "Обернуть во фрейм"), onClick = act { state.wrapInFrame() }) { Shortcut("Ctrl+Alt+G") }
+            MenuRow(Icons.Outlined.SwapVert, tr("Make scrollable", "Сделать прокручиваемым"), onClick = act { state.makeScrollable() })
             if (sel.any { it.parentId != null }) MenuRow(Icons.Outlined.Logout, tr("Move out of frame", "Вынести из фрейма"), onClick = act { state.moveOutOfParent() })
             HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
             if (sel.size >= 2) {

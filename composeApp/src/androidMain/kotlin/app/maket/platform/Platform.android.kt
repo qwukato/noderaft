@@ -900,3 +900,14 @@ actual fun latinKey(e: androidx.compose.ui.input.key.KeyEvent): androidx.compose
 actual fun clipboardPictures(): List<ByteArray> = emptyList()
 
 actual fun androidx.compose.ui.Modifier.onFilesDropped(action: (List<DroppedFile>, androidx.compose.ui.geometry.Offset) -> Unit): androidx.compose.ui.Modifier = this
+
+actual fun drawMesh(canvas: androidx.compose.ui.graphics.Canvas, pos: FloatArray, tex: FloatArray?, colors: IntArray, indices: ShortArray, picture: ImageBitmap?, replace: Boolean) {
+    val paint = android.graphics.Paint().apply {
+        color = android.graphics.Color.WHITE
+        isAntiAlias = false
+        isFilterBitmap = true
+        if (replace) xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC)
+        if (picture != null) shader = android.graphics.BitmapShader(picture.asAndroidBitmap(), android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+    }
+    canvas.nativeCanvas.drawVertices(android.graphics.Canvas.VertexMode.TRIANGLES, pos.size, pos, 0, tex ?: pos, 0, colors, 0, indices, 0, indices.size, paint)
+}

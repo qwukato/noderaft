@@ -1344,20 +1344,37 @@ fun firstInteraction(chain: List<Node>, accept: (Reaction) -> Boolean): Pair<Nod
 
 /**
  * The page with frames scrolled: every layer inside a frame that has a scroll offset moves by it
- * ([sign] -1 moves them back) — except layers set to stay fixed, which keep their place on screen.
+ * ([sign] -1 moves them back) — except layers set to stay fixed, which keep their place on screen, and sticky ones,
+ * which stop at the frame's edge. [base]: the page as designed, when [nodes] isn't it (the way back needs it).
+ * [viewH]: the visible height of a screen taller than its device; what is fixed near its bottom sits at the bottom seen.
  */
-fun applyScroll(nodes: List<Node>, scrolls: Map<String, Offset>, sign: Float = 1f): List<Node> {
-    if (scrolls.isEmpty() || scrolls.values.all { it == Offset.Zero }) return nodes
-    val byId = nodes.associateBy { it.id }
+fun applyScroll(nodes: List<Node>, scrolls: Map<String, Offset>, sign: Float = 1f, base: List<Node> = nodes, viewH: (Node) -> Float = { it.h }): List<Node> {
+    val tall = base.filter { it.parentId == null && it.type == NodeType.FRAME && viewH(it) < it.h - 0.5f }.associate { it.id to it.h - viewH(it) }
+    if (tall.isEmpty() && (scrolls.isEmpty() || scrolls.values.all { it == Offset.Zero })) return nodes
+    val plan = base.associateBy { it.id }
+    val byId = if (base === nodes) plan else nodes.associateBy { it.id }
     val acc = HashMap<String, Offset>()
+    var sticky = false
     fun shift(n: Node): Offset {
         acc[n.id]?.let { return it }
-        val p = n.parentId?.let { byId[it] }
-        val s = if (p == null) Offset.Zero else shift(p) + (if (n.scrollFixed) Offset.Zero else scrolls[p.id] ?: Offset.Zero)
+        val p = n.parentId?.let { plan[it] ?: byId[it] }
+        val s = if (p == null) Offset.Zero else {
+            val o = scrolls[p.id] ?: Offset.Zero
+            val d = plan[n.id] ?: n
+            shift(p) + when {
+                n.scrollFixed -> {
+                    val cut = tall[p.id] ?: 0f
+                    // Designed at the bottom of a long screen: on the device it belongs at the bottom of what is seen
+                    if (cut > 0f && d.y + d.h / 2f > p.y + p.h - cut && d.h < p.h - cut) Offset(0f, cut) else Offset.Zero
+                }
+                n.scrollSticky -> { sticky = true; Offset(if (o.x > 0f) min(o.x, max(0f, d.x - p.x)) else o.x, if (o.y > 0f) min(o.y, max(0f, d.y - p.y)) else o.y) }
+                else -> o
+            }
+        }
         acc[n.id] = s
         return s
     }
-    return nodes.map { n ->
+    val out = nodes.map { n ->
         val o = shift(n) * sign
         if (o == Offset.Zero) n else n.copy(x = n.x - o.x, y = n.y - o.y).also {
             // Same text, same layout: only the place changed
@@ -1365,6 +1382,8 @@ fun applyScroll(nodes: List<Node>, scrolls: Map<String, Offset>, sign: Float = 1
             it.cachedLayoutBy = n.cachedLayoutBy
         }
     }
+    // What sticks lies over what passes under it
+    return if (sticky && sign > 0f) out.filter { !it.scrollSticky } + out.filter { it.scrollSticky } else out
 }
 
 /** How far [frame]'s content can scroll (from 0): what sticks out past its right and bottom edges. */

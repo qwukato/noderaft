@@ -71,6 +71,8 @@ class VideoStage(private val scope: CoroutineScope, private val onEnd: (String) 
         val leaving = live.filterKeys { it !in wanted }.toMutableMap()
         for ((id, n) in wanted) {
             val clip = n.video ?: continue
+            // Another file in the same layer: a new player
+            live[id]?.let { if (it.node.video?.file != clip.file) { drop(id, it); places.remove(id) } }
             val had = live[id]
             if (had != null) {
                 val old = had.node.video

@@ -330,3 +330,13 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
 }
 
 actual val meshSupported: Boolean = true
+
+actual fun drawMesh(canvas: androidx.compose.ui.graphics.Canvas, pos: FloatArray, tex: FloatArray?, colors: IntArray, indices: ShortArray, picture: ImageBitmap?, replace: Boolean) {
+    val paint = org.jetbrains.skia.Paint().apply {
+        color = -1
+        isAntiAlias = false
+        if (replace) blendMode = org.jetbrains.skia.BlendMode.SRC
+        if (picture != null) shader = androidx.compose.ui.graphics.ImageShader(picture, androidx.compose.ui.graphics.TileMode.Clamp, androidx.compose.ui.graphics.TileMode.Clamp)
+    }
+    canvas.nativeCanvas.drawVertices(org.jetbrains.skia.VertexMode.TRIANGLES, pos, colors, tex ?: pos, indices, org.jetbrains.skia.BlendMode.MODULATE, paint)
+}

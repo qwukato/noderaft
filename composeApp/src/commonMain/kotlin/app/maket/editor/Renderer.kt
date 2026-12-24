@@ -179,6 +179,9 @@ class ImageCache {
     /** Images decoded so far (a picture that just loaded changes what's behind a glass). */
     var loaded = 0
         private set
+    /** Says whether photo [id] is there yet, and which one it is. */
+    fun state(id: String): Int = (cache[id]?.hashCode() ?: 0) * 31 + id.hashCode()
+
     /** Outlines of the file's 3D layers. */
     internal val solids = SolidCache()
     private val keyed = HashMap<String, ImageBitmap?>()
@@ -341,6 +344,8 @@ class RenderEnv(
     val zooming: Boolean = false,
     /** Videos that play on this canvas (null = every video shows its first picture). */
     val videos: VideoStage? = null,
+    /** Frames whose content is pulled past its end and stretches (Play mode, Android's way), by id. */
+    val stretches: Map<String, Stretch> = emptyMap(),
 ) {
     /** A photo ready to draw: its background keyed out, its pixel adjustments in (the rest is a colour filter). */
     internal fun photo(id: String?, a: app.maket.model.ImageAdjust?, key: Long = 0L, tol: Float = 0f, soft: Float = 0f): ImageBitmap? {
@@ -417,7 +422,7 @@ class RenderEnv(
      */
     fun forFace(): RenderEnv = RenderEnv(
         measurer, images, imageCache, hiddenTextId, Color.Transparent, pixelScale, view = null, trackBackdrop = trackBackdrop, scales = scales,
-        cacheBackdrops = cacheBackdrops, rawPhotos = rawPhotos, photos = photos, zooming = zooming, videos = videos,
+        cacheBackdrops = cacheBackdrops, rawPhotos = rawPhotos, photos = photos, zooming = zooming, videos = videos, stretches = stretches,
     ).also { it.inBackdrop = inBackdrop }
 
     /** Re-paints what was drawn before, as it was clipped, skipping what lies outside [area]. */
@@ -1197,6 +1202,22 @@ fun DrawScope.drawNodes(list: List<Node>, tree: Map<String?, List<Node>>, env: R
     }
 }
 
+/** The layers of a frame; pulled past its end, what scrolls is stretched away from that end and what is fixed isn't. */
+private fun DrawScope.drawKids(frame: Node, kids: List<Node>, tree: Map<String?, List<Node>>, env: RenderEnv, alpha: Float) {
+    val s = env.stretches[frame.id]
+    if (s == null || s.x == 1f && s.y == 1f) { drawNodes(kids, tree, env, alpha); return }
+    val pivot = Offset(if (s.fromRight) frame.x + frame.w else frame.x, if (s.fromBottom) frame.y + frame.h else frame.y)
+    var i = 0
+    while (i < kids.size) {
+        val fixed = kids[i].scrollFixed
+        var j = i + 1
+        while (j < kids.size && kids[j].scrollFixed == fixed) j++
+        val run = kids.subList(i, j)
+        if (fixed) drawNodes(run, tree, env, alpha) else withTransform({ scale(s.x, s.y, pivot) }) { drawNodes(run, tree, env, alpha) }
+        i = j
+    }
+}
+
 /**
  * Everything a layer can paint, in world space: its box (turned, if rotated) plus room for strokes,
  * shadows and blur. Generous on purpose — it only decides what is certainly off screen.
@@ -1473,16 +1494,16 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
                 if (node.clip) {
                     if (node.rotation == 0f && node.cornerRadius <= 0f && node.cornerRadii.none { it > 0f } && node.type == NodeType.FRAME) {
                         // A square, upright frame: a rectangle clip is far cheaper than a path clip
-                        clipRect(node.x, node.y, node.x + node.w, node.y + node.h) { drawNodes(kids, tree, env, alpha) }
+                        clipRect(node.x, node.y, node.x + node.w, node.y + node.h) { drawKids(node, kids, tree, env, alpha) }
                     } else withTransform({
                         rotate(node.rotation, c)
                         clipPath(path)
                         rotate(-node.rotation, c)
                     }) {
-                        drawNodes(kids, tree, env, alpha)
+                        drawKids(node, kids, tree, env, alpha)
                     }
                 } else {
-                    drawNodes(kids, tree, env, alpha)
+                    drawKids(node, kids, tree, env, alpha)
                 }
                 env.clip = outerClip
             }

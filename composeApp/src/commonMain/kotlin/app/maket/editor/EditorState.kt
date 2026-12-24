@@ -2480,6 +2480,47 @@ class EditorState(initial: Document) {
         selection = setOf(f.id)
     }
 
+    /**
+     * Makes layer [id] scroll in Play mode ([v]: see [Node.overflow]). A group has no window of its own, it is as large as
+     * what is in it: it becomes a frame, cut to the screen around it. An auto layout frame stops hugging that way.
+     */
+    fun setScrolling(id: String, v: Int) {
+        val n = nodeMap[id] ?: return
+        if (v == 0) { updateProto(id) { it.copy(overflow = 0) }; return }
+        val p = n.parentId?.let { nodeMap[it] }?.let { var q: Node = it; while (q.type == NodeType.GROUP) q = nodeMap[q.parentId ?: break] ?: break; q }?.takeIf { it.type == NodeType.FRAME }
+        val vert = v == 1 || v == 3
+        val side = v == 2 || v == 3
+        fun cut(m: Node): Node {
+            if (p == null || m.rotation != 0f) return m
+            // The part of it that is on the screen: that is the window
+            val w = if (side && m.x + m.w > p.x + p.w + 0.5f && p.x + p.w - m.x > 24f) p.x + p.w - m.x else m.w
+            val h = if (vert && m.y + m.h > p.y + p.h + 0.5f && p.y + p.h - m.y > 24f) p.y + p.h - m.y else m.h
+            return m.copy(w = w, h = h)
+        }
+        val made = when {
+            n.type == NodeType.GROUP -> cut(n.copy(type = NodeType.FRAME, fills = emptyList(), strokes = emptyList()))
+            n.layout != null -> cut(n).let { m -> m.copy(layout = n.layout.copy(hugW = if (side && m.w != n.w) false else n.layout.hugW, hugH = if (vert && m.h != n.h) false else n.layout.hugH)) }
+            n.parentId != null && n.overflow == 0 && !n.clip -> cut(n)
+            else -> n
+        }.copy(overflow = v, clip = true)
+        commit(nodes.map { if (it.id == id) made else it })
+    }
+
+    /** What is picked, in a window that scrolls (a frame around it unless it is one layer that can be the window itself). */
+    fun makeScrollable() {
+        val one = selection.singleOrNull()?.let { nodeMap[it] }?.takeIf { (it.type == NodeType.FRAME || it.type == NodeType.GROUP) && it.libKey == null }
+        if (one == null) { if (selection.isEmpty()) return; wrapInFrame() }
+        val id = selection.singleOrNull() ?: return
+        val n = nodeMap[id] ?: return
+        val p = n.parentId?.let { nodeMap[it] }
+        val wide = p != null && n.x + n.w > p.x + p.w + 0.5f
+        val tall = p != null && n.y + n.h > p.y + p.h + 0.5f
+        setScrolling(id, if (wide && !tall) 2 else 1)
+        Haptics.play(Haptic.CONFIRM)
+        val now = nodeMap[id] ?: return
+        toast(if (scrollRange(nodes, now).getDistance() > 0.5f) tr("Scrolls in Play mode", "Прокручивается в запуске") else tr("Now make the frame smaller than what's in it", "Теперь сделайте фрейм меньше содержимого"))
+    }
+
     fun reorder(op: ZOrder) {
         if (selection.isEmpty()) return
         commit(nodes.reorder(selection, op))
@@ -2933,23 +2974,32 @@ class EditorState(initial: Document) {
     /** Plays videos right on the canvas while they are looked at in the panel. */
     var videos by mutableStateOf<VideoStage?>(null)
 
+    /** Videos started on the canvas: they go on, whatever is picked or opened meanwhile, until they are stopped. */
+    var playingVideos by mutableStateOf<Set<String>>(emptySet())
+
+    /** Opens what should play on this page and closes the rest (each goes on later from where it was). */
+    fun syncVideos() {
+        val v = videos ?: return
+        val on = if (presenting) emptyList() else nodes.filter { it.video != null && it.id in playingVideos }
+        v.show(on.map { n -> n.copy(visible = true, video = n.video?.copy(on = true, start = app.maket.model.VideoStart.SCREEN, end = app.maket.model.VideoEnd.LOOP, resume = true)) }, { max(it.w, it.h) * scale })
+        if (on.isNotEmpty()) VideoStage.playing = v else if (VideoStage.playing === v) VideoStage.playing = null
+    }
+
     /** Plays or pauses the video of layer [id] on the canvas. */
     fun previewVideo(id: String) {
         val v = videos ?: return
         val n = nodeMap[id] ?: return
         if (v.isOpen(id)) { v.toggle(id); return }
         if (n.video != null && !app.maket.data.VideoStore.has(n.video.file)) { toast(tr("This video isn’t on this device", "Этого видео нет на устройстве")); return }
-        v.show(listOf(n.copy(video = n.video?.copy(on = true, start = app.maket.model.VideoStart.ACTION))), { max(it.w, it.h) * scale })
-        v.play(id)
+        playingVideos = playingVideos + id
+        syncVideos()
     }
 
     /** Changes the settings of the picked videos. */
     fun setVideo(key: String? = null, f: (app.maket.model.VideoClip) -> app.maket.model.VideoClip) {
         if (key != null) updateSelected(key) { n -> n.video?.let { n.copy(video = f(it)) } ?: n } else updateSelected { n -> n.video?.let { n.copy(video = f(it)) } ?: n }
         // What is playing on the canvas follows at once
-        val v = videos ?: return
-        val open = selectedNodes.filter { v.isOpen(it.id) }
-        if (open.isNotEmpty()) v.show(open.map { n -> n.copy(video = n.video?.copy(on = true, start = app.maket.model.VideoStart.ACTION)) }, { max(it.w, it.h) * scale })
+        if (playingVideos.isNotEmpty()) syncVideos()
     }
 
     /** A video just copied into the app: a new layer in the middle of the view, or a new video for layer [into]. */
@@ -2960,9 +3010,9 @@ class EditorState(initial: Document) {
         document = document.copy(images = document.images + (imgId to Base64.Default.encode(info.poster)))
         val old = into?.let { nodeMap[it] }
         if (old != null) {
-            videos?.close()
             val v = old.video?.copy(file = clip.file, length = clip.length, width = clip.width, height = clip.height, sound = clip.sound, from = 0f, to = 0f) ?: clip
             commit(nodes.map { if (it.id == old.id) it.copy(imageId = imgId, video = v) else it }, record = false)
+            if (playingVideos.isNotEmpty()) syncVideos()
             toast(tr("Video replaced", "Видео заменено"))
             return
         }

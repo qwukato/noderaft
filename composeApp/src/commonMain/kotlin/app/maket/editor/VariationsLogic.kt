@@ -85,6 +85,7 @@ fun EditorState.createVariation(name: String, start: VariationStart, modeId: Str
         background = if (flip && src.background != 0L) flipTone(src.background) else src.background,
         protoBg = src.protoBg,
         protoDevice = src.protoDevice,
+        protoEdge = src.protoEdge,
         variantOf = baseId,
         theme = label,
         flipped = flip != (src.flipped && src.id != baseId),

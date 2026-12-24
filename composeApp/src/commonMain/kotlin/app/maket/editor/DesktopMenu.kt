@@ -203,6 +203,7 @@ private fun LayerMenu(state: EditorState, sel: List<Node>, at: Offset?, act: (()
         Side(tr("Combine", "Объединить"), "join") {
             Item(tr("Group", "Сгруппировать"), "Ctrl+G", onClick = act { state.group() })
             Item(tr("Put in a frame", "Обернуть во фрейм"), "Ctrl+Alt+G", onClick = act { state.wrapInFrame() })
+            Item(tr("Make scrollable", "Сделать прокручиваемым"), onClick = act { state.makeScrollable() })
             Item(tr("Use as mask", "Сделать маской"), "Ctrl+Alt+M", onClick = act { state.useAsMask() })
             Item(tr("Flatten", "В один вектор"), "Ctrl+E", onClick = act { state.flatten() })
             if (sel.size >= 2) {
