@@ -272,10 +272,10 @@ class PlayNewsTest {
         var set by mutableStateOf(AppSettings(lesson = 0))
         with(824, 1800, 2f, content = { EditorScreen(remember { doc() }, set, { set = it }, {}, {}, onState = { st = it }) }) {
             frames(80); shot("lesson_0"); assertEquals(0, set.lesson)
-            st.selection = setOf("a"); st.setGeometry(x = 60f); frames(40); assertEquals(1, set.lesson, "moved")
-            st.zoomBy(1.4f); frames(60); assertEquals(3, set.lesson, "zoomed")
-            st.updateSelected { it.copy(fills = listOf(Fill(0xFF00AA00))) }; frames(40); assertEquals(7, set.lesson, "recoloured"); shot("lesson_3")
-            st.insertLibraryItem(M3Library.first { it.key == "btn-filled" }); frames(40); assertEquals(15, set.lesson, "component")
+            st.selection = setOf("a"); st.setGeometry(x = 60f); frames(4); Thread.sleep(400); frames(40); assertEquals(1, set.lesson, "moved")
+            st.zoomBy(1.4f); frames(4); Thread.sleep(400); frames(60); assertEquals(3, set.lesson, "zoomed")
+            st.updateSelected { it.copy(fills = listOf(Fill(0xFF00AA00))) }; frames(4); Thread.sleep(400); frames(40); assertEquals(7, set.lesson, "recoloured"); shot("lesson_3")
+            st.insertLibraryItem(M3Library.first { it.key == "btn-filled" }); frames(4); Thread.sleep(400); frames(40); assertEquals(15, set.lesson, "component")
             st.presenting = true; frames(20); assertEquals(Lesson.ALL, set.lesson, "played")
             st.presenting = false; st.selection = emptySet(); frames(60); shot("lesson_5")
         }

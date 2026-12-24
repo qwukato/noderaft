@@ -2,7 +2,7 @@
 
 A short list of what changed in each version. The newest version is at the top.
 
-## 1.14.0
+## 1.14.5
 
 - **Now on Linux and iPhone**
 - **3D for any layer:** tilt, thickness, rounded edges, light, Liquid Glass in 3D
@@ -19,6 +19,7 @@ A short list of what changed in each version. The newest version is at the top.
 - **Components stretch right:** Material 3, iOS and One UI, in any direction
 - **1400+ basic icons**, import several files at once, more exact auto layout
 - **Computer:** mouse gestures like Figma, compact right-click menu
+- **Shared files open reliably:** large photos, damaged files; share right from the editor
 - Much faster, lots of fixes
 
 ## 1.13.1
