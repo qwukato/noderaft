@@ -22,6 +22,7 @@ import app.maket.editor.EditorState
 import app.maket.editor.Lesson
 import app.maket.editor.M3Library
 import app.maket.editor.PlayScreen
+import app.maket.editor.componentFor
 import app.maket.data.healed
 import app.maket.editor.ScrollEdge
 import app.maket.editor.ScrollPhysics
@@ -113,7 +114,8 @@ class PlayNewsTest {
     @Test
     fun scrollsHoweverTheFingerGoes() {
         val spot = Node("spot", NodeType.RECT, "Hotspot", parentId = "s", x = 0f, y = 300f, w = 400f, h = 200f)
-        val bar = app.maket.editor.M3Library.firstNotNullOf { i -> i.build(Offset(40f, 0f)).takeIf { l -> l.any { it.libKey == "p-slider" } } }.let { l -> val r = l.first { it.parentId == null }; l.map { n -> n.copy(y = n.y - r.y + 400f, parentId = n.parentId ?: "l") } }
+        val bar = componentFor("p-slider")!!.let { c -> val l = c.build(Offset(40f, 0f), c.defaults); val r = l.first { it.parentId == null }
+            l.map { n -> n.copy(y = n.y - r.y + 400f, parentId = n.parentId ?: "l", libKey = if (n.id == r.id) c.id else n.libKey, libProps = if (n.id == r.id) c.defaults else n.libProps) } }
         for ((name, extra, way) in listOf(
             Triple("curve", emptyList(), List(12) { Offset(200f + minOf(it, 4) * 9f, 560f - maxOf(0, it - 3) * 30f) }),
             Triple("edge", emptyList(), List(12) { Offset(8f, 560f - it * 25f) }),
@@ -239,6 +241,20 @@ class PlayNewsTest {
                 st.selection = setOf("a"); st.updateSelected { it.copy(fills = listOf(Fill(0xFFFF0000))) }; st.setGeometry(x = 60f); st.setGeometry(w = 220f); st.undo(); st.selection = emptySet(); st.dockOpen = false
                 open(st); frames(80); shot("news_${name}_${if (wide) "wide" else "phone"}")
             }
+        }
+    }
+
+    /** The recent row: one goes by a long press, all of them with the button; favourites stay. */
+    @Test
+    fun recentsAreCleared() {
+        lateinit var st: EditorState
+        var set by mutableStateOf(AppSettings(showHints = false, recents = listOf("btn-filled", "switch", "m3e-loading", "navbar")))
+        with(824, 1800, 2f, content = { EditorScreen(remember { doc() }, set, { set = it }, {}, {}, onState = { st = it }) }) {
+            st.libraryOpen = true; frames(80); shot("recent_0")
+            touch(PointerEventType.Press, Offset(200f, 1660f)); frames(60); touch(PointerEventType.Release, Offset(200f, 1660f)); frames(40); shot("recent_menu")
+            st.libraryOpen = false; frames(60); st.libraryOpen = true; frames(80)
+            touch(PointerEventType.Press, Offset(740f, 1502f)); frames(3); touch(PointerEventType.Release, Offset(740f, 1502f)); frames(60); shot("recent_cleared")
+            assertTrue(set.recents.size < 4, "${set.recents}")
         }
     }
 
