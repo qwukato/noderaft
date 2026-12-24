@@ -17,6 +17,7 @@ import app.maket.model.scaledContent
 import app.maket.model.resizeComponent
 import app.maket.model.center
 import app.maket.model.topLevelOf
+import app.maket.model.translateSubtrees
 import app.maket.model.unionBounds
 import app.maket.ui.Haptic
 import app.maket.ui.Haptics
@@ -158,3 +159,18 @@ val ParamComponent.lengthProp: String? get() = props.firstOrNull { it is NumberP
 /** The settings a component is built from: its own, plus the stretched size for the ones that draw at size. */
 fun Map<String, String>.buildProps(comp: ParamComponent): Map<String, String> =
     filterKeys { !it.startsWith("_") || (comp.drawsAtSize && (it == "_w" || it == "_h" || it == "_c" || it == "_cp")) }
+
+/** The component [single] at another size ([box] is in its own, unturned space), just as pulling its handles makes it. */
+fun List<Node>.stretchComponent(single: Node, box: androidx.compose.ui.geometry.Rect, fit: (List<Node>) -> List<Node>): List<Node> {
+    val comp = componentFor(single.libKey)
+    val size = mapOf("_w" to "${box.width}", "_h" to "${box.height}")
+    if (comp != null && (comp.drawsAtSize || comp.lengthProp != null)) {
+        // These draw themselves anew for the size (tracks, waves, rings, icons keep their measures): nothing is stretched or drifts
+        val moved = translateSubtrees(listOf(single.id), box.left - single.x, box.top - single.y)
+        val length = if (comp.drawsAtSize) emptyMap() else mapOf(comp.lengthProp!! to "${box.width.roundToInt()}")
+        return fit(moved.withComponentProps(single.id, comp.defaults + single.libProps - "_sx" - "_sy" + length + size, fit)).normalized()
+    }
+    // Remember the size, so changing the component's settings later keeps it
+    val list = resizeComponent(single.id, box).map { if (it.id == single.id) it.copy(libProps = it.libProps - "_sx" - "_sy" + size) else it }
+    return fit(list).normalized()
+}
