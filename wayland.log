@@ -1,0 +1,31 @@
+Wayland screen scale: 1.5
+libEGL warning: failed to get driver name for fd -1
+
+libEGL warning: MESA-LOADER: failed to retrieve device information
+
+libEGL warning: failed to get driver name for fd -1
+
+MESA: error: ZINK: vkCreateInstance failed (VK_ERROR_INCOMPATIBLE_DRIVER)
+libEGL warning: egl: failed to create dri2 screen
+Graphics: Wayland, llvmpipe (LLVM 20.1.2, 128 bits)
+Exception in thread "WLToolkit-Shutdown-Thread" java.lang.IllegalStateException: Method setCurrentState must be called on the main thread
+	at androidx.lifecycle.LifecycleRegistry.enforceMainThreadIfNeeded(LifecycleRegistry.jvm.kt:302)
+	at androidx.lifecycle.LifecycleRegistry.setCurrentState(LifecycleRegistry.jvm.kt:106)
+	at androidx.compose.ui.scene.ComposeContainer.updateLifecycleState(ComposeContainer.desktop.kt:471)
+	at androidx.compose.ui.scene.ComposeContainer.removeNotify(ComposeContainer.desktop.kt:291)
+	at androidx.compose.ui.awt.ComposePanel.removeNotify(ComposePanel.desktop.kt:230)
+	at java.desktop/java.awt.Container.removeNotify(Unknown Source)
+	at java.desktop/javax.swing.JComponent.removeNotify(Unknown Source)
+	at java.desktop/java.awt.Container.removeNotify(Unknown Source)
+	at java.desktop/javax.swing.JComponent.removeNotify(Unknown Source)
+	at java.desktop/java.awt.Container.removeNotify(Unknown Source)
+	at java.desktop/javax.swing.JComponent.removeNotify(Unknown Source)
+	at java.desktop/javax.swing.JRootPane.removeNotify(Unknown Source)
+	at java.desktop/java.awt.Container.removeNotify(Unknown Source)
+	at java.desktop/java.awt.Window.removeNotify(Unknown Source)
+	at java.desktop/java.awt.Frame.removeNotify(Unknown Source)
+	at java.desktop/sun.awt.wl.WLToolkit.lambda$registerShutdownHook$2(Unknown Source)
+	at java.base/java.util.ArrayList.forEach(Unknown Source)
+	at java.desktop/sun.awt.wl.WLToolkit.lambda$registerShutdownHook$3(Unknown Source)
+	at java.base/java.lang.Thread.run(Unknown Source)
+	at java.base/jdk.internal.misc.InnocuousThread.run(Unknown Source)
