@@ -218,6 +218,10 @@ class PlaySolidTest {
             File(dir, "cutout_2.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
             val thick = ArrayList<Double>()
             repeat(10) { node = n.copy(depth = 20f + it * 6f); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); val s0 = System.nanoTime(); scene.render(t).close(); thick += (System.nanoTime() - s0) / 1e6; t += 16_000_000L }
+            // (rough while the slider moves, whole again a moment later, by itself)
+            File(dir, "cutout_3.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            Thread.sleep(320); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); t += 16_000_000L; scene.render(t).close(); t += 16_000_000L
+            File(dir, "cutout_4.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
             File(dir, "cutout.txt").writeText("first 40 frames (with 400 ms of waiting): ${first.toInt()} ms\nturning, median / slowest: ${turn.sorted()[30]} / ${turn.max()} ms\nthickness: ${thick.sorted()[5]} / ${thick.max()} ms\n")
         } finally { scene.close() }
     }

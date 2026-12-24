@@ -183,7 +183,7 @@ class ImageCache {
     fun state(id: String): Int = (cache[id]?.hashCode() ?: 0) * 31 + id.hashCode()
 
     /** Outlines of the file's 3D layers. */
-    internal val solids = SolidCache()
+    internal val solids = SolidCache { loaded++ }
     private val keyed = HashMap<String, ImageBitmap?>()
 
     /**
@@ -299,7 +299,7 @@ class ImageCache {
     }
 }
 
-private val photoScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
+internal val photoScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
 
 /** The picture scaled down to at most [pixels] pixels (itself when it is small enough). */
 internal fun ImageBitmap.shrunkTo(pixels: Int): ImageBitmap {

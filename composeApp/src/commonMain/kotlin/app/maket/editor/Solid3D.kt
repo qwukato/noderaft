@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.PathSegment
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
@@ -106,13 +107,13 @@ internal class SolidShape(
 }
 
 /** Everything a solid is made from; equal inputs (whatever the turn, light and place) reuse it. */
-private class SolidEntry(val key: Node, val kids: List<Node>, val flat: Node, val stamp: Int, val shape: SolidShape?) {
+private class SolidEntry(val key: Node, val kids: List<Node>, val flat: Node, val stamp: Int, val shape: SolidShape?, val draft: Boolean = false, val took: Long = 0L, val at: Long = 0L) {
     val x get() = flat.x
     val y get() = flat.y
 }
 
 /** Kept per open file (in its [ImageCache]). */
-internal class SolidCache {
+internal class SolidCache(private val redone: () -> Unit = {}) {
     private class Turned(val shape: SolidShape, val key: Int, val view: SolidView)
     private val views = HashMap<String, Turned>()
 
@@ -135,6 +136,15 @@ internal class SolidCache {
         return make().also { bends[id] = Bend(shape, turned, it) }
     }
 
+    /** Turns once a moment has passed since the last rough body: whatever drew it is drawn again. */
+    private val rested = androidx.compose.runtime.mutableStateOf(0)
+    private var waiting: kotlinx.coroutines.Job? = null
+    private fun wake() {
+        waiting?.cancel()
+        waiting = photoScope.launch { kotlinx.coroutines.delay(REST + 20L); redone(); rested.value++ }
+    }
+    private companion object { const val REST = 180L }
+
     private class Rasters(val look: Node, val stamp: Int) { val made = HashMap<Int, Raster?>() }
     private val kept = HashMap<String, Rasters>()
     private val map = LinkedHashMap<String, SolidEntry>()
@@ -148,19 +158,27 @@ internal class SolidCache {
         fun photos(n: Node) { n.imageId?.let { photo(it) }; for (f in n.fills) f.imageId?.let { photo(it) } }
         photos(flat); kids.forEach { photos(it) }
         val old = map[node.id]
-        if (old != null && old.stamp == stamp && old.key == key && sameKids(old, kids, flat.x, flat.y)) {
+        val now = app.maket.platform.nowMillis()
+        // (a rough one is made properly as soon as the slider rests)
+        if (old != null && old.draft) rested.value
+        if (old != null && !(old.draft && now - old.at > REST) && old.stamp == stamp && old.key == key && sameKids(old, kids, flat.x, flat.y)) {
             // Only turned: the very same face, with its text already laid out and its outline built
             if (old.x == flat.x && old.y == flat.y) node.cachedFlat = old.flat
             return old.shape
         }
         // The picture its edge is traced from doesn't depend on the thickness: a slider of the panel reuses it
         val look = flat.copy(x = 0f, y = 0f, name = "", parentId = null, interactions = emptyList(), reaction = null, overlay = null)
-        val rasters = kept[node.id]?.takeIf { it.stamp == stamp && it.look == look && sameKids(old ?: return@takeIf false, kids, flat.x, flat.y) } ?: Rasters(look, stamp)
+        var same = false
+        val rasters = kept[node.id]?.takeIf { it.stamp == stamp && it.look == look && sameKids(old ?: return@takeIf false, kids, flat.x, flat.y) }?.also { same = true } ?: Rasters(look, stamp)
         if (kept.size > 24) kept.clear()
         kept[node.id] = rasters
-        val shape = runCatching { buildSolid(node, flat, tree, env, rasters.made) }.getOrNull()
+        // A slider of the thickness or the rounding, on something heavy: a rough body for as long as it moves
+        val draft = same && old != null && old.key != key && old.took > 24 && now - old.at < 450
+        val shape = runCatching { buildSolid(node, flat, tree, env, rasters.made, draft) }.getOrNull()
+        val end = app.maket.platform.nowMillis()
+        if (draft) { wake(); rested.value }
         map.remove(node.id)
-        map[node.id] = SolidEntry(key, kids, flat, stamp, shape)
+        map[node.id] = SolidEntry(key, kids, flat, stamp, shape, draft, if (draft && old != null) old.took else end - now, end)
         while (map.size > 256) map.remove(map.keys.first())
         return shape
     }
@@ -559,7 +577,7 @@ private class SmoothInset(n: Int, px: FloatArray, py: FloatArray, next: IntArray
     }
 }
 
-private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, env: RenderEnv, made: HashMap<Int, Raster?>): SolidShape? {
+private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, env: RenderEnv, made: HashMap<Int, Raster?>, draft: Boolean = false): SolidShape? {
     fun traceOf(side: Int): Raster? = made.getOrPut(side) { rasterOf(flat, tree, env, side) }
     val c = flat.center()
     val depth = node.depth.coerceIn(0f, 2000f)
@@ -630,7 +648,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
     // them costs a column of the skin in each frame it turns
     val traced = !exact && flat.type != NodeType.TEXT
     if (traced) loops = loops.sortedByDescending { abs(it.area()) }.let { l -> val whole = l.sumOf { abs(it.area()).toDouble() }; l.filterIndexed { i, p -> i < 24 && (i == 0 || abs(p.area()) > whole * 0.0004) } }
-    val most = if (traced) 720 else 1400
+    val most = if (draft) 320 else if (traced) 720 else 1400
     var tol = if (traced) max(0.12f, max(flat.w, flat.h) / 1600f) else 0.3f
     while (loops.sumOf { it.size } > most && tol < 20f) { loops = loops.map { it.simplified(tol) }.filter { it.size >= 3 }; tol *= 1.8f }
 
@@ -740,7 +758,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         }
     }
     // Between slopes that meet the distance to the outline has a fold; the height of the surface follows a smooth one
-    val field = if (rounded && !(flatTop && limit.all { it >= bevel * 0.985f })) SmoothInset(n, px, py, next, bevel, flatTop, limit.sortedArray()[n / 5], if (traced) 34000f else 110000f) else null
+    val field = if (rounded && !(flatTop && limit.all { it >= bevel * 0.985f })) SmoothInset(n, px, py, next, bevel, flatTop, limit.sortedArray()[n / 5], if (draft) 8000f else if (traced) 34000f else 110000f) else null
     // Rings: how far inside, and which part of the solid (0 = the face's rounding, 1 = the straight side, 2 = the back's)
     val ringD = ArrayList<Float>(); val ringPart = ArrayList<Int>(); val ringT = ArrayList<Float>()
     val wall = depth - rise * 2f
