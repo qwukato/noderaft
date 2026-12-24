@@ -331,12 +331,20 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassLayer(
 
 actual val meshSupported: Boolean = true
 
-actual fun drawMesh(canvas: androidx.compose.ui.graphics.Canvas, pos: FloatArray, tex: FloatArray?, colors: IntArray, indices: ShortArray, picture: ImageBitmap?, replace: Boolean) {
-    val paint = org.jetbrains.skia.Paint().apply {
-        color = -1
-        isAntiAlias = false
-        if (replace) blendMode = org.jetbrains.skia.BlendMode.SRC
-        if (picture != null) shader = androidx.compose.ui.graphics.ImageShader(picture, androidx.compose.ui.graphics.TileMode.Clamp, androidx.compose.ui.graphics.TileMode.Clamp)
-    }
+actual fun drawMesh(canvas: androidx.compose.ui.graphics.Canvas, pos: FloatArray, tex: FloatArray?, colors: IntArray, indices: ShortArray, picture: MeshPicture?, replace: Boolean) {
+    val paint = org.jetbrains.skia.Paint()
+    paint.color = -1
+    paint.isAntiAlias = false
+    if (replace) paint.blendMode = org.jetbrains.skia.BlendMode.SRC
+    if (picture != null) paint.shader = picture.shader
     canvas.nativeCanvas.drawVertices(org.jetbrains.skia.VertexMode.TRIANGLES, pos, colors, tex ?: pos, indices, org.jetbrains.skia.BlendMode.MODULATE, paint)
+    // (what has been recorded holds on to all it needs by itself)
+    paint.close()
+}
+
+actual class MeshPicture actual constructor(bitmap: ImageBitmap) {
+    private val image = Image.makeFromBitmap(bitmap.asSkiaBitmap())
+    internal val shader = image.makeShader(org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.SamplingMode.LINEAR)
+    /** Its pixels aren't seen by the garbage collector: a video would fill the memory long before it came round. */
+    actual fun close() { shader.close(); image.close() }
 }

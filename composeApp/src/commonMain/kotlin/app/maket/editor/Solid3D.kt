@@ -104,6 +104,8 @@ internal class SolidShape(
     val frame: FloatArray? = null,
 ) {
     val quads get() = part.size
+    /** [picture] as triangles wear it. */
+    val skin by lazy(LazyThreadSafetyMode.PUBLICATION) { picture?.let { app.maket.platform.MeshPicture(it) } }
 }
 
 /** Everything a solid is made from; equal inputs (whatever the turn, light and place) reuse it. */
@@ -1318,7 +1320,7 @@ private class Mesh {
         return out
     }
 
-    fun paint(canvas: androidx.compose.ui.graphics.Canvas, colors: Ints, picture: ImageBitmap?, topOnly: Boolean = false, veil: Boolean = false) {
+    fun paint(canvas: androidx.compose.ui.graphics.Canvas, colors: Ints, picture: app.maket.platform.MeshPicture?, topOnly: Boolean = false, veil: Boolean = false) {
         val list = if (topOnly) near ?: parts(top.size) { top.a[it] }.also { near = it } else all ?: parts(pieces) { it }.also { all = it }
         for (p in list) app.maket.platform.drawMesh(canvas, p.pos, if (veil) null else p.tex, colors.a.copyOfRange(p.from, p.from + p.pos.size / 2), p.idx, if (veil) null else picture, veil)
     }
@@ -1404,7 +1406,8 @@ private fun DrawScope.drawSides(v: SolidView, light: Light, film: ImageBitmap? =
         }
         m
     } as Mesh
-    val picture = if (live != null) film else s.picture
+    val frame = if (live != null) app.maket.platform.MeshPicture(film) else null
+    val picture = frame ?: s.skin
     fun DrawScope.paint(m: Mesh, topOnly: Boolean = false) {
         if (m.empty) return
         if (!app.maket.platform.meshSupported) {
@@ -1462,6 +1465,7 @@ private fun DrawScope.drawSides(v: SolidView, light: Light, film: ImageBitmap? =
             }
         } else near.forEach { paint(it) }
     }
+    frame?.close()
 }
 
 /** Light in a glass body: its near surface, and faintly the far one through it. */

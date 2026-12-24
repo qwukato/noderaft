@@ -265,4 +265,12 @@ expect val meshSupported: Boolean
  * Triangles with a colour at each corner ([pos]: x, y pairs, [indices]: three corners each), multiplied by [picture] at the
  * places [tex] (in its pixels) if there is one. [replace]: they replace what is under them instead of lying over it.
  */
-expect fun drawMesh(canvas: androidx.compose.ui.graphics.Canvas, pos: FloatArray, tex: FloatArray?, colors: IntArray, indices: ShortArray, picture: ImageBitmap?, replace: Boolean)
+expect fun drawMesh(canvas: androidx.compose.ui.graphics.Canvas, pos: FloatArray, tex: FloatArray?, colors: IntArray, indices: ShortArray, picture: MeshPicture?, replace: Boolean)
+
+/**
+ * [bitmap] ready to be worn by triangles, made once: the graphics card keeps it from frame to frame instead of being sent it
+ * anew by every call. [close] as soon as it isn't needed (a frame of a video); a still picture's may be left to the collector.
+ */
+expect class MeshPicture(bitmap: ImageBitmap) {
+    fun close()
+}
