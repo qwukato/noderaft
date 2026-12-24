@@ -1,0 +1,3 @@
+12-24 15:04:20.532  2797  3310 I Noderaft: feed: 39 frames, half 57.597316 ms, slow 106.080527 ms
+12-24 15:04:23.543  2797  3310 I Noderaft: feed: a curved swipe moves it: true
+12-24 15:04:55.821  2797  3310 I Noderaft: video: 52 pictures, last 238, 2.117983721 s
