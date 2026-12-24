@@ -28,6 +28,7 @@ import app.maket.editor.applyScroll
 import app.maket.editor.colorsUsed
 import app.maket.editor.findText
 import app.maket.editor.insertLibraryItem
+import app.maket.editor.prototypeHtml
 import app.maket.editor.repeatLast
 import app.maket.editor.replaceColor
 import app.maket.editor.replaceText
@@ -105,6 +106,18 @@ class PlayNewsTest {
                 drag(600f, 250f, 5); frames(6); shot("scroll_${edge.name.lowercase()}_flick"); frames(200); shot("scroll_${edge.name.lowercase()}_rest")
             }
         }
+    }
+
+    /** A list inside a screen scrolls on the web page too, under what lies over it. */
+    @Test
+    fun webPageScrollsItsLists() {
+        val over = Node("bar", NodeType.RECT, "Bar", parentId = "s", x = 40f, y = 620f, w = 320f, h = 60f, cornerRadius = 30f, fills = listOf(Fill(0xFF1D1B20)))
+        var html: String? = null
+        val scene = ImageComposeScene(100, 100, Density(1f)) { val m = androidx.compose.ui.text.rememberTextMeasurer(); remember { html = EditorState(Document("d", "List", listOf(Page("p", "P", nodes = feed() + over)))).prototypeHtml(m) } }
+        try { scene.render(0).close() } finally { scene.close() }
+        val page = assertNotNull(html)
+        File(out, "news_list.html").writeText(page)
+        assertTrue("\"ch\":2010" in page || "\"cw\":400" in page, "the list is a part of its own"); assertTrue("\"over\":\"data:" in page, "the bar stays over it")
     }
 
     @Test
