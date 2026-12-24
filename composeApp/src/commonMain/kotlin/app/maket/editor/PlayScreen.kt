@@ -1676,7 +1676,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             // A turned component shrinks as it is seen, so the layer on its face shrinks with the whole picture
                             val whole = press != null && turned.any { it.id == press.first }
                             // (a part as wide as the rounded body itself lies where the body is widest)
-                            val sunk = turned.lastOrNull()?.takeIf { it.bevel > 0.25f && it.depth > 0f && h.unit.w * h.unit.h > it.w * it.h * 0.9f }?.let { min(it.bevel, min(it.depth / 2f, min(it.w, it.h) * 0.36f)) } ?: 0f
+                            val sunk = turned.lastOrNull()?.takeIf { it.bevel > 0.25f && it.depth > 0f && (h.unit.w * h.unit.h > it.w * it.h * 0.9f || state.imageCache.solids.body(it.id)?.parts?.any { p -> p.id == h.unit.id } == true) }?.let { min(it.bevel, min(it.depth / 2f, min(h.unit.w, h.unit.h) * 0.36f)) } ?: 0f
                             onTurned(turned, press?.takeIf { whole }, sunk) {
                                 drawStateLayer(base, h, alpha, press?.takeIf { !whole }, ripple = if (ripple) rippleAt else null, rippleGrow = rippleGrow.value, rippleAlpha = rippleAlpha.value)
                             }

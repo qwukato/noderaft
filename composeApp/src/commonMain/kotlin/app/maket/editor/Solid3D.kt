@@ -193,6 +193,28 @@ private fun Fill.fades() = type != FillType.SOLID && type != FillType.IMAGE && s
 /** A touch of light or shade over the paint (glass under a finger): it doesn't change what the body is made of. */
 private fun Fill.isTouch() = type != FillType.SOLID && type != FillType.IMAGE && stops.isNotEmpty() && stops.all { ((it.color ushr 24) and 0xFFL) <= 0x44L }
 
+/** The same with the parts [scales] shrinks or lifts under a finger as they are drawn then: the body goes along with its face. */
+private fun SolidBody.pressed(scales: Map<String, Float>, root: String, tree: Map<String?, List<Node>>): SolidBody {
+    val by = HashMap<String, Pair<Float, Offset>>()
+    fun go(id: String, held: Pair<Float, Offset>?) {
+        for (k in tree[id].orEmpty()) {
+            val s = held ?: scales[k.id]?.takeIf { abs(it - 1f) > 0.0005f }?.let { it to k.center() }
+            if (s != null) by[k.id] = s
+            if (k.isContainer) go(k.id, s)
+        }
+    }
+    go(root, null)
+    if (by.isEmpty() || zones.none { it.id in by }) return this
+    fun Node.moved(): Node {
+        val (k, c) = by[id] ?: return this
+        return copy(
+            x = c.x + (x - c.x) * k, y = c.y + (y - c.y) * k, w = w * k, h = h * k, cornerRadius = cornerRadius * k, cornerRadii = cornerRadii.map { it * k },
+            points = points.map { it.copy(x = it.x * k, y = it.y * k) }, strokes = strokes.map { it.copy(width = it.width * k) },
+        )
+    }
+    return SolidBody(parts.map { it.moved() }, zones.map { it.moved() }, at, paint, union, sheer, hidden)
+}
+
 private val cutTypes = setOf(NodeType.RECT, NodeType.FRAME, NodeType.ELLIPSE, NodeType.POLYGON, NodeType.STAR, NodeType.PATH, NodeType.LINE)
 
 /** What a component is made of in 3D: its body, or only words and icons ([words], and how high they are). */
@@ -396,12 +418,17 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
      * a little of the thickness, a long one only turns), and the rounding leaves room for what lies on the face.
      */
     fun fitted(node: Node, tree: Map<String?, List<Node>>): Node {
+        // A blur that fades away has no edge to be thick at
+        if (node.depth > 0f && node.libKey != null && node.allEffects().any { it.visible && it.progressive }) {
+            thins[node.id]?.let { (a, x) -> if (a === node) return x }
+            return node.copy(depth = 0f, bevel = 0f).also { thins[node.id] = node to it }
+        }
         if (node.libKey == null || node.depth <= 0f || !node.isContainer) return node
         val m = make(node, node.flatFace(), tree, tree, emptySet())
         var d = node.depth; var b = node.bevel
         val glass = if (m?.body == null && b > 0.25f) lift(node, tree) else null
         if (glass != null) glass.kids.filter { it.id in glass.panes }.maxByOrNull { it.w * it.h }?.let { b = min(b, min(it.w, it.h) * 0.36f) }
-        else if (m?.body != null && m.body.union && m.body.parts.any { p -> p.fills.none { it.visible } && !p.isLineBody() }) b = 0f
+        else if (m?.body != null && m.body.parts.any { p -> p.fills.none { it.visible } && !p.isLineBody() }) b = 0f
         else if (m?.body != null) { val p = m.body.parts.maxBy { it.w * it.h }; b = min(b, max(1f, min(p.w, p.h) * (if (m.body.parts.any { !it.isLineBody() && it.strokes.any { s -> s.visible && s.width > 0f } }) 0.2f else 0.36f))) }
         else if (m != null && !node.allEffects().any { it.seesBackdrop() }) { d = if (m.words <= 14 && m.size >= 12f) min(d, m.size * 0.16f) else 0f; b = 0f }
         if (d == node.depth && b == node.bevel) return node
@@ -415,7 +442,7 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
         val tree = lift?.tree ?: whole
         // Glass and frosted panes are next to nothing in a picture, yet it is they that are the body
         val sheer = if (lift != null && lift.effects.any { it.seesBackdrop() }) lift.panes else if (node.isContainer && node.allEffects().any { it.seesBackdrop() }) setOf(node.id) else emptySet()
-        val body = make(node, flat, whole, tree, sheer)?.body
+        val body = make(node, flat, whole, tree, sheer)?.body?.let { b -> if (env.scales.isEmpty()) b else b.pressed(env.scales, node.id, tree) }
         // Something passing (a glow, a fade) that can't be told so: what it was goes on for that moment
         if (body == null && env.live && node.libKey != null) cuts[node.id]?.let { c -> if (c.depth == node.depth && app.maket.platform.nowMillis() - c.at < 700L && c.shape != null) { wake(); return c.shape } }
         bodies[node.id] = body
@@ -2098,6 +2125,7 @@ internal fun DrawScope.drawNode3d(given: Node, tree: Map<String?, List<Node>>, e
         // The face's own paint, cut to its flat part
         fun DrawScope.zones(whole: Path) {
             clipPath(whole) { body!!.zones.forEachIndexed { i, z ->
+                if ((body.paint[i] ushr 24) < 3) return@forEachIndexed
                 val line = z.isLineBody()
                 // (only outlined: clear inside)
                 if (!line && z.fills.none { it.visible } && !body.sheer) return@forEachIndexed
