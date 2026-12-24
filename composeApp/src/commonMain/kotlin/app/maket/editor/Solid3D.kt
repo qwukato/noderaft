@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Density
@@ -977,7 +978,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         var evenOdd = path?.fillType == PathFillType.EvenOdd || body?.parts?.singleOrNull()?.outline()?.fillType == PathFillType.EvenOdd
         fun Node.around(): List<Pts> {
             val o = center()
-            val l = if (isLineBody()) strokes.first { it.visible }.let { s -> val open = type != NodeType.ELLIPSE || arcSweep < 359f; app.maket.platform.strokeOutline(outline(), s.width, s.effectiveCap(open), s.effectiveJoin(open)) }?.let { p ->
+            val l: List<Pts> = if (isLineBody()) this.strokes.first { it.visible }.let { s -> val open = type != NodeType.ELLIPSE || abs(arcSweep) < 359f; app.maket.platform.strokeOutline(outline(), s.width, s.effectiveCap(open), s.effectiveJoin(open)) }?.let { p ->
                 runCatching { Path().also { it.op(p, Path(), androidx.compose.ui.graphics.PathOperation.Union) } }.getOrNull()?.takeIf { !it.isEmpty } ?: p }?.polylines(o.x, o.y, rotation).orEmpty()
             else roundLoops() ?: outline().polylines(o.x, o.y, rotation)
             return if (o == c) l else l.map { q -> Pts().also { p -> for (i in 0 until q.size) p.add(q.x[i] + o.x - c.x, q.y[i] + o.y - c.y) } }
