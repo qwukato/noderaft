@@ -701,7 +701,7 @@ fun EditorScreen(
     NoticeCard(state)
     if (state.versionsOpen) VersionsSheet(state) { state.versionsOpen = false }
     if (state.stepsOpen) StepsSheet(state) { state.stepsOpen = false }
-    if (state.findOpen) FindSheet(state, compact = !expanded) { state.findOpen = false }
+    if (state.findOpen) FindSheet(state, compact = state.canvasSize.width < 840f * state.density) { state.findOpen = false }
     // Dev mode code editor, full screen; keeps showing its last target while it slides away
     var lastCode by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     state.codeEditor?.let { lastCode = it }
