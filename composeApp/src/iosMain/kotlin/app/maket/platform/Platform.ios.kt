@@ -128,6 +128,8 @@ actual fun listFileNames(dir: String): List<String> =
 
 /** The window on screen. */
 internal fun mainWindow(): UIWindow? {
+    // (tests run as a bare program: there is no application, and asking it anything ends the process)
+    if (platform.Foundation.NSBundle.mainBundle.bundleIdentifier == null) return null
     val windows = UIApplication.sharedApplication.connectedScenes.mapNotNull { it as? UIWindowScene }.flatMap { s -> s.windows.mapNotNull { it as? UIWindow } }
     return windows.firstOrNull { it.isKeyWindow() } ?: windows.firstOrNull()
 }
