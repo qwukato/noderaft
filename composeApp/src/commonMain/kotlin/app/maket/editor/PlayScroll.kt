@@ -302,7 +302,7 @@ class PlayScroll(
             val d = decay ?: DecayAnimation(Fling, Float.VectorConverter, 0f, v).also { decay = it; since = 0L; last = 0f }
             since += (dt * 1e9f).toLong()
             val now = d.getValueFromNanos(since)
-            v = d.getVelocityFromNanos(since)
+            v = d.getVelocityVectorFromNanos(since).value
             var left = move(n, ax, now - last)
             last = now
             if (abs(left) > 0.001f) {

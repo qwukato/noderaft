@@ -450,7 +450,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         if (asked != ScrollEdge.AUTO) asked else {
             val list = nodesNow.value
             var top = n
-            while (true) top = list.firstOrNull { it.id == (top.parentId ?: break) } ?: break
+            while (true) { val up = top.parentId ?: break; top = list.firstOrNull { it.id == up } ?: break }
             edges.getOrPut(top.id) { autoEdge(device?.kind, top, list) }
         }
     }
