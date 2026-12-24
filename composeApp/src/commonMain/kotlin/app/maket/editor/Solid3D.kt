@@ -348,6 +348,8 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
     private val rested = androidx.compose.runtime.mutableStateOf(0)
     private var waiting: kotlinx.coroutines.Job? = null
     private fun wake() {
+        // (read here, so that whatever is being drawn now is drawn again when it turns)
+        rested.value
         waiting?.cancel()
         waiting = photoScope.launch { kotlinx.coroutines.delay(REST + 20L); redone(); rested.value++ }
     }

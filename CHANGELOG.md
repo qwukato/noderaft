@@ -16,6 +16,7 @@ A short list of what changed in each version. The newest version is at the top.
 - **Scrolling in Play mode:** any group or list, sticky and fixed layers, the rubber band of iOS and the stretch of Android
 - **Find and replace** text or a colour in the whole file, a **list of actions** to jump back, **repeat the last action** on another layer
 - **Favourite and recent components**, first steps right on the canvas
+- **Components in 3D:** clean bodies for every M3, iOS and One UI part, presses and drags work on their tilted face
 - **Components stretch right:** Material 3, iOS and One UI, in any direction
 - **1400+ basic icons**, import several files at once, more exact auto layout
 - **Computer:** mouse gestures like Figma, compact right-click menu
