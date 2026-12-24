@@ -1,0 +1,360 @@
+12-24 15:04:20.148  2012  2041 V BackupManagerService: restoreAtInstall pkg=app.maket token=1 restoreSet=0
+12-24 15:04:20.656  2314  2314 D ImsResolver: maybeAddedImsService, packageName: app.maket
+12-24 15:04:21.998  2012  2041 V BackupManagerService: restoreAtInstall pkg=app.maket.test token=2 restoreSet=0
+12-24 15:04:22.123  2314  2314 D ImsResolver: maybeAddedImsService, packageName: app.maket.test
+12-24 15:04:23.373  3296  3296 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 15:04:23.826  3296  3296 D AndroidRuntime: Calling main entry com.android.commands.am.Am
+12-24 15:04:23.839  2012  2815 I ActivityManager: Force stopping app.maket appid=10086 user=0: start instr
+12-24 15:04:23.847  3365  3365 I app.maket: Late-enabling -Xcheck:jni
+12-24 15:04:23.850  2012  2030 I ActivityManager: Start proc 3365:app.maket/u0a86 for added application app.maket
+12-24 15:04:23.960  3365  3365 W app.maket: Unexpected CPU variant for X86 using defaults: x86_64
+12-24 15:04:24.008  3365  3365 W ActivityThread: Package uses different ABI(s) than its instrumentation: package[app.maket]: x86_64, null instrumentation[app.maket.test]: null, null
+12-24 15:04:24.026  3365  3365 I app.maket: The ClassLoaderContext is a special shared library.
+12-24 15:04:24.027  3365  3365 I app.maket: The ClassLoaderContext is a special shared library.
+12-24 15:04:25.967  2191  3400 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-24 15:04:25.972  2191  2847 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-24 15:04:25.988  2191  3399 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket.test flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-24 15:04:25.989  2191  3398 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket.test flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-24 15:04:26.384  2540  3391 I ChromeSync: [Sync,SyncIntentOperation] Handling the intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket flg=0x4000010 cmp=com.google.android.gms/.chimera.GmsIntentOperationService (has extras) }.
+12-24 15:04:26.386  2540  3471 I FontLog : Package app.maket has no metadata [CONTEXT service_id=132 ]
+12-24 15:04:26.451  3365  3365 I app.maket: The ClassLoaderContext is a special shared library.
+12-24 15:04:26.451  3365  3365 I app.maket: The ClassLoaderContext is a special shared library.
+12-24 15:04:26.864  2540  3391 I ChromeSync: [Persistence,AffiliationManager] One of affiliation or grouping data for android://rxfdvuAsZ69gu6fVujNd52ry_K4CpdzdEb58zQypKRm1-285bJX5JYhtJiVT2SXWVTBsMFA3URNXXiiEzoahbw==@app.maket/ was not found. Marking affiliation data as stale...
+12-24 15:04:27.135  2540  3391 I ChromeSync: [Sync,SyncIntentOperation] Handling the intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket.test flg=0x4000010 cmp=com.google.android.gms/.chimera.GmsIntentOperationService (has extras) }.
+12-24 15:04:27.138  2540  3346 I FontLog : Package app.maket.test has no metadata [CONTEXT service_id=132 ]
+12-24 15:04:27.368  2540  3391 I ChromeSync: [Persistence,AffiliationManager] One of affiliation or grouping data for android://rxfdvuAsZ69gu6fVujNd52ry_K4CpdzdEb58zQypKRm1-285bJX5JYhtJiVT2SXWVTBsMFA3URNXXiiEzoahbw==@app.maket.test/ was not found. Marking affiliation data as stale...
+12-24 15:04:28.286  3365  3365 W app.maket: Accessing hidden method Landroid/app/Instrumentation;->execStartActivity(Landroid/content/Context;Landroid/os/IBinder;Landroid/os/IBinder;Landroid/app/Activity;Landroid/content/Intent;ILandroid/os/Bundle;)Landroid/app/Instrumentation$ActivityResult; (light greylist, linking)
+12-24 15:04:28.325  3365  3365 W app.maket: Accessing hidden method Landroid/app/Instrumentation;->execStartActivity(Landroid/content/Context;Landroid/os/IBinder;Landroid/os/IBinder;Ljava/lang/String;Landroid/content/Intent;ILandroid/os/Bundle;)Landroid/app/Instrumentation$ActivityResult; (light greylist, linking)
+12-24 15:04:28.414  3365  3365 W app.maket: Accessing hidden field Landroid/os/Trace;->TRACE_TAG_APP:J (light greylist, reflection)
+12-24 15:04:28.414  3365  3365 W app.maket: Accessing hidden method Landroid/os/Trace;->isTagEnabled(J)Z (light greylist, reflection)
+12-24 15:04:28.756  3365  3741 I TestRequestBuilder: Scanning classpath to find tests in paths [/data/app/app.maket.test-C-QIgHMrohadIcbmwExRxA==/base.apk]
+12-24 15:04:28.758  3365  3741 W app.maket: Opening an oat file without a class loader. Are you using the deprecated DexFile APIs?
+12-24 15:04:28.870  3365  3741 I TestRunner: started: feedScrolls(app.maket.PhoneTest)
+12-24 15:04:28.958  2012  2311 I ActivityManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10008000 cmp=app.maket/.MainActivity} from uid 10086
+12-24 15:04:29.469  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@5fcda20 in: PRE_ON_CREATE
+12-24 15:04:29.742  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@5fcda20 in: CREATED
+12-24 15:04:29.742  3365  3365 V ActivityScenario: Update currentActivityStage to CREATED, currentActivity=app.maket.MainActivity@5fcda20
+12-24 15:04:29.744  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@5fcda20 in: STARTED
+12-24 15:04:29.745  3365  3365 V ActivityScenario: Update currentActivityStage to STARTED, currentActivity=app.maket.MainActivity@5fcda20
+12-24 15:04:29.748  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@5fcda20 in: RESUMED
+12-24 15:04:29.748  3365  3365 V ActivityScenario: Update currentActivityStage to RESUMED, currentActivity=app.maket.MainActivity@5fcda20
+12-24 15:04:30.507  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->create(Ljava/lang/String;Landroid/view/View;)Landroid/view/RenderNode; (light greylist, linking)
+12-24 15:04:30.507  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+12-24 15:04:30.507  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setClipToBounds(Z)Z (light greylist, linking)
+12-24 15:04:30.507  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setClipToOutline(Z)Z (dark greylist, linking)
+12-24 15:04:30.508  3365  3365 I chatty  : uid=10086(app.maket) identical 1 line
+12-24 15:04:30.508  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setClipToOutline(Z)Z (dark greylist, linking)
+12-24 15:04:30.508  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setLayerType(I)Z (dark greylist, linking)
+12-24 15:04:30.508  3365  3365 I chatty  : uid=10086(app.maket) identical 1 line
+12-24 15:04:30.508  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setLayerType(I)Z (dark greylist, linking)
+12-24 15:04:30.508  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->getMatrix(Landroid/graphics/Matrix;)V (dark greylist, linking)
+12-24 15:04:30.508  3365  3365 W app.maket: Accessing hidden method Landroid/view/DisplayListCanvas;->drawRenderNode(Landroid/view/RenderNode;)V (light greylist, linking)
+12-24 15:04:30.508  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->isValid()Z (light greylist, linking)
+12-24 15:04:30.509  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->start(II)Landroid/view/DisplayListCanvas; (light greylist, linking)
+12-24 15:04:30.509  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->end(Landroid/view/DisplayListCanvas;)V (light greylist, linking)
+12-24 15:04:30.509  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setAlpha(F)Z (dark greylist, linking)
+12-24 15:04:30.510  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setCameraDistance(F)Z (dark greylist, linking)
+12-24 15:04:30.511  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setLayerPaint(Landroid/graphics/Paint;)Z (dark greylist, linking)
+12-24 15:04:30.511  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setOutline(Landroid/graphics/Outline;)Z (dark greylist, linking)
+12-24 15:04:30.511  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setPivotX(F)Z (dark greylist, linking)
+12-24 15:04:30.511  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setPivotX(F)Z (dark greylist, linking)
+12-24 15:04:30.511  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setLeftTopRightBottom(IIII)Z (light greylist, linking)
+12-24 15:04:30.511  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setPivotX(F)Z (dark greylist, linking)
+12-24 15:04:30.511  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setRotationX(F)Z (dark greylist, linking)
+12-24 15:04:30.512  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setRotationY(F)Z (dark greylist, linking)
+12-24 15:04:30.512  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setRotation(F)Z (dark greylist, linking)
+12-24 15:04:30.512  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setScaleX(F)Z (dark greylist, linking)
+12-24 15:04:30.512  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setScaleY(F)Z (dark greylist, linking)
+12-24 15:04:30.512  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setElevation(F)Z (dark greylist, linking)
+12-24 15:04:30.512  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setTranslationX(F)Z (dark greylist, linking)
+12-24 15:04:30.512  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->setTranslationY(F)Z (dark greylist, linking)
+12-24 15:04:30.513  3365  3365 W app.maket: Accessing hidden method Landroid/view/RenderNode;->getScaleX()F (dark greylist, linking)
+12-24 15:04:30.607  3365  3376 I app.maket: Background concurrent copying GC freed 63528(5MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 2MB/5MB, paused 550us total 154.772ms
+12-24 15:04:31.166  3365  3365 W app.maket: Accessing hidden method Landroid/graphics/FontFamily;-><init>()V (light greylist, reflection)
+12-24 15:04:31.166  3365  3365 W app.maket: Accessing hidden method Landroid/graphics/FontFamily;->addFontFromAssetManager(Landroid/content/res/AssetManager;Ljava/lang/String;IZIII[Landroid/graphics/fonts/FontVariationAxis;)Z (light greylist, reflection)
+12-24 15:04:31.166  3365  3365 W app.maket: Accessing hidden method Landroid/graphics/FontFamily;->addFontFromBuffer(Ljava/nio/ByteBuffer;I[Landroid/graphics/fonts/FontVariationAxis;II)Z (light greylist, reflection)
+12-24 15:04:31.166  3365  3365 W app.maket: Accessing hidden method Landroid/graphics/FontFamily;->freeze()Z (light greylist, reflection)
+12-24 15:04:31.166  3365  3365 W app.maket: Accessing hidden method Landroid/graphics/FontFamily;->abortCreation()V (light greylist, reflection)
+12-24 15:04:31.166  3365  3365 W app.maket: Accessing hidden method Landroid/graphics/Typeface;->createFromFamiliesWithDefault([Landroid/graphics/FontFamily;Ljava/lang/String;II)Landroid/graphics/Typeface; (light greylist, reflection)
+12-24 15:04:31.184  3365  3365 W app.maket: Accessing hidden method Landroid/text/SpannableStringInternal;->length()I (light greylist, linking)
+12-24 15:04:31.244  3365  3365 W app.maket: Accessing hidden field Landroid/graphics/Insets;->left:I (light greylist, linking)
+12-24 15:04:31.244  3365  3365 W app.maket: Accessing hidden field Landroid/graphics/Insets;->top:I (light greylist, linking)
+12-24 15:04:31.244  3365  3365 W app.maket: Accessing hidden field Landroid/graphics/Insets;->right:I (light greylist, linking)
+12-24 15:04:31.244  3365  3365 W app.maket: Accessing hidden field Landroid/graphics/Insets;->bottom:I (light greylist, linking)
+12-24 15:04:31.296  3365  3365 W app.maket: Accessing hidden field Landroid/view/WindowInsets;->CONSUMED:Landroid/view/WindowInsets; (light greylist, reflection)
+12-24 15:04:31.298  3365  3365 W app.maket: Accessing hidden method Landroid/view/View;->getViewRootImpl()Landroid/view/ViewRootImpl; (light greylist, reflection)
+12-24 15:04:31.298  3365  3365 W app.maket: Accessing hidden field Landroid/view/View$AttachInfo;->mVisibleInsets:Landroid/graphics/Rect; (light greylist, reflection)
+12-24 15:04:31.298  3365  3365 W app.maket: Accessing hidden field Landroid/view/ViewRootImpl;->mAttachInfo:Landroid/view/View$AttachInfo; (light greylist, reflection)
+12-24 15:04:31.631  2012  2023 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket flg=0x4000010 (has extras) } to com.android.musicfx/.Compatibility$Receiver
+12-24 15:04:31.631  2012  2028 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+12-24 15:04:31.631  2012  2028 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+12-24 15:04:31.631  2012  2028 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+12-24 15:04:31.632  2012  2028 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket flg=0x4000010 (has extras) } to com.google.android.googlequicksearchbox/com.google.android.apps.gsa.googlequicksearchbox.GelStubAppWatcher
+12-24 15:04:31.632  2012  2028 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket flg=0x4000010 (has extras) } to com.google.android.ims/.receivers.RcsAutoStartReceiver
+12-24 15:04:31.668  2012  3147 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket.test flg=0x4000010 (has extras) } to com.android.musicfx/.Compatibility$Receiver
+12-24 15:04:31.668  2012  2028 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket.test flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+12-24 15:04:31.668  2012  2028 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket.test flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+12-24 15:04:31.668  2012  2028 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket.test flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+12-24 15:04:31.669  2012  2028 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket.test flg=0x4000010 (has extras) } to com.google.android.googlequicksearchbox/com.google.android.apps.gsa.googlequicksearchbox.GelStubAppWatcher
+12-24 15:04:31.669  2012  2028 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:app.maket.test flg=0x4000010 (has extras) } to com.google.android.ims/.receivers.RcsAutoStartReceiver
+12-24 15:04:33.400  3365  3365 W app.maket: Accessing hidden method Landroid/os/Trace;->asyncTraceBegin(JLjava/lang/String;I)V (light greylist, reflection)
+12-24 15:04:33.400  3365  3365 W app.maket: Accessing hidden method Landroid/os/Trace;->asyncTraceEnd(JLjava/lang/String;I)V (light greylist, reflection)
+12-24 15:04:33.400  3365  3365 W app.maket: Accessing hidden method Landroid/os/Trace;->traceCounter(JLjava/lang/String;I)V (light greylist, reflection)
+12-24 15:04:33.446  2012  2036 I ActivityManager: Displayed app.maket/.MainActivity: +4s254ms
+12-24 15:04:33.803  3365  3376 I app.maket: Background concurrent copying GC freed 34025(2MB) AllocSpace objects, 2(40KB) LOS objects, 50% free, 4MB/9MB, paused 2.357ms total 161.062ms
+12-24 15:04:35.043  3365  3376 I app.maket: Background concurrent copying GC freed 52635(2MB) AllocSpace objects, 0(0B) LOS objects, 42% free, 8MB/14MB, paused 964us total 337.283ms
+12-24 15:04:35.416  3365  4107 D ProfileInstaller: Installing profile for app.maket
+12-24 15:04:35.574  3365  3928 W app.maket: Verification of app.maket.model.Node app.maket.model.Node$$serializer.deserialize(kotlinx.serialization.encoding.Decoder) took 296.679ms
+12-24 15:04:38.100  3365  3365 W app.maket: Verification of java.lang.Object androidx.compose.animation.core.InfiniteAnimationPolicyKt.withInfiniteAnimationFrameMillis(kotlin.jvm.functions.Function1, kotlin.coroutines.Continuation) took 142.614ms
+12-24 15:04:38.839  3365  3376 I app.maket: Background concurrent copying GC freed 126912(3MB) AllocSpace objects, 11(1972KB) LOS objects, 41% free, 8MB/14MB, paused 581us total 185.637ms
+12-24 15:04:40.262  2600  2650 W MediaPlayer: Couldn't open content://0@settings/system/alarm_alert_cache: java.io.FileNotFoundException: open failed: ENOENT (No such file or directory)
+12-24 15:04:40.262  2600  2650 W MediaPlayer: Couldn't open null: java.lang.NullPointerException: uri
+12-24 15:04:40.366  1978  4195 E MediaPlayerService: Couldn't open fd for content://settings/system/alarm_alert
+12-24 15:04:40.366  2600  2650 E MediaPlayerNative: Unable to create media player
+12-24 15:04:40.366  2600  2650 V MediaPlayer: resetDrmState:  mDrmInfo=null mDrmProvisioningThread=null mPrepareDrmInProgress=false mActiveDrmScheme=false
+12-24 15:04:40.366  2600  2650 V MediaPlayer: cleanDrmObj: mDrmObj=null mDrmSessionId=null
+12-24 15:04:40.377  2600  2650 V MediaPlayer: resetDrmState:  mDrmInfo=null mDrmProvisioningThread=null mPrepareDrmInProgress=false mActiveDrmScheme=false
+12-24 15:04:40.377  2600  2650 V MediaPlayer: cleanDrmObj: mDrmObj=null mDrmSessionId=null
+12-24 15:04:42.169  3365  3370 I app.maket: JIT allocated 53KB for stack maps of app.maket.model.Node app.maket.model.Node$$serializer.deserialize(kotlinx.serialization.encoding.Decoder)
+12-24 15:04:42.171  3365  3370 I app.maket: Compiler allocated 4MB to compile app.maket.model.Node app.maket.model.Node$$serializer.deserialize(kotlinx.serialization.encoding.Decoder)
+12-24 15:05:01.120  3365  3370 I app.maket: JIT allocated 76KB for stack maps of void app.maket.editor.RendererKt.drawNodeBody(androidx.compose.ui.graphics.drawscope.DrawScope, app.maket.model.Node, java.util.List, java.util.Map, app.maket.editor.RenderEnv, float)
+12-24 15:05:01.165  3365  3370 I app.maket: Compiler allocated 13MB to compile void app.maket.editor.RendererKt.drawNodeBody(androidx.compose.ui.graphics.drawscope.DrawScope, app.maket.model.Node, java.util.List, java.util.Map, app.maket.editor.RenderEnv, float)
+12-24 15:05:07.430  3365  3376 I app.maket: NativeAlloc concurrent copying GC freed 89766(2MB) AllocSpace objects, 7(644KB) LOS objects, 35% free, 11MB/17MB, paused 569us total 388.748ms
+12-24 15:05:12.975  3365  3741 I Noderaft: feed: 39 frames, half 15.16283 ms, slow 106.11696 ms
+12-24 15:05:13.051  3365  3376 I app.maket: NativeAlloc concurrent copying GC freed 47165(3MB) AllocSpace objects, 0(0B) LOS objects, 38% free, 9MB/15MB, paused 913us total 584.762ms
+12-24 15:05:13.351  3365  3376 I app.maket: NativeAlloc concurrent copying GC freed 16902(1400KB) AllocSpace objects, 0(0B) LOS objects, 40% free, 8MB/14MB, paused 632us total 158.710ms
+12-24 15:05:15.353  3365  3741 I Noderaft: feed: a curved swipe moves it: true
+12-24 15:05:15.354  3365  3741 I TestRunner: finished: feedScrolls(app.maket.PhoneTest)
+12-24 15:05:15.358  3365  3365 I MonitoringInstr: Finishing activity: app.maket.MainActivity@5fcda20
+12-24 15:05:15.363  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@5fcda20 in: PAUSED
+12-24 15:05:15.363  3365  3365 V ActivityScenario: Update currentActivityStage to PAUSED, currentActivity=app.maket.MainActivity@5fcda20
+12-24 15:05:15.637  3365  3376 I app.maket: NativeAlloc concurrent copying GC freed 23512(1607KB) AllocSpace objects, 0(0B) LOS objects, 41% free, 8MB/14MB, paused 575us total 308.343ms
+12-24 15:05:15.879  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@5fcda20 in: STOPPED
+12-24 15:05:15.879  3365  3365 V ActivityScenario: Update currentActivityStage to STOPPED, currentActivity=app.maket.MainActivity@5fcda20
+12-24 15:05:15.929  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@5fcda20 in: DESTROYED
+12-24 15:05:15.939  3365  3741 I TestRunner: started: videoPlaysInTime(app.maket.PhoneTest)
+12-24 15:05:16.233  2012  4380 I ActivityManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10008000 cmp=app.maket/.MainActivity} from uid 10086
+12-24 15:05:16.331  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@7c10229 in: PRE_ON_CREATE
+12-24 15:05:16.400  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@7c10229 in: CREATED
+12-24 15:05:16.400  3365  3365 V ActivityScenario: Update currentActivityStage to CREATED, currentActivity=app.maket.MainActivity@7c10229
+12-24 15:05:16.400  3365  3365 V ActivityScenario: Update currentActivityStage to CREATED, currentActivity=app.maket.MainActivity@7c10229
+12-24 15:05:16.477  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@7c10229 in: STARTED
+12-24 15:05:16.478  3365  3365 V ActivityScenario: Update currentActivityStage to STARTED, currentActivity=app.maket.MainActivity@7c10229
+12-24 15:05:16.478  3365  3365 V ActivityScenario: Update currentActivityStage to STARTED, currentActivity=app.maket.MainActivity@7c10229
+12-24 15:05:16.479  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@7c10229 in: RESUMED
+12-24 15:05:16.479  3365  3365 V ActivityScenario: Update currentActivityStage to RESUMED, currentActivity=app.maket.MainActivity@7c10229
+12-24 15:05:16.479  3365  3365 V ActivityScenario: Update currentActivityStage to RESUMED, currentActivity=app.maket.MainActivity@7c10229
+12-24 15:05:16.715  3365  3370 I app.maket: JIT allocated 52KB for stack maps of java.lang.Object app.maket.editor.PlayScreenKt$PlayScreen$13$4$1$1.invokeSuspend(java.lang.Object)
+12-24 15:05:16.716  3365  3370 I app.maket: JIT allocated 78KB for compiled code of java.lang.Object app.maket.editor.PlayScreenKt$PlayScreen$13$4$1$1.invokeSuspend(java.lang.Object)
+12-24 15:05:16.716  3365  3370 I app.maket: Compiler allocated 9MB to compile java.lang.Object app.maket.editor.PlayScreenKt$PlayScreen$13$4$1$1.invokeSuspend(java.lang.Object)
+12-24 15:05:17.222  2012  2036 I ActivityManager: Displayed app.maket/.MainActivity: +793ms
+12-24 15:05:17.528  3365  3376 I app.maket: Background concurrent copying GC freed 20601(1622KB) AllocSpace objects, 20(3MB) LOS objects, 30% free, 13MB/19MB, paused 954us total 553.128ms
+12-24 15:05:33.167  2012  5304 I PackageManager.DexOptimizer: Running dexopt (dexoptNeeded=1) on: /data/app/app.maket-ozBbwooZkL-CtapGC6MrXw==/base.apk pkg=app.maket isa=x86_64 dexoptFlags=boot_complete,debuggable,public,enable_hidden_api_checks targetFilter=verify oatDir=/data/app/app.maket-ozBbwooZkL-CtapGC6MrXw==/oat classLoaderContext=PCL[]
+12-24 15:05:33.168  1752  2082 V installed: DexInv: --- BEGIN '/data/app/app.maket-ozBbwooZkL-CtapGC6MrXw==/base.apk' ---
+12-24 15:05:33.188  5492  5492 I dex2oat : /system/bin/dex2oat --input-vdex-fd=-1 --output-vdex-fd=10 --compiler-filter=verify --debuggable --classpath-dir=/data/app/app.maket-ozBbwooZkL-CtapGC6MrXw== --class-loader-context=PCL[] --generate-mini-debug-info --compact-dex-level=none --compilation-reason=boot
+12-24 15:05:34.965  5492  5492 I chatty  : uid=50086(app.maket) /system/bin/dex2oat identical 1 line
+12-24 15:05:35.125  5492  5494 I chatty  : uid=50086(app.maket) /system/bin/dex2oat identical 1 line
+12-24 15:05:37.068  1752  2082 V installed: DexInv: --- END '/data/app/app.maket-ozBbwooZkL-CtapGC6MrXw==/base.apk' (success) ---
+12-24 15:05:37.123  2012  5304 I PackageManager.DexOptimizer: Running dexopt (dexoptNeeded=1) on: /data/app/app.maket.test-C-QIgHMrohadIcbmwExRxA==/base.apk pkg=app.maket.test isa=x86_64 dexoptFlags=boot_complete,debuggable,public,enable_hidden_api_checks targetFilter=verify oatDir=/data/app/app.maket.test-C-QIgHMrohadIcbmwExRxA==/oat classLoaderContext=PCL[/system/framework/android.test.mock.jar:/system/framework/android.test.runner.jar]
+12-24 15:05:37.124  1752  2082 V installed: DexInv: --- BEGIN '/data/app/app.maket.test-C-QIgHMrohadIcbmwExRxA==/base.apk' ---
+12-24 15:05:37.131  5509  5509 I dex2oat : /system/bin/dex2oat --input-vdex-fd=-1 --output-vdex-fd=10 --compiler-filter=verify --debuggable --classpath-dir=/data/app/app.maket.test-C-QIgHMrohadIcbmwExRxA== --class-loader-context=PCL[/system/framework/android.test.mock.jar:/system/framework/android.test.runner.jar] --generate-mini-debug-info --compact-dex-level=none --compilation-reason=boot
+12-24 15:05:37.366  1752  2082 V installed: DexInv: --- END '/data/app/app.maket.test-C-QIgHMrohadIcbmwExRxA==/base.apk' (success) ---
+12-24 15:05:37.409  2012  5304 I BackgroundDexOptService: Pinning optimized code {com.google.android.gms, app.maket, app.maket.test}
+12-24 15:05:42.660  3365  3380 W MediaPlayerNative: info/warning (3, 0)
+12-24 15:05:42.849  3365  5523 I chatty  : uid=10086(app.maket) identical 4 lines
+12-24 15:05:42.916  3365  5523 I chatty  : uid=10086(app.maket) identical 2 lines
+12-24 15:05:43.217  3365  5523 I chatty  : uid=10086(app.maket) identical 4 lines
+12-24 15:05:43.418  3365  5523 I chatty  : uid=10086(app.maket) identical 11 lines
+12-24 15:05:43.683  3365  5523 I chatty  : uid=10086(app.maket) identical 12 lines
+12-24 15:05:43.848  3365  3741 I Noderaft: video: 25 pictures, last 238, 1.1919226 s
+12-24 15:05:43.849  3365  3741 I TestRunner: finished: videoPlaysInTime(app.maket.PhoneTest)
+12-24 15:05:43.849  3365  5523 V MediaPlayer: resetDrmState:  mDrmInfo=null mDrmProvisioningThread=null mPrepareDrmInProgress=false mActiveDrmScheme=false
+12-24 15:05:43.849  3365  5523 V MediaPlayer: cleanDrmObj: mDrmObj=null mDrmSessionId=null
+12-24 15:05:43.854  3365  3365 I MonitoringInstr: Finishing activity: app.maket.MainActivity@7c10229
+12-24 15:05:43.860  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@7c10229 in: PAUSED
+12-24 15:05:43.860  3365  3365 V ActivityScenario: Update currentActivityStage to PAUSED, currentActivity=app.maket.MainActivity@7c10229
+12-24 15:05:44.390  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@7c10229 in: STOPPED
+12-24 15:05:44.390  3365  3365 V ActivityScenario: Update currentActivityStage to STOPPED, currentActivity=app.maket.MainActivity@7c10229
+12-24 15:05:44.432  3365  3741 I TestRunner: started: editor(app.maket.PhoneTest)
+12-24 15:05:44.977  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@7c10229 in: DESTROYED
+12-24 15:05:45.123  2012  2752 I ActivityManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10008000 cmp=app.maket/.MainActivity} from uid 10086
+12-24 15:05:45.214  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@5ec94b8 in: PRE_ON_CREATE
+12-24 15:05:45.263  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@5ec94b8 in: CREATED
+12-24 15:05:45.264  3365  3365 V ActivityScenario: Update currentActivityStage to CREATED, currentActivity=app.maket.MainActivity@5ec94b8
+12-24 15:05:45.264  3365  3365 V ActivityScenario: Update currentActivityStage to CREATED, currentActivity=app.maket.MainActivity@5ec94b8
+12-24 15:05:45.265  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@5ec94b8 in: STARTED
+12-24 15:05:45.265  3365  3365 V ActivityScenario: Update currentActivityStage to STARTED, currentActivity=app.maket.MainActivity@5ec94b8
+12-24 15:05:45.265  3365  3365 V ActivityScenario: Update currentActivityStage to STARTED, currentActivity=app.maket.MainActivity@5ec94b8
+12-24 15:05:45.266  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@5ec94b8 in: RESUMED
+12-24 15:05:45.266  3365  3365 V ActivityScenario: Update currentActivityStage to RESUMED, currentActivity=app.maket.MainActivity@5ec94b8
+12-24 15:05:45.266  3365  3365 V ActivityScenario: Update currentActivityStage to RESUMED, currentActivity=app.maket.MainActivity@5ec94b8
+12-24 15:05:45.808  2012  2036 I ActivityManager: Displayed app.maket/.MainActivity: +628ms
+12-24 15:05:46.177  3365  3376 I app.maket: Background concurrent copying GC freed 106255(3MB) AllocSpace objects, 33(4MB) LOS objects, 27% free, 15MB/21MB, paused 1.022ms total 505.568ms
+12-24 15:05:46.381  3365  3370 I app.maket: Compiler allocated 4MB to compile void app.maket.ui.home.HomeScreenKt.DocCard(app.maket.model.DocumentMeta, app.maket.model.Document, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, boolean, boolean, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, boolean, boolean, androidx.compose.runtime.Composer, int, int, int)
+12-24 15:06:10.968  3365  3370 I app.maket: Compiler allocated 5MB to compile void app.maket.editor.EditorScreenKt.EditorScreen(app.maket.model.Document, app.maket.data.AppSettings, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, java.util.Set, boolean, boolean, kotlin.Pair, java.lang.String, kotlin.jvm.functions.Function1, androidx.compose.runtime.Composer, int, int, int)
+12-24 15:06:11.095  3365  3370 I app.maket: JIT allocated 80KB for stack maps of void app.maket.editor.EditorScreenKt$EditorScreen$19$content$1.invoke(androidx.compose.runtime.Composer, int)
+12-24 15:06:11.097  3365  3370 I app.maket: Compiler allocated 7MB to compile void app.maket.editor.EditorScreenKt$EditorScreen$19$content$1.invoke(androidx.compose.runtime.Composer, int)
+12-24 15:06:13.539  3365  3376 I app.maket: Background concurrent copying GC freed 256649(5MB) AllocSpace objects, 48(8MB) LOS objects, 14% free, 36MB/42MB, paused 3.987ms total 170.928ms
+12-24 15:06:14.908  3365  3376 I app.maket: Background concurrent copying GC freed 120329(5MB) AllocSpace objects, 78(17MB) LOS objects, 21% free, 22MB/28MB, paused 564us total 142.235ms
+12-24 15:06:15.395  3365  3370 I app.maket: JIT allocated 63KB for stack maps of void app.maket.editor.CanvasViewKt.drawOverlays-gt7Wr-U(androidx.compose.ui.graphics.drawscope.DrawScope, app.maket.editor.EditorState, androidx.compose.ui.text.TextMeasurer, long, long, long, long, long, androidx.compose.ui.text.TextStyle)
+12-24 15:06:15.398  3365  3370 I app.maket: Compiler allocated 8MB to compile void app.maket.editor.CanvasViewKt.drawOverlays-gt7Wr-U(androidx.compose.ui.graphics.drawscope.DrawScope, app.maket.editor.EditorState, androidx.compose.ui.text.TextMeasurer, long, long, long, long, long, androidx.compose.ui.text.TextStyle)
+12-24 15:06:23.060  3365  3741 I TestRunner: finished: editor(app.maket.PhoneTest)
+12-24 15:06:23.064  3365  3365 I MonitoringInstr: Finishing activity: app.maket.MainActivity@5ec94b8
+12-24 15:06:23.068  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@5ec94b8 in: PAUSED
+12-24 15:06:23.068  3365  3365 V ActivityScenario: Update currentActivityStage to PAUSED, currentActivity=app.maket.MainActivity@5ec94b8
+12-24 15:06:24.052  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@5ec94b8 in: STOPPED
+12-24 15:06:24.052  3365  3365 V ActivityScenario: Update currentActivityStage to STOPPED, currentActivity=app.maket.MainActivity@5ec94b8
+12-24 15:06:24.062  3365  3741 I TestRunner: started: opensSharedFile(app.maket.PhoneTest)
+12-24 15:06:24.208  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@5ec94b8 in: DESTROYED
+12-24 15:06:24.215  1965  1972 W SurfaceFlinger: Attempting to destroy on removed layer: AppWindowToken{d27d293 token=Token{1b5ab82 ActivityRecord{a86a6cd u0 app.maket/.MainActivity t8}}}#0
+12-24 15:06:24.242  2012  2320 I ActivityManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10008000 cmp=app.maket/.MainActivity} from uid 10086
+12-24 15:06:24.689  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@aeee136 in: PRE_ON_CREATE
+12-24 15:06:24.710  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@aeee136 in: CREATED
+12-24 15:06:24.710  3365  3365 V ActivityScenario: Update currentActivityStage to CREATED, currentActivity=app.maket.MainActivity@aeee136
+12-24 15:06:24.711  3365  3365 V ActivityScenario: Update currentActivityStage to CREATED, currentActivity=app.maket.MainActivity@aeee136
+12-24 15:06:24.732  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@aeee136 in: STARTED
+12-24 15:06:24.732  3365  3365 V ActivityScenario: Update currentActivityStage to STARTED, currentActivity=app.maket.MainActivity@aeee136
+12-24 15:06:24.732  3365  3365 V ActivityScenario: Update currentActivityStage to STARTED, currentActivity=app.maket.MainActivity@aeee136
+12-24 15:06:24.809  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@aeee136 in: RESUMED
+12-24 15:06:24.809  3365  3365 V ActivityScenario: Update currentActivityStage to RESUMED, currentActivity=app.maket.MainActivity@aeee136
+12-24 15:06:24.809  3365  3365 V ActivityScenario: Update currentActivityStage to RESUMED, currentActivity=app.maket.MainActivity@aeee136
+12-24 15:06:25.192  2012  2036 I ActivityManager: Displayed app.maket/.MainActivity: +580ms
+12-24 15:06:25.235  1965  2090 W SurfaceFlinger: Attempting to set client state on removed layer: Splash Screen app.maket#0
+12-24 15:06:25.235  1965  2090 W SurfaceFlinger: Attempting to destroy on removed layer: Splash Screen app.maket#0
+12-24 15:06:25.487  3365  3376 I app.maket: Background concurrent copying GC freed 23591(1756KB) AllocSpace objects, 20(3MB) LOS objects, 23% free, 19MB/25MB, paused 1.224ms total 328.388ms
+12-24 15:06:25.659  3365  3370 I app.maket: JIT allocated 53KB for stack maps of app.maket.model.Node app.maket.model.Node$$serializer.deserialize(kotlinx.serialization.encoding.Decoder)
+12-24 15:06:25.660  3365  3370 I app.maket: Compiler allocated 4MB to compile app.maket.model.Node app.maket.model.Node$$serializer.deserialize(kotlinx.serialization.encoding.Decoder)
+12-24 15:06:51.344  2012  2023 I ActivityManager: START u0 {act=android.intent.action.VIEW dat=content://app.maket.files/shared/От друга.v2.noderaft typ=application/octet-stream flg=0x10000001 pkg=app.maket cmp=app.maket/.MainActivity} from uid 10086
+12-24 15:06:51.353  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@aeee136 in: PAUSED
+12-24 15:06:51.354  3365  3365 V ActivityScenario: Update currentActivityStage to PAUSED, currentActivity=app.maket.MainActivity@aeee136
+12-24 15:06:51.355  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@aeee136 in: RESUMED
+12-24 15:06:51.355  3365  3365 V ActivityScenario: Update currentActivityStage to RESUMED, currentActivity=app.maket.MainActivity@aeee136
+12-24 15:06:52.011  3365  3376 I app.maket: Background concurrent copying GC freed 14635(1428KB) AllocSpace objects, 50(7MB) LOS objects, 17% free, 28MB/34MB, paused 979us total 133.736ms
+12-24 15:07:03.522  2012  2320 I ActivityManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10000000 cmp=app.maket.test/androidx.test.core.app.InstrumentationActivityInvoker$EmptyActivity} from uid 10086
+12-24 15:07:03.580  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@aeee136 in: PAUSED
+12-24 15:07:03.580  3365  3365 V ActivityScenario: Update currentActivityStage to PAUSED, currentActivity=app.maket.MainActivity@aeee136
+12-24 15:07:03.661  2012  2030 I ActivityManager: Start proc 5714:app.maket.test/u0a87 for activity app.maket.test/androidx.test.core.app.InstrumentationActivityInvoker$EmptyActivity
+12-24 15:07:03.667  5714  5714 I app.maket.test: Late-enabling -Xcheck:jni
+12-24 15:07:03.691  5714  5714 W app.maket.test: Unexpected CPU variant for X86 using defaults: x86_64
+12-24 15:07:03.854  5714  5714 I app.maket.test: The ClassLoaderContext is a special shared library.
+12-24 15:07:03.855  5714  5714 I app.maket.test: The ClassLoaderContext is a special shared library.
+12-24 15:07:03.935  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@aeee136 in: STOPPED
+12-24 15:07:03.935  3365  3365 V ActivityScenario: Update currentActivityStage to STOPPED, currentActivity=app.maket.MainActivity@aeee136
+12-24 15:07:03.950  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@aeee136 in: DESTROYED
+12-24 15:07:04.190  2012  2311 I ActivityManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10008000 cmp=app.maket/.MainActivity} from uid 10086
+12-24 15:07:04.353  2012  4571 W ActivityManager: Duplicate finish request for ActivityRecord{546c483 u0 app.maket.test/androidx.test.core.app.InstrumentationActivityInvoker$EmptyActivity t10 f}
+12-24 15:07:04.361  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@d194f14 in: PRE_ON_CREATE
+12-24 15:07:04.368  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@d194f14 in: CREATED
+12-24 15:07:04.368  3365  3365 V ActivityScenario: Update currentActivityStage to CREATED, currentActivity=app.maket.MainActivity@d194f14
+12-24 15:07:04.369  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@d194f14 in: STARTED
+12-24 15:07:04.370  3365  3365 V ActivityScenario: Update currentActivityStage to STARTED, currentActivity=app.maket.MainActivity@d194f14
+12-24 15:07:04.370  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@d194f14 in: RESUMED
+12-24 15:07:04.371  3365  3365 V ActivityScenario: Update currentActivityStage to RESUMED, currentActivity=app.maket.MainActivity@d194f14
+12-24 15:07:04.897  2012  2036 I ActivityManager: Displayed app.maket/.MainActivity: +550ms (total +1s235ms)
+12-24 15:07:04.899  1965  2527 W SurfaceFlinger: Attempting to set client state on removed layer: Splash Screen app.maket#0
+12-24 15:07:04.899  1965  2527 W SurfaceFlinger: Attempting to destroy on removed layer: Splash Screen app.maket#0
+12-24 15:07:05.092  1965  2527 W SurfaceFlinger: Attempting to destroy on removed layer: AppWindowToken{ff7e39 token=Token{f53c600 ActivityRecord{546c483 u0 app.maket.test/androidx.test.core.app.InstrumentationActivityInvoker$EmptyActivity t10}}}#0
+12-24 15:07:05.143  3365  3376 I app.maket: Background concurrent copying GC freed 49768(2MB) AllocSpace objects, 23(14MB) LOS objects, 8% free, 61MB/67MB, paused 728us total 391.322ms
+12-24 15:07:13.168  2012  2320 I ActivityManager: START u0 {act=android.intent.action.VIEW dat=content://app.maket.files/shared/junk.noderaft typ=application/octet-stream flg=0x10000001 pkg=app.maket cmp=app.maket/.MainActivity} from uid 10086
+12-24 15:07:13.173  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@d194f14 in: PAUSED
+12-24 15:07:13.173  3365  3365 V ActivityScenario: Update currentActivityStage to PAUSED, currentActivity=app.maket.MainActivity@d194f14
+12-24 15:07:13.175  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@d194f14 in: RESUMED
+12-24 15:07:13.175  3365  3365 V ActivityScenario: Update currentActivityStage to RESUMED, currentActivity=app.maket.MainActivity@d194f14
+12-24 15:07:13.294  1965  1965 D SurfaceFlinger: duplicate layer name: changing app.maket/app.maket.MainActivity to app.maket/app.maket.MainActivity#1
+12-24 15:07:17.329  3365  3741 I TestRunner: finished: opensSharedFile(app.maket.PhoneTest)
+12-24 15:07:17.334  3365  3365 I MonitoringInstr: Finishing activity: app.maket.MainActivity@d194f14
+12-24 15:07:17.338  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@d194f14 in: PAUSED
+12-24 15:07:17.338  3365  3365 V ActivityScenario: Update currentActivityStage to PAUSED, currentActivity=app.maket.MainActivity@d194f14
+12-24 15:07:17.866  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@d194f14 in: STOPPED
+12-24 15:07:17.866  3365  3365 V ActivityScenario: Update currentActivityStage to STOPPED, currentActivity=app.maket.MainActivity@d194f14
+12-24 15:07:17.873  3365  3741 I TestRunner: started: componentsIn3d(app.maket.PhoneTest)
+12-24 15:07:18.150  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@d194f14 in: DESTROYED
+12-24 15:07:18.173  1965  2471 W SurfaceFlinger: Attempting to destroy on removed layer: AppWindowToken{cda4460 token=Token{4b8c063 ActivityRecord{3816e92 u0 app.maket/.MainActivity t11}}}#0
+12-24 15:07:18.290  2012  2320 I ActivityManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10008000 cmp=app.maket/.MainActivity} from uid 10086
+12-24 15:07:18.613  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@8e58b58 in: PRE_ON_CREATE
+12-24 15:07:18.617  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@8e58b58 in: CREATED
+12-24 15:07:18.618  3365  3365 V ActivityScenario: Update currentActivityStage to CREATED, currentActivity=app.maket.MainActivity@8e58b58
+12-24 15:07:18.618  3365  3365 V ActivityScenario: Update currentActivityStage to CREATED, currentActivity=app.maket.MainActivity@8e58b58
+12-24 15:07:18.619  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@8e58b58 in: STARTED
+12-24 15:07:18.619  3365  3365 V ActivityScenario: Update currentActivityStage to STARTED, currentActivity=app.maket.MainActivity@8e58b58
+12-24 15:07:18.619  3365  3365 V ActivityScenario: Update currentActivityStage to STARTED, currentActivity=app.maket.MainActivity@8e58b58
+12-24 15:07:18.619  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@8e58b58 in: RESUMED
+12-24 15:07:18.619  3365  3365 V ActivityScenario: Update currentActivityStage to RESUMED, currentActivity=app.maket.MainActivity@8e58b58
+12-24 15:07:18.620  3365  3365 V ActivityScenario: Update currentActivityStage to RESUMED, currentActivity=app.maket.MainActivity@8e58b58
+12-24 15:07:19.021  1965  1965 D SurfaceFlinger: duplicate layer name: changing app.maket/app.maket.MainActivity to app.maket/app.maket.MainActivity#1
+12-24 15:07:19.349  1965  2471 W SurfaceFlinger: Attempting to set client state on removed layer: Splash Screen app.maket#0
+12-24 15:07:19.350  1965  2471 W SurfaceFlinger: Attempting to destroy on removed layer: Splash Screen app.maket#0
+12-24 15:07:19.447  2012  2036 I ActivityManager: Displayed app.maket/.MainActivity: +721ms
+12-24 15:07:19.852  3365  3376 I app.maket: Background concurrent copying GC freed 62857(3MB) AllocSpace objects, 13(2MB) LOS objects, 18% free, 27MB/33MB, paused 12.620ms total 531.510ms
+12-24 15:07:44.701  1965  2090 W SurfaceFlinger: Attempting to set client state on removed layer: app.maket/app.maket.MainActivity#1
+12-24 15:07:44.701  1965  2090 W SurfaceFlinger: Attempting to destroy on removed layer: app.maket/app.maket.MainActivity#1
+12-24 15:07:45.028  3365  3376 I app.maket: Background concurrent copying GC freed 145520(4MB) AllocSpace objects, 15(13MB) LOS objects, 26% free, 16MB/22MB, paused 752us total 111.563ms
+12-24 15:07:53.779  3365  3741 I TestRunner: finished: componentsIn3d(app.maket.PhoneTest)
+12-24 15:07:53.782  3365  3365 I MonitoringInstr: Finishing activity: app.maket.MainActivity@8e58b58
+12-24 15:07:53.788  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@8e58b58 in: PAUSED
+12-24 15:07:53.788  3365  3365 V ActivityScenario: Update currentActivityStage to PAUSED, currentActivity=app.maket.MainActivity@8e58b58
+12-24 15:07:53.996  3365  3376 I app.maket: NativeAlloc concurrent copying GC freed 50712(2MB) AllocSpace objects, 5(108KB) LOS objects, 29% free, 14MB/20MB, paused 978us total 209.450ms
+12-24 15:07:54.400  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@8e58b58 in: STOPPED
+12-24 15:07:54.400  3365  3365 V ActivityScenario: Update currentActivityStage to STOPPED, currentActivity=app.maket.MainActivity@8e58b58
+12-24 15:07:54.414  3365  3741 I TestRunner: started: playMode(app.maket.PhoneTest)
+12-24 15:07:54.469  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@8e58b58 in: DESTROYED
+12-24 15:07:54.518  1965  1972 W SurfaceFlinger: Attempting to destroy on removed layer: AppWindowToken{e479e8b token=Token{9b5cc5a ActivityRecord{cd1e405 u0 app.maket/.MainActivity t12}}}#0
+12-24 15:07:54.523  2012  2320 I ActivityManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10008000 cmp=app.maket/.MainActivity} from uid 10086
+12-24 15:07:55.150  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@ecdc5a6 in: PRE_ON_CREATE
+12-24 15:07:55.156  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@ecdc5a6 in: CREATED
+12-24 15:07:55.157  3365  3365 V ActivityScenario: Update currentActivityStage to CREATED, currentActivity=app.maket.MainActivity@ecdc5a6
+12-24 15:07:55.157  3365  3365 V ActivityScenario: Update currentActivityStage to CREATED, currentActivity=app.maket.MainActivity@ecdc5a6
+12-24 15:07:55.158  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@ecdc5a6 in: STARTED
+12-24 15:07:55.158  3365  3365 V ActivityScenario: Update currentActivityStage to STARTED, currentActivity=app.maket.MainActivity@ecdc5a6
+12-24 15:07:55.158  3365  3365 V ActivityScenario: Update currentActivityStage to STARTED, currentActivity=app.maket.MainActivity@ecdc5a6
+12-24 15:07:55.159  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@ecdc5a6 in: RESUMED
+12-24 15:07:55.159  3365  3365 V ActivityScenario: Update currentActivityStage to RESUMED, currentActivity=app.maket.MainActivity@ecdc5a6
+12-24 15:07:55.159  3365  3365 V ActivityScenario: Update currentActivityStage to RESUMED, currentActivity=app.maket.MainActivity@ecdc5a6
+12-24 15:07:55.506  1965  1965 D SurfaceFlinger: duplicate layer name: changing app.maket/app.maket.MainActivity to app.maket/app.maket.MainActivity#1
+12-24 15:07:55.787  2012  2036 I ActivityManager: Displayed app.maket/.MainActivity: +777ms
+12-24 15:07:55.827  1965  1972 W SurfaceFlinger: Attempting to set client state on removed layer: Splash Screen app.maket#0
+12-24 15:07:55.827  1965  1972 W SurfaceFlinger: Attempting to destroy on removed layer: Splash Screen app.maket#0
+12-24 15:07:56.072  3365  3376 I app.maket: Background concurrent copying GC freed 29916(1887KB) AllocSpace objects, 18(2MB) LOS objects, 9% free, 57MB/63MB, paused 983us total 506.077ms
+12-24 15:07:56.370  3365  3370 I app.maket: Compiler allocated 4MB to compile void app.maket.ui.home.HomeScreenKt.DocCard(app.maket.model.DocumentMeta, app.maket.model.Document, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, boolean, boolean, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, boolean, boolean, androidx.compose.runtime.Composer, int, int, int)
+12-24 15:07:56.614  3365  3370 I app.maket: JIT allocated 53KB for stack maps of app.maket.model.Node app.maket.model.Node$$serializer.deserialize(kotlinx.serialization.encoding.Decoder)
+12-24 15:07:56.616  3365  3370 I app.maket: Compiler allocated 5MB to compile app.maket.model.Node app.maket.model.Node$$serializer.deserialize(kotlinx.serialization.encoding.Decoder)
+12-24 15:08:20.987  1965  2527 W SurfaceFlinger: Attempting to set client state on removed layer: app.maket/app.maket.MainActivity#1
+12-24 15:08:20.987  1965  2527 W SurfaceFlinger: Attempting to destroy on removed layer: app.maket/app.maket.MainActivity#1
+12-24 15:08:23.052  3365  3768 W MediaPlayerNative: info/warning (3, 0)
+12-24 15:08:23.197  3365  3376 I app.maket: Background concurrent copying GC freed 219399(3MB) AllocSpace objects, 35(6MB) LOS objects, 19% free, 25MB/31MB, paused 793us total 234.073ms
+12-24 15:08:23.226  3365  3768 W MediaPlayerNative: info/warning (3, 0)
+12-24 15:08:23.747  3365  5523 I chatty  : uid=10086(app.maket) identical 6 lines
+12-24 15:08:24.051  3365  5523 I chatty  : uid=10086(app.maket) identical 1 line
+12-24 15:08:24.941  3365  5523 I chatty  : uid=10086(app.maket) identical 2 lines
+12-24 15:08:24.979  3365  5523 I chatty  : uid=10086(app.maket) identical 2 lines
+12-24 15:08:25.007  3365  5523 I chatty  : uid=10086(app.maket) identical 2 lines
+12-24 15:08:25.282  3365  5523 I chatty  : uid=10086(app.maket) identical 6 lines
+12-24 15:08:25.292  3365  3376 I app.maket: Background concurrent copying GC freed 73788(4MB) AllocSpace objects, 201(7MB) LOS objects, 22% free, 21MB/27MB, paused 49.824ms total 325.792ms
+12-24 15:08:25.456  3365  5523 I chatty  : uid=10086(app.maket) identical 2 lines
+12-24 15:08:26.179  3365  5523 I chatty  : uid=10086(app.maket) identical 2 lines
+12-24 15:08:26.441  3365  5523 I chatty  : uid=10086(app.maket) identical 5 lines
+12-24 15:08:26.636  3365  5523 I chatty  : uid=10086(app.maket) identical 4 lines
+12-24 15:08:27.183  3365  5523 I chatty  : uid=10086(app.maket) identical 2 lines
+12-24 15:08:27.393  3365  5523 I chatty  : uid=10086(app.maket) identical 3 lines
+12-24 15:08:27.473  3365  5523 I chatty  : uid=10086(app.maket) identical 1 line
+12-24 15:08:27.706  3365  5523 I chatty  : uid=10086(app.maket) identical 2 lines
+12-24 15:08:27.926  3365  3376 I app.maket: NativeAlloc concurrent copying GC freed 33296(2MB) AllocSpace objects, 84(1860KB) LOS objects, 20% free, 23MB/29MB, paused 15.383ms total 741.044ms
+12-24 15:08:28.543  3365  5523 I chatty  : uid=10086(app.maket) identical 4 lines
+12-24 15:08:28.793  3365  5523 I chatty  : uid=10086(app.maket) identical 12 lines
+12-24 15:08:28.809  3365  3376 I app.maket: NativeAlloc concurrent copying GC freed 38141(2MB) AllocSpace objects, 95(2MB) LOS objects, 20% free, 23MB/29MB, paused 12.887ms total 870.628ms
+12-24 15:08:28.908  3365  3741 I TestRunner: finished: playMode(app.maket.PhoneTest)
+12-24 15:08:29.177  3365  3376 I app.maket: NativeAlloc concurrent copying GC freed 36261(2MB) AllocSpace objects, 95(2MB) LOS objects, 23% free, 19MB/25MB, paused 799us total 185.460ms
+12-24 15:08:29.194  3365  3365 I MonitoringInstr: Finishing activity: app.maket.MainActivity@ecdc5a6
+12-24 15:08:29.289  3365  3741 I chatty  : uid=10086(app.maket) identical 1 line
+12-24 15:08:29.422  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@ecdc5a6 in: PAUSED
+12-24 15:08:30.412  3365  3741 I chatty  : uid=10086(app.maket) identical 1 line
+12-24 15:08:31.381  3365  5523 I chatty  : uid=10086(app.maket) identical 4 lines
+12-24 15:08:31.960  3365  5523 I chatty  : uid=10086(app.maket) identical 2 lines
+12-24 15:08:32.019  3365  5523 I chatty  : uid=10086(app.maket) identical 4 lines
+12-24 15:08:32.045  3365  5523 I chatty  : uid=10086(app.maket) identical 2 lines
+12-24 15:08:32.229  3365  3365 D LifecycleMonitor: Lifecycle status change: app.maket.MainActivity@ecdc5a6 in: STOPPED
+12-24 15:08:32.301  2012  2320 I ActivityManager: Force stopping app.maket appid=10086 user=0: finished inst
+12-24 15:08:32.302  2012  2320 I ActivityManager: Killing 3365:app.maket/u0a86 (adj 0): stop app.maket
+12-24 15:08:32.336  3296  3296 D AndroidRuntime: Shutting down VM
+12-24 15:08:32.596  1978  2388 W MediaPlayerService: nativeWindowDisconnect returned an error: Broken pipe (-32)
+12-24 15:08:32.605  1978  4187 W MediaPlayerService: nativeWindowDisconnect returned an error: Broken pipe (-32)
