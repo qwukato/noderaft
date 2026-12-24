@@ -67,7 +67,9 @@ class PlayNewsTest {
     private fun with(w: Int, h: Int, d: Float = 1f, expressive: Boolean = true, content: @Composable () -> Unit, act: Hand.() -> Unit) {
         I18n.language = AppLanguage.RU
         val scene = ImageComposeScene(w, h, Density(d)) { MaketTheme(mode = ThemeMode.LIGHT, expressive = expressive) { Surface(Modifier.fillMaxSize()) { content() } } }
-        try { Hand(scene, out).apply { frames(8); Thread.sleep(200); frames(20) }.act() } finally { scene.close(); I18n.language = AppLanguage.EN }
+        // Says where everything stands when a test never ends
+        val dog = Thread { runCatching { Thread.sleep(90_000); Thread.getAllStackTraces().forEach { (th, st) -> println("stuck: ${th.name} ${th.state}\n" + st.take(40).joinToString("\n") { "  stuck at $it" }) } } }.apply { isDaemon = true; start() }
+        try { Hand(scene, out).apply { frames(8); Thread.sleep(200); frames(20) }.act() } finally { dog.interrupt(); scene.close(); I18n.language = AppLanguage.EN }
     }
 
     @Test
@@ -112,7 +114,8 @@ class PlayNewsTest {
 
     /** A finger that sets out sideways, one that starts at the screen's edge, on a hotspot over the list or on a slider in it: the list goes. */
     @Test
-    fun scrollsHoweverTheFingerGoes() {
+    fun scrollsHoweverTheFingerGoes() = repeat(150) { round ->
+        if (round % 10 == 0) println("round $round")
         val spot = Node("spot", NodeType.RECT, "Hotspot", parentId = "s", x = 0f, y = 300f, w = 400f, h = 200f)
         val bar = componentFor("p-slider")!!.let { c -> val l = c.build(Offset(40f, 0f), c.defaults); val r = l.first { it.parentId == null }
             l.map { n -> n.copy(y = n.y - r.y + 400f, parentId = n.parentId ?: "l", libKey = if (n.id == r.id) c.id else n.libKey, libProps = if (n.id == r.id) c.defaults else n.libProps) } }
