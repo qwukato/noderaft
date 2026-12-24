@@ -112,9 +112,9 @@ private fun Node.stiff(vertical: Boolean, root: Node, how: RoomRule): ClosedFloa
                     if (max(w, h) / min(w, h) < 3f && size < side * 0.9f) whole else null
                 // Round and square buttons, avatars, app tiles, a dial
                 size / max(across, 1f) in 0.9f..1.1f && cornerRadius >= min(w, h) / 2f - 1f -> whole
-                even && how.squares && (size <= 66f && size < side * 0.97f || size <= 100f && size < side * 0.5f) -> whole
+                even && how.squares && painted() && (size <= 66f && size < side * 0.97f || size <= 100f && size < side * 0.5f) -> whole
                 // Small round-ended buttons and markers inside something larger
-                h <= 44f && w > h && cornerRadius >= h / 2f - 1f && w < root.w * (if (vertical) 0.45f else 0.3f) && h < root.h * 0.6f -> whole
+                h <= 44f && w > h && cornerRadius >= h / 2f - 1f && w < root.w * 0.45f && h < root.h * 0.7f -> whole
                 // Switches
                 w <= 72f && h <= 36f && cornerRadius >= h / 2f - 1f && w > h -> whole
                 else -> null
@@ -122,6 +122,9 @@ private fun Node.stiff(vertical: Boolean, root: Node, how: RoomRule): ClosedFloa
         }
     }
 }
+
+/** Something of its own is seen, not only what it holds. */
+private fun Node.painted() = strokes.any { it.visible } || effects.any { it.visible } || fills.any { it.visible && (it.type != FillType.SOLID || (it.color ushr 24) and 0xFF > 6) }
 
 /** One side of a component as stiff pieces and the room between them. */
 private class Seams(private val from: FloatArray, private val to: FloatArray) {
@@ -171,7 +174,6 @@ private class Seams(private val from: FloatArray, private val to: FloatArray) {
             return Seams(from.toFloatArray(), to.toFloatArray())
         }
 
-        private fun Node.painted() = strokes.any { it.visible } || effects.any { it.visible } || fills.any { it.visible && (it.type != FillType.SOLID || (it.color ushr 24) and 0xFF > 6) }
     }
 
     /** The parts stay, only the frame's far edge moves. */

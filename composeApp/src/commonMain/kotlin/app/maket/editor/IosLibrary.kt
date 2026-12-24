@@ -768,7 +768,7 @@ val IosList = ios(
     for (i in 0 until n) {
         val r = rows[i % rows.size]
         // A narrow list gives the value only what it needs, so the name has room
-        val detailW = if (acc == "detail") min(120f, max(r.detail.length * 9.6f + 4f, rw - 250f)) else 0f
+        val detailW = if (acc == "detail") min(120f, max(r.detail.length * 11f + 8f, rw - 250f)) else 0f
         val rowF = frame("Row", 0f, i * rowH, rw, rowH, sec, layout = row(gap = 12f, padH = 16f))
         if (icons) {
             val ic = cell("Icon", 0f, 0f, 30f, 30f, rowF, fill = r.color, radius = 8f)

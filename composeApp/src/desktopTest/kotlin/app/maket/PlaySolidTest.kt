@@ -180,6 +180,48 @@ class PlaySolidTest {
         File(dir, "solid_turning.txt").writeText(sb.toString())
     }
 
+    /** A cut-out picture as a body: a leaf with a hole and thin twigs, big as a photo. How it looks, how long it takes to make and to turn. */
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    @Test
+    fun cutOuts() {
+        val dir = File("build/screenshots").apply { mkdirs() }
+        val side = 1400
+        val b = org.jetbrains.skia.Surface.makeRasterN32Premul(side, side)
+        val p = org.jetbrains.skia.Paint().apply { isAntiAlias = true }
+        val path = org.jetbrains.skia.Path()
+        for (k in 0..720) { val a = k * Math.PI / 360; val r = 480 + 110 * Math.sin(a * 7) + 30 * Math.sin(a * 31); val x = (700 + r * Math.cos(a)).toFloat(); val y = (700 + r * Math.sin(a)).toFloat(); if (k == 0) path.moveTo(x, y) else path.lineTo(x, y) }
+        path.closePath(); path.addCircle(780f, 640f, 150f); path.fillMode = org.jetbrains.skia.PathFillMode.EVEN_ODD
+        p.shader = org.jetbrains.skia.Shader.makeLinearGradient(100f, 100f, 1300f, 1300f, intArrayOf(0xFF2E7D32.toInt(), 0xFFFFC107.toInt(), 0xFFE91E63.toInt()))
+        b.canvas.drawPath(path, p)
+        val png = b.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes
+        val images = mapOf("leaf" to kotlin.io.encoding.Base64.Default.encode(png))
+        val n = Node("c", NodeType.IMAGE, "Cut-out", null, 100f, 100f, 420f, 420f, imageId = "leaf").turned(-14f, 26f, 46f, b = 10f, gloss = 0.4f)
+        var node by androidx.compose.runtime.mutableStateOf(n)
+        val scene = ImageComposeScene(620, 620, Density(1f)) {
+            MaketTheme(mode = ThemeMode.LIGHT) {
+                val m = rememberTextMeasurer(cacheSize = 64)
+                val cache = androidx.compose.runtime.remember { ImageCache() }
+                Canvas(Modifier.fillMaxSize()) {
+                    drawRect(Color(0xFFECE6F0))
+                    val tree = buildTree(listOf(node))
+                    drawNodes(tree[null].orEmpty(), tree, RenderEnv(m, images, cache, pixelScale = 1f, background = Color(0xFFECE6F0)))
+                }
+            }
+        }
+        try {
+            var t = 0L
+            val t0 = System.nanoTime(); repeat(40) { scene.render(t).close(); t += 16_000_000L; Thread.sleep(10) }
+            val first = (System.nanoTime() - t0) / 1e6
+            File(dir, "cutout_1.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            val turn = ArrayList<Double>()
+            repeat(60) { node = n.copy(tiltY = 26f - it * 1.6f); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); val s0 = System.nanoTime(); scene.render(t).close(); turn += (System.nanoTime() - s0) / 1e6; t += 16_000_000L }
+            File(dir, "cutout_2.png").writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            val thick = ArrayList<Double>()
+            repeat(10) { node = n.copy(depth = 20f + it * 6f); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); val s0 = System.nanoTime(); scene.render(t).close(); thick += (System.nanoTime() - s0) / 1e6; t += 16_000_000L }
+            File(dir, "cutout.txt").writeText("first 40 frames (with 400 ms of waiting): ${first.toInt()} ms\nturning, median / slowest: ${turn.sorted()[30]} / ${turn.max()} ms\nthickness: ${thick.sorted()[5]} / ${thick.max()} ms\n")
+        } finally { scene.close() }
+    }
+
     @Test
     fun solidsLook() {
         val dir = File("build/screenshots").apply { mkdirs() }
