@@ -90,7 +90,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent { App() }
-        handleOpen(intent)
+        // The same intent comes back when the app is reopened from the recents or made anew after its process was closed:
+        // that file is here already, opening it each time would bring it back over whatever was done since
+        if (savedInstanceState == null && (intent?.flags ?: 0) and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) handleOpen(intent)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -103,16 +105,15 @@ class MainActivity : ComponentActivity() {
         intent ?: return
         val uri: Uri = when (intent.action) {
             android.content.Intent.ACTION_VIEW -> intent.data
-            android.content.Intent.ACTION_SEND -> @Suppress("DEPRECATION") (intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM) as? Uri)
+            android.content.Intent.ACTION_SEND -> @Suppress("DEPRECATION") (intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM) as? Uri) ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
             else -> null
         } ?: return
         intent.action = null
+        val files = app.maket.ui.home.IncomingFiles
+        files.busy = true
         ioScope.launch {
-            val bytes = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() ?: return@launch
-            // Only take it if it really is a design (an "Open with" can hand us any file)
-            val text = bytes.decodeToString()
-            if (!text.trimStart().startsWith("{") || !text.contains("\"nodes\"")) return@launch
-            kotlinx.coroutines.withContext(Dispatchers.Main) { app.maket.ui.home.IncomingFiles.offer(bytes) }
+            val bytes = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            kotlinx.coroutines.withContext(Dispatchers.Main) { files.busy = false; if (bytes == null) files.notOurs() else files.offer(bytes) }
         }
     }
 

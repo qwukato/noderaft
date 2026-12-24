@@ -70,11 +70,8 @@ fun MainViewController(): UIViewController {
 /** A .noderaft design opened from Files, Telegram, mail… */
 fun openFile(url: NSURL) {
     background.launch {
-        val bytes = readPicked(url) ?: return@launch
-        val text = bytes.decodeToString()
-        // Only take it if it really is a design
-        if (!text.trimStart().startsWith("{") || !text.contains("\"nodes\"")) return@launch
-        onMain { IncomingFiles.offer(bytes) }
+        val bytes = readPicked(url)
+        onMain { if (bytes == null) IncomingFiles.notOurs() else IncomingFiles.offer(bytes) }
     }
 }
 

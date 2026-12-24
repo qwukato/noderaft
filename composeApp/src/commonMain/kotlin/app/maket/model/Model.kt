@@ -446,6 +446,8 @@ data class Node(
     @kotlinx.serialization.Transient internal var cachedPaint: Any? = null
     @kotlinx.serialization.Transient internal var cachedFlat: Any? = null
     @kotlinx.serialization.Transient internal var cachedFace: Any? = null
+    /** This layer as designed, when it is only carried elsewhere by scrolling: painted from there, all it has worked out stays. */
+    @kotlinx.serialization.Transient internal var home: Node? = null
 }
 
 /** Prototype (Play mode) — Figma's interactions. New values go at the end (files store names). */

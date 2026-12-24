@@ -126,7 +126,7 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
             // Header, search and tabs: buttons, but also a place to pull the sheet up or down from
             Column(Modifier.then(app.maket.ui.components.LocalSheetDragArea.current)) {
             // The header pulls the sheet, as its handle does
-            Row(Modifier.fillMaxWidth().then(dragMod).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().then(dragMod).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Expressive: the library's mark in a cookie; Material 3: the sheet's title stands alone
                 if (app.maket.ui.theme.isExpressive) {
                     app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.FabCookie, colors.primaryContainer, false) {
@@ -300,7 +300,11 @@ private fun LibraryGrid(
             state.changeSettings { s -> s.copy(favorites = if (key in s.favorites) s.favorites - key else s.favorites + key) }
         }
         // (the recent row is as it was when the library opened: it doesn't move under the finger)
-        val recent = remember(kit) { state.settings.recents }
+        var recent by remember(kit) { mutableStateOf(state.settings.recents) }
+        fun forget(keys: Set<String>) {
+            recent = recent.filter { it !in keys }
+            state.changeSettings { s -> s.copy(recents = s.recents.filter { it !in keys }) }
+        }
         val tops = remember(fav, recent, kit) {
             val here = source.associateBy { it.key }
             val stars = fav.mapNotNull { here[it] }
@@ -321,13 +325,29 @@ private fun LibraryGrid(
             // On top, while nothing is searched for: the starred ones and the last ones placed
             if (category == null && query.isBlank()) for ((title, picked) in tops) if (picked.isNotEmpty()) {
                 item(key = "h-$title", span = { GridItemSpan(maxLineSpan) }) {
-                    Text(if (title == "fav") tr("Favourites", "Избранное") else tr("Recent", "Недавние"), style = MaterialTheme.typography.titleSmall, color = colors.primary, modifier = Modifier.padding(top = 8.dp, start = 4.dp).animateItem())
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (title == "fav") tr("Favourites", "Избранное") else tr("Recent", "Недавние"), style = MaterialTheme.typography.titleSmall, color = colors.primary, modifier = Modifier.weight(1f).padding(top = 8.dp, start = 4.dp).animateItem())
+                        // (all of this kit's, not only the four on view)
+                        if (title == "recent") androidx.compose.material3.TextButton(onClick = { Haptics.play(Haptic.CONFIRM); forget(source.mapTo(HashSet()) { it.key }) }) { Text(tr("Clear", "Очистить")) }
+                    }
                 }
                 items(picked.size, key = { title + picked[it].key }) { i ->
                     val entry = picked[i]
                     val nodes = remember(entry.key, DesignColors.roles) { prepare(entry.build(Offset.Zero).themed(), measurer) }
+                    var menu by remember { mutableStateOf(false) }
                     Box(Modifier.animateItem()) {
-                        ComponentTile(entry.title(), entry.note(), nodes, measurer, star = entry.key in fav, onStar = { star(entry.key) }, onClick = { state.insertLibraryItem(entry); if (compact) onClose() })
+                        ComponentTile(
+                            entry.title(), entry.note(), nodes, measurer, star = entry.key in fav, onStar = { star(entry.key) },
+                            onClick = { state.insertLibraryItem(entry); if (compact) onClose() },
+                            onLongClick = { menu = true; Haptics.play(Haptic.LONG_PRESS) },
+                        )
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.large) {
+                            if (title == "fav") DropdownMenuItem(text = { Text(tr("Remove from favourites", "Убрать из избранного")) }, leadingIcon = { Icon(Icons.Outlined.StarBorder, null) }, onClick = { menu = false; star(entry.key) })
+                            else {
+                                DropdownMenuItem(text = { Text(tr("Add to favourites", "В избранное")) }, leadingIcon = { Icon(Icons.Outlined.StarBorder, null) }, onClick = { menu = false; star(entry.key) })
+                                DropdownMenuItem(text = { Text(tr("Remove from recent", "Убрать из недавних")) }, leadingIcon = { Icon(Icons.Outlined.Close, null) }, onClick = { menu = false; Haptics.play(Haptic.TICK); forget(setOf(entry.key)) })
+                            }
+                        }
                     }
                 }
             }

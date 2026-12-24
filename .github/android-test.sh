@@ -9,5 +9,5 @@ adb logcat -c
 adb shell settings put global hide_error_dialogs 1
 adb shell am instrument -w -r app.maket.test/androidx.test.runner.AndroidJUnitRunner | tee $OUT/result.txt
 adb logcat -d > $OUT/logcat_all.txt; grep -E "Noderaft|AndroidRuntime|app\\.maket|MediaPlayer" $OUT/logcat_all.txt | tail -400 > $OUT/log.txt; rm $OUT/logcat_all.txt
-for n in play_1 play_2 editor; do adb exec-out run-as app.maket cat cache/$n.png > $OUT/$n.png; done
+for n in play_1 play_2 editor feed_0 feed_1 feed_2 shared_editor shared_home shared_junk; do adb exec-out run-as app.maket cat cache/$n.png > $OUT/$n.png; done
 grep -q "^OK (" $OUT/result.txt

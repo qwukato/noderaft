@@ -176,6 +176,7 @@ internal object PhotosAhead {
 
 class ImageCache {
     private val cache = HashMap<String, ImageBitmap?>()
+    private var area = 0L
     /** Images decoded so far (a picture that just loaded changes what's behind a glass). */
     var loaded = 0
         private set
@@ -289,10 +290,12 @@ class ImageCache {
         if (cache.containsKey(id)) return cache[id]
         val data = images[id] ?: return null
         val bmp = PhotosAhead.take(id, data) ?: try {
-            app.maket.platform.decodeImage(Base64.Default.decode(data))
+            // A phone keeps some 150 MB of photos at full size; the ones after that are kept smaller
+            app.maket.platform.decodeImage(Base64.Default.decode(data))?.let { if (!app.maket.platform.isDesktopPlatform && area > 40_000_000L) it.shrunkTo(1_500_000) else it }
         } catch (e: Throwable) {
             null
         }
+        if (bmp != null) area += bmp.width.toLong() * bmp.height
         cache[id] = bmp
         loaded++
         return bmp
@@ -326,7 +329,7 @@ class RenderEnv(
     /** World units → device pixels, so blurred layers are rendered at full resolution. */
     val pixelScale: Float = 1f,
     /** The visible part of the world: layers wholly outside it aren't painted at all. Null = paint everything. */
-    val view: Rect? = null,
+    var view: Rect? = null,
     /** Only when some layer blurs what is behind it do painted layers need to be remembered. */
     val trackBackdrop: Boolean = true,
     /** Layers drawn scaled about their centre (Play mode's press "squish"). */
@@ -1462,7 +1465,17 @@ fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEn
     if (env.trackBackdrop && !env.inBackdrop && node.type != NodeType.GROUP && node.type != NodeType.FRAME) env.remember(node, node.backdropFrost())
 }
 
+/** Paints [node] where it was designed, moved to where scrolling has carried it: its outline and all that is made from it stay the same. */
+private inline fun DrawScope.fromHome(node: Node, block: DrawScope.(Node) -> Unit) {
+    val h = node.home
+    if (h == null) block(node) else withTransform({ translate(node.x - h.x, node.y - h.y) }) { block(h) }
+}
+
 private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>, tree: Map<String?, List<Node>>, env: RenderEnv, alpha: Float) {
+    if (node.home != null && !node.isContainer && fx.none { it.visible && it.seesBackdrop() }) {
+        fromHome(node) { drawNodeBody(it, fx, tree, env, alpha) }
+        return
+    }
     val c = node.center()
     when (node.type) {
         NodeType.GROUP -> {
@@ -1472,11 +1485,14 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
             val path = node.outlineCached()
             drawBackgroundBlur(node, path, fx, tree, env)
             drawGlass(node, path, fx, tree, env, alpha)
-            rot(node.rotation, c) {
-                drawDropShadows(node, fx, alpha)
-                node.fills.forEach { f -> if (f.visible) drawFill(path, f, node, alpha, env) }
-                drawNoise(path, fx, alpha)
-                drawInnerShadows(node, path, fx, alpha)
+            fromHome(node) { n ->
+                val own = n.outlineCached()
+                rot(n.rotation, n.center()) {
+                    drawDropShadows(n, fx, alpha)
+                    n.fills.forEach { f -> if (f.visible) drawFill(own, f, n, alpha, env) }
+                    drawNoise(own, fx, alpha)
+                    drawInnerShadows(n, own, fx, alpha)
+                }
             }
             // The frame's own paint is part of what children with background blur see
             if (env.trackBackdrop && !env.inBackdrop) env.remember(node.faceOnly(), node.backdropFrost())
@@ -1507,8 +1523,8 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
                 }
                 env.clip = outerClip
             }
-            rot(node.rotation, c) {
-                node.strokes.forEach { s -> drawStrokeStyled(path, s, alpha, open = false, node = node) }
+            if (node.strokes.isNotEmpty()) fromHome(node) { n ->
+                rot(n.rotation, n.center()) { n.strokes.forEach { s -> drawStrokeStyled(n.outlineCached(), s, alpha, open = false, node = n) } }
             }
         }
         NodeType.TEXT -> {

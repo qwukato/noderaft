@@ -22,6 +22,7 @@ import app.maket.editor.EditorState
 import app.maket.editor.Lesson
 import app.maket.editor.M3Library
 import app.maket.editor.PlayScreen
+import app.maket.data.healed
 import app.maket.editor.ScrollEdge
 import app.maket.editor.ScrollPhysics
 import app.maket.editor.applyScroll
@@ -106,6 +107,52 @@ class PlayNewsTest {
                 drag(600f, 250f, 5); frames(6); shot("scroll_${edge.name.lowercase()}_flick"); frames(200); shot("scroll_${edge.name.lowercase()}_rest")
             }
         }
+    }
+
+    /** A finger that sets out sideways, one that starts at the screen's edge, on a hotspot over the list or on a slider in it: the list goes. */
+    @Test
+    fun scrollsHoweverTheFingerGoes() {
+        val spot = Node("spot", NodeType.RECT, "Hotspot", parentId = "s", x = 0f, y = 300f, w = 400f, h = 200f)
+        val bar = app.maket.editor.M3Library.first { it.key == "p-slider" }.build(Offset(40f, 0f)).let { l -> val r = l.first { it.parentId == null }; l.map { n -> n.copy(y = n.y - r.y + 400f, parentId = n.parentId ?: "l") } }
+        for ((name, extra, way) in listOf(
+            Triple("curve", emptyList(), List(12) { Offset(200f + minOf(it, 4) * 9f, 560f - maxOf(0, it - 3) * 30f) }),
+            Triple("edge", emptyList(), List(12) { Offset(8f, 560f - it * 25f) }),
+            Triple("hotspot", listOf(spot), List(12) { Offset(200f, 480f - it * 20f) }),
+            Triple("slider", bar, List(12) { Offset(200f + it, 415f - it * 20f) }),
+        )) {
+            val st = EditorState(Document("d", "Scroll", listOf(Page("p", "P", nodes = feed() + extra, protoEdge = "ANDROID"))))
+            with(400, 800, content = { PlayScreen(remember { st }) { } }) {
+                frames(20); val a = scene.render(t * 1_000_000L).peekPixels()!!.buffer.bytes
+                touch(PointerEventType.Press, way[0]); frames(1)
+                way.drop(1).forEach { touch(PointerEventType.Move, it); frames(1) }
+                shot("way_$name")
+                touch(PointerEventType.Release, way.last()); frames(150)
+                val b = scene.render(t * 1_000_000L).peekPixels()!!.buffer.bytes
+                assertTrue(a.indices.count { a[it] != b[it] } > 20_000, "$name: the list moved")
+            }
+        }
+    }
+
+    /** A design goes out as a file and comes in: whole, over an older one, beside a newer one; a broken one is mended. */
+    @Test
+    fun filesTravel() = kotlinx.coroutines.runBlocking {
+        val repo = app.maket.data.Repository; val files = app.maket.data.DesignFiles
+        val id = "travel" + app.maket.model.newId()
+        val photo = "A".repeat(3_000_000)
+        val doc = Document(id, "Дизайн 🎄", listOf(Page("p", "P", nodes = feed() + Node("i", NodeType.IMAGE, "Photo", w = 10f, h = 10f, imageId = "x"))), images = mapOf("x" to photo), updatedAt = 100L)
+        val bytes = files.pack(doc)
+        assertEquals(doc, files.read(bytes)); assertEquals(doc, files.read(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + bytes))
+        try {
+            assertEquals(id, files.accept(doc, "file").id); assertEquals(doc, repo.load(id))
+            files.accept(doc.copy(name = "New", updatedAt = 200L), "file")
+            assertEquals("New", repo.load(id)!!.name); assertTrue(repo.listVersions(id).any { repo.loadVersion(id, it)!!.name == doc.name }, "ours is in the history")
+            val old = files.accept(doc, "file"); assertTrue(old.id != id && "file" in old.name); assertEquals("New", repo.load(id)!!.name); repo.deleteForever(old.id); repo.delete(old.id)
+        } finally { repo.delete(id); repo.deleteForever(id) }
+        for (junk in listOf("", "hello", "{\"oops\":", "[1]", "{}")) assertEquals(null, files.read(junk.encodeToByteArray()), junk)
+        val bad = Document("../x", "Bad", listOf(Page("p", "P", nodes = listOf(Node("a", NodeType.GROUP, "A", parentId = "b", w = 5f, h = 5f), Node("b", NodeType.GROUP, "B", parentId = "a", w = 5f, h = 5f), Node("a", NodeType.RECT, "A", w = Float.POSITIVE_INFINITY, h = 5f)))))
+        val well = bad.healed()
+        assertTrue(well.id.all { it.isLetterOrDigit() }); assertEquals(2, well.pages[0].nodes.size); assertTrue(well.pages[0].nodes.any { it.parentId == null })
+        assertTrue(doc.healed() === doc, "an intact one isn't touched")
     }
 
     /** A list inside a screen scrolls on the web page too, under what lies over it. */

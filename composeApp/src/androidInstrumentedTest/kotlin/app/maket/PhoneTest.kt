@@ -93,4 +93,79 @@ class PhoneTest {
         }
         shot("editor")
     }
+
+    private val out = StringBuilder()
+
+    /** A finger from [y0] to [y1] within [ms], as a real one: an event every 8 ms. */
+    private fun swipe(x: Float, y0: Float, y1: Float, ms: Int, side: Float = 0f) {
+        val t0 = android.os.SystemClock.uptimeMillis(); val n = ms / 8
+        fun send(a: Int, k: Float) { val e = android.view.MotionEvent.obtain(t0, android.os.SystemClock.uptimeMillis(), a, x + side * (1f - (1f - k) * (1f - k) * (1f - k)), y0 + (y1 - y0) * k, 0); e.source = android.view.InputDevice.SOURCE_TOUCHSCREEN; auto.injectInputEvent(e, a != android.view.MotionEvent.ACTION_MOVE); e.recycle() }
+        send(android.view.MotionEvent.ACTION_DOWN, 0f)
+        for (i in 1..n) { Thread.sleep((t0 + i * 8 - android.os.SystemClock.uptimeMillis()).coerceAtLeast(0)); send(android.view.MotionEvent.ACTION_MOVE, i / n.toFloat()) }
+        send(android.view.MotionEvent.ACTION_UP, 1f)
+    }
+
+    /** A long feed in Play mode, flicked: what a frame costs the app's own thread (the emulator's graphics are software). */
+    @Test
+    fun feedScrolls() {
+        fun f(c: Long) = listOf(app.maket.model.Fill(c))
+        val rows = (0 until 80).flatMap { i ->
+            val y = 100f + i * 130f; val id = "c$i"
+            listOf(
+                app.maket.model.Node(id, app.maket.model.NodeType.FRAME, "Card", parentId = "s", x = 16f, y = y, w = 380f, h = 116f, cornerRadius = 24f, clip = true, fills = f(if (i % 2 == 0) 0xFFEADDFF else 0xFFFFD8E4),
+                    effects = listOf(app.maket.model.Effect(app.maket.model.EffectType.DROP_SHADOW, blur = 12f, y = 4f, color = 0x40000000))),
+                app.maket.model.Node("$id-s", app.maket.model.NodeType.STAR, "Star", parentId = id, x = 32f, y = y + 18f, w = 80f, h = 80f, cornerRadius = 8f, fills = f(0xFF6750A4)),
+                app.maket.model.Node("$id-t", app.maket.model.NodeType.TEXT, "Title", parentId = id, x = 130f, y = y + 24f, w = 240f, h = 28f, text = "Card number $i", fontSize = 20f, fills = f(0xFF1D1B20)),
+                app.maket.model.Node("$id-b", app.maket.model.NodeType.TEXT, "Body", parentId = id, x = 130f, y = y + 56f, w = 240f, h = 40f, text = "Some words about what is on this card, two lines of them", fontSize = 14f, fills = f(0xFF49454F)),
+            )
+        }
+        val screen = app.maket.model.Node("s", app.maket.model.NodeType.FRAME, "Pixel", w = 412f, h = 850f, clip = true, overflow = 1, fills = f(0xFFFFFFFF))
+        val doc = app.maket.model.Document("feed", "Feed", listOf(app.maket.model.Page("p", "P", nodes = listOf(screen) + rows)))
+        val draws = java.util.Collections.synchronizedList(ArrayList<Double>())
+        scene.onActivity { a ->
+            a.window.addOnFrameMetricsAvailableListener({ _, m, _ -> draws += (m.getMetric(android.view.FrameMetrics.DRAW_DURATION) + m.getMetric(android.view.FrameMetrics.ANIMATION_DURATION) + m.getMetric(android.view.FrameMetrics.INPUT_HANDLING_DURATION)) / 1e6 }, android.os.Handler(android.os.Looper.getMainLooper()))
+            a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { PlayScreen(remember { EditorState(doc) }) {} } }
+        }
+        Thread.sleep(6000); shot("feed_0"); draws.clear()
+        repeat(6) { swipe(500f, 1500f, 600f, 130); Thread.sleep(900) }
+        shot("feed_1")
+        val s = draws.toList().sorted()
+        android.util.Log.i("Noderaft", "feed: ${s.size} frames, half ${s.getOrNull(s.size / 2)} ms, slow ${s.getOrNull(s.size * 95 / 100)} ms")
+        // A finger that sets out sideways and then goes up
+        val a = shotOf(); swipe(300f, 1500f, 900f, 260, side = 260f); Thread.sleep(1500); val b = shot("feed_2")
+        android.util.Log.i("Noderaft", "feed: a curved swipe moves it: ${!same(a, b)}")
+    }
+
+    private fun shotOf() = auto.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+    private fun same(a: Bitmap, b: Bitmap): Boolean { var d = 0; for (y in 500 until 1500 step 7) for (x in 200 until 900 step 9) if (a.getPixel(x, y) != b.getPixel(x, y)) d++; return d < 200 }
+
+    /** A design from a computer, with photos larger than a phone can draw, opened from another app; then the app started anew. */
+    @Test
+    fun opensSharedFile() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val images = HashMap<String, String>()
+        for (i in 0 until 3) {
+            val big = Bitmap.createBitmap(9000, 6000, Bitmap.Config.RGB_565); val c = android.graphics.Canvas(big); c.drawColor(0xFF6750A4.toInt()); c.drawCircle(4500f, 3000f, 2000f + i * 300f, android.graphics.Paint().apply { color = 0xFFFFD8E4.toInt() })
+            val o = java.io.ByteArrayOutputStream(); big.compress(Bitmap.CompressFormat.JPEG, 90, o); big.recycle()
+            images["i$i"] = android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP)
+        }
+        // (and what a damaged file may hold: a layer twice, two inside each other)
+        val nodes = (0 until 3).map { app.maket.model.Node("n$it", app.maket.model.NodeType.IMAGE, "Photo", x = 20f, y = 20f + it * 260f, w = 360f, h = 240f, imageId = "i$it") } +
+            app.maket.model.Node("n0", app.maket.model.NodeType.RECT, "Twice", w = 10f, h = 10f) +
+            app.maket.model.Node("g1", app.maket.model.NodeType.GROUP, "A", parentId = "g2", w = 10f, h = 10f) + app.maket.model.Node("g2", app.maket.model.NodeType.GROUP, "B", parentId = "g1", w = 10f, h = 10f)
+        val doc = app.maket.model.Document("shared-big", "От друга", listOf(app.maket.model.Page("p", "P", nodes = nodes)), images = images, updatedAt = 5L)
+        val file = File(ctx.cacheDir, "shared/От друга.v2.noderaft").apply { parentFile!!.mkdirs(); writeText(app.maket.data.Repository.json.encodeToString(app.maket.model.Document.serializer(), doc)) }
+        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
+        val open = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, "application/octet-stream").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        assertNotNull("the app offers itself", ctx.packageManager.resolveActivity(android.content.Intent(open).setPackage(ctx.packageName), 0))
+        ctx.startActivity(open.setPackage(ctx.packageName))
+        Thread.sleep(12000); shot("shared_editor")
+        val kept = runBlocking { app.maket.data.Repository.load("shared-big") }
+        assertNotNull("saved", kept); assertEquals("От друга", kept!!.name); assertEquals(5, kept.pages[0].nodes.size)
+        scene.close(); scene = ActivityScenario.launch(MainActivity::class.java); Thread.sleep(8000); shot("shared_home")
+        // Something that isn't a design says so
+        val junk = File(ctx.cacheDir, "shared/junk.noderaft").apply { writeText("{\"oops\": tru") }
+        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", junk), "application/octet-stream").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK).setPackage(ctx.packageName))
+        Thread.sleep(4000); shot("shared_junk")
+    }
 }

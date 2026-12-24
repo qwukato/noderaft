@@ -1376,12 +1376,15 @@ fun applyScroll(nodes: List<Node>, scrolls: Map<String, Offset>, sign: Float = 1
         acc[n.id] = s
         return s
     }
-    val out = nodes.map { n ->
-        val o = shift(n) * sign
-        if (o == Offset.Zero) n else n.copy(x = n.x - o.x, y = n.y - o.y).also {
+    // Most layers of a page don't scroll: only what lies in a scrolled frame is looked at closer
+    val out = ArrayList<Node>(nodes.size)
+    for (n in nodes) {
+        val o = if (n.parentId == null) Offset.Zero else shift(n) * sign
+        out += if (o == Offset.Zero) n else n.copy(x = n.x - o.x, y = n.y - o.y).also {
             // Same text, same layout: only the place changed
             it.cachedLayout = n.cachedLayout
             it.cachedLayoutBy = n.cachedLayoutBy
+            if (sign > 0f) it.home = n.home ?: n
         }
     }
     // What sticks lies over what passes under it

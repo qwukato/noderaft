@@ -10,7 +10,11 @@ import app.maket.platform.appDataDir
 import app.maket.platform.deleteFile
 import app.maket.platform.ioDispatcher
 import app.maket.platform.listFileNames
+import app.maket.platform.fromBytes
+import app.maket.platform.readBinaryFile
 import app.maket.platform.readTextFile
+import app.maket.platform.toBytes
+import app.maket.platform.writeWhole
 import app.maket.platform.writeTextFile
 import app.maket.ui.theme.ThemeMode
 import kotlinx.coroutines.sync.Mutex
@@ -74,7 +78,7 @@ object Repository {
     }
 
     suspend fun load(id: String): Document? = withContext(ioDispatcher) {
-        readTextFile(docPath(id))?.let { runCatching { json.decodeFromString(Document.serializer(), it) }.getOrNull() }
+        readBinaryFile(docPath(id))?.let { runCatching { json.fromBytes(Document.serializer(), it).healed() }.getOrNull() }
     }
 
     private val writeLock = Mutex()
@@ -82,7 +86,7 @@ object Repository {
     suspend fun save(doc: Document) = withContext(ioDispatcher) {
         val clean = doc.pruned()
         writeLock.withLock {
-            writeTextFile(docPath(clean.id), json.encodeToString(Document.serializer(), clean))
+            writeWhole(docPath(clean.id), json.toBytes(Document.serializer(), clean))
             writeTextFile(metaPath(clean.id), json.encodeToString(DocumentMeta.serializer(), DocumentMeta(clean.id, clean.name, clean.updatedAt)))
             snapshot(clean)
         }
@@ -91,14 +95,17 @@ object Repository {
     private fun versionsDir(id: String) = appDataDir() + "/versions/$id"
 
     /** Version history: a copy every 10 minutes of editing, the last 15 kept. */
-    private fun snapshot(doc: Document) {
+    private fun snapshot(doc: Document, always: Boolean = false) {
         val dir = versionsDir(doc.id)
         val stamps = listFileNames(dir).mapNotNull { it.removeSuffix(".json").takeIf { n -> n != it }?.toLongOrNull() }.sorted()
         val now = nowMillis()
-        if (stamps.isNotEmpty() && now - stamps.last() < 10 * 60_000L) return
-        writeTextFile("$dir/$now.json", json.encodeToString(Document.serializer(), doc))
+        if (!always && stamps.isNotEmpty() && now - stamps.last() < 10 * 60_000L) return
+        writeWhole("$dir/$now.json", json.toBytes(Document.serializer(), doc))
         (stamps + now).dropLast(15).forEach { deleteFile("$dir/$it.json") }
     }
+
+    /** Puts [doc] into its version history right now (something is about to replace it). */
+    suspend fun keepVersion(doc: Document) = withContext(ioDispatcher) { writeLock.withLock { snapshot(doc.pruned(), always = true) } }
 
     /** Saved versions of a file, newest first (times in ms). */
     suspend fun listVersions(id: String): List<Long> = withContext(ioDispatcher) {

@@ -973,6 +973,7 @@ private fun EditorOverflowPages(
                 part(first = true, last = false) { SubmenuBack(tr("File", "Файл")) { page = 0 } }
                 part(first = false, last = true) {
                     MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { onRename() })
+                    MenuRow(Icons.Outlined.Share, tr("Share file", "Поделиться файлом"), onClick = act { state.finishTextEditing(); kotlinx.coroutines.MainScope().launch { app.maket.ui.home.shareDesign(state.document) } })
                     MenuRow(MaketIcons.Image, tr("Place image", "Картинка"), onClick = act { onInsertImage() })
                     MenuRow(Icons.Outlined.Movie, tr("Place video", "Видео"), onClick = act { state.pickVideo?.invoke(null) })
                     MenuRow(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() })

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -66,22 +67,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 
-/** Saves a file that came from another device: newer replaces, older arrives as a copy (nothing is lost). */
-internal suspend fun acceptIncoming(doc: Document, from: String): String = acceptIncomingDoc(doc, from).name
+/** Saves a file that came from another device and returns its name (see [DesignFiles.accept]). */
+internal suspend fun acceptIncoming(doc: Document, from: String): String = app.maket.data.DesignFiles.accept(doc, from).name
 
-/** Saves an incoming design: a newer one replaces ours, an older one is kept as a copy. Returns what was saved. */
-internal suspend fun acceptIncomingDoc(sent: Document, from: String): Document {
-    val doc = app.maket.data.VideoStore.unpacked(sent)
-    val mine = Repository.load(doc.id)
-    return if (mine == null || doc.updatedAt >= mine.updatedAt) {
-        Repository.save(doc)
-        doc
-    } else {
-        val copy = doc.copy(id = app.maket.model.newId(), name = "${doc.name} ($from)")
-        Repository.save(copy)
-        copy
-    }
-}
+/** The design in an answer over Wi-Fi. */
+private suspend fun designIn(answer: String?): Document? = answer?.let { app.maket.data.DesignFiles.read(it.encodeToByteArray()) }
+private suspend fun designOut(doc: Document): String = app.maket.data.DesignFiles.pack(doc).decodeToString()
 
 /** Devices connected by address stay known until the app closes. */
 private var rememberedPeers: List<LanPeer> = emptyList()
@@ -89,7 +80,43 @@ private var rememberedPeers: List<LanPeer> = emptyList()
 /** .noderaft files opened from outside the app (double click on a computer, "Open with" on a phone). */
 object IncomingFiles {
     val queue = androidx.compose.runtime.mutableStateListOf<ByteArray>()
+    /** A file is being fetched or read just now. */
+    var busy by mutableStateOf(false)
+    /** The last one couldn't be opened: why, for the person. */
+    var failed by mutableStateOf<String?>(null)
     fun offer(bytes: ByteArray) { queue += bytes }
+    fun notOurs() { failed = tr("This isn’t a Noderaft file, or it was damaged on the way. Ask for it once more.", "Это не файл Noderaft, или он повредился по пути. Попросите прислать его ещё раз.") }
+}
+
+/** Over any screen while a file from outside is opening, and when it couldn't be opened. */
+@Composable
+internal fun IncomingNotes() {
+    val colors = MaterialTheme.colorScheme
+    // (a small file is there at once: nothing flashes)
+    var long by remember { mutableStateOf(false) }
+    LaunchedEffect(IncomingFiles.busy) { long = false; if (IncomingFiles.busy) { delay(250); long = true } }
+    AnimatedVisibility(
+        long && IncomingFiles.busy,
+        enter = androidx.compose.animation.fadeIn(app.maket.ui.theme.Motion.effects()), exit = androidx.compose.animation.fadeOut(app.maket.ui.theme.Motion.effects()),
+    ) {
+        Box(Modifier.fillMaxSize().background(colors.scrim.copy(alpha = 0.32f)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}, contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.padding(32.dp).clip(app.maket.ui.theme.rounded(28.dp)).background(colors.surfaceContainerHigh).padding(horizontal = 32.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                app.maket.ui.components.Busy(size = 44.dp)
+                Text(tr("Opening the design…", "Открываем дизайн…"), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+            }
+        }
+    }
+    IncomingFiles.failed?.let { why ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { IncomingFiles.failed = null },
+            title = { Text(tr("Couldn’t open the file", "Не удалось открыть файл")) },
+            text = { Text(why) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { IncomingFiles.failed = null }) { Text(tr("Got it", "Понятно")) } },
+        )
+    }
 }
 
 /**
@@ -121,10 +148,10 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
         Lan.start(me, object : LanHost {
             override suspend fun handle(cmd: String, body: String?): String? = when (cmd) {
                 "LIST" -> Repository.json.encodeToString(metaList, Repository.listDocuments())
-                "GET" -> body?.let { id -> Repository.load(id) }?.let { Repository.json.encodeToString(Document.serializer(), app.maket.data.VideoStore.packed(it)) }
+                "GET" -> body?.let { id -> Repository.load(id) }?.let { designOut(it) }
                 "PUT" -> {
                     val parts = body?.split('\n', limit = 2)
-                    val doc = parts?.getOrNull(1)?.let { runCatching { Repository.json.decodeFromString(Document.serializer(), it) }.getOrNull() }
+                    val doc = designIn(parts?.getOrNull(1))
                     if (doc == null) null else {
                         val name = acceptIncoming(doc, parts[0])
                         message = tr("Received “$name” from ${parts[0]}", "Получен «$name» с ${parts[0]}")
@@ -160,7 +187,7 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
                 "Open this on both devices on the same Wi-Fi. Files go straight across — no internet, no account. Sending a file back updates it.",
                 "Откройте это окно на обоих устройствах в одной сети Wi-Fi. Файлы передаются напрямую — без интернета и аккаунта. Отправленный обратно файл обновится.",
             ),
-            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 16.dp),
         )
         val picker = rememberCoroutineScope()
         Column(
@@ -240,7 +267,7 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
                                     busy[key] = true
                                     scope.launch {
                                         val doc = Repository.load(m.id)
-                                        val ok = doc != null && Lan.request(p, "PUT", me + "\n" + Repository.json.encodeToString(Document.serializer(), app.maket.data.VideoStore.packed(doc))) == "OK"
+                                        val ok = doc != null && Lan.request(p, "PUT", me + "\n" + designOut(doc)) == "OK"
                                         busy[key] = false
                                         if (ok) { done[key] = true; Haptics.play(Haptic.CONFIRM); message = tr("Sent “${m.name}” to ${p.name}", "«${m.name}» отправлен на ${p.name}") }
                                         else message = tr("Couldn’t send — is the sheet still open there?", "Не удалось отправить — окно на том устройстве открыто?")
@@ -257,7 +284,7 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
                                 FileRow(m.name, done[key] == true, busy[key] == true, Icons.Outlined.Download, tr("Get", "Забрать")) {
                                     busy[key] = true
                                     scope.launch {
-                                        val doc = Lan.request(p, "GET", m.id)?.let { runCatching { Repository.json.decodeFromString(Document.serializer(), it) }.getOrNull() }
+                                        val doc = designIn(Lan.request(p, "GET", m.id))
                                         busy[key] = false
                                         if (doc != null) {
                                             val name = acceptIncoming(doc, p.name)
@@ -312,7 +339,7 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
                 Modifier.fillMaxWidth().clip(app.maket.ui.theme.rounded(20.dp)).background(colors.surfaceBright).clickable {
                     picker.launch {
                         val f = app.maket.platform.pickAnyFile(listOf("application/octet-stream", "application/json", "*/*")) ?: return@launch
-                        val doc = runCatching { Repository.json.decodeFromString(Document.serializer(), f.second.decodeToString()) }.getOrNull()
+                        val doc = app.maket.data.DesignFiles.read(f.second)
                         if (doc == null) { message = tr("This isn’t a Noderaft file", "Это не файл Noderaft"); return@launch }
                         val name = acceptIncoming(doc, tr("file", "файл"))
                         message = tr("Opened “$name”", "Открыт «$name»")
@@ -347,7 +374,7 @@ internal suspend fun syncWith(peer: LanPeer, me: String): Pair<Int, Int>? {
     theirs.forEach { t ->
         val m = mineById[t.id]
         if (m == null || t.updatedAt > m.updatedAt) {
-            val doc = Lan.request(peer, "GET", t.id)?.let { runCatching { Repository.json.decodeFromString(Document.serializer(), it) }.getOrNull() }
+            val doc = designIn(Lan.request(peer, "GET", t.id))
             if (doc != null) { acceptIncoming(doc, peer.name); got++ }
         }
     }
@@ -355,7 +382,7 @@ internal suspend fun syncWith(peer: LanPeer, me: String): Pair<Int, Int>? {
         val t = theirsById[m.id]
         if (t == null || m.updatedAt > t.updatedAt) {
             val doc = Repository.load(m.id) ?: return@forEach
-            if (Lan.request(peer, "PUT", me + "\n" + Repository.json.encodeToString(Document.serializer(), app.maket.data.VideoStore.packed(doc))) == "OK") sent++
+            if (Lan.request(peer, "PUT", me + "\n" + designOut(doc)) == "OK") sent++
         }
     }
     return got to sent

@@ -59,7 +59,8 @@ object StartAt {
 sealed interface Screen {
     data object Home : Screen
     data object Settings : Screen
-    data class Editor(val doc: Document) : Screen
+    /** [visit]: a design that arrives while it is open opens anew, instead of the old one going on over it. */
+    data class Editor(val doc: Document, val visit: Int = 0) : Screen
 }
 
 @Composable
@@ -129,21 +130,29 @@ fun App() {
             }
 
             // A .noderaft file opened from outside: save it and open it right away
-            val incoming = app.maket.ui.home.IncomingFiles.queue
+            val incoming = app.maket.ui.home.IncomingFiles
             // (not keyed by the queue's size: taking a file out of it would stop the effect before the file is open)
             LaunchedEffect(Unit) {
-                androidx.compose.runtime.snapshotFlow { incoming.size }.collect { while (incoming.isNotEmpty()) {
-                    val bytes = incoming.removeAt(0)
-                    val doc = runCatching { Repository.json.decodeFromString(app.maket.model.Document.serializer(), bytes.decodeToString()) }.getOrNull() ?: continue
-                    val saved = app.maket.ui.home.acceptIncomingDoc(doc, tr("file", "файл"))
-                    refresh()
-                    screen = Screen.Editor(saved)
+                var visits = 0
+                androidx.compose.runtime.snapshotFlow { incoming.queue.size }.collect { while (incoming.queue.isNotEmpty()) {
+                    val bytes = incoming.queue.removeAt(0)
+                    incoming.busy = true
+                    try {
+                        val doc = app.maket.data.DesignFiles.read(bytes)
+                        if (doc == null) { incoming.notOurs(); continue }
+                        val saved = app.maket.data.DesignFiles.accept(doc, tr("file", "файл"))
+                        app.maket.editor.PhotosAhead.decode(saved)
+                        refresh()
+                        screen = Screen.Editor(saved, ++visits)
+                        scope.launch { kotlinx.coroutines.delay(4000); app.maket.editor.PhotosAhead.forget() }
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                    } catch (e: Throwable) { incoming.notOurs() } finally { incoming.busy = false }
                 } }
             }
 
             AnimatedContent(
                 targetState = screen,
-                contentKey = { s -> if (s is Screen.Editor) "editor-" + s.doc.id else s.toString() },
+                contentKey = { s -> if (s is Screen.Editor) "editor-" + s.doc.id + "-" + s.visit else s.toString() },
                 transitionSpec = {
                     val forward = targetState !is Screen.Home
                     (fadeIn(tween(200, delayMillis = 60)) + scaleIn(spring(dampingRatio = 0.85f, stiffness = 380f), initialScale = if (forward) 0.92f else 1.06f))
@@ -228,6 +237,7 @@ fun App() {
                     )
                 }
             }
+            app.maket.ui.home.IncomingNotes()
         }
         }
     }

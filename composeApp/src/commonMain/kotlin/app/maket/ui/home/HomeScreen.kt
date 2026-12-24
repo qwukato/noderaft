@@ -416,7 +416,8 @@ fun HomeScreen(
                     LaunchedEffect(meta.id, meta.updatedAt) {
                         val d = Repository.load(meta.id)
                         if (d != null) ThumbPhotos.fill(d)
-                        thumbs[meta.id] = d
+                        // (its photos are in the thumbnail already, small: whole ones for every file would fill the memory)
+                        thumbs[meta.id] = d?.copy(images = emptyMap())
                     }
                     Box(Modifier.animateItem()) {
                         DocCard(
@@ -920,7 +921,7 @@ private fun DocCard(
         }
         Row(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(meta.name, style = MaterialTheme.typography.titleSmall, color = if (hero) colors.onPrimaryContainer else colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(meta.name, style = MaterialTheme.typography.titleSmall, color = if (hero) colors.onPrimaryContainer else colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(ago(meta.updatedAt), style = MaterialTheme.typography.bodySmall, color = if (hero) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant, maxLines = 1)
             }
             if (!selecting) Box {
@@ -1395,13 +1396,16 @@ private fun SearchOverlay(visible: Boolean, docs: List<DocumentMeta>, thumbs: Ma
 
 /** Sends a design as a .noderaft file (share sheet on the phone; saved to the exports folder on a computer). */
 private fun shareDocFile(id: String) {
-    kotlinx.coroutines.MainScope().launch {
-        val doc = app.maket.data.Repository.load(id) ?: return@launch
-        val bytes = app.maket.data.Repository.json.encodeToString(Document.serializer(), app.maket.data.VideoStore.packed(doc)).encodeToByteArray()
-        val name = doc.name.replace(Regex("[^\\p{L}\\p{N} _.-]"), "").trim().ifEmpty { "design" } + ".noderaft"
-        if (!app.maket.platform.shareFile(name, bytes, "application/octet-stream")) {
-            app.maket.platform.exportFile(name, bytes, "application/octet-stream")
-            app.maket.platform.openLastExport()
-        }
-    }
+    kotlinx.coroutines.MainScope().launch { app.maket.data.Repository.load(id)?.let { shareDesign(it) } }
+}
+
+/** The same for a design at hand (open in the editor). Large ones take a moment: the note about it is the caller's. */
+internal suspend fun shareDesign(doc: Document) {
+    val sent = runCatching {
+        val bytes = app.maket.data.DesignFiles.pack(doc)
+        val name = doc.name.replace(Regex("[^\\p{L}\\p{N} _.-]"), "").trim(' ', '.').take(80).ifEmpty { "design" } + ".noderaft"
+        if (app.maket.platform.shareFile(name, bytes, "application/octet-stream")) true
+        else (app.maket.platform.exportFile(name, bytes, "application/octet-stream") != null).also { if (it) app.maket.platform.openLastExport() }
+    }.getOrDefault(false)
+    if (!sent) IncomingFiles.failed = tr("The design couldn’t be sent: there may be too little free space.", "Не удалось отправить дизайн: возможно, мало свободного места.")
 }

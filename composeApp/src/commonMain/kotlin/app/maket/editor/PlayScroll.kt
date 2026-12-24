@@ -146,7 +146,8 @@ class PlayScroll(
             val inside = !box || n.hitBounds(w)
             if (box && n.clip && !inside) return false
             for (k in tree[n.id].orEmpty().asReversed()) if (visit(k)) { if (scrolls(n) && inside) byId[n.id]?.let { out += it }; return true }
-            if (!scrolls(n) || !inside || range(n).getDistance() < 0.5f) return n.type != NodeType.GROUP && n.type != NodeType.FRAME && n.hitBounds(w) || box && inside && n.fills.any { it.visible }
+            // A panel with a fill of its own stops the finger; a lone layer over a list (a hotspot, a divider) doesn't
+            if (!scrolls(n) || !inside || range(n).getDistance() < 0.5f) return box && inside && n.fills.any { it.visible }
             byId[n.id]?.let { out += it }
             return true
         }
@@ -373,6 +374,20 @@ class PlayScroll(
 
     /** Runs [block] in place of a flick (scroll to a layer): a touch stops it. */
     fun animate(block: suspend CoroutineScope.() -> Unit) { job?.cancel(); speed = 0f; job = scope.launch(block = block) }
+
+    /** Glides whatever is scrolled down in the screen [frameId] to its top; false when all of it is there already. */
+    fun toTop(frameId: String): Boolean {
+        val ids = nodes().descendantIds(frameId) + frameId
+        val down = at.filter { (id, p) -> id in ids && p.y > 1f }.toMap()
+        if (down.isEmpty()) return false
+        animate {
+            androidx.compose.animation.core.animate(1f, 0f, animationSpec = androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { k, _ ->
+                down.forEach { (id, p) -> at[id] = Offset(p.x, p.y * k) }
+                publish()
+            }
+        }
+        return true
+    }
 
     /** Back to the top: these frames, or all of them. */
     fun reset(ids: Set<String>? = null) {

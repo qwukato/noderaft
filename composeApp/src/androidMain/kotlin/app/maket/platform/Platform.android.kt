@@ -127,7 +127,13 @@ actual fun deleteFile(path: String) {
 actual fun listFileNames(dir: String): List<String> = File(dir).list()?.toList() ?: emptyList()
 
 actual fun decodeImage(bytes: ByteArray): ImageBitmap? = try {
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    // Android closes an app that draws a picture of 100 MB or more, and a design made on a computer may hold photos of any
+    // size: those are read smaller, 4096 px and 16 megapixels at most (sharper than any screen shows them)
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+    var by = 1
+    while (maxOf(o.outWidth, o.outHeight) / by > 4096 || o.outWidth.toLong() * o.outHeight / (by.toLong() * by) > 16_000_000L) by *= 2
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = by })?.asImageBitmap()
 } catch (e: Throwable) {
     null
 }

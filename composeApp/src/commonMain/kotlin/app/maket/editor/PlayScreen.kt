@@ -131,6 +131,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.material.icons.outlined.PlayArrow
 import app.maket.model.OverlayPos
 import app.maket.model.OverlaySettings
@@ -1149,13 +1150,13 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             val scs = scroll.under(listS, f.id, w0)
                             if (caught) {
                                 val track = VelocityTracker()
-                                track.addPosition(down.uptimeMillis, down.position)
+                                track.addPointerInputChange(down)
                                 var on = false
                                 var last = down.position
                                 try {
                                     while (true) {
                                         val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                        track.addPosition(ch.uptimeMillis, ch.position)
+                                        track.addPointerInputChange(ch)
                                         if (!ch.pressed) break
                                         val d = (last - ch.position) / pl.s
                                         if (!on && (ch.position - down.position).getDistance() > 2f * dens.density) { on = scroll.begin(scs, (down.position - ch.position) / pl.s) }
@@ -1263,7 +1264,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 }
                                 scope.launch { delay(75); rippleAlpha.animateTo(0f, tween(150)) }
                             }
-                            val slider = hit?.root?.libKey == "p-slider" || hit?.root?.libKey == "ios-slider" || (hit?.root?.libKey == "oui-slider" && ios?.kind == IosKind.SLIDER)
+                            var slider = hit?.root?.libKey == "p-slider" || hit?.root?.libKey == "ios-slider" || (hit?.root?.libKey == "oui-slider" && ios?.kind == IosKind.SLIDER)
                             fun sliderTo(p: Offset, glide: Boolean) {
                                 val root = hit?.root ?: return
                                 val now = nodesNow.value.firstOrNull { it.id == root.id } ?: return
@@ -1275,11 +1276,14 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 val updated = nodes.withComponentProps(root.id, comp.defaults + now.libProps + ("value" to v), ::fit)
                                 if (glide) change(updated) else { compFrom = null; nodes = updated }
                             }
-                            if (slider) sliderTo(down.position, glide = true)
+                            // In a list the finger may be about to scroll it: the slider follows once that is clear, or on a tap
+                            val waits = slider && ios == null && scs.any { scroll.range(it).y > 0.5f }
+                            if (slider && !waits) sliderTo(down.position, glide = true)
                             val longAt = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
                             // A swipe in from the left edge goes back, like on a phone
                             val edgeStart = down.type == PointerType.Touch && down.position.x < 24f * dens.density
-                            val tracker = VelocityTracker()
+                            val canGoBack = stack.size > 1 || overlays.any { !it.closing }
+                            val tracker = VelocityTracker().also { it.addPointerInputChange(down) }
                             var long = false
                             var moved = false
                             var scrolling = false
@@ -1530,22 +1534,29 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                     }
                                     val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                                     lastTime = ch.uptimeMillis
-                                    tracker.addPosition(ch.uptimeMillis, ch.position)
-                                    if (!moved && (ch.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                    tracker.addPointerInputChange(ch)
+                                    val gone = ch.position - down.position
+                                    if (!moved && gone.getDistance() > viewConfiguration.touchSlop) {
                                         moved = true
+                                        if (waits && abs(gone.y) > abs(gone.x)) slider = false
                                         if (!slider && !iosOwns && dragR != null) {
                                             // On drag: the interaction runs as soon as the finger moves
                                             Haptics.play(Haptic.TICK)
                                             perform(dragR.second, dragR.first.id)
-                                        } else if (!slider && !iosOwns && scs.isNotEmpty() && !edgeStart && (ios == null || iosScrollsAlong(ch.position - down.position)) && scroll.begin(scs, (down.position - ch.position) / pl.s)) {
-                                            scrolling = true
-                                            release()
-                                            // Scrolling takes the finger from an iOS button
-                                            if (ios != null) {
-                                                repeatJob?.cancel()
-                                                iosT = iosT?.takeIf { it.serial == ios.serial }?.copy(inside = false)
-                                                iosSettle(ios.serial, { iosPress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 600f)) }, { iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.6f, stiffness = 400f)) })
-                                            }
+                                        }
+                                    }
+                                    // Asked again on every move until something scrolls: a finger that sets out a little sideways
+                                    // and then goes up scrolls all the same. Only a swipe inwards from the edge is left to Back
+                                    if (moved && !scrolling && ch.pressed && !slider && !iosOwns && dragR == null && scs.isNotEmpty() &&
+                                        !(edgeStart && canGoBack && gone.x > abs(gone.y)) && (ios == null || iosScrollsAlong(gone)) && scroll.begin(scs, -gone / pl.s)
+                                    ) {
+                                        scrolling = true
+                                        release()
+                                        // Scrolling takes the finger from an iOS button
+                                        if (ios != null) {
+                                            repeatJob?.cancel()
+                                            iosT = iosT?.takeIf { it.serial == ios.serial }?.copy(inside = false)
+                                            iosSettle(ios.serial, { iosPress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 600f)) }, { iosPull.animateTo(Offset.Zero, spring(dampingRatio = 0.6f, stiffness = 400f)) })
                                         }
                                     }
                                     if (slider && ch.pressed && moved) { sliderTo(ch.position, glide = false); ch.consume() }
@@ -1576,7 +1587,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 )
                             }
                             whilePress?.let { undo(it) }
-                            if (edgeStart && !cancelled) {
+                            if (waits && slider && !moved && !cancelled) sliderTo(down.position, glide = true)
+                            if (edgeStart && !cancelled && !scrolling) {
                                 val d = last - down.position
                                 if (d.x > 80f * dens.density && abs(d.y) < d.x * 0.7f && (stack.size > 1 || overlays.any { !it.closing })) {
                                     Haptics.play(Haptic.CLICK)
@@ -1603,6 +1615,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             if (hit == null) {
                                 stopEditing()
                                 if (tapR != null) { Haptics.play(Haptic.CLICK); perform(tapR.second, tapR.first.id) }
+                                // iOS: a tap on the status bar takes the list back to its top
+                                else if (whilePress == null && longR == null && w0.y - f.y < 44f && edgeNow.value(f) == ScrollEdge.IOS && scroll.toTop(f.id)) Haptics.play(Haptic.TICK)
                                 else if (whilePress == null && longR == null) {
                                     // Like Figma: a tap on nothing shows what can be tapped
                                     scope.launch { flash.snapTo(1f); delay(350); flash.animateTo(0f, tween(450)) }
@@ -1684,7 +1698,10 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                     if (screenClip != null) clipPath(screenClip) { block() } else block()
                 }
                 inScreen {
+                // What is scrolled out of the screen isn't painted (a little room: shadows, and glass that looks around itself)
+                fun seen(f: Node, pl: Placement): Rect? = if (f.rotation != 0f || device == null && !f.clip || ph != null && sq != null && sq.first == f.id) null else Rect(f.x, f.y, f.x + pl.vw, f.y + (if (pl.vh > 0f) pl.vh else f.h)).inflate(120f)
                 if (tr0 == null) {
+                    env.view = seen(baseNow, basePl)
                     drawFrame(baseNow, tree, env, basePl)
                     feedback(baseNow, basePl)
                 } else {
@@ -1771,6 +1788,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 ProtoDir.DOWN -> Pose(dy = -(oRect.bottom - bRect.top) * k)
                             }
                         }
+                        env.view = if (of.clip && of.rotation == 0f) of.rect().inflate(120f) else null
                         drawFrame(of, tree, env, opl, dx = pose.dx, dy = pose.dy, scale = pose.scale, alpha = pose.alpha.coerceIn(0f, 1f), pivot = oRect.center)
                         if (!o.closing && tr0 == null) feedback(of, opl)
                     }
