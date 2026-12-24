@@ -353,7 +353,7 @@ class RenderEnv(
     private val through: Through? = null,
 ) {
     /** The world behind a turned plane: [toWorld] leads from the plane to it, [toPlane] back. */
-    internal class Through(val env: RenderEnv, val tree: Map<String?, List<Node>>, val history: Int, val toWorld: FloatArray, val toPlane: FloatArray) {
+    class Through internal constructor(val env: RenderEnv, val tree: Map<String?, List<Node>>, val history: Int, val toWorld: FloatArray, val toPlane: FloatArray) {
         val turn = toPlane.toList()
         /** The part of the world seen through [r] of the plane. */
         fun area(r: Rect): Rect {
@@ -421,7 +421,7 @@ class RenderEnv(
             if (n.video != null && videos != null) parts += videos.version(n.id)
             drawnInside[i]?.forEach { parts += it; if (it.video != null && videos != null) parts += videos.version(it.id) }
         }
-        through?.let { parts += it.turn; parts += it.env.backdropKey(it.history, it.area(a)) }
+        through?.let { parts.add(it.turn); parts.add(it.env.backdropKey(it.history, it.area(a))) }
         parts += background
         parts += imageCache.loaded
         parts += app.maket.editor.FontRegistry.version.value

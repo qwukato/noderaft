@@ -26,6 +26,7 @@ import app.maket.model.EffectType
 import app.maket.model.FillType
 import app.maket.model.LayerBlend
 import app.maket.model.Node
+import app.maket.model.bounds
 import app.maket.model.seesBackdrop
 import app.maket.model.has3d
 import app.maket.model.NodeType
