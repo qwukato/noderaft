@@ -168,4 +168,20 @@ class PhoneTest {
         ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", junk), "application/octet-stream").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK).setPackage(ctx.packageName))
         Thread.sleep(4000); shot("shared_junk")
     }
+
+    /** Glass and frosted components turned in 3D on a real Android canvas: flat, tilted, thick, rounded. */
+    @Test
+    fun componentsIn3d() {
+        val all = app.maket.editor.IosLibrary + app.maket.editor.OneUiLibrary
+        val nodes = ArrayList<app.maket.model.Node>()
+        val keys = listOf("ios-tabbar", "ios-glass-card", "oui-gallery-menu", "ios-navbar")
+        for (i in 0 until 60) nodes += app.maket.model.Node("line$i", app.maket.model.NodeType.RECT, "", x = 0f, y = i * 30f, w = 1700f, h = 14f, fills = listOf(app.maket.model.Fill(listOf(0xFFFF5252, 0xFF448AFF, 0xFF00BFA5, 0xFFFFB300)[i % 4])))
+        for ((r, k) in keys.withIndex()) for (c in 0 until 4) {
+            val built = all.first { it.key == k }.build(androidx.compose.ui.geometry.Offset(30f + c * 420f, 40f + r * 300f)); val id = "$r-$c-"
+            nodes += built.map { it.copy(id = id + it.id, parentId = it.parentId?.let { p -> id + p }) }.map { n -> if (n.parentId != null || c == 0) n else n.copy(tiltX = 20f, tiltY = -25f, camera = 900f, depth = if (c > 1) 24f else 0f, bevel = if (c > 2) 8f else 0f) }
+        }
+        val doc = app.maket.model.Document("three", "Three", listOf(app.maket.model.Page("p", "P", nodes = nodes)))
+        scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { app.maket.editor.EditorScreen(remember { doc }, app.maket.data.AppSettings(lesson = 33), {}, {}, {}) } } }
+        Thread.sleep(9000); shot("solid_components")
+    }
 }

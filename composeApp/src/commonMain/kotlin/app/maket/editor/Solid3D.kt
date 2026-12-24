@@ -168,6 +168,8 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
         lifts[node.id]?.let { (l, some) -> if (l.rounded == rounded && l.kids.size == kids.size && kids.indices.all { kids[it] === l.kids[it] }) return if (some) l else null }
         val painted = ArrayList<Rect>()
         val panes = ArrayList<Node>()
+        // What else has a body of its own (not words, nor what lies on a pane)
+        var solid = 0.0
         fun go(id: String) {
             for (k in tree[id].orEmpty()) {
                 if (!k.visible || k.opacity < 0.02f) continue
@@ -176,11 +178,14 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
                 val pane = k.type != NodeType.TEXT && k.type != NodeType.GROUP && !k.has3d() && fx.any { it.visible && (it.seesBackdrop() || it.type == EffectType.DROP_SHADOW) } && painted.none { it.overlaps(b) }
                 if (pane) panes += k
                 else if (k.isContainer && !k.has3d() && k.fills.none { it.visible } && fx.none { it.visible }) { go(k.id); continue }
+                if (!pane && k.type != NodeType.TEXT && panes.none { it.bounds().overlaps(b) }) solid += (b.width * b.height).toDouble()
                 painted += b
             }
         }
         go(node.id)
-        val some = panes.isNotEmpty() && panes.sumOf { (it.w * it.h).toDouble() } > node.w * node.h * 0.45
+        val much = panes.sumOf { (it.w * it.h).toDouble() }
+        // A few glass buttons and a title are an object of glass too, however little of its box they fill
+        val some = panes.isNotEmpty() && (much > node.w * node.h * 0.45 || much > solid && panes.any { p -> p.allEffects().any { it.seesBackdrop() } })
         val ids = panes.mapTo(HashSet()) { it.id }
         val own = HashMap<String?, List<Node>>()
         if (some) for (p in kids.mapTo(HashSet<String?>()) { it.parentId } + node.id) tree[p]?.let { l ->
