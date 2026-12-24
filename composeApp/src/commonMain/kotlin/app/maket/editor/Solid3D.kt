@@ -154,7 +154,7 @@ private fun Node.isLineBody() = fills.none { it.visible } && strokes.count { it.
  * the panes of a component), each in one colour. Labels and icons lie on it and don't change it. [zones]: everything that
  * colours the sides, in painting order ([paint] is theirs). [union]: the shapes run into each other.
  */
-internal class SolidBody(val parts: List<Node>, val zones: List<Node>, val at: Offset, val paint: IntArray, val union: Boolean, val sheer: Boolean) {
+internal class SolidBody(val parts: List<Node>, val zones: List<Node>, val at: Offset, val paint: IntArray, val union: Boolean, val sheer: Boolean, val hidden: Set<String>) {
     val outline: List<Node> = parts.map { it.bareOutline(at) }
     private val shared = zones.size == parts.size
     /** Where the colours of the sides change. */
@@ -212,7 +212,7 @@ private fun Node.onePaint(bevel: Float, sheer: Boolean, comp: Boolean): Int? {
         val c = line.last().color.toColor()
         // A plate that is only outlined: a clear face in a light frame; else its sides go on from its outline
         if (empty) { if (!comp) return null; acc = c }
-        else if (bevel <= 0.25f) acc = c.over(acc)
+        else if (bevel <= 0.25f && acc.alpha > 0.97f) acc = c.over(acc)
     }
     val c = acc.toArgbLong().toInt()
     return if ((c ushr 24) < 8 && !sheer) null else c
@@ -224,6 +224,9 @@ internal fun solidMake(node: Node, flat: Node, tree: Map<String?, List<Node>>, s
     val bevel = node.bevel
     val comp = node.libKey != null
     val parts = ArrayList<Node>(); val zones = ArrayList<Node>(); val paint = ArrayList<Int>(); val thin = ArrayList<Node>()
+    // What lies on the body, and which of it a later part covers
+    val lies = ArrayList<Node>(); val hidden = HashSet<String>()
+    fun covered(k: Node) { val b = k.bounds().inflate(0.5f); for (o in lies) { val c = o.bounds(); if (o.id != k.id && c.left >= b.left && c.top >= b.top && c.right <= b.right && c.bottom <= b.bottom) hidden += o.id } }
     var union = false; var words = 0; var size = 0f
     fun Rect.has(b: Rect) = contains(b.topLeft) && contains(Offset(b.right, b.bottom)) || b.left >= left && b.top >= top && b.right <= right && b.bottom <= bottom
     fun cuts(k: Node) = k.type in cutTypes && (k.type != NodeType.PATH || k.closed || k.segs.any { it.k == 4 } || comp && k.isLineBody()) && (k.type != NodeType.LINE || comp && k.isLineBody())
@@ -236,6 +239,7 @@ internal fun solidMake(node: Node, flat: Node, tree: Map<String?, List<Node>>, s
         }
         paint += k.onePaint(bevel, k.id in sheer, comp) ?: return false
         parts += k; zones += k
+        covered(k)
         return true
     }
     fun go(id: String, held: Node?): Boolean {
@@ -245,6 +249,7 @@ internal fun solidMake(node: Node, flat: Node, tree: Map<String?, List<Node>>, s
             val clear = k.id !in sheer && k.isContainer && k.fills.none { it.visible } && k.strokes.none { it.visible && it.width > 0f }
             if (clear) { if (!go(k.id, held)) return false; continue }
             val b = k.bounds()
+            if (comp && !k.isContainer) lies += k
             val on = held ?: parts.lastOrNull { !it.isLineBody() && !it.isArc() && it.bounds().inflate(0.6f).has(b) }
             val icon = k.type == NodeType.PATH && max(k.w, k.h) <= 34f && !(k.isLineBody() && max(k.w, k.h) > 26f) || k.type != NodeType.TEXT && !k.isContainer && max(k.w, k.h) < 14f && min(k.w, k.h) < 5f
             if (on != null) {
@@ -254,7 +259,7 @@ internal fun solidMake(node: Node, flat: Node, tree: Map<String?, List<Node>>, s
                     // What reaches the edge goes on down the side
                     if (edge && k.type != NodeType.TEXT && !icon && (min(b.width, b.height) > 4f || min(b.width, b.height) > min(pane.width, pane.height) * 0.6f) && on.id !in sheer && k.id !in sheer && !(comp && (k.opacity < 0.98f || k.looksBehind()))) {
                         if (zones.size >= 32 || k.opacity < 0.98f) return false
-                        zones += k; paint += k.onePaint(bevel, false, false)?.takeIf { (it ushr 24) > 250 } ?: return false
+                        zones += k; covered(k); paint += k.onePaint(bevel, false, false)?.takeIf { (it ushr 24) > 250 } ?: return false
                     }
                 }
                 if (k.isContainer && !go(k.id, if (held != null || k.clip) (held ?: k) else null)) return false
@@ -282,7 +287,7 @@ internal fun solidMake(node: Node, flat: Node, tree: Map<String?, List<Node>>, s
     if (parts.isEmpty()) return if (comp && words > 0) SolidMake(null, words, size) else null
     // See-through and solid shapes in one body: it is all solid, in the colours they have on white
     if (sheer.isEmpty() && paint.any { (it ushr 24) != (paint[0] ushr 24) }) for (i in paint.indices) paint[i] = Color(paint[i]).over(Color.White).toArgbLong().toInt()
-    return SolidMake(SolidBody(parts, zones, flat.center(), paint.toIntArray(), union, parts.any { it.id in sheer }))
+    return SolidMake(SolidBody(parts, zones, flat.center(), paint.toIntArray(), union, parts.any { it.id in sheer }, hidden))
 }
 
 /** Kept per open file (in its [ImageCache]). */
@@ -338,7 +343,7 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
     private val lifts = HashMap<String, Pair<Lift, Boolean>>()
 
     fun lift(node: Node, tree: Map<String?, List<Node>>): Lift? {
-        if (!node.isContainer || node.depth <= 0f || node.fills.any { it.visible } || node.allEffects().any { it.seesBackdrop() }) return null
+        if (!node.isContainer || node.depth <= 0f || node.fills.any { it.visible && !(node.libKey != null && it.fades()) } || node.allEffects().any { it.seesBackdrop() }) return null
         val kids = descendants(node.id, tree)
         val rounded = node.bevel > 0.25f
         lifts[node.id]?.let { (l, some) -> if (l.rounded == rounded && l.kids.size == kids.size && kids.indices.all { kids[it] === l.kids[it] }) return if (some) l else null }
@@ -396,6 +401,7 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
         var d = node.depth; var b = node.bevel
         val glass = if (m?.body == null && b > 0.25f) lift(node, tree) else null
         if (glass != null) glass.kids.filter { it.id in glass.panes }.maxByOrNull { it.w * it.h }?.let { b = min(b, min(it.w, it.h) * 0.36f) }
+        else if (m?.body != null && m.body.union && m.body.parts.any { p -> p.fills.none { it.visible } && !p.isLineBody() }) b = 0f
         else if (m?.body != null) { val p = m.body.parts.maxBy { it.w * it.h }; b = min(b, max(1f, min(p.w, p.h) * (if (m.body.parts.any { !it.isLineBody() && it.strokes.any { s -> s.visible && s.width > 0f } }) 0.2f else 0.36f))) }
         else if (m != null && !node.allEffects().any { it.seesBackdrop() }) { d = if (m.words <= 14 && m.size >= 12f) min(d, m.size * 0.16f) else 0f; b = 0f }
         if (d == node.depth && b == node.bevel) return node
@@ -1856,7 +1862,9 @@ private fun DrawScope.drawSides(v: SolidView, light: Light, film: ImageBitmap? =
             near.forEachIndexed { i, it ->
                 // Where columns and grid meet, a pixel now and then belongs to neither: the same skin half a pixel
                 // aside lies under it, so what shows there is its neighbour
-                val twice = v.bleed > 0f && v.s.grain > 0f
+                val twice = v.bleed > 0f && (v.s.grain > 0f || v.s.rounded)
+                // (and along the outline, where the mesh ends a hair before its soft edge does)
+                if (twice && v.s.grain == 0f) translate(-v.bleed * 0.6f, -v.bleed * 0.6f) { paint(it) }
                 if (twice) {
                     translate(v.bleed * 0.8f, v.bleed * 0.8f) { paint(it) }
                     // (the skin that lies over everything else, the other way too: a gap may run along the first shift)
@@ -2043,7 +2051,7 @@ internal fun DrawScope.drawNode3d(given: Node, tree: Map<String?, List<Node>>, e
     // (a fading veil of the whole component lies behind its parts)
     val veiled = body != null && node.depth > 0f && flat.type != NodeType.GROUP && body.zones.none { it.id == flat.id } && flat.fills.any { it.visible }
     // A see-through component is one film: face and sides together, or their seams and its own back would show through
-    val filmed = body != null && node.depth > 0f && body.alpha in 3..249 && (shape!!.rounded || !body.sheer) && body.parts.none { it.fills.none { f -> f.visible } && it.strokes.isNotEmpty() }
+    val filmed = body != null && node.depth > 0f && body.alpha in 3..249 && (if (body.sheer) shape!!.rounded else body.parts.none { it.looksBehind() }) && body.parts.none { it.fills.none { f -> f.visible } && it.strokes.isNotEmpty() }
     val view = shape?.let { env.imageCache.solids.view(node, it, if (it.alpha >= 250 || filmed) (0.8f / env.pixelScale).coerceIn(0.05f, 3f) else 0f) }
     val area = node.solidBounds(subtreeBounds(flat, tree))
     val seesBehind = fx.any { it.type == EffectType.BACKGROUND_BLUR || it.type == EffectType.GLASS }
@@ -2120,9 +2128,9 @@ internal fun DrawScope.drawNode3d(given: Node, tree: Map<String?, List<Node>>, e
             val bared: Pair<Node, Map<String?, List<Node>>>? = if (body == null || !(filmed || rim != null)) null else {
                 val ids = body.zones.mapTo(HashSet()) { it.id }
                 val was = HashMap<String, Node>()
-                fun Node.bared() = if (id !in ids) this else copy(fills = fills.filter { it.isTouch() }, strokes = if (rim != null) emptyList() else strokes, effects = effects.filter { filmed && it.type != EffectType.DROP_SHADOW }, shadow = null).also { was[id] = this }
+                fun Node.bared() = if (id in body.hidden) copy(visible = false) else if (id !in ids) this else copy(fills = fills.filter { it.isTouch() }, strokes = if (rim != null) emptyList() else strokes, effects = effects.filter { filmed && it.type != EffectType.DROP_SHADOW }, shadow = null).also { was[id] = this }
                 val near = HashMap<String?, List<Node>>()
-                for (p in descendants(node.id, from).mapTo(HashSet<String?>()) { it.parentId } + node.id) from[p]?.let { l -> near[p] = if (l.any { it.id in ids }) l.map { it.bared() } else l }
+                for (p in descendants(node.id, from).mapTo(HashSet<String?>()) { it.parentId } + node.id) from[p]?.let { l -> near[p] = if (l.any { it.id in ids || it.id in body.hidden }) l.map { it.bared() } else l }
                 (top.bared() to near).also { inner.painted = was }
             }
             val face: DrawScope.() -> Unit = face@{
