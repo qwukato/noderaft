@@ -31,7 +31,8 @@ import app.maket.editor.RenderEnv
 import app.maket.editor.buildTree
 import app.maket.editor.drawNodes
 import app.maket.editor.fitTextNodes
-import app.maket.editor.normalized
+import app.maket.model.normalized
+import app.maket.editor.startProps
 import app.maket.model.Document
 import app.maket.model.Fill
 import app.maket.model.Node
@@ -124,7 +125,7 @@ class Play3dTest {
         "slider" to Way(Offset(0.5f, 0.5f), Offset(0.85f, 0.5f)), "segmented" to Way(Offset(0.85f, 0.5f)), "navbar" to Way(Offset(0.62f, 0.4f)), "tabs" to Way(Offset(0.85f, 0.4f)), "chip-filter" to Way(Offset(0.78f, 0.5f)),
         "list" to Way(Offset(0.5f, 0.5f)), "card-elevated" to Way(Offset(0.15f, 0.9f)), "m3e-loading" to Way(Offset(0.5f, 0.5f)), "m3e-button-group" to Way(Offset(0.8f, 0.5f)), "m3e-floating-toolbar" to Way(Offset(0.3f, 0.5f)), "m3e-fab-menu" to Way(Offset(0.8f, 0.92f)), "m3e-wavy-slider" to Way(Offset(0.5f, 0.5f), Offset(0.8f, 0.5f)),
         "ios-btn-glass" to Way(Offset(0.5f, 0.5f)), "ios-btn-filled" to Way(Offset(0.5f, 0.5f)), "ios-toggle" to Way(Offset(0.5f, 0.5f)), "ios-slider" to Way(Offset(0.5f, 0.5f), Offset(0.85f, 0.5f)), "ios-tabbar" to Way(Offset(0.45f, 0.5f)), "ios-segmented" to Way(Offset(0.8f, 0.5f)), "ios-stepper" to Way(Offset(0.8f, 0.5f)), "ios-navbar" to Way(Offset(0.08f, 0.3f)),
-        "oui-btn" to Way(Offset(0.5f, 0.5f)), "oui-switch" to Way(Offset(0.5f, 0.5f)), "oui-slider" to Way(Offset(0.5f, 0.5f), Offset(0.85f, 0.5f)), "oui-tabs" to Way(Offset(0.8f, 0.5f)), "oui-tabbar" to Way(Offset(0.6f, 0.5f)), "oui-checkbox" to Way(Offset(0.08f, 0.5f)), "oui-seekbar" to Way(Offset(0.5f, 0.5f), Offset(0.85f, 0.5f)),
+        "oui-btn" to Way(Offset(0.5f, 0.5f)), "oui-switch" to Way(Offset(0.5f, 0.5f)), "oui-slider" to Way(Offset(0.5f, 0.5f), Offset(0.85f, 0.5f)), "oui-subtabs" to Way(Offset(0.8f, 0.5f)), "oui-chips" to Way(Offset(0.8f, 0.5f)), "oui-fab" to Way(Offset(0.5f, 0.5f)), "oui-stepper" to Way(Offset(0.9f, 0.5f)), "oui-list-settings" to Way(Offset(0.5f, 0.5f)), "oui-tabbar" to Way(Offset(0.6f, 0.5f)), "oui-checkbox" to Way(Offset(0.08f, 0.5f)),
     )
 
     private class Run(val shots: List<Image>, val ms: List<Double>, val rest: Bitmap, val end: Bitmap, val solid: Rect)
