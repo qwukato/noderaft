@@ -349,6 +349,8 @@ class RenderEnv(
     val videos: VideoStage? = null,
     /** Frames whose content is pulled past its end and stretches (Play mode, Android's way), by id. */
     val stretches: Map<String, Stretch> = emptyMap(),
+    /** Things move by themselves here (Play mode): a 3D body is kept or stretched while its layers animate, not made anew each frame. */
+    val live: Boolean = false,
     /** What lies behind the 3D layer on whose face this paints; null anywhere else. */
     private val through: Through? = null,
 ) {
@@ -444,7 +446,7 @@ class RenderEnv(
      */
     fun forFace(tree: Map<String?, List<Node>>, toWorld: FloatArray): RenderEnv = RenderEnv(
         measurer, images, imageCache, hiddenTextId, background, pixelScale, view = null, trackBackdrop = trackBackdrop, scales = scales,
-        cacheBackdrops = cacheBackdrops, rawPhotos = rawPhotos, photos = photos, zooming = zooming, videos = videos, stretches = stretches,
+        cacheBackdrops = cacheBackdrops, rawPhotos = rawPhotos, photos = photos, zooming = zooming, videos = videos, stretches = stretches, live = live,
         through = inverted3x3(toWorld)?.let { Through(this, tree, drawn.size, toWorld, it) },
     ).also { it.inBackdrop = inBackdrop }
 

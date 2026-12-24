@@ -9,6 +9,9 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import app.maket.model.Fill
 import app.maket.model.Node
+import app.maket.model.project3d
+import app.maket.model.unproject3d
+import app.maket.model.has3d
 import app.maket.model.NodeType
 import app.maket.model.Pt
 import app.maket.model.flipped
@@ -186,6 +189,95 @@ class CompSpace(val rootId: String, val pivot: Offset, val rot: Float, val fh: B
         val q = rotatePoint(p, pivot, -rot)
         return Offset(if (fh) 2f * mirrorAt.x - q.x else q.x, if (fv) 2f * mirrorAt.y - q.y else q.y)
     }
+}
+
+/**
+ * The plane a touch lies on when what is under the finger is turned in 3D (or sits on something that is): there the
+ * component is as flat as it was drawn, so presses, sliders and taps work on it as on any other. [ids]: the turned
+ * layers around it, the outermost first.
+ */
+class TurnedPlane(private val turned: List<Node>, private val around: Set<String>, val at: Offset) {
+    val ids: Set<String> = turned.mapTo(LinkedHashSet()) { it.id }
+    private var last = at
+    private val outer = turned.first().id
+
+    /** A point of the page → the plane (the last one known where the plane can't be reached). */
+    fun point(p: Offset): Offset {
+        var q = p
+        for (n in turned) q = n.unproject3d(q, n.faceZ()) ?: return last
+        last = q
+        return q
+    }
+
+    private var given: List<Node>? = null
+    private var made: List<Node> = emptyList()
+
+    /** The page as that plane sees it: nothing around it is turned, and nothing else is in the way. */
+    fun flat(nodes: List<Node>): List<Node> {
+        if (nodes === given) return made
+        val inside = nodes.descendantIds(outer) + outer
+        made = nodes.map { n ->
+            when {
+                n.id in ids -> n.copy(tiltX = 0f, tiltY = 0f, depth = 0f)
+                n.id in inside -> n
+                n.id in around -> if (n.clip) n.copy(clip = false) else n
+                n.parentId in around && n.visible -> n.copy(visible = false)
+                else -> n
+            }
+        }
+        given = nodes
+        return made
+    }
+
+    /** What came of a tap on [flat], turned and seen again as in [nodes]. */
+    fun back(out: List<Node>, nodes: List<Node>): List<Node> {
+        val mine = flat(nodes)
+        if (out === mine) return nodes
+        val was = HashMap<String, Int>(nodes.size * 2)
+        nodes.forEachIndexed { i, n -> was[n.id] = i }
+        return out.map { n ->
+            val i = was[n.id] ?: return@map n
+            val o = nodes[i]
+            when {
+                n === mine[i] -> o
+                n.id in ids -> n.copy(tiltX = o.tiltX, tiltY = o.tiltY, depth = o.depth)
+                mine[i] === o -> n
+                else -> n.copy(clip = o.clip, visible = if (n.visible == mine[i].visible) o.visible else n.visible)
+            }
+        }
+    }
+}
+
+/** Where the side of the layer that faces the viewer lies. */
+internal fun Node.faceZ(): Float {
+    val a = project3d(Offset(x, y)); val b = project3d(Offset(x + w, y)); val c = project3d(Offset(x + w, y + h))
+    return if ((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) >= 0f) 0f else -depth
+}
+
+/** The turned plane under [w], or null when nothing there is turned. */
+fun turnedAt(nodes: List<Node>, frameId: String, w: Offset): TurnedPlane? {
+    if (nodes.none { it.has3d() }) return null
+    val tree = buildTree(nodes)
+    val chain = ArrayList<Node>()
+    fun visit(list: List<Node>, p: Offset): Offset? {
+        for (n in list.asReversed()) {
+            if (!n.visible || n.opacity <= 0.01f) continue
+            val self = n.hitSelf(p, 3f)
+            if (n.type == NodeType.FRAME && n.clip && !n.hitSelf(p, 0f)) continue
+            val q = if (n.has3d()) n.unproject3d(p, n.faceZ()) else p
+            chain += n
+            if (q != null) visit(tree[n.id].orEmpty(), q)?.let { return it }
+            if (self && n.type != NodeType.GROUP) return if (n.has3d()) Offset((q ?: p).x.coerceIn(n.x + 0.5f, max(n.x + 0.5f, n.x + n.w - 0.5f)), (q ?: p).y.coerceIn(n.y + 0.5f, max(n.y + 0.5f, n.y + n.h - 0.5f))) else p
+            chain.removeAt(chain.lastIndex)
+        }
+        return null
+    }
+    val at = visit(tree[frameId].orEmpty(), w) ?: return null
+    val turned = chain.filter { it.has3d() }
+    if (turned.isEmpty()) return null
+    val outer = chain.indexOfFirst { it.has3d() }
+    // A side of the body was touched: the nearest point of the face
+    return TurnedPlane(turned, chain.take(outer).mapTo(HashSet()) { it.id } + frameId, at)
 }
 
 private val spaceCache = HashMap<String, Pair<Node, CompSpace?>>()
@@ -1006,6 +1098,7 @@ fun List<Node>.withComponentProps(rootId: String, props: Map<String, String>, fi
             parentId = root.parentId, libKey = comp.id, libProps = props, rotation = 0f, opacity = root.opacity, name = root.name,
             visible = root.visible, locked = root.locked, reaction = root.reaction, interactions = root.interactions, scrollFixed = root.scrollFixed,
             constraintH = root.constraintH, constraintV = root.constraintV, absolute = root.absolute, part = root.part,
+            tiltX = root.tiltX, tiltY = root.tiltY, camera = root.camera, depth = root.depth, depthShade = root.depthShade, depthColor = root.depthColor, bevel = root.bevel, lightDir = root.lightDir, gloss = root.gloss,
         ) else it
     }
     if (root.rotation != 0f) merged = merged.rotateSubtree(merged.map { it.id }.toSet(), merged.first { it.id == rootId }.center(), root.rotation)

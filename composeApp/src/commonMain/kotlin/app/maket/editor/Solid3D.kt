@@ -107,14 +107,138 @@ internal class SolidShape(
     val frame: FloatArray? = null,
 ) {
     val quads get() = part.size
+    /** The body this one was stretched from, or itself. */
+    var source: SolidShape = this
+        private set
+    fun stretchOf(s: SolidShape) { source = s.source }
+
+    private fun like(
+        px: FloatArray = this.px, py: FloatArray = this.py, x: FloatArray = this.x, y: FloatArray = this.y, colors: IntArray? = this.colors,
+        plain: Int = this.plain, alpha: Int = this.alpha, side: Int = this.sideColor, area: Float = this.flatArea,
+    ) = SolidShape(n, px, py, starts, x, y, z, at, normal, uv, quad, part, spare, face, back, under, depth, picture, soft, colors, plain, side, alpha, area, rounded, grain, convex, frame)
+
+    /** The same body in other colours. */
+    fun recoloured(plain: Int, colors: IntArray?, alpha: Int, side: Int) = like(colors = colors, plain = plain, alpha = alpha, side = side).also { it.source = source }
+
+    /** The same body stretched: what an animation shows for a moment. */
+    fun stretched(kx: Float, ky: Float): SolidShape {
+        fun FloatArray.by(k: Float) = FloatArray(size) { this[it] * k }
+        return like(px.by(kx), py.by(ky), x.by(kx), y.by(ky), area = flatArea * kx * ky).also { it.source = source }
+    }
     /** [picture] as triangles wear it. */
     val skin by lazy(LazyThreadSafetyMode.PUBLICATION) { picture?.let { app.maket.platform.MeshPicture(it) } }
 }
 
 /** Everything a solid is made from; equal inputs (whatever the turn, light and place) reuse it. */
-private class SolidEntry(val key: Node, val kids: List<Node>, val flat: Node, val stamp: Int, val shape: SolidShape?, val draft: Boolean = false, val took: Long = 0L, val at: Long = 0L) {
+private class SolidEntry(val key: Node, val kids: List<Node>, val flat: Node, val stamp: Int, val shape: SolidShape?, val draft: Boolean = false, val took: Long = 0L, val at: Long = 0L, val body: SolidBody? = null) {
     val x get() = flat.x
     val y get() = flat.y
+}
+
+/**
+ * What a layer's body is when it can be told without looking at pixels: the shapes it is cut from (the layer itself, or
+ * the panes of a component), each in one colour. Labels and icons lie on it and don't change it.
+ */
+internal class SolidBody(val parts: List<Node>, val at: Offset, val paint: IntArray, val spill: Boolean) {
+    /** Only what the outline depends on, wherever the layer is. */
+    val outline: List<Node> = parts.map {
+        Node(id = "", type = if (it.type == NodeType.FRAME) NodeType.RECT else it.type, name = "", x = it.x - at.x, y = it.y - at.y, w = it.w, h = it.h, rotation = it.rotation, flipX = it.flipX, flipY = it.flipY,
+            cornerRadius = it.cornerRadius, cornerRadii = it.cornerRadii, cornerSmoothing = it.cornerSmoothing, sides = it.sides, innerRatio = it.innerRatio, closed = it.closed, points = it.points, segs = it.segs,
+            arcStart = it.arcStart, arcSweep = it.arcSweep, arcRatio = it.arcRatio)
+    }
+    val alpha = paint.maxOf { it ushr 24 }
+    /** One colour for all, or the colour of each corner. */
+    fun colors(s: SolidShape): IntArray? {
+        if (paint.all { it == paint[0] }) return null
+        val boxes = outline.map { it.bounds() }
+        return IntArray(s.at.size) { c ->
+            val x = s.x[s.at[c]]; val y = s.y[s.at[c]]
+            var best = 0; var far = Float.MAX_VALUE
+            for (i in boxes.indices) { val b = boxes[i]; val d = max(max(b.left - x, x - b.right), max(b.top - y, y - b.bottom)); if (d < far) { far = d; best = i } }
+            paint[best] or (0xFF shl 24)
+        }
+    }
+    val box: Rect = outline.map { it.bounds() }.reduce { a, b -> Rect(min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom)) }
+}
+
+private val cutTypes = setOf(NodeType.RECT, NodeType.FRAME, NodeType.ELLIPSE, NodeType.POLYGON, NodeType.STAR, NodeType.PATH)
+
+/** One colour of a shape's fills and inner outline over each other; null when it is painted in any other way. */
+private fun Node.onePaint(bevel: Float, sheer: Boolean): Int? {
+    if (effects.any { it.visible && it.type.onSurface() }) return null
+    var acc = Color.Transparent
+    for (f in fills) if (f.visible) { if (f.type != FillType.SOLID || f.imageId != null) return null; acc = f.color.toColor().over(acc) }
+    val line = strokes.filter { it.visible && it.width > 0f }
+    if (line.any { it.align != 1 }) return null
+    // The sides of an outlined shape go on from its outline
+    if (line.isNotEmpty() && !sheer) { if (bevel > 0.25f && line.any { it.width > 2.5f }) return null; if (bevel <= 0.25f) acc = line.last().color.toColor().over(acc) }
+    val c = acc.toArgbLong().toInt()
+    return if ((c ushr 24) < 8 && !sheer) null else c
+}
+
+internal fun solidBody(node: Node, flat: Node, tree: Map<String?, List<Node>>, sheer: Set<String>): SolidBody? {
+    val bevel = node.bevel
+    val c = flat.center()
+    fun cuts(k: Node) = k.type in cutTypes && (k.type != NodeType.PATH || k.closed || k.segs.any { it.k == 4 }) && !k.isMask
+    if (flat.type != NodeType.GROUP && (flat.id in sheer || flat.fills.any { it.visible })) {
+        if (!cuts(flat)) return null
+        val p = flat.onePaint(bevel, flat.id in sheer) ?: return null
+        var spill = false
+        val inner = flat.bounds().deflate(max(1f, bevel))
+        val own = flat.bounds().inflate(0.6f)
+        fun fits(id: String): Boolean {
+            for (k in tree[id].orEmpty()) {
+                if (!k.visible || k.opacity < 0.02f) continue
+                if (k.has3d()) return false
+                val b = k.bounds()
+                val clear = k.fills.none { it.visible } && k.strokes.none { it.visible } && k.type != NodeType.TEXT && k.type != NodeType.IMAGE && k.isContainer
+                if (!clear) {
+                    val inside = own.contains(b.topLeft) && own.contains(Offset(b.right, b.bottom))
+                    if (!inside && !flat.clip) return false
+                    if (!(inner.contains(b.topLeft) && inner.contains(Offset(b.right, b.bottom)))) {
+                        // A picture or a coloured part that reaches the edge goes on over it; words only lie there
+                        if (k.type != NodeType.TEXT && k.type != NodeType.PATH && flat.id !in sheer) return false
+                        spill = true
+                    }
+                }
+                if (k.isContainer && !(k.type == NodeType.FRAME && k.clip && !clear) && !fits(k.id)) return false
+            }
+            return true
+        }
+        if (!fits(flat.id)) return null
+        return SolidBody(listOf(flat), c, intArrayOf(p), spill)
+    }
+    if (!flat.isContainer) return null
+    val parts = ArrayList<Node>(); val paint = ArrayList<Int>()
+    var spill = false
+    fun go(id: String): Boolean {
+        for (k in tree[id].orEmpty()) {
+            if (!k.visible || k.opacity < 0.02f) continue
+            if (k.has3d()) return false
+            val clear = k.id !in sheer && k.fills.none { it.visible } && k.strokes.none { it.visible } && k.type != NodeType.TEXT && k.type != NodeType.IMAGE
+            if (clear) { if (k.isContainer && !go(k.id)) return false; continue }
+            val b = k.bounds()
+            val on = parts.firstOrNull { it.bounds().inflate(0.6f).let { r -> r.contains(b.topLeft) && r.contains(Offset(b.right, b.bottom)) } }
+            if (on != null) {
+                val r = on.bounds().deflate(max(1f, bevel))
+                if (!(r.contains(b.topLeft) && r.contains(Offset(b.right, b.bottom)))) { if (k.type != NodeType.TEXT && k.type != NodeType.PATH && on.id !in sheer && b.width * b.height > 400f) return false; spill = true }
+                continue
+            }
+            if (!cuts(k) || k.opacity < 0.98f || min(k.w, k.h) < 3f || parts.any { it.bounds().overlaps(b) } || parts.size >= 16) return false
+            paint += k.onePaint(bevel, k.id in sheer) ?: return false
+            parts += k
+            if (k.isContainer && !k.clip) {
+                // What hangs over its edge is a part of the outline too
+                val r = b.inflate(0.6f)
+                fun over(p: String): Boolean = tree[p].orEmpty().any { q -> q.visible && (q.fills.any { it.visible } || q.type == NodeType.TEXT) && q.bounds().let { x -> !(r.contains(x.topLeft) && r.contains(Offset(x.right, x.bottom))) } || q.isContainer && over(q.id) }
+                if (over(k.id)) return false
+            }
+            if (k.isContainer) { val r = b.deflate(max(1f, bevel)); if (tree[k.id].orEmpty().any { q -> q.visible && q.bounds().let { x -> !(r.contains(x.topLeft) && r.contains(Offset(x.right, x.bottom))) } }) spill = true }
+        }
+        return true
+    }
+    if (!go(flat.id) || parts.isEmpty()) return null
+    return SolidBody(parts, c, paint.toIntArray(), spill)
 }
 
 /** Kept per open file (in its [ImageCache]). */
@@ -131,14 +255,22 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
         return SolidView(node, shape, bleed).also { views[node.id] = Turned(shape, key, it) }
     }
 
-    private class Bend(val shape: SolidShape, val turned: Int, val mask: app.maket.platform.GlassMask?)
+    private class Bend(val shape: SolidShape, val turned: Int, val mask: app.maket.platform.GlassMask?, val box: Rect)
     private val bends = HashMap<String, Bend>()
 
     /** The glass bend of layer [id], kept while it stands still. */
-    fun glass(id: String, shape: SolidShape, turned: Int, make: () -> app.maket.platform.GlassMask?): app.maket.platform.GlassMask? {
-        bends[id]?.let { if (it.shape === shape && it.turned == turned) return it.mask }
+    fun glass(id: String, shape: SolidShape, turned: Int, box: Rect, make: () -> app.maket.platform.GlassMask?): app.maket.platform.GlassMask? {
+        bends[id]?.let { b ->
+            if (b.shape === shape && b.turned == turned && b.box == box) return b.mask
+            // Only moved (scrolled), in another colour, or stretched for a moment: the same bend goes along
+            val m = b.mask
+            if (m != null && b.turned == turned && b.shape.source === shape.source && b.box.width > 1f && box.width > 1f) {
+                val k = max(box.width / b.box.width, box.height / b.box.height)
+                return app.maket.platform.GlassMask(m.w, m.h, m.argb, m.px * k, box.center.x + (m.originX - b.box.center.x) * k, box.center.y + (m.originY - b.box.center.y) * k).also { it.native = m.native }
+            }
+        }
         if (bends.size > 128) bends.clear()
-        return make().also { bends[id] = Bend(shape, turned, it) }
+        return make().also { bends[id] = Bend(shape, turned, it, box) }
     }
 
     /** Turns once a moment has passed since the last rough body: whatever drew it is drawn again. */
@@ -204,6 +336,10 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
         val tree = lift?.tree ?: whole
         // Glass and frosted panes are next to nothing in a picture, yet it is they that are the body
         val sheer = if (lift != null && lift.effects.any { it.seesBackdrop() }) lift.panes else if (node.isContainer && node.allEffects().any { it.seesBackdrop() }) setOf(node.id) else emptySet()
+        val body = solidBody(node, flat, tree, sheer)
+        bodies[node.id] = body
+        if (bodies.size > 256) bodies.clear()
+        if (body != null) return cut(node, flat, tree, env, body, sheer)
         val key = flat.copy(x = 0f, y = 0f, name = "", parentId = null, interactions = emptyList(), reaction = null, overlay = null, depth = node.depth, bevel = node.bevel, depthColor = node.depthColor, camera = 0f)
         val kids = if (node.isContainer) descendants(node.id, tree) else emptyList()
         // Only its own photos matter: another picture that has just loaded doesn't make every solid anew
@@ -219,6 +355,21 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
             // Only turned: the very same face, with its text already laid out and its outline built
             if (old.x == flat.x && old.y == flat.y) node.cachedFlat = old.flat
             return old.shape
+        }
+        // While its layers animate the body stays as it was (stretched with the layer) and is made anew once they rest
+        if (env.live && old?.shape != null && old.key.depth == key.depth && old.key.bevel == key.bevel && old.stamp == stamp) {
+            val since = if (now - (seenAt[node.id] ?: 0L) < 250L) (movingFrom[node.id] ?: now) else now
+            seenAt[node.id] = now; movingFrom[node.id] = since
+            val still = lastAsked[node.id]?.let { (k0, kids0, t0) -> if (k0 == key && kids0.size == kids.size && kids.indices.all { kids[it] === kids0[it] || kids[it] == kids0[it] }) t0 else null }
+            if (still == null) lastAsked[node.id] = Triple(key, kids, now)
+            // (what never rests, a spinner, is followed as often as it can be afforded)
+            val rest = still != null && now - still >= 90L
+            val follow = now - since > 400L && now - old.at > max(60L, old.took * 4)
+            if (!rest && !follow) {
+                wake()
+                val kx = key.w / old.key.w.coerceAtLeast(1f); val ky = key.h / old.key.h.coerceAtLeast(1f)
+                return if (abs(kx - 1f) < 0.001f && abs(ky - 1f) < 0.001f) old.shape else old.shape.stretched(kx, ky)
+            }
         }
         // The picture its edge is traced from doesn't depend on the thickness: a slider of the panel reuses it
         val look = flat.copy(x = 0f, y = 0f, name = "", parentId = null, interactions = emptyList(), reaction = null, overlay = null)
@@ -236,6 +387,63 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
         while (map.size > 256) map.remove(map.keys.first())
         return shape
     }
+
+    private val bodies = HashMap<String, SolidBody?>()
+    private val seenAt = HashMap<String, Long>()
+    private val movingFrom = HashMap<String, Long>()
+    private val lastAsked = HashMap<String, Triple<Node, List<Node>, Long>>()
+
+    /** What [id]'s body was cut from, as last drawn. */
+    fun body(id: String): SolidBody? = bodies[id]
+
+    private class Cut(val outline: List<Node>, val depth: Float, val bevel: Float, val base: SolidShape?, val paint: IntArray, val side: Long, val shape: SolidShape?, val took: Long, val at: Long)
+    private val cuts = LinkedHashMap<String, Cut>()
+    private class Wanted(val outline: List<Node>, val since: Long, val shape: SolidShape)
+    private val wanted = HashMap<String, Wanted>()
+
+    /** A body told by its shapes alone: neither a label, nor a colour, nor the turn makes it anew. */
+    private fun cut(node: Node, flat: Node, tree: Map<String?, List<Node>>, env: RenderEnv, body: SolidBody, sheer: Set<String>): SolidShape? {
+        fun paint(s: SolidShape?): SolidShape? = s?.recoloured(body.paint[0], body.colors(s), if (body.alpha == 0 && node.depthColor != 0L) (node.depthColor.toInt() ushr 24) else body.alpha, node.depthColor.toInt())
+        val now = app.maket.platform.nowMillis()
+        val old = cuts[node.id]
+        if (old != null && old.depth == node.depth && old.bevel == node.bevel) {
+            if (old.outline == body.outline) {
+                wanted.remove(node.id)
+                if (old.side == node.depthColor && old.paint.contentEquals(body.paint)) return old.shape
+                val s = paint(old.base)
+                cuts[node.id] = Cut(old.outline, old.depth, old.bevel, old.base, body.paint, node.depthColor, s, old.took, old.at)
+                return s
+            }
+            // A press or a glide of a rounded body: the one there is, stretched, until it rests
+            val from = old.base
+            if (env.live && from != null && (old.took > 3L) && old.outline.size == body.outline.size) {
+                val w = wanted[node.id]
+                if (w != null && w.outline == body.outline && now - w.since < 90L) { wake(); return w.shape }
+                if (w == null || w.outline != body.outline) {
+                    val b0 = old.outline.boxed(); val b1 = body.box
+                    val kx = b1.width / b0.width.coerceAtLeast(1f); val ky = b1.height / b0.height.coerceAtLeast(1f)
+                    if (kx in 0.7f..1.4f && ky in 0.7f..1.4f && (now - old.at < 400L || old.outline.sameSort(body.outline)) && now - old.at < 60_000L) {
+                        val s = paint(from.stretched(kx, ky))!!.also { it.stretchOf(from) }
+                        wanted[node.id] = Wanted(body.outline, now, s)
+                        wake()
+                        return s
+                    }
+                }
+                wanted.remove(node.id)
+            }
+        }
+        val base = runCatching { buildSolid(node, flat, tree, env, HashMap(), false, sheer, body) }.getOrNull()
+        val end = app.maket.platform.nowMillis()
+        val s = paint(base)
+        cuts.remove(node.id)
+        cuts[node.id] = Cut(body.outline, node.depth, node.bevel, base, body.paint, node.depthColor, s, end - now, end)
+        while (cuts.size > 256) cuts.remove(cuts.keys.first())
+        return s
+    }
+
+    private fun List<Node>.boxed(): Rect = map { it.bounds() }.reduce { a, b -> Rect(min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom)) }
+    /** The same shapes in other sizes (not turned, not other figures). */
+    private fun List<Node>.sameSort(o: List<Node>) = indices.all { this[it].type == o[it].type && this[it].rotation == o[it].rotation && this[it].sides == o[it].sides && this[it].segs.size == o[it].segs.size }
 
     /** The layers inside are the same, only carried along with it. */
     private fun sameKids(e: SolidEntry, kids: List<Node>, x: Float, y: Float): Boolean {
@@ -641,7 +849,7 @@ private class SmoothInset(n: Int, px: FloatArray, py: FloatArray, next: IntArray
     }
 }
 
-private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, env: RenderEnv, made: HashMap<Int, Raster?>, draft: Boolean = false, sheer: Set<String> = emptySet()): SolidShape? {
+private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, env: RenderEnv, made: HashMap<Int, Raster?>, draft: Boolean = false, sheer: Set<String> = emptySet(), body: SolidBody? = null): SolidShape? {
     fun traceOf(side: Int): Raster? = made.getOrPut(side) { rasterOf(flat, tree, env, side) }
     val c = flat.center()
     val depth = node.depth.coerceIn(0f, 2000f)
@@ -661,11 +869,11 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
     }
     val fills = flat.fills.filter { it.visible }
     // A plain colour needs no pixels at all
-    val plain = shapeLike && !strokes && kids.isEmpty() && flat.type != NodeType.IMAGE && flat.effects.isEmpty() && fills.all { it.type == FillType.SOLID }
+    val plain = body != null || shapeLike && !strokes && kids.isEmpty() && flat.type != NodeType.IMAGE && flat.effects.isEmpty() && fills.all { it.type == FillType.SOLID }
     var raster: Raster? = null
     // The paint of a layer whose body had to be traced from something more solid
     var bare: Raster? = null
-    var exact = shapeLike && !outside
+    var exact = body != null || shapeLike && !outside
     // The rounding shows the layer's picture, so it has to be sharp; plain sides only need its edge
     val fine = if (rounded) (max(flat.w, flat.h) * 2.5f).toInt().coerceIn(320, 1024) else 320
     if ((node.depthColor == 0L || rounded) && !plain || !exact) {
@@ -693,9 +901,10 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
     }
     var loops: List<Pts>
     if (exact) {
-        val path = flat.outline()
-        val evenOdd = path.fillType == PathFillType.EvenOdd
-        loops = (flat.roundLoops() ?: path.polylines(c.x, c.y, flat.rotation)).map { it.simplified(0.04f) }.filter { it.size >= 3 && abs(it.area()) > 0.5f }
+        val path = if (body == null) flat.outline() else null
+        val evenOdd = path?.fillType == PathFillType.EvenOdd || body?.parts?.singleOrNull()?.outline()?.fillType == PathFillType.EvenOdd
+        fun Node.around(): List<Pts> { val o = center(); return (roundLoops() ?: outline().polylines(o.x, o.y, rotation)).map { l -> if (o == c) l else Pts().also { p -> for (i in 0 until l.size) p.add(l.x[i] + o.x - c.x, l.y[i] + o.y - c.y) } } }
+        loops = (body?.parts?.flatMap { it.around() } ?: flat.roundLoops() ?: path!!.polylines(c.x, c.y, flat.rotation)).map { it.simplified(0.04f) }.filter { it.size >= 3 && abs(it.area()) > 0.5f }
         // Inside on the right: outer contours clockwise, holes the other way
         loops = loops.mapIndexed { i, l ->
             var inside = 0
@@ -1711,8 +1920,9 @@ internal fun DrawScope.drawNode3d(node: Node, tree: Map<String?, List<Node>>, en
     val glass = fx.firstOrNull { it.type == EffectType.GLASS }
     if (view != null && glass != null && !env.inBackdrop && view.bounds.width > 0.5f && view.bounds.height > 0.5f) {
         // The body itself is the lens: its bend is as strong as it is thick and rounded
-        val turned = node.matrix3dValues(0f).contentHashCode() * 31 + node.lightDir.hashCode()
-        val mask = env.imageCache.solids.glass(node.id, view.s, turned) { view.glassMask(Light(node, view.facing)) }
+        var turned = if (node.flipX) 1 else 0
+        for (v in floatArrayOf(node.tiltX, node.tiltY, node.camera, node.rotation, node.lightDir, node.depth)) turned = turned * 31 + v.hashCode()
+        val mask = env.imageCache.solids.glass(node.id, view.s, turned, view.bounds) { view.glassMask(Light(node, view.facing)) }
         val reach = min(min(node.w, node.h) * 0.45f, max(8f, max(node.bevel * 1.1f, node.depth * 0.55f)))
         // A face with sharp edges is a pane: the very lens a flat layer has, lying on the face
         val pane = if (!view.s.rounded && view.capArea > 0.3f) node.glassPlane(view) else null
@@ -1769,7 +1979,20 @@ internal fun DrawScope.drawNode3d(node: Node, tree: Map<String?, List<Node>>, en
                     ))
                 }
             }
-            if (rim != null) clipPath(rim) { face() } else face()
+            if (rim != null) {
+                clipPath(rim) { face() }
+                // Words and icons that reach past the flat part lie on the rounding, whole
+                val body = env.imageCache.solids.body(node.id)
+                if (body != null && body.spill) {
+                    val ids = body.parts.mapTo(HashSet()) { it.id }
+                    fun Node.bared() = if (id in ids) copy(fills = emptyList(), strokes = emptyList(), effects = emptyList(), shadow = null) else this
+                    val from = lift?.tree ?: tree
+                    val near = HashMap<String?, List<Node>>()
+                    for (p in descendants(node.id, from).mapTo(HashSet<String?>()) { it.parentId } + node.id) from[p]?.let { l -> near[p] = if (l.any { it.id in ids }) l.map { it.bared() } else l }
+                    val whole = view.flatOutline
+                    clipPath(whole) { clipPath(rim, androidx.compose.ui.graphics.ClipOp.Difference) { drawNode(flat.bared(), near, inner, scaled = true) } }
+                }
+            } else face()
             c.restore()
         }
         if (view != null && glass != null && node.depth > 0f) drawGlassLight(view, light, (glass.light / 100f).coerceIn(0f, 1f) * (glass.highlight / 100f).coerceIn(0f, 2f).coerceAtMost(1.4f))

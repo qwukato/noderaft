@@ -115,6 +115,8 @@ import androidx.compose.ui.unit.dp
 import app.maket.model.Fill
 import app.maket.model.FillType
 import app.maket.model.Node
+import app.maket.model.matrix3dValues
+import app.maket.model.has3d
 import app.maket.model.NodeType
 import app.maket.model.ProtoAction
 import app.maket.model.ProtoAnim
@@ -497,6 +499,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     val iosSerial = remember { intArrayOf(0) }
     var rippleAt by remember { mutableStateOf(Offset.Zero) }
     val rippleGrow = remember { Animatable(0f) }
+    // The turned plane the press lies on (a component in 3D); null for anything flat
+    var pressPlane by remember { mutableStateOf<TurnedPlane?>(null) }
     val rippleAlpha = remember { Animatable(0f) }
     var hoverAt by remember { mutableStateOf<Offset?>(null) }
     var hoverFrame by remember { mutableStateOf<String?>(null) }
@@ -1020,7 +1024,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         val at = pressAt ?: return null
         val u = pressUnit ?: return null
         val f = pressFrame ?: return null
-        return playHit(list, f, at)?.takeIf { it.unit.id == u }
+        return playHit(pressPlane?.flat(list) ?: list, f, at)?.takeIf { it.unit.id == u }
     }
 
     /** Everything as drawn this frame (glides, scrolling, spinning indicators, the pressed look) and what's pressed. */
@@ -1123,8 +1127,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 val w = surf.toWorld(c.position)
                                 hoverAt = w
                                 hoverFrame = surf.frame.id
-                                val chain = playChain(listS, surf.frame.id, w)
-                                hoverHand = playHit(listS, surf.frame.id, w)?.feedback == true || chain.any { n -> n.allInteractions.any { it.trigger in Clicky } || n.video?.let { v -> v.on && (v.tap || v.start == app.maket.model.VideoStart.TAP) } == true }
+                                val chain = turnedAt(listS, surf.frame.id, w).let { tp -> playChain(tp?.flat(listS) ?: listS, surf.frame.id, tp?.at ?: w) }
+                                hoverHand = turnedAt(listS, surf.frame.id, w).let { tp -> playHit(tp?.flat(listS) ?: listS, surf.frame.id, tp?.at ?: w) }?.feedback == true || chain.any { n -> n.allInteractions.any { it.trigger in Clicky } || n.video?.let { v -> v.on && (v.tap || v.start == app.maket.model.VideoStart.TAP) } == true }
                                 hoverMove(surf, chain, c.position)
                             }
                         }
@@ -1135,8 +1139,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             // A touch that stops moving content only stops it: nothing under it is pressed
                             val caught = scroll.grab()
                             if (trans != null) return@awaitEachGesture
-                            val listS = scrolledOf(nodesNow.value)
-                            val surf = surfaceAt(listS, down.position)
+                            val pageList = scrolledOf(nodesNow.value)
+                            val surf = surfaceAt(pageList, down.position)
                             if (surf == null) {
                                 // Outside the overlay on top: closes it when it's set to; never reaches what's under it
                                 overlays.lastOrNull { !it.closing }?.let { o -> if (o.settings.closeOutside) { Haptics.play(Haptic.TICK); closeOverlay(o) } }
@@ -1145,9 +1149,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             }
                             val f = surf.frame
                             val pl = surf.pl
-                            fun toWorld(p: Offset) = surf.toWorld(p)
-                            val w0 = toWorld(down.position)
-                            val scs = scroll.under(listS, f.id, w0)
+                            val pageAt = surf.toWorld(down.position)
+                            val scs = scroll.under(pageList, f.id, pageAt)
                             if (caught) {
                                 val track = VelocityTracker()
                                 track.addPointerInputChange(down)
@@ -1169,6 +1172,13 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 }
                                 return@awaitEachGesture
                             }
+                            // Turned in 3D: from here on everything happens on the component's own plane
+                            val plane = turnedAt(pageList, f.id, pageAt)
+                            val listS = plane?.flat(pageList) ?: pageList
+                            val w0 = plane?.at ?: pageAt
+                            fun toWorld(p: Offset): Offset = surf.toWorld(p).let { plane?.point(it) ?: it }
+                            fun seenNow(): List<Node> = scrolledOf(nodesNow.value).let { plane?.flat(it) ?: it }
+                            fun put(out: List<Node>) = unscroll(plane?.back(out, scrolledOf(nodesNow.value)) ?: out)
                             val hit = playHit(listS, f.id, w0)
                             val chain = playChain(listS, f.id, w0)
                             fun reactor(t: ProtoTrigger) = firstInteraction(chain) { it.trigger == t }
@@ -1225,13 +1235,13 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             val repeatJob: Job? = if (ios?.kind == IosKind.STEPPER) scope.launch {
                                 delay(450)
                                 while (true) {
-                                    val cur = scrolledOf(nodesNow.value)
+                                    val cur = seenNow()
                                     val h2 = playHit(cur, f.id, w0) ?: break
                                     val out = tapComponent(cur, h2, w0, ::fit)
                                     if (out.nodes === cur) break
                                     iosRepeated = true
                                     Haptics.play(Haptic.TICK)
-                                    change(unscroll(out.nodes))
+                                    change(put(out.nodes))
                                     delay(110)
                                 }
                             } else null
@@ -1244,6 +1254,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 pressUnit = hit.unit.id
                                 pressFrame = f.id
                                 rippleAt = w0
+                                pressPlane = plane
                                 motion = motionOf(hit.root)
                                 // Pressing: the fast spatial spring (no bounce on the way in), the ripple grows 225 ms
                                 pressJob = scope.launch { pressProg.animateTo(1f, spring(dampingRatio = 0.9f, stiffness = 1400f)) }
@@ -1268,7 +1279,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             fun sliderTo(p: Offset, glide: Boolean) {
                                 val root = hit?.root ?: return
                                 val now = nodesNow.value.firstOrNull { it.id == root.id } ?: return
-                                val seen = scrolledOf(nodesNow.value).firstOrNull { it.id == root.id } ?: now
+                                val seen = seenNow().firstOrNull { it.id == root.id } ?: now
                                 val comp = componentFor(now.libKey) ?: return
                                 val l = (toWorld(p).x - seen.x) / now.w.coerceAtLeast(1f)
                                 val v = (l * 100f).coerceIn(0f, 100f).toInt().toString()
@@ -1306,7 +1317,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 val vv = tracker.calculateVelocity()
                                 val vel = Offset(vv.x, vv.y) / pl.s
                                 val d = w - w0
-                                val cur = scrolledOf(nodesNow.value)
+                                val cur = seenNow()
                                 val root = cur.firstOrNull { it.id == t0.root }
                                 scope.launch { iosSpeed.animateTo(vel.x.coerceIn(-4000f, 4000f), spring(dampingRatio = 0.5f, stiffness = 240f)) }
                                 when (t0.kind) {
@@ -1377,7 +1388,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             fun iosRelease(t: IosTouch, wUp: Offset, vel: Offset): Boolean {
                                 val s = t.serial
                                 scope.launch { iosSpeed.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = 220f)) }
-                                val cur = scrolledOf(nodesNow.value)
+                                val cur = seenNow()
                                 val root = cur.firstOrNull { it.id == t.root }
                                 fun hide(id: String) { compFrom = null; nodes = nodes.map { if (it.id == id) it.copy(visible = false) else it } }
                                 when (t.kind) {
@@ -1480,7 +1491,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                         if (item != null && root != null) {
                                             Haptics.play(Haptic.CLICK)
                                             val out = tapComponent(cur, PlayHit(root, item, null, emptyList()), wUp, ::fit)
-                                            if (out.nodes !== cur) change(unscroll(out.nodes))
+                                            if (out.nodes !== cur) change(put(out.nodes))
                                         }
                                         return true
                                     }
@@ -1616,7 +1627,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 stopEditing()
                                 if (tapR != null) { Haptics.play(Haptic.CLICK); perform(tapR.second, tapR.first.id) }
                                 // iOS: a tap on the status bar takes the list back to its top
-                                else if (whilePress == null && longR == null && w0.y - f.y < 44f && edgeNow.value(f) == ScrollEdge.IOS && scroll.toTop(f.id)) Haptics.play(Haptic.TICK)
+                                else if (whilePress == null && longR == null && pageAt.y - f.y < 44f && edgeNow.value(f) == ScrollEdge.IOS && scroll.toTop(f.id)) Haptics.play(Haptic.TICK)
                                 else if (whilePress == null && longR == null) {
                                     // Like Figma: a tap on nothing shows what can be tapped
                                     scope.launch { flash.snapTo(1f); delay(350); flash.animateTo(0f, tween(450)) }
@@ -1629,7 +1640,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             val out0 = tapComponent(listS, hit, w0, ::fit)
                             // "Changes on tap" off: the component stays as designed (fields still take typing, back still works)
                             val out = if (motion.select) out0 else TapOutcome(listS, edit = out0.edit, back = out0.back, consumed = out0.consumed)
-                            if (out.nodes !== listS) change(unscroll(out.nodes))
+                            if (out.nodes !== listS) change(put(out.nodes))
                             // A field's ✕ cleared it while typing: start over from empty
                             if (out.edit != null && out.edit == editing && out.nodes.firstOrNull { it.id == out.edit }?.libProps?.get("value").isNullOrEmpty()) typed = ""
                             out.edit?.let { startEditing(it) } ?: stopEditing()
@@ -1653,28 +1664,37 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                 val depthK = ph?.let { motionOf(it.root).depth } ?: 1f
                 val sq = sq0?.let { (id, k) -> id to (1f - (1f - k) * depthK * pressProg.value) }
                 val allScales = if (sq != null && sq.second != 1f) blendScales + sq else blendScales.toMap()
-                val env = RenderEnv(measurer, state.document.images, state.imageCache, scales = allScales, videos = videos, stretches = scroll.stretches)
-                val plain = RenderEnv(measurer, state.document.images, state.imageCache, videos = videos, stretches = scroll.stretches)
+                val env = RenderEnv(measurer, state.document.images, state.imageCache, scales = allScales, videos = videos, stretches = scroll.stretches, live = true)
+                val plain = RenderEnv(measurer, state.document.images, state.imageCache, videos = videos, stretches = scroll.stretches, live = true)
 
                 // Feedback on a screen: hover and press state layers, ripple, the hotspot flash
                 fun feedback(f: Node, pl: Placement) {
                     withTransform({ translate(pl.ox, pl.oy); scale(pl.s, pl.s, Offset.Zero); translate(-f.x, -f.y) }) {
-                        fun layer(h: PlayHit, alpha: Float, ripple: Boolean) {
-                            drawStateLayer(base, h, alpha, if (ph != null && h.unit.id == ph.unit.id) sq else null,
-                                ripple = if (ripple) rippleAt else null, rippleGrow = rippleGrow.value, rippleAlpha = rippleAlpha.value)
+                        fun layer(h: PlayHit, alpha: Float, ripple: Boolean, plane: TurnedPlane?) {
+                            val press = if (ph != null && h.unit.id == ph.unit.id) sq else null
+                            val turned = plane?.ids?.mapNotNull { id -> base.firstOrNull { it.id == id } }.orEmpty()
+                            // A turned component shrinks as it is seen, so the layer on its face shrinks with the whole picture
+                            val whole = press != null && turned.any { it.id == press.first }
+                            onTurned(turned, press?.takeIf { whole }) {
+                                drawStateLayer(base, h, alpha, press?.takeIf { !whole }, ripple = if (ripple) rippleAt else null, rippleGrow = rippleGrow.value, rippleAlpha = rippleAlpha.value)
+                            }
                         }
-                        val hh = if (hoverFrame == f.id) hoverAt?.let { playHit(base, f.id, it) } else null
+                        val hoverPlane = if (hoverFrame == f.id) hoverAt?.let { turnedAt(base, f.id, it) } else null
+                        val hh = if (hoverFrame == f.id) hoverAt?.let { playHit(hoverPlane?.flat(base) ?: base, f.id, hoverPlane?.at ?: it) } else null
                         // M3 state layers: pressed 10 %, hovered 8 % of the content colour (off when the component says so)
-                        if (ph != null && pressFrame == f.id && motionOf(ph.root).ripple && (rippleAlpha.value > 0.01f || pressProg.value > 0.01f)) layer(ph, 0.10f * pressProg.value.coerceIn(0f, 1f), ripple = true)
-                        else if (hh != null && motionOf(hh.root).ripple) layer(hh, 0.08f, ripple = false)
+                        if (ph != null && pressFrame == f.id && motionOf(ph.root).ripple && (rippleAlpha.value > 0.01f || pressProg.value > 0.01f)) layer(ph, 0.10f * pressProg.value.coerceIn(0f, 1f), ripple = true, plane = pressPlane)
+                        else if (hh != null && motionOf(hh.root).ripple) layer(hh, 0.08f, ripple = false, plane = hoverPlane)
                         val fl = max(flash.value, if (showHotspots) 1f else 0f)
                         if (fl > 0.01f) {
                             val ids = base.descendantIds(f.id)
                             val byId = base.associateBy { it.id }
                             base.filter { it.id in ids && it.visible && it.isHotspot() && it.parentId?.let { p -> byId[p]?.libKey } == null }.forEach { h ->
+                                val turned = generateSequence(h) { x -> x.parentId?.let { byId[it] } }.filter { it.has3d() }.toList().asReversed()
+                                onTurned(turned, null) {
                                 val o = h.outlineCached()
                                 drawPath(o, Color(0xFF6750A4).copy(alpha = 0.14f * fl))
                                 drawPath(o, Color(0xFF6750A4).copy(alpha = fl), style = Stroke(2f / pl.s))
+                                }
                             }
                         }
                     }
@@ -2146,6 +2166,17 @@ internal fun DrawScope.drawStateLayer(
             }
         }
     }
+}
+
+/** Draws [block] on the plane of the layers [turned] in 3D (the outermost first), the way they show it; [press]: one of them shrunk as a whole. */
+private fun DrawScope.onTurned(turned: List<Node>, press: Pair<String, Float>?, block: DrawScope.() -> Unit) {
+    if (turned.isEmpty()) return block()
+    drawContext.canvas.save()
+    for (n in turned) {
+        if (press != null && press.first == n.id) drawContext.transform.scale(press.second, press.second, n.center())
+        drawContext.canvas.concat(androidx.compose.ui.graphics.Matrix(n.matrix3dValues(n.faceZ()).also { it[2] = 0f; it[6] = 0f; it[10] = 1f; it[14] = 0f }))
+    }
+    try { block() } finally { drawContext.canvas.restore() }
 }
 
 /** One frame at its place on screen, optionally moved / scaled / faded for a transition. */
