@@ -123,9 +123,9 @@ internal class SolidShape(
     fun recoloured(plain: Int, colors: IntArray?, alpha: Int, side: Int) = like(colors = colors, plain = plain, alpha = alpha, side = side).also { it.source = source }
 
     /** The same body stretched: what an animation shows for a moment. */
-    fun stretched(kx: Float, ky: Float): SolidShape {
-        fun FloatArray.by(k: Float) = FloatArray(size) { this[it] * k }
-        return like(px.by(kx), py.by(ky), x.by(kx), y.by(ky), area = flatArea * kx * ky).also { it.source = source }
+    fun stretched(kx: Float, ky: Float, dx: Float = 0f, dy: Float = 0f): SolidShape {
+        fun FloatArray.by(k: Float, d: Float) = FloatArray(size) { this[it] * k + d }
+        return like(px.by(kx, dx), py.by(ky, dy), x.by(kx, dx), y.by(ky, dy), area = flatArea * kx * ky).also { it.source = source }
     }
     /** [picture] as triangles wear it. */
     val skin by lazy(LazyThreadSafetyMode.PUBLICATION) { picture?.let { app.maket.platform.MeshPicture(it) } }
@@ -534,7 +534,7 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
                     val b0 = old.outline.boxed(); val b1 = body.box
                     val kx = b1.width / b0.width.coerceAtLeast(1f); val ky = b1.height / b0.height.coerceAtLeast(1f)
                     if (kx in 0.7f..1.4f && ky in 0.7f..1.4f && old.outline.stretchedTo(body.outline, b0, b1, kx, ky)) {
-                        val s = paint(from.stretched(kx, ky))!!.also { it.stretchOf(from) }
+                        val s = paint(from.stretched(kx, ky, b1.left - b0.left * kx, b1.top - b0.top * ky))!!.also { it.stretchOf(from) }
                         wanted[node.id] = Wanted(body.outline, body.places, now, s)
                         wake()
                         return s
@@ -1889,7 +1889,7 @@ private fun DrawScope.drawSides(v: SolidView, light: Light, film: ImageBitmap? =
             near.forEachIndexed { i, it ->
                 // Where columns and grid meet, a pixel now and then belongs to neither: the same skin half a pixel
                 // aside lies under it, so what shows there is its neighbour
-                val twice = v.bleed > 0f && (v.s.grain > 0f || v.s.rounded)
+                val twice = v.bleed > 0f && (v.s.grain > 0f || v.s.rounded && opaque)
                 // (and along the outline, where the mesh ends a hair before its soft edge does)
                 if (twice && v.s.grain == 0f) translate(-v.bleed * 0.6f, -v.bleed * 0.6f) { paint(it) }
                 if (twice) {
