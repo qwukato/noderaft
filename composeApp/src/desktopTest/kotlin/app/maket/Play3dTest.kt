@@ -60,7 +60,7 @@ class Play3dTest {
         val roots = l.filter { r -> l.none { it.id == r.parentId } }
         if (roots.size == 1) return l.map { if (it.id == roots[0].id) it.copy(parentId = null, libKey = param?.id ?: key, libProps = if (param != null) startProps() else emptyMap()) else it }
         val b = unionBounds(roots)!!
-        return listOf(Node("all-$key", NodeType.GROUP, key, null, b.left, b.top, b.width, b.height)) + l.map { n -> if (roots.any { it.id == n.id }) n.copy(parentId = "all-$key") else n }
+        return listOf(Node("all-$key", NodeType.GROUP, key, null, b.left, b.top, b.width, b.height, libKey = key.takeUnless { "screen" in it })) + l.map { n -> if (roots.any { it.id == n.id }) n.copy(parentId = "all-$key") else n }
     }
 
     private val turns: List<(Node) -> Node> = listOf(
@@ -140,7 +140,7 @@ class Play3dTest {
         val st = EditorState(Document("d", "3D", listOf(Page("p", "P", nodes = listOf(Node("screen", NodeType.FRAME, "Screen", w = fw, h = fh, fills = listOf(Fill(0xFFF3EDF7)), clip = true)) + l))))
         val between = Between()
         val k = min(1.5f, 700f / fw)
-        val w = (fw * k).toInt(); val h = (fh * k).toInt()
+        val w = (fw * k).toInt() + 32; val h = (fh * k).toInt() + 120
         val scene = ImageComposeScene(w, h, Density(1f), coroutineContext = between) { MaketTheme(mode = ThemeMode.LIGHT) { Surface(Modifier.fillMaxSize()) { PlayScreen(remember { st }) { } } } }
         try {
             var t = 0L
@@ -152,8 +152,8 @@ class Play3dTest {
             fun at(p: Offset): Offset {
                 val q = root.project3d(Offset(root.x + root.w * p.x, root.y + root.h * p.y))
                 // The frame is fitted into the window
-                val s = min(w / fw, h / fh)
-                return Offset((w - fw * s) / 2f + q.x * s, (h - fh * s) / 2f + q.y * s)
+                val s = min((w - 32f) / fw, (h - 120f) / fh).coerceAtMost(4f)
+                return Offset((w - fw * s) / 2f + q.x * s, 16f + (h - 120f - fh * s) / 2f + q.y * s)
             }
             fun touch(type: PointerEventType, p: Offset) = scene.sendPointerEvent(type, p, timeMillis = t, type = PointerType.Touch)
             frames(30); rest(); frames(60)
