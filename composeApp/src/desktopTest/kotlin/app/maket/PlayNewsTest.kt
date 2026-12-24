@@ -57,17 +57,25 @@ import kotlin.test.assertTrue
 class PlayNewsTest {
     private val out = File("build/screenshots").apply { mkdirs() }
 
-    private class Hand(val scene: ImageComposeScene, val out: File) {
+    /** Whatever the app starts runs on the test's own thread, between frames, as on a phone's main thread. */
+    private class Between : kotlinx.coroutines.CoroutineDispatcher() {
+        private val queue = java.util.concurrent.ConcurrentLinkedQueue<kotlinx.coroutines.Runnable>()
+        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: kotlinx.coroutines.Runnable) { queue.add(block) }
+        fun run() { var left = 10_000; while (left-- > 0) (queue.poll() ?: return).run() }
+    }
+
+    private class Hand(val scene: ImageComposeScene, val out: File, val between: Between) {
         var t = 0L
-        fun frames(n: Int) = repeat(n) { scene.render(t * 1_000_000L).close(); t += 16 }
+        fun frames(n: Int) = repeat(n) { between.run(); scene.render(t * 1_000_000L).close(); t += 16 }
         fun touch(type: PointerEventType, p: Offset) = scene.sendPointerEvent(type, p, timeMillis = t, type = PointerType.Touch)
         fun shot(name: String) { File(out, "$name.png").writeBytes(scene.render(t * 1_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
     }
 
     private fun with(w: Int, h: Int, d: Float = 1f, expressive: Boolean = true, content: @Composable () -> Unit, act: Hand.() -> Unit) {
         I18n.language = AppLanguage.RU
-        val scene = ImageComposeScene(w, h, Density(d)) { MaketTheme(mode = ThemeMode.LIGHT, expressive = expressive) { Surface(Modifier.fillMaxSize()) { content() } } }
-        try { Hand(scene, out).apply { frames(8); Thread.sleep(200); frames(20) }.act() } finally { scene.close(); I18n.language = AppLanguage.EN }
+        val between = Between()
+        val scene = ImageComposeScene(w, h, Density(d), coroutineContext = between) { MaketTheme(mode = ThemeMode.LIGHT, expressive = expressive) { Surface(Modifier.fillMaxSize()) { content() } } }
+        try { Hand(scene, out, between).apply { frames(8); Thread.sleep(200); frames(20) }.act() } finally { scene.close(); I18n.language = AppLanguage.EN }
     }
 
     @Test
