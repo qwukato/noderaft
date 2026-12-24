@@ -26,6 +26,8 @@ import app.maket.model.EffectType
 import app.maket.model.FillType
 import app.maket.model.LayerBlend
 import app.maket.model.Node
+import app.maket.model.seesBackdrop
+import app.maket.model.has3d
 import app.maket.model.NodeType
 import app.maket.model.allEffects
 import app.maket.model.center
@@ -151,7 +153,51 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
     private val kept = HashMap<String, Rasters>()
     private val map = LinkedHashMap<String, SolidEntry>()
 
-    fun get(node: Node, flat: Node, tree: Map<String?, List<Node>>, env: RenderEnv): SolidShape? {
+    /**
+     * A component whose surface is a pane inside it (a glass tab bar, a floating button with a shadow): with thickness the
+     * whole object is that pane, so its glass, blur and shadow belong to the object and not to a sheet lying on its face.
+     */
+    class Lift(val kids: List<Node>, val rounded: Boolean, val tree: Map<String?, List<Node>>, val effects: List<app.maket.model.Effect>, val panes: Set<String>)
+    private val lifts = HashMap<String, Pair<Lift, Boolean>>()
+
+    fun lift(node: Node, tree: Map<String?, List<Node>>): Lift? {
+        if (!node.isContainer || node.depth <= 0f || node.fills.any { it.visible } || node.allEffects().any { it.seesBackdrop() }) return null
+        val kids = descendants(node.id, tree)
+        val rounded = node.bevel > 0.25f
+        lifts[node.id]?.let { (l, some) -> if (l.rounded == rounded && l.kids.size == kids.size && kids.indices.all { kids[it] === l.kids[it] }) return if (some) l else null }
+        val painted = ArrayList<Rect>()
+        val panes = ArrayList<Node>()
+        fun go(id: String) {
+            for (k in tree[id].orEmpty()) {
+                if (!k.visible || k.opacity < 0.02f) continue
+                val b = k.bounds()
+                val fx = k.allEffects()
+                val pane = k.type != NodeType.TEXT && k.type != NodeType.GROUP && !k.has3d() && fx.any { it.visible && (it.seesBackdrop() || it.type == EffectType.DROP_SHADOW) } && painted.none { it.overlaps(b) }
+                if (pane) panes += k
+                else if (k.isContainer && !k.has3d() && k.fills.none { it.visible } && fx.none { it.visible }) { go(k.id); continue }
+                painted += b
+            }
+        }
+        go(node.id)
+        val some = panes.isNotEmpty() && panes.sumOf { (it.w * it.h).toDouble() } > node.w * node.h * 0.45
+        val ids = panes.mapTo(HashSet()) { it.id }
+        val own = HashMap<String?, List<Node>>()
+        if (some) for (p in kids.mapTo(HashSet<String?>()) { it.parentId } + node.id) tree[p]?.let { l ->
+            own[p] = if (l.none { it.id in ids }) l else l.map { k -> if (k.id !in ids) k else k.copy(shadow = null, effects = k.allEffects().filter { it.type != EffectType.DROP_SHADOW && !(rounded && it.seesBackdrop()) }) }
+        }
+        // (the most telling pane gives the object its effects: a glass one before one that only has a shadow)
+        val main = panes.maxByOrNull { it.w * it.h * (if (it.allEffects().any { e -> e.seesBackdrop() }) 100f else 1f) }
+        val l = Lift(kids, rounded, own, main?.allEffects().orEmpty().filter { it.visible && (it.seesBackdrop() || it.type == EffectType.DROP_SHADOW) }, ids)
+        if (lifts.size > 64) lifts.clear()
+        lifts[node.id] = l to some
+        return if (some) l else null
+    }
+
+    fun get(node: Node, flat: Node, whole: Map<String?, List<Node>>, env: RenderEnv): SolidShape? {
+        val lift = lift(node, whole)
+        val tree = lift?.tree ?: whole
+        // Glass and frosted panes are next to nothing in a picture, yet it is they that are the body
+        val sheer = if (lift != null && lift.effects.any { it.seesBackdrop() }) lift.panes else if (node.isContainer && node.allEffects().any { it.seesBackdrop() }) setOf(node.id) else emptySet()
         val key = flat.copy(x = 0f, y = 0f, name = "", parentId = null, interactions = emptyList(), reaction = null, overlay = null, depth = node.depth, bevel = node.bevel, depthColor = node.depthColor, camera = 0f)
         val kids = if (node.isContainer) descendants(node.id, tree) else emptyList()
         // Only its own photos matter: another picture that has just loaded doesn't make every solid anew
@@ -176,7 +222,7 @@ internal class SolidCache(private val redone: () -> Unit = {}) {
         kept[node.id] = rasters
         // A slider of the thickness or the rounding, on something heavy: a rough body for as long as it moves
         val draft = same && old != null && old.key != key && old.took > 24 && now - old.at < 450
-        val shape = runCatching { buildSolid(node, flat, tree, env, rasters.made, draft) }.getOrNull()
+        val shape = runCatching { buildSolid(node, flat, tree, env, rasters.made, draft, sheer) }.getOrNull()
         val end = app.maket.platform.nowMillis()
         if (draft) { wake(); rested.value }
         map.remove(node.id)
@@ -371,6 +417,16 @@ private class Raster(val px: IntArray, val w: Int, val h: Int, val left: Float, 
         var r = 0L; var g = 0L; var b = 0L; var n = 0; var top = 0
         for (c in px) { val a = c ushr 24; top = max(top, a); if (a >= 60) { r += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; b += c and 0xFF; n++ } }
         if (n == 0) 0 else (top shl 24) or ((r / n).toInt() shl 16) or ((g / n).toInt() shl 8) or (b / n).toInt()
+    }
+
+    /** The colour most of a see-through layer has: its pane, not the opaque labels on it. */
+    val film: Int by lazy {
+        val much = IntArray(256)
+        for (c in px) much[c ushr 24]++
+        val a = (4..255).maxByOrNull { much[it] } ?: 0
+        var r = 0L; var g = 0L; var b = 0L; var n = 0
+        for (c in px) if (abs((c ushr 24) - a) <= 3) { r += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; b += c and 0xFF; n++ }
+        if (n == 0) 0 else (a shl 24) or ((r / n).toInt() shl 16) or ((g / n).toInt() shl 8) or (b / n).toInt()
     }
 
     /** The picture as a material: as opaque as the layer gets ([peak]), its colours carried a little past the edge. */
@@ -579,7 +635,7 @@ private class SmoothInset(n: Int, px: FloatArray, py: FloatArray, next: IntArray
     }
 }
 
-private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, env: RenderEnv, made: HashMap<Int, Raster?>, draft: Boolean = false): SolidShape? {
+private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, env: RenderEnv, made: HashMap<Int, Raster?>, draft: Boolean = false, sheer: Set<String> = emptySet()): SolidShape? {
     fun traceOf(side: Int): Raster? = made.getOrPut(side) { rasterOf(flat, tree, env, side) }
     val c = flat.center()
     val depth = node.depth.coerceIn(0f, 2000f)
@@ -612,6 +668,11 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         if (!exact && raster.px.maxOf { it ushr 24 } < 24 && kids.isEmpty()) {
             bare = raster
             raster = rasterOf(flat.copy(fills = listOf(app.maket.model.Fill(0xFF000000))), tree, env, max(fine, 480)) ?: return null
+        }
+        else if (!exact && sheer.isNotEmpty()) {
+            fun Node.painted() = if (id in sheer) copy(fills = listOf(app.maket.model.Fill(0xFF000000)), opacity = 1f, effects = emptyList(), shadow = null) else this
+            bare = raster
+            raster = rasterOf(flat.painted(), tree.mapValues { (_, l) -> if (l.any { it.id in sheer }) l.map { it.painted() } else l }, env, max(fine, 480)) ?: return null
         }
         // A cut-out photo: its own silhouette, not its box
         if (exact && flat.type == NodeType.IMAGE) {
@@ -1001,7 +1062,7 @@ private fun buildSolid(node: Node, flat: Node, tree: Map<String?, List<Node>>, e
         plainColor = acc.toArgbLong().toInt()
         alpha = plainColor ushr 24
     } else {
-        plainColor = r0.mean
+        plainColor = if (sheer.isNotEmpty()) r0.film else r0.mean
         alpha = plainColor ushr 24
         if (app.maket.platform.meshSupported) {
             val (px8, sf) = r0.material(alpha)
@@ -1630,7 +1691,8 @@ private fun Node.screenProxy(shape: Path, b: Rect): Node = copy(
 internal fun DrawScope.drawNode3d(node: Node, tree: Map<String?, List<Node>>, env: RenderEnv, parentAlpha: Float) {
     val alpha = (parentAlpha * node.opacity).coerceIn(0f, 1f)
     if (alpha <= 0.001f || node.id == env.hiddenTextId) return
-    val fx = node.allEffects().filter { it.visible }
+    val lift = env.imageCache.solids.lift(node, tree)
+    val fx = node.allEffects().filter { it.visible } + lift?.effects.orEmpty()
     val shape = env.imageCache.solids.get(node, node.flatFace(), tree, env)
     val flat = node.flatFace()
     val view = shape?.let { env.imageCache.solids.view(node, it, if (it.alpha >= 250) (0.8f / env.pixelScale).coerceIn(0.05f, 3f) else 0f) }
@@ -1652,7 +1714,9 @@ internal fun DrawScope.drawNode3d(node: Node, tree: Map<String?, List<Node>>, en
             if (pane == null) drawSolidGlass(node, view.silhouette, view.bounds, mask, reach, glass, tree, env)
             else clipPath(pane.shape, androidx.compose.ui.graphics.ClipOp.Difference) { drawSolidGlass(node, view.silhouette, view.bounds, mask, reach, glass, tree, env) }
         }
-        if (pane != null) drawGlass(flat, if (flat.type == NodeType.TEXT) null else flat.outlineCached(), fx, tree, env, 1f, pane)
+        // (a pane inside the component paints its own glass, on the face)
+        if (pane != null && lift != null) Unit
+        else if (pane != null) drawGlass(flat, if (flat.type == NodeType.TEXT) null else flat.outlineCached(), fx, tree, env, 1f, pane)
         else if (node.depth <= 0f && mask != null) drawSolidGlass(node, view.silhouette, view.bounds, mask, reach, glass, tree, env)
     }
     val solid: DrawScope.() -> Unit = {
@@ -1676,11 +1740,12 @@ internal fun DrawScope.drawNode3d(node: Node, tree: Map<String?, List<Node>>, en
             c.save()
             // Flattened: what comes out lies on the plane it is drawn on. Kept, its depth would go through the
             // perspective of a turned frame around it once more, and the face would part from its sides
-            c.concat(Matrix(node.matrix3dValues(if (view == null || view.facing) 0f else -view.s.depth).also { it[2] = 0f; it[6] = 0f; it[10] = 1f; it[14] = 0f }))
-            val inner = env.forFace()
+            val m = node.matrix3dValues(if (view == null || view.facing) 0f else -view.s.depth).also { it[2] = 0f; it[6] = 0f; it[10] = 1f; it[14] = 0f }
+            c.concat(Matrix(m))
+            val inner = env.forFace(tree, floatArrayOf(m[0], m[4], m[12], m[1], m[5], m[13], m[3], m[7], m[15]))
             val rim = view?.rim
             val face: DrawScope.() -> Unit = face@{
-                drawNode(flat, tree, inner, scaled = true)
+                drawNode(flat, lift?.tree ?: tree, inner, scaled = true)
                 val shine = light.faceShine
                 // Nearly edge-on the face goes along with the light on the sides
                 val lv = light.faceLevel

@@ -349,7 +349,25 @@ class RenderEnv(
     val videos: VideoStage? = null,
     /** Frames whose content is pulled past its end and stretches (Play mode, Android's way), by id. */
     val stretches: Map<String, Stretch> = emptyMap(),
+    /** What lies behind the 3D layer on whose face this paints; null anywhere else. */
+    private val through: Through? = null,
 ) {
+    /** The world behind a turned plane: [toWorld] leads from the plane to it, [toPlane] back. */
+    internal class Through(val env: RenderEnv, val tree: Map<String?, List<Node>>, val history: Int, val toWorld: FloatArray, val toPlane: FloatArray) {
+        val turn = toPlane.toList()
+        /** The part of the world seen through [r] of the plane. */
+        fun area(r: Rect): Rect {
+            var a = Float.MAX_VALUE; var b = Float.MAX_VALUE; var c = -Float.MAX_VALUE; var d = -Float.MAX_VALUE
+            for (i in 0..3) {
+                val x = if (i % 2 == 0) r.left else r.right; val y = if (i < 2) r.top else r.bottom
+                val w = max(0.05f, toWorld[6] * x + toWorld[7] * y + toWorld[8])
+                val u = (toWorld[0] * x + toWorld[1] * y + toWorld[2]) / w; val v = (toWorld[3] * x + toWorld[4] * y + toWorld[5]) / w
+                a = min(a, u); b = min(b, v); c = max(c, u); d = max(d, v)
+            }
+            return Rect(a, b, c, d)
+        }
+    }
+
     /** A photo ready to draw: its background keyed out, its pixel adjustments in (the rest is a colour filter). */
     internal fun photo(id: String?, a: app.maket.model.ImageAdjust?, key: Long = 0L, tol: Float = 0f, soft: Float = 0f): ImageBitmap? {
         val keyed = key != 0L && !rawPhotos
@@ -403,6 +421,7 @@ class RenderEnv(
             if (n.video != null && videos != null) parts += videos.version(n.id)
             drawnInside[i]?.forEach { parts += it; if (it.video != null && videos != null) parts += videos.version(it.id) }
         }
+        through?.let { parts += it.turn; parts += it.env.backdropKey(it.history, it.area(a)) }
         parts += background
         parts += imageCache.loaded
         parts += app.maket.editor.FontRegistry.version.value
@@ -420,16 +439,28 @@ class RenderEnv(
     }
 
     /**
-     * For what is painted on the face of a 3D layer: a plane of its own. Layers there see (blur, glass) only each other,
-     * and nothing is skipped as off screen by its flat place.
+     * For what is painted on the face of a 3D layer: a plane of its own. Glass and blur there see each other and, through
+     * the plane, what is behind the whole object; nothing is skipped as off screen by its flat place.
      */
-    fun forFace(): RenderEnv = RenderEnv(
-        measurer, images, imageCache, hiddenTextId, Color.Transparent, pixelScale, view = null, trackBackdrop = trackBackdrop, scales = scales,
+    fun forFace(tree: Map<String?, List<Node>>, toWorld: FloatArray): RenderEnv = RenderEnv(
+        measurer, images, imageCache, hiddenTextId, background, pixelScale, view = null, trackBackdrop = trackBackdrop, scales = scales,
         cacheBackdrops = cacheBackdrops, rawPhotos = rawPhotos, photos = photos, zooming = zooming, videos = videos, stretches = stretches,
+        through = inverted3x3(toWorld)?.let { Through(this, tree, drawn.size, toWorld, it) },
     ).also { it.inBackdrop = inBackdrop }
 
     /** Re-paints what was drawn before, as it was clipped, skipping what lies outside [area]. */
     fun DrawScope.paintBehind(history: Int, area: Rect, tree: Map<String?, List<Node>>) {
+        // Taken back from the screen onto the plane: drawn on the turned face it lies exactly where it is in the world
+        through?.let { th ->
+            val m = th.toPlane
+            val was = th.env.inBackdrop
+            th.env.inBackdrop = true
+            drawIntoCanvas { c ->
+                c.save()
+                c.concat(androidx.compose.ui.graphics.Matrix(floatArrayOf(m[0], m[3], 0f, m[6], m[1], m[4], 0f, m[7], 0f, 0f, 1f, 0f, m[2], m[5], 0f, m[8])))
+                try { with(th.env) { paintBehind(th.history, th.area(area), th.tree) } } finally { c.restore(); th.env.inBackdrop = was }
+            }
+        }
         for (i in 0 until history) {
             val n = drawn[i]
             if (!n.paintBounds().overlaps(area)) continue
@@ -926,6 +957,19 @@ internal fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.mod
         }
     } ?: return
     drawGlassOver(node, path, e, tree, env, alpha, sized, null, layout, plane)
+}
+
+/** The inverse of a 3 × 3 homography (row by row), null when it squeezes the plane into a line. */
+internal fun inverted3x3(f: FloatArray): FloatArray? {
+    val det = f[0] * (f[4] * f[8] - f[5] * f[7]) - f[1] * (f[3] * f[8] - f[5] * f[6]) + f[2] * (f[3] * f[7] - f[4] * f[6])
+    if (abs(det) < 1e-6f) return null
+    val o = floatArrayOf(
+        f[4] * f[8] - f[5] * f[7], f[2] * f[7] - f[1] * f[8], f[1] * f[5] - f[2] * f[4],
+        f[5] * f[6] - f[3] * f[8], f[0] * f[8] - f[2] * f[6], f[2] * f[3] - f[0] * f[5],
+        f[3] * f[7] - f[4] * f[6], f[1] * f[6] - f[0] * f[7], f[0] * f[4] - f[1] * f[3],
+    )
+    for (i in o.indices) o[i] /= det
+    return o
 }
 
 /** Where the glass of a layer turned in 3D lies: the [shape] it covers on screen and the way between the screen and its plane. */

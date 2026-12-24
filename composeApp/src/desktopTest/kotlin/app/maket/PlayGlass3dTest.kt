@@ -121,6 +121,39 @@ class PlayGlass3dTest {
         }
     }
 
+    /** Whole components in 3D: what is glass or frosted in them stays so, with the page behind it. */
+    @Test
+    fun components() {
+        val keys = listOf("ios-tabbar", "ios-btn-glass", "ios-navbar", "ios-sheet", "ios-glass-card", "oui-gallery-menu", "fab", "btn-elevated", "card-elevated")
+        val all = app.maket.editor.IosLibrary + app.maket.editor.OneUiLibrary + app.maket.editor.M3Library
+        val frosted = app.maket.editor.OneUiLibrary.filter { i -> i.build(androidx.compose.ui.geometry.Offset.Zero).any { n -> n.effects.any { it.type == EffectType.BACKGROUND_BLUR } } }.map { it.key }.take(4)
+        val items = (keys + frosted).distinct().mapNotNull { k -> all.firstOrNull { it.key == k } }
+        val turns: List<(Node) -> Node> = listOf({ it }, { it.copy(tiltX = 25f, tiltY = -30f, camera = 900f) }, { it.copy(tiltX = 25f, tiltY = -30f, camera = 900f, depth = 24f) }, { it.copy(tiltX = 25f, tiltY = -30f, camera = 900f, depth = 30f, bevel = 10f) })
+        val out = mutableListOf<Node>(); val under = mutableListOf<Node>(); val tops = ArrayList<Float>(); val sizes = ArrayList<androidx.compose.ui.geometry.Size>()
+        var y = 30f
+        for ((r, item) in items.withIndex()) {
+            val built = item.build(androidx.compose.ui.geometry.Offset.Zero); val root = built.first { it.parentId == null }
+            val h = root.h.coerceAtMost(420f); tops += y; sizes += androidx.compose.ui.geometry.Size(root.w, root.h)
+            for (c in turns.indices) {
+                val x = 40f + c * 480f; val id = "$r-$c-"
+                for (s in 0 until (h / 30f).toInt() + 2) under += Node("$id-s$s", NodeType.RECT, "", null, x - 20f, y - 10f + s * 30f, 440f, 14f, fills = listOf(Fill(listOf(0xFFFF5252, 0xFF448AFF, 0xFF00BFA5, 0xFFFFB300)[s % 4])))
+                val moved = built.map { it.copy(id = id + it.id, parentId = it.parentId?.let { p -> id + p }, x = it.x - root.x + x, y = it.y - root.y + y) }
+                out += under.filter { it.id.startsWith("$id-s") } + moved.map { if (it.parentId == null) turns[c](it) else it }
+            }
+            y += h + 70f
+        }
+        draw(out, 1960, y.toInt(), name = "components3d")
+        println("components in 3D: " + items.joinToString { it.key })
+        // A bar turned by next to nothing looks as it does flat
+        val bar = all.first { it.key == "ios-tabbar" }.build(androidx.compose.ui.geometry.Offset(20f, 40f))
+        val lines = (0..8).map { Node("l$it", NodeType.RECT, "", null, 0f, it * 24f, 460f, 10f, fills = listOf(Fill(if (it % 2 == 0) 0xFFFF5252 else 0xFF448AFF))) }
+        val flat = draw(lines + bar, 460, 200); val turned = draw(lines + bar.map { if (it.parentId == null) it.copy(tiltY = 0.05f) else it }, 460, 200)
+        var worst = 0
+        for (px in 0 until 460) for (py in 0 until 200) if (far(flat.getColor(px, py), turned.getColor(px, py)) > 60) worst++
+        println("tab bar hardly turned: $worst pixels differ")
+        assertTrue(worst < 900, "the tab bar's glass changes when it starts to turn: $worst")
+    }
+
     /** 3D with everything it can meet. */
     @Test
     fun company() {
