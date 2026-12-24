@@ -6,13 +6,17 @@ A short list of what changed in each version. The newest version is at the top.
 
 - **Now on Linux and iPhone**
 - **3D for any layer:** tilt, thickness, rounded edges, light, Liquid Glass in 3D
-- **Video layers:** triggers, trimming, sound
+- **Video layers:** triggers, trimming, sound, on 3D layers too
 - **One UI 9 kit:** Samsung components, Settings icons, ready-made screens
 - **39 devices** and mockup frames for screens
 - **File palettes:** Material, wallpaper, iOS or your own, light and dark
 - **Photos:** chroma key, adjustments, an eyedropper with a loupe
 - **Star gradients**, gradient handles on the canvas, corner smoothing
 - **A bottom bar you set up yourself**, new menus
+- **Scrolling in Play mode:** any group or list, sticky and fixed layers, the rubber band of iOS and the stretch of Android
+- **Find and replace** text or a colour in the whole file, a **list of actions** to jump back, **repeat the last action** on another layer
+- **Favourite and recent components**, first steps right on the canvas
+- **Components stretch right:** Material 3, iOS and One UI, in any direction
 - **1400+ basic icons**, import several files at once, more exact auto layout
 - **Computer:** mouse gestures like Figma, compact right-click menu
 - Much faster, lots of fixes
