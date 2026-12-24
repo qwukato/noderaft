@@ -811,7 +811,7 @@ fun List<Node>.resizeComponent(rootId: String, newBox: Rect): List<Node> {
         when {
             // A row that hugged its content (a button, a chip) keeps it in the middle when stretched, like Figma's centred packing
             n.id == rootId -> n.copy(
-                x = newBox.left, y = newBox.top, w = newBox.width, h = newBox.height,
+                x = newBox.left, y = newBox.top, w = newBox.width, h = newBox.height, cornerRadius = n.roundEnds(newBox.width, newBox.height),
                 layout = lay?.copy(hug = false, hugW = null, hugH = null, justify = if (lay.hug && lay.direction == LayoutDirection.HORIZONTAL) LayoutAlign.CENTER else lay.justify) ?: n.layout,
             )
             n.id !in inside -> n
@@ -863,9 +863,13 @@ private fun Node.pinnedInto(old: Rect, new: Rect, centred: Boolean = false): Nod
     // Stretch along with its points (paths) by the box change
     return moved.copy(x = moved.x, y = moved.y).let { m ->
         val from = Rect(m.x, m.y, m.x + w, m.y + h)
-        m.scaledInto(from, Rect(m.x, m.y, m.x + nw, m.y + nh))
+        m.scaledInto(from, Rect(m.x, m.y, m.x + nw, m.y + nh)).copy(cornerRadius = m.roundEnds(nw, nh))
     }
 }
+
+/** The corner radius for a new size: a pill stays a pill, any other corner keeps its measure. */
+private fun Node.roundEnds(nw: Float, nh: Float): Float =
+    if (cornerRadius > 0.5f && cornerRadius >= min(w, h) / 2f - 0.6f && cornerRadii.none { it >= 0f }) min(nw, nh) / 2f else cornerRadius
 
 /** Shapes that would look broken if squashed: icons, circles, regular polygons, stars, pictures. */
 private fun Node.keepsShape(): Boolean = when (type) {

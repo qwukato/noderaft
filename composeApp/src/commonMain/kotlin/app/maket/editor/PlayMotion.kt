@@ -183,6 +183,8 @@ private fun liveMotionM3(nodes: List<Node>, clock: Float): List<Node> {
     for (r in waves) {
         val circ = progProps(r)["type"] == "circular"
         var built = ParamProgress.build(Offset(r.x, r.y), r.libProps + ("_phase" to phase.toString()) + ("_rot" to (if (circ) turn else 0f).toString()))
+        // Pulled to another size: the ring of that size
+        if (circ && r.libProps["_v"] == "2") built.firstOrNull { b -> built.none { it.id == b.parentId } }?.let { b -> built = built.broughtTo(b.id, ParamProgress, progProps(r), r.w, r.h) }
         // A turned indicator stays turned
         if (r.rotation != 0f) built = built.rotateSubtree(built.map { it.id }.toSet(), r.center(), r.rotation)
         for (name in listOf("Indicator", "Track")) {

@@ -858,7 +858,7 @@ private val StaticLibrary: List<LibItem> = listOf(
     item("date-picker", LibCategory.PICKERS, "Date picker", "Выбор даты", "Month grid", "Сетка месяца") {
         // Modal date picker (material3 tokens): 360 dp wide, surface container high, 28 dp corners; 120 dp header —
         // supporting text Label large, headline Headline large; weekdays and dates Body large in 48 dp cells, 40 dp circles
-        val f = frame("Date picker", 0f, 0f, 360f, 456f, fill = M3.surfaceHigh, radius = 28f, effects = elevation(3))
+        val f = frame("Date picker", 0f, 0f, 360f, 504f, fill = M3.surfaceHigh, radius = 28f, effects = elevation(3))
         text("Label", 24f, 16f, tr("Select date", "Выберите дату"), f, 14f, 500, M3.onSurfaceVariant)
         text("Headline", 24f, 60f, tr("Mon, Aug 17", "Пн, 17 авг."), f, 32f, 400, M3.onSurfaceVariant)
         rect("Divider", 0f, 120f, 360f, 1f, f, M3.outlineVariant)

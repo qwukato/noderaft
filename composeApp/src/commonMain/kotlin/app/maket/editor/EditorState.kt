@@ -1512,7 +1512,7 @@ class EditorState(initial: Document) {
         // Locked proportions (the chain in W / H) hold on the canvas too — but not for library components, which
         // lay themselves out at any size
         // The chain belongs to the layer itself (only the ones it was turned on for keep their proportions)
-        val keepAspect = shift || dragStartNodes.filter { it.id in dragIds }.let { l -> l.isNotEmpty() && l.all { it.lockAspect } }
+        val keepAspect = shift || single != null && component && growsEvenly(single.libKey, single.libProps) || dragStartNodes.filter { it.id in dragIds }.let { l -> l.isNotEmpty() && l.all { it.lockAspect } }
         if (keepAspect && w0 > 0.01f && h0 > 0.01f) {
             val aspect = w0 / h0
             val nw = abs(r - l)
@@ -3186,7 +3186,16 @@ class EditorState(initial: Document) {
             if (x != null || y != null) {
                 list = list.translateSubtrees(listOf(single.id), (x ?: single.x) - single.x, (y ?: single.y) - single.y)
             }
-            if (w != null || h != null) {
+            if ((w != null || h != null) && single.libKey != null && single.type == NodeType.FRAME) {
+                // A component typed another size is drawn for it, like one pulled by its handles
+                val at = list.first { it.id == single.id }
+                var nw = max(1f, w ?: at.w)
+                var nh = max(1f, h ?: at.h)
+                if (growsEvenly(single.libKey, single.libProps)) { if (w != null) nh = at.h * nw / at.w else nw = at.w * nh / at.h }
+                val c = at.center()
+                val box = if (at.rotation == 0f) Rect(at.x, at.y, at.x + nw, at.y + nh) else Rect(c.x - nw / 2f, c.y - nh / 2f, c.x + nw / 2f, c.y + nh / 2f)
+                list = list.stretchComponent(at, box, ::fitTexts)
+            } else if (w != null || h != null) {
                 val nw = max(if (single.type == NodeType.LINE || single.type == NodeType.PATH) 0f else 1f, w ?: single.w)
                 val nh = max(if (single.type == NodeType.LINE || single.type == NodeType.PATH) 0f else 1f, h ?: single.h)
                 list = list.map {

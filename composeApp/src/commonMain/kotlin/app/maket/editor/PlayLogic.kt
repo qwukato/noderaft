@@ -1056,9 +1056,11 @@ private fun pristineBuild(root: Node, comp: ParamComponent, props: Map<String, S
     if (fw != null && fh != null && !comp.drawsAtSize) {
         val laid = fit(adjusted).normalized()
         val r0 = laid.first { it.id == root.id }
-        adjusted = laid.resizeComponent(root.id, Rect(r0.x, r0.y, r0.x + fw, r0.y + fh))
+        // (documents made before components stretched this way keep the look they have)
+        adjusted = if (props["_v"] == "2") laid.broughtTo(root.id, comp, props, fw, fh) else laid.resizeComponent(root.id, Rect(r0.x, r0.y, r0.x + fw, r0.y + fh))
     }
-    val prepared = fit(adjusted).normalized()
+    var prepared = fit(adjusted).normalized()
+    if (fw != null && fh != null && comp.drawsAtSize && props["_v"] == "2") prepared = fit(prepared.broughtTo(root.id, comp, props, fw, fh)).normalized()
     return prepared.withParts(root.id)
 }
 

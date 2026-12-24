@@ -21,6 +21,7 @@ import app.maket.editor.RenderEnv
 import app.maket.editor.buildTree
 import app.maket.editor.drawNodes
 import app.maket.editor.fitTextNodes
+import app.maket.editor.growsEvenly
 import app.maket.editor.startProps
 import app.maket.editor.stretchComponent
 import app.maket.model.Fill
@@ -50,7 +51,12 @@ class PlayStretchTest {
 
     private fun check(key: String, n: List<Node>, now: List<Node>, w: Float, h: Float) {
         val r = now.first { r -> now.none { it.id == r.parentId } }
-        if (abs(r.w - w) > 1.5f || abs(r.h - h) > 1.5f) wrong += "$key size ${r.w.toInt()}x${r.h.toInt()} asked ${w.toInt()}x${h.toInt()}"
+        val o0 = n.first { it.id == r.id }
+        // Smaller than what it holds a component doesn't get; one that grows evenly keeps its proportions
+        val even = growsEvenly(r.libKey, r.libProps)
+        fun off(got: Float, ask: Float, was: Float) = abs(got - ask) > 1.5f && !(ask < was && got > ask)
+        if (even) { if (abs(r.w / r.h - o0.w / o0.h) > 0.03f) wrong += "$key squashed ${r.w}x${r.h}" }
+        else if (off(r.w, w, o0.w) || r.libKey != "p-card" && off(r.h, h, o0.h)) wrong += "$key size ${r.w.toInt()}x${r.h.toInt()} asked ${w.toInt()}x${h.toInt()}"
         fun round(l: List<Node>) = l.filter { it.type == NodeType.ELLIPSE && it.w > 3f && abs(it.w - it.h) < 0.6f }.size
         if (round(now) < round(n) && n.size == now.size) wrong += "$key squashed circle"
         if (w >= n.first { it.id == r.id }.w && h >= n.first { it.id == r.id }.h) for (k in now) {

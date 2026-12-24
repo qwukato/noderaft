@@ -16,6 +16,7 @@ import app.maket.model.rotateSubtree
 import app.maket.model.scaledContent
 import app.maket.model.resizeComponent
 import app.maket.model.center
+import app.maket.model.stretchRoom
 import app.maket.model.topLevelOf
 import app.maket.model.translateSubtrees
 import app.maket.model.unionBounds
@@ -142,6 +143,8 @@ fun EditorState.setComponentProps(rootId: String, comp: ParamComponent, props0: 
         if (props["width"] != null && props["width"] != root.libProps["width"]) props = props - "_w"
         if (props["height"] != null && props["height"] != root.libProps["height"]) props = props - "_h"
     }
+    // An indicator or a switch given another size or kind in the settings forgets the size it was pulled to
+    if ((growsEvenly(comp.id, props) || growsEvenly(comp.id, root.libProps)) && listOf("size", "type", "thickness", "wavy").any { props[it] != null && props[it] != (root.libProps[it] ?: comp.defaults[it]) }) props = props - "_w" - "_h"
     // Rebuilt like an instance: what was changed inside it by hand stays (see withComponentProps)
     val rest = nodes.withComponentProps(rootId, props, ::fitTexts)
     if (coalesceKey != null) commitCoalesced(coalesceKey, rest) else commit(rest)
@@ -160,17 +163,74 @@ val ParamComponent.lengthProp: String? get() = props.firstOrNull { it is NumberP
 fun Map<String, String>.buildProps(comp: ParamComponent): Map<String, String> =
     filterKeys { !it.startsWith("_") || (comp.drawsAtSize && (it == "_w" || it == "_h" || it == "_c" || it == "_cp")) }
 
+/** Parts of the Material kit made of several pieces side by side: the room between them stretches (see [stretchRoom]). */
+private val roomKeys = setOf(
+    "p-button-group", "p-toolbar", "p-navbar", "p-fab-menu", "icon-buttons", "segmented", "radio", "badges", "tooltip", "list", "menu", "dialog", "sheet", "tabs",
+    "m3e-button-sizes", "m3e-split", "m3e-segmented-list", "m3e-carousel", "date-picker", "time-picker", "chip-filter",
+)
+
+internal fun stretchesRoom(key: String?) = key in roomKeys
+
+private val wholeKeys = setOf("p-loading", "p-switch", "ios-toggle", "ios-activity", "oui-switch", "oui-appicon", "oui-seticon")
+
+/** Indicators, switches, round buttons and tiles are one shape: they grow evenly, whatever handle is pulled. */
+fun growsEvenly(key: String?, props: Map<String, String>): Boolean {
+    if (key in wholeKeys) return true
+    if (key == "p-progress") return props["type"] == "circular"
+    if (!ownKit(key)) return false
+    val comp = componentFor(key) ?: return false
+    if (comp.id !in setOf("oui-button", "ios-button", "oui-tile", "oui-progress")) return false
+    val b = comp.build(Offset.Zero, comp.defaults + props.filterKeys { !it.startsWith("_") })
+    val r = b.firstOrNull { r -> b.none { it.id == r.parentId } } ?: return false
+    return r.w <= 120f && kotlin.math.abs(r.w - r.h) < 1f
+}
+
+/** A freshly built and laid out component [rootId] brought to the size asked for, its own way. */
+internal fun List<Node>.broughtTo(rootId: String, comp: ParamComponent, props: Map<String, String>, w: Float, h: Float): List<Node> {
+    val r = first { it.id == rootId }
+    if (kotlin.math.abs(r.w - w) < 0.5f && kotlin.math.abs(r.h - h) < 0.5f) return this
+    if (growsEvenly(comp.id, props)) {
+        val k = minOf(w / r.w, h / r.h).coerceAtLeast(0.05f)
+        val old = androidx.compose.ui.geometry.Rect(r.x, r.y, r.x + r.w, r.y + r.h)
+        val new = androidx.compose.ui.geometry.Rect(r.x, r.y, r.x + r.w * k, r.y + r.h * k)
+        return map { it.scaledContent(old, new) }
+    }
+    if (comp.drawsAtSize || stretchesRoom(comp.id)) return stretchRoom(rootId, w, h)
+    // A row round its words (a button, a chip) never gets smaller than they are; a card keeps all it says
+    val l = r.layout
+    var nw = w
+    var nh = h
+    if (l != null && l.direction == LayoutDirection.HORIZONTAL && l.hugsW) {
+        nw = maxOf(w, r.w - 2f * (l.paddingH - minOf(l.paddingH, 8f)))
+        nh = maxOf(h, r.h - 2f * (l.paddingV - minOf(l.paddingV, 4f)))
+    }
+    if (comp.id == "p-card") nh = maxOf(h, r.h)
+    return resizeComponent(rootId, androidx.compose.ui.geometry.Rect(r.x, r.y, r.x + nw, r.y + nh))
+}
+
 /** The component [single] at another size ([box] is in its own, unturned space), just as pulling its handles makes it. */
 fun List<Node>.stretchComponent(single: Node, box: androidx.compose.ui.geometry.Rect, fit: (List<Node>) -> List<Node>): List<Node> {
     val comp = componentFor(single.libKey)
-    val size = mapOf("_w" to "${box.width}", "_h" to "${box.height}")
-    if (comp != null && (comp.drawsAtSize || comp.lengthProp != null)) {
-        // These draw themselves anew for the size (tracks, waves, rings, icons keep their measures): nothing is stretched or drifts
+    var size = mapOf("_w" to "${box.width}", "_h" to "${box.height}")
+    if (comp != null) {
+        // Drawn anew for the size (tracks, waves, rings, icons keep their measures): nothing is stretched or drifts
         val moved = translateSubtrees(listOf(single.id), box.left - single.x, box.top - single.y)
-        val length = if (comp.drawsAtSize) emptyMap() else mapOf(comp.lengthProp!! to "${box.width.roundToInt()}")
-        return fit(moved.withComponentProps(single.id, comp.defaults + single.libProps - "_sx" - "_sy" + length + size, fit)).normalized()
+        val length = comp.lengthProp?.takeIf { !comp.drawsAtSize && !growsEvenly(comp.id, single.libProps) }?.let { mapOf(it to "${box.width.roundToInt()}") } ?: emptyMap()
+        // A card pulled only sideways finds its height itself: its picture and words need another one
+        if (comp.id == "p-card" && "_h" !in single.libProps && kotlin.math.abs(box.height - single.h) < 0.5f) size = emptyMap()
+        val props = comp.defaults + single.libProps - "_sx" - "_sy" + length + size + ("_v" to "2")
+        return fit(moved.withComponentProps(single.id, props, fit)).normalized()
     }
     // Remember the size, so changing the component's settings later keeps it
-    val list = resizeComponent(single.id, box).map { if (it.id == single.id) it.copy(libProps = it.libProps - "_sx" - "_sy" + size) else it }
+    val list = (if (stretchesRoom(single.libKey)) stretchedStatic(single, box) else resizeComponent(single.id, box))
+        .map { if (it.id == single.id) it.copy(libProps = it.libProps - "_sx" - "_sy" + size) else it }
     return fit(list).normalized()
+}
+
+private fun List<Node>.stretchedStatic(single: Node, box: androidx.compose.ui.geometry.Rect): List<Node> {
+    val ids = descendantIds(single.id) + single.id
+    val pivot = single.center()
+    val flat = if (single.rotation != 0f) rotateSubtree(ids, pivot, -single.rotation) else this
+    val out = flat.stretchRoom(single.id, box.width, box.height).translateSubtrees(listOf(single.id), box.left - single.x, box.top - single.y)
+    return if (single.rotation != 0f) out.rotateSubtree(ids, pivot, single.rotation) else out
 }

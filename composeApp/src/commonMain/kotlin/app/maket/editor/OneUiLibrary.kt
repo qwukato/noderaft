@@ -855,7 +855,7 @@ val OneSheet = oui(
 ) { v ->
     val c = v.oui()
     val sw = v.owide(412f, 240f)
-    val w = sw - 16f
+    val w = v["_w"]?.toFloatOrNull()?.coerceAtLeast(224f) ?: (sw - 16f)
     val items = v.olist("items").filter { it.isNotEmpty() }.take(8)
     val f = frame(tr("Bottom sheet", "Нижняя панель"), 0f, 0f, w, 10f, fill = if (c.dark) c.card else c.bg, radius = 32f, effects = popShadow, layout = oCol(12f, 20f, 12f, align = LayoutAlign.CENTER, hugH = true))
     rect("Handle", 0f, 0f, 43f, 4f, f, 0xFF5F5F61L, 2f)
