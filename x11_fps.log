@@ -1,0 +1,23 @@
+[SKIKO] warn: Fallback to next API
+org.jetbrains.skiko.RenderException: Cannot create Linux GL context
+Graphics: SOFTWARE_FAST
+fps: 23
+fps: 68
+fps: 65
+fps: 64
+fps: 65
+fps: 65
+fps: 65
+fps: 65
+fps: 65
+fps: 65
+fps: 65
+fps: 65
+fps: 65
+fps: 64
+fps: 65
+fps: 65
+fps: 65
+fps: 65
+fps: 65
+fps: 65

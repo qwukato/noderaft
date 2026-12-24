@@ -1,0 +1,12 @@
+2026-12-24 16:17:21 - [main.c:278] Could not find config for output HEADLESS-1 ((null))
+Xwayland glamor: GBM Wayland interfaces not available
+Failed to initialize glamor, falling back to sw
+00:01:19.822 [ERROR] [wlr] [xwayland/xwm.c:1920] xcb error: op ConfigureWindow (no minor), code Window (no extension), sequence 235, value 4194311
+00:01:19.822 [ERROR] [wlr] [xwayland/xwm.c:1920] xcb error: op ChangeProperty (no minor), code Window (no extension), sequence 238, value 4194311
+00:01:19.822 [ERROR] [wlr] [xwayland/xwm.c:1920] xcb error: op DeleteProperty (no minor), code Window (no extension), sequence 239, value 4194311
+00:01:19.822 [ERROR] [wlr] [xwayland/xwm.c:1920] xcb error: op DeleteProperty (no minor), code Window (no extension), sequence 242, value 4194311
+00:01:44.940 [ERROR] [wlr] [xwayland/xwm.c:1920] xcb error: op ConfigureWindow (no minor), code Window (no extension), sequence 328, value 4194311
+00:01:44.940 [ERROR] [wlr] [xwayland/xwm.c:1920] xcb error: op ChangeProperty (no minor), code Window (no extension), sequence 331, value 4194311
+00:01:44.940 [ERROR] [wlr] [xwayland/xwm.c:1920] xcb error: op DeleteProperty (no minor), code Window (no extension), sequence 332, value 4194311
+00:01:44.940 [ERROR] [wlr] [xwayland/xwm.c:1920] xcb error: op DeleteProperty (no minor), code Window (no extension), sequence 335, value 4194311
+(EE) failed to read Wayland events: Broken pipe
