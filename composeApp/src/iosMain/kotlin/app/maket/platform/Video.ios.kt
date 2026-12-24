@@ -157,7 +157,10 @@ private class IosVideo(path: String, private val width: Int, private val height:
         player.volume = 0f
         watch = NSNotificationCenter.defaultCenter.addObserverForName(AVPlayerItemDidPlayToEndTimeNotification, item, NSOperationQueue.mainQueue) { _ ->
             if (closed) return@addObserverForName
-            if (looping) player.seekToTime(kCMTimeZero.readValue(), kCMTimeZero.readValue(), kCMTimeZero.readValue()) { _ -> if (going && !closed) go() }
+            if (looping) player.seekToTime(kCMTimeZero.readValue(), kCMTimeZero.readValue(), kCMTimeZero.readValue()) { _ ->
+                // (told on a thread of the player's own)
+                NSOperationQueue.mainQueue.addOperationWithBlock { if (going && !closed) go() }
+            }
             else { going = false; ended = true }
         }
     }

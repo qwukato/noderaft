@@ -47,7 +47,9 @@ private class NoderaftController : UIViewController {
         super.viewDidLoad()
         view.backgroundColor = UIColor.systemBackgroundColor
         // The app moves its own sheets and fields above the keyboard (imePadding), like on Android
-        val compose = ComposeUIViewController(configure = { onFocusBehavior = OnFocusBehavior.DoNothing; parallelRendering = true }) { App() }
+        // (parallelRendering stays off: a minute of a playing video under glass, and Skia's store of textures fell apart
+        // on Compose's second thread, taking the app with it)
+        val compose = ComposeUIViewController(configure = { onFocusBehavior = OnFocusBehavior.DoNothing }) { App() }
         addChildViewController(compose)
         compose.view.setFrame(view.bounds)
         compose.view.autoresizingMask = UIViewAutoresizingFlexibleWidth or UIViewAutoresizingFlexibleHeight
