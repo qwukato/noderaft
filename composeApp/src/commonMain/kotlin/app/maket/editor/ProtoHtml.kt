@@ -74,11 +74,44 @@ fun EditorState.prototypeHtml(measurer: TextMeasurer): String? {
         val s = minOf(2f, 2400f / maxOf(f.w, f.h).coerceAtLeast(1f))
         // The frame alone, cut exactly to its edges (its own shadow and outline left out)
         val bare = f.copy(effects = emptyList(), shadow = null, strokes = emptyList(), clip = true)
-        val png = renderPng(listOf(bare), document, all.map { if (it.id == f.id) bare else it }, measurer, imageCache, s) ?: return@mapNotNull null
         val ids = all.descendantIds(f.id)
+        // Frames that scroll inside the screen (the outermost ones): their content is a picture of its own that moves,
+        // and what is painted over them comes after them, in pictures of its own too
+        val tree = buildTree(all)
+        val painted = ArrayList<Node>()
+        val movers = ArrayList<Node>()
+        fun walk(n: Node, inMover: Boolean) {
+            painted += n
+            val m = !inMover && n.id != f.id && n.type == app.maket.model.NodeType.FRAME && n.overflow != 0 && n.rotation == 0f && n.tiltX == 0f && n.tiltY == 0f && map.isEffectivelyVisible(n) && scrollRange(all, n).getDistance() > 0.5f
+            if (m) movers += n
+            for (k in tree[n.id].orEmpty()) walk(k, inMover || m)
+        }
+        walk(f, false)
+        val content = movers.associate { m -> m.id to tree[m.id].orEmpty().filter { !it.scrollFixed }.flatMap { all.descendantIds(it.id) + it.id }.toSet() }
+        val moving = content.values.flatten().toSet()
+        /** Which picture a layer is in: 0 — the screen's own, k — painted over the k-th scrolling frame. */
+        val part = HashMap<String, Int>()
+        var k = 0
+        for (n in painted) { part[n.id] = k; if (n.id in content) k++ }
+        fun picture(i: Int): ByteArray? {
+            val holders = painted.filter { part[it.id] == i && it.id !in moving }.flatMap { n -> generateSequence(n.parentId?.let(map::get)) { p -> p.parentId?.let(map::get) }.map { it.id }.toList() }.toSet()
+            if (i > 0 && painted.none { part[it.id] == i && it.id !in moving && it.visible }) return null
+            val list = all.map { n ->
+                if (n.id != f.id && n.id !in ids) n
+                else if (n.id in moving) n.copy(visible = false)
+                else if (part[n.id] == i) (if (n.id == f.id) bare else n)
+                // (only holds what is painted here: nothing of its own)
+                else if (n.id in holders) n.copy(fills = emptyList(), strokes = emptyList(), effects = emptyList(), shadow = null)
+                else n.copy(visible = false)
+            }
+            return renderPng(listOf(list.first { it.id == f.id }), document, list, measurer, imageCache, s)
+        }
+        val png = picture(0) ?: return@mapNotNull null
         val hot = all.filter { it.id in ids && it.hasInteractions && map.isEffectivelyVisible(it) }
             .sortedBy { map.depth(it) }
         val spots = ArrayList<String>()
+        val inside = HashMap<String, ArrayList<String>>()
+        val above = HashMap<Int, ArrayList<String>>()
         // The frame's own taps cover all of it, under everything else
         val own = f.allInteractions
         if (own.any { it.trigger != app.maket.model.ProtoTrigger.AFTER_DELAY && it.trigger != app.maket.model.ProtoTrigger.KEY }) {
@@ -90,15 +123,28 @@ fun EditorState.prototypeHtml(measurer: TextMeasurer): String? {
             val t = c.minOf { it.y } - f.y
             val r = c.maxOf { it.x } - f.x
             val b = c.maxOf { it.y } - f.y
-            spots += "{\"x\":${num(l)},\"y\":${num(t)},\"w\":${num(r - l)},\"h\":${num(b - t)},\"i\":[${n.allInteractions.joinToString(",") { interactionJson(it, f, map) }}]}"
+            val mover = movers.firstOrNull { n.id in content.getValue(it.id) }
+            val p = part[n.id] ?: 0
+            (if (mover != null) inside.getOrPut(mover.id) { ArrayList() } else if (p > 0) above.getOrPut(p) { ArrayList() } else spots) += "{\"x\":${num(l)},\"y\":${num(t)},\"w\":${num(r - l)},\"h\":${num(b - t)},\"i\":[${n.allInteractions.joinToString(",") { interactionJson(it, f, map) }}]}"
         }
         val keys = (listOf(f) + all.filter { it.id in ids && it.hasInteractions }).flatMap { n ->
             n.allInteractions.filter { it.trigger == app.maket.model.ProtoTrigger.KEY && it.key.isNotEmpty() }.map { interactionJson(it, f, map) }
         }
+        val lists = movers.mapIndexedNotNull { i, m ->
+            val way = scrollRange(all, m)
+            val big = m.copy(w = m.w + way.x, h = m.h + way.y, clip = true, fills = emptyList(), strokes = emptyList(), effects = emptyList(), shadow = null, layout = null, cornerRadius = 0f, cornerRadii = emptyList(), parentId = null)
+            val fixed = tree[m.id].orEmpty().filter { it.scrollFixed }.map { it.id }.toSet()
+            val sc = minOf(2f, 4000f / maxOf(big.w, big.h).coerceAtLeast(1f))
+            val pic = renderPng(listOf(big), document, all.map { if (it.id == m.id) big else if (it.id in fixed) it.copy(visible = false) else it }, measurer, imageCache, sc) ?: return@mapIndexedNotNull null
+            val over = picture(i + 1)
+            "{\"x\":${num(m.x - f.x)},\"y\":${num(m.y - f.y)},\"w\":${num(m.w)},\"h\":${num(m.h)},\"r\":${num(m.cornerRadius)},\"cw\":${num(big.w)},\"ch\":${num(big.h)}," +
+                "\"img\":\"data:image/png;base64,${Base64.Default.encode(pic)}\",\"hs\":[${inside[m.id].orEmpty().joinToString(",")}]," +
+                "\"over\":${if (over == null) "null" else "\"data:image/png;base64,${Base64.Default.encode(over)}\""},\"ohs\":[${above[i + 1].orEmpty().joinToString(",")}]}"
+        }
         val o = f.overlay ?: OverlaySettings()
         val bg = f.fills.firstOrNull { it.visible && it.type == app.maket.model.FillType.SOLID }?.color ?: 0xFFFFFFFF
         "{\"id\":${js(f.id)},\"name\":${js(f.name)},\"w\":${num(f.w)},\"h\":${num(f.h)},\"bg\":${js(rgba(bg))}," +
-            "\"img\":\"data:image/png;base64,${Base64.Default.encode(png)}\",\"hs\":[${spots.joinToString(",")}]," +
+            "\"img\":\"data:image/png;base64,${Base64.Default.encode(png)}\",\"hs\":[${spots.joinToString(",")}],\"sc\":[${lists.joinToString(",")}]," +
             "\"own\":[${own.joinToString(",") { interactionJson(it, f, map) }}],\"keys\":[${keys.joinToString(",")}]," +
             "\"ov\":{\"pos\":${js(o.position.name)},\"x\":${num(o.x)},\"y\":${num(o.y)},\"close\":${o.closeOutside},\"bg\":${js(if (o.background == 0L) "transparent" else rgba(o.background))}}}"
     }
@@ -132,10 +178,13 @@ private val PAGE = """<!doctype html>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none}
 #stage{position:absolute;left:0;top:0;right:0;bottom:84px;display:flex;align-items:center;justify-content:center}
-#view{position:relative;overflow:hidden;border-radius:14px;box-shadow:0 12px 48px rgba(0,0,0,.45);background:#000;touch-action:pan-y}
+#view{position:relative;overflow:hidden;border-radius:14px;box-shadow:0 12px 48px rgba(0,0,0,.45);background:#000;touch-action:pan-x pan-y}
 .scr{position:absolute;left:0;top:0;width:100%;height:100%;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .scr::-webkit-scrollbar{display:none}
 .wrap{position:relative}
+.sr{position:absolute;overflow:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.sr::-webkit-scrollbar{display:none}
+.over{position:absolute;left:0;top:0;pointer-events:none}
 .wrap img{display:block;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}
 .hs{position:absolute;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:6px;transition:background .3s,outline-color .3s;outline:2px solid transparent;outline-offset:-1px}
 .hint .hs{outline-color:#8b6cf0;background:rgba(103,80,164,.16)}
@@ -176,8 +225,14 @@ function rev(a,d){const o={LEFT:'RIGHT',RIGHT:'LEFT',UP:'DOWN',DOWN:'UP'}[d]||d;
 function screenEl(f){const d=document.createElement('div');d.className='scr';d.style.background=f.bg;
  const w=document.createElement('div');w.className='wrap';w.style.width=(f.w*scale)+'px';w.style.height=(f.h*scale)+'px';
  const im=new Image();im.src=f.img;im.alt=f.name;w.appendChild(im);
- f.hs.forEach(h=>{const e=document.createElement('div');e.className='hs';
-  e.style.left=(h.x*scale)+'px';e.style.top=(h.y*scale)+'px';e.style.width=(h.w*scale)+'px';e.style.height=(h.h*scale)+'px';bind(e,h,f,d);w.appendChild(e);});
+ const spot=(to,h,x,y)=>{const e=document.createElement('div');e.className='hs';
+  e.style.left=((h.x-x)*scale)+'px';e.style.top=((h.y-y)*scale)+'px';e.style.width=(h.w*scale)+'px';e.style.height=(h.h*scale)+'px';bind(e,h,f,d);to.appendChild(e);};
+ f.hs.forEach(h=>spot(w,h,0,0));
+ f.sc.forEach(c=>{const r=document.createElement('div');r.className='sr';r.style.left=(c.x*scale)+'px';r.style.top=(c.y*scale)+'px';r.style.width=(c.w*scale)+'px';r.style.height=(c.h*scale)+'px';r.style.borderRadius=(c.r*scale)+'px';
+  const q=document.createElement('div');q.className='wrap';q.style.width=(c.cw*scale)+'px';q.style.height=(c.ch*scale)+'px';
+  const m=new Image();m.src=c.img;m.alt='';q.appendChild(m);c.hs.forEach(h=>spot(q,h,c.x,c.y));r.appendChild(q);w.appendChild(r);
+  if(c.over){const v=new Image();v.src=c.over;v.alt='';v.className='over';w.appendChild(v);}
+  c.ohs.forEach(h=>spot(w,h,0,0));});
  d.appendChild(w);return d;}
 function bind(e,h,f,scr){const by=t=>h.i.find(x=>x.t===t);
  const tap=by('TAP'),lp=by('LONG_PRESS'),pr=by('PRESS'),hov=by('HOVER'),me=by('MOUSE_ENTER'),ml=by('MOUSE_LEAVE'),td=by('TOUCH_DOWN'),tu=by('TOUCH_UP'),dr=by('DRAG');
