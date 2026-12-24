@@ -77,7 +77,7 @@ fun TrashScreen(onBack: () -> Unit, onChanged: () -> Unit) {
         val list = items
         if (list != null && list.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                androidx.compose.foundation.layout.Box(Modifier.size(88.dp).background(colors.secondaryContainer, if (app.maket.ui.theme.isExpressive) app.maket.ui.components.UiShapes.FabCookie else androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                app.maket.ui.components.ShapeAvatar(if (app.maket.ui.theme.isExpressive) app.maket.ui.components.UiShapes.FabCookie else app.maket.ui.components.UiShapes.Circle, colors.secondaryContainer, false, size = 88.dp) {
                     Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(36.dp), tint = colors.onSecondaryContainer)
                 }
                 Spacer(Modifier.height(20.dp))

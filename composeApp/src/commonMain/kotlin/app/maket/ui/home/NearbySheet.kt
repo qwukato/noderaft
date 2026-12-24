@@ -97,7 +97,7 @@ internal fun IncomingNotes() {
     LaunchedEffect(IncomingFiles.busy) { long = false; if (IncomingFiles.busy) { delay(250); long = true } }
     AnimatedVisibility(
         long && IncomingFiles.busy,
-        enter = androidx.compose.animation.fadeIn(app.maket.ui.theme.Motion.effects()), exit = androidx.compose.animation.fadeOut(app.maket.ui.theme.Motion.effects()),
+        enter = androidx.compose.animation.fadeIn(app.maket.ui.Motion.effects()), exit = androidx.compose.animation.fadeOut(app.maket.ui.Motion.effects()),
     ) {
         Box(Modifier.fillMaxSize().background(colors.scrim.copy(alpha = 0.32f)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}, contentAlignment = Alignment.Center) {
             Column(
@@ -152,7 +152,7 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
                 "PUT" -> {
                     val parts = body?.split('\n', limit = 2)
                     val doc = designIn(parts?.getOrNull(1))
-                    if (doc == null) null else {
+                    if (doc == null || parts == null) null else {
                         val name = acceptIncoming(doc, parts[0])
                         message = tr("Received “$name” from ${parts[0]}", "Получен «$name» с ${parts[0]}")
                         Haptics.play(Haptic.CONFIRM)
