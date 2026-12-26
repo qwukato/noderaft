@@ -346,8 +346,8 @@ suspend fun EditorState.addMockupObject(d: DeviceSpec, finish: MockFinish, live:
         ceil(b.width * d.mockScale()) / d.mockScale(), ceil(b.height * d.mockScale()) / d.mockScale(), imageId = key, mockOf = screen.id,
     )
     document = document.copy(images = document.images + (key to png))
-    // In a frame that is smaller than the device it comes in at a size that fits
-    val into = frameAt(toWorld(canvasCenter()), emptySet())?.takeIf { it.id != live?.id }
+    // In a frame that is smaller than the device it comes in at a size that fits (in one with auto layout it isn't put)
+    val into = frameAt(toWorld(canvasCenter()), emptySet())?.takeIf { it.id != live?.id && (it.layout == null || it.layout.direction == app.maket.model.LayoutDirection.NONE) }
     val k = if (into == null) 1f else min(1f, min(into.w * 0.86f / b.width, into.h * 0.86f / b.height))
     val old = group.bounds()
     val new = Rect(old.left, old.top, old.left + old.width * k, old.top + old.height * k)

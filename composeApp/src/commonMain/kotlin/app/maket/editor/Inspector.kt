@@ -3156,13 +3156,14 @@ private fun AutoLayoutBody(state: EditorState, n: Node, count: Int) {
             if (r.type == NodeType.TEXT && w) r = r.copy(autoWidth = k == 0)
             r
         }
-        FieldRow {
-            listOf(true, false).forEach { w ->
-                val opts = options().let { o -> if (!w && n.type == NodeType.TEXT) o.filter { it.first != 1 || lay != null } else o }
-                SizingChoice(if (w) tr("Width", "Ширина") else tr("Height", "Высота"), opts.indexOfFirst { it.first == current(w) }.coerceAtLeast(0),
-                    opts.map { it.second }, Modifier.weight(1f)) { k -> set(w, opts[k].first) }
-            }
-        }
+        val sides = listOf(true, false).map { w -> w to options().let { o -> if (!w && n.type == NodeType.TEXT) o.filter { it.first != 1 || lay != null } else o } }
+        @Composable
+        fun side(w: Boolean, opts: List<Pair<Int, String>>, modifier: Modifier) = SizingChoice(
+            if (w) tr("Width", "Ширина") else tr("Height", "Высота"), opts.indexOfFirst { it.first == current(w) }.coerceAtLeast(0), opts.map { it.second }, modifier,
+        ) { k -> set(w, opts[k].first) }
+        // Three words need the whole width of the panel, two fit in half of it
+        if (sides.any { it.second.size > 2 }) sides.forEach { (w, opts) -> side(w, opts, Modifier.fillMaxWidth().padding(horizontal = H, vertical = 4.dp)) }
+        else FieldRow { sides.forEach { (w, opts) -> side(w, opts, Modifier.weight(1f)) } }
     }
     if (count == 1 && parentLay != null) {
         SwitchRow(tr("Ignore auto layout (absolute position)", "Игнорировать автолэйаут (абсолютная позиция)"), n.absolute) { v ->

@@ -53,11 +53,75 @@ import app.maket.ui.components.TonalChip
 import app.maket.ui.components.takesFocus
 import app.maket.ui.tr
 
+/** The variables used most on this page first; [q]: only those whose names have all its words. */
+private fun EditorState.varsFor(q: String): List<app.maket.model.ColorVar> {
+    val all = document.colorVars
+    val words = q.lowercase().split(' ', '/').filter { it.isNotEmpty() }
+    if (words.isNotEmpty()) return all.filter { v -> v.name.lowercase().let { n -> words.all { it in n } } }
+    if (all.size <= FEW_VARS) return all
+    val used = HashMap<String, Int>()
+    for (n in nodes) { n.fills.forEach { f -> f.varId?.let { used[it] = (used[it] ?: 0) + 1 } }; n.strokes.forEach { s -> s.varId?.let { used[it] = (used[it] ?: 0) + 1 } } }
+    return all.sortedByDescending { used[it.id] ?: 0 }
+}
+
+/** More of them than this don't stand in a row: they are looked for by name. */
+private const val FEW_VARS = 14
+
+/** Colour variables to pick from. A design from Figma may have hundreds: then the used ones, and a search. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun VarPicks(state: EditorState, onPick: (app.maket.model.ColorVar) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val many = state.document.colorVars.size > FEW_VARS
+    var query by remember { mutableStateOf("") }
+    val list = remember(state.document.colorVars, state.nodes, query) { state.varsFor(query) }
+    val first = state.document.varModes.firstOrNull()?.id
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (many) Row(
+            Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(20.dp)).background(colors.surfaceContainerHighest).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                if (query.isEmpty()) Text(tr("Find among ${state.document.colorVars.size}", "Найти среди ${state.document.colorVars.size}"), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1)
+                BasicTextField(query, { query = it }, singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary), modifier = Modifier.fillMaxWidth())
+            }
+            if (query.isNotEmpty()) IconButton(onClick = { query = "" }, modifier = Modifier.size(32.dp)) { Icon(Icons.Outlined.Close, tr("Clear", "Очистить"), Modifier.size(18.dp)) }
+        }
+        val shown = list.take(if (!many) FEW_VARS else if (query.isEmpty()) 8 else 30)
+        fun colorOf(v: app.maket.model.ColorVar) = Color(v.values[first] ?: v.values.values.firstOrNull() ?: 0xFF000000)
+        // Names from Figma are paths, long ones: each on its own row, what it is above where it is, nothing cut off
+        if (many) Column {
+            shown.forEach { v ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { Haptics.play(Haptic.TICK); onPick(v) }.padding(horizontal = 6.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ColorSwatch(colorOf(v), size = 28.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(v.name.substringAfterLast('/').trim().ifEmpty { v.name }, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
+                        if ('/' in v.name) Text(v.name.substringBeforeLast('/').split('/').joinToString(" / ") { it.trim() }, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                }
+            }
+            if (list.size > shown.size) Text(
+                tr("${list.size - shown.size} more — look by name", "Ещё ${list.size - shown.size} — ищите по названию"),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+            )
+        } else androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            shown.forEach { v ->
+                TonalChip(selected = false, onClick = { Haptics.play(Haptic.TICK); onPick(v) }, label = { Text(v.name, maxLines = 1, softWrap = false) }, leadingIcon = { ColorSwatch(colorOf(v), size = 18.dp) })
+            }
+        }
+        if (list.isEmpty()) Text(tr("Nothing by that name", "С таким названием ничего нет"), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+    }
+}
+
 /** Under a fill / stroke: the colour variable it uses (tap ✕ to detach), or the variables to pick, or make one. */
 @Composable
 internal fun VarBindRow(state: EditorState, varId: String?, color: Long, onBind: (String?) -> Unit) {
     val vars = state.document.colorVars
     val bound = vars.firstOrNull { it.id == varId }
+    var all by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -71,7 +135,8 @@ internal fun VarBindRow(state: EditorState, varId: String?, color: Long, onBind:
             )
             TonalChip(selected = false, onClick = { onBind(null) }, label = { Text(tr("Detach", "Отвязать")) }, leadingIcon = { Icon(Icons.Outlined.Close, null, Modifier.size(18.dp)) })
         } else {
-            vars.forEach { v ->
+            if (vars.size > FEW_VARS) TonalChip(selected = all, onClick = { all = !all }, label = { Text(tr("From ${vars.size} variables", "Из ${vars.size} переменных")) }, leadingIcon = { Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp)) })
+            else vars.forEach { v ->
                 val c = v.values[state.document.varModes.firstOrNull()?.id] ?: 0xFF000000
                 TonalChip(selected = false, onClick = { onBind(v.id) }, label = { Text(v.name) }, leadingIcon = { ColorSwatch(Color(c), size = 18.dp) })
             }
@@ -84,6 +149,7 @@ internal fun VarBindRow(state: EditorState, varId: String?, color: Long, onBind:
         }
         if (vars.isNotEmpty()) TonalChip(selected = false, onClick = { state.varsSheet = true }, label = { Text(tr("Variables", "Переменные")) }, leadingIcon = { Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp)) })
     }
+    if (all && bound == null) Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { VarPicks(state) { all = false; onBind(it.id) } }
 }
 
 /** A frame's variable mode (Figma: everything inside switches, e.g. Light → Dark). */
@@ -130,7 +196,15 @@ internal fun VariablesSheet(state: EditorState) {
                 tr("Make a variable from any fill (“Make variable” under the colour).", "Создайте переменную из любой заливки («В переменную» под цветом)."),
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp),
             )
-            vars.forEach { v ->
+            // (hundreds of them, in designs from Figma: by name, and a screenful at a time)
+            var query by remember { mutableStateOf("") }
+            var shown by remember { mutableStateOf(24) }
+            if (vars.size > 24) OutlinedTextField(
+                query, { query = it; shown = 24 }, singleLine = true, shape = if (app.maket.ui.theme.isExpressive) MaterialTheme.shapes.large else MaterialTheme.shapes.extraSmall,
+                placeholder = { Text(tr("Find among ${vars.size}", "Найти среди ${vars.size}")) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            val found = if (query.isBlank()) vars else vars.filter { v -> query.lowercase().split(' ', '/').all { it in v.name.lowercase() } }
+            found.take(shown).forEach { v ->
                 var name by remember(v.id) { mutableStateOf(v.name) }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(app.maket.ui.theme.rounded(20.dp)).background(colors.surfaceContainerHigh).padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -161,6 +235,7 @@ internal fun VariablesSheet(state: EditorState) {
                     }
                 }
             }
+            if (found.size > shown) TextButton(onClick = { shown += 60 }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(tr("Show more (${found.size - shown})", "Показать ещё (${found.size - shown})")) }
         }
     }
 }

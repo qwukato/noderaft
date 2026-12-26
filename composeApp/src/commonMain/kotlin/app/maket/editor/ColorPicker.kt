@@ -390,11 +390,7 @@ fun ColorChoices(
                 val vars = state.document.colorVars
                 val first = state.document.varModes.firstOrNull()?.id
                 if (vars.isNotEmpty()) SwatchSection(app.maket.ui.tr("Variables", "Переменные")) {
-                    vars.forEach { v ->
-                        val c = v.values[first] ?: v.values.values.firstOrNull() ?: 0xFF000000
-                        app.maket.ui.components.TonalChip(false, { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); if (onVariable != null) onVariable(v.id) else take(c) },
-                            label = { Text(v.name, maxLines = 1, softWrap = false) }, leadingIcon = { ColorSwatch(c.toColor(), size = 18.dp) })
-                    }
+                    VarPicks(state) { v -> if (onVariable != null) onVariable(v.id) else take(v.values[first] ?: v.values.values.firstOrNull() ?: 0xFF000000) }
                 }
                 var scheme by remember { mutableStateOf(false) }
                 if (scheme) FileColorsSheet(state) { scheme = false }

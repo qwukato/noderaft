@@ -224,7 +224,7 @@ internal fun MockupsDrop(state: EditorState, open: Boolean, onToggle: () -> Unit
     val fits = state.selectedNodes.singleOrNull()?.let { DeviceSpec.matching(it.w, it.h, it.name) }
     var kind by remember { mutableStateOf(fits?.kind ?: DeviceKind.IPHONE) }
     DropList(Icons.Outlined.Smartphone, tr("Device mockups", "Рамки устройств"), tr("${Devices.size} devices, PNG at full size", "${Devices.size} устройств, PNG в полном размере"), open, onToggle) {
-        // The finish: swatches of the metal, the name of the picked one beside them
+        // The finish: swatches of the metal, the name of the picked one under them (beside them it has no room in a narrow panel)
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MockFinish.entries.forEach { f ->
                 val on = f == lastMockFinish
@@ -236,8 +236,8 @@ internal fun MockupsDrop(state: EditorState, open: Boolean, onToggle: () -> Unit
                     contentAlignment = Alignment.Center,
                 ) { if (on) Icon(Icons.Outlined.Check, null, Modifier.size(18.dp), tint = if (f.light.red + f.dark.red > 1.2f) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White) }
             }
-            Text(lastMockFinish.title, style = MaterialTheme.typography.labelLarge, color = colors.onSurface, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 4.dp))
         }
+        Text(lastMockFinish.title, style = MaterialTheme.typography.labelLarge, color = colors.onSurface, modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 6.dp))
         app.maket.ui.components.ConnectedToggle(
             listOf(tr("Around a screen", "Вокруг экрана"), tr("As an object", "Как объект")), if (mockAsObject) 1 else 0,
             { mockAsObject = it == 1; Haptics.play(Haptic.TICK) }, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), height = 40.dp,
