@@ -62,6 +62,7 @@ import app.maket.model.scaled
 import app.maket.ui.Haptic
 import app.maket.ui.Haptics
 import app.maket.ui.components.ConnectedToggle
+import app.maket.ui.components.takesFocus
 import app.maket.ui.tr
 import kotlinx.coroutines.launch
 
@@ -90,6 +91,58 @@ fun iconNode(path24: Path, name: String, size: Float, color: Long): Node {
 }
 
 internal fun String.isIconLayer() = startsWith("Icon / ")
+
+/** The pack an icon layer came from, by its name: 0 Material, 1 iOS, 2 basic; the one in use first, since names repeat. */
+internal fun iconPackOf(name: String, inUse: Int): Int? {
+    val n = name.removePrefix("Icon / ")
+    fun has(pack: Int) = when (pack) {
+        1 -> IosSymbols.has(n.removeSuffix("_fill"))
+        2 -> BasicIcons.has(n)
+        else -> BundledIcons.any { it.name == n || it.name.toSnake() == n } || n in MaterialSymbols.names
+    }
+    return (listOf(inUse) + listOf(0, 2, 1)).firstOrNull { has(it) }
+}
+
+/**
+ * "The same icon": how it looks in the other styles of its pack. A tap changes the look and leaves the picture, its place,
+ * size and colour alone.
+ */
+@Composable
+internal fun SameIconRow(state: EditorState, name: String, pack: Int) {
+    val n = name.removePrefix("Icon / ")
+    val colors = MaterialTheme.colorScheme
+    @Composable fun tile(label: String, path: Path?, onPick: (Path) -> Unit) {
+        Column(
+            Modifier.width(80.dp).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHighest).clickable(enabled = path != null) { path?.let(onPick) }.padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val tint = colors.onSurface
+            Canvas(Modifier.size(28.dp)) { val k = size.width / 24f; path?.let { p -> scale(k, k, Offset.Zero) { drawPath(p, tint) } } }
+            Spacer(Modifier.height(4.dp))
+            TileLabel(label)
+        }
+    }
+    Text(tr("The same icon", "Та же иконка"), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 8.dp))
+    app.maket.ui.components.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (pack == 0) {
+            val snake = if (n.any { it.isUpperCase() }) n.toSnake() else n
+            val looks = listOf(0, 1, 2).flatMap { f -> listOf(f to false, f to true) }
+            items(looks.size) { i ->
+                val (family, fill) = looks[i]
+                val bundled = remember(n) { BundledIcons.firstOrNull { it.name == n || it.name.toSnake() == n } }
+                // (Rounded and Sharp come with the app only filled; their outlines are Google's own drawings, from the net)
+                var path by remember(snake, i) { mutableStateOf(bundled?.takeIf { fill || family == 0 }?.vector?.invoke(if (!fill) 0 else when (family) { 1 -> 2; 2 -> 3; else -> 1 })?.toPath24()) }
+                LaunchedEffect(snake, i) { MaterialSymbols.path(snake, family, fill)?.let { path = it } }
+                val label = when (family) { 0 -> tr("Outlined", "Контур"); 1 -> tr("Rounded", "Скругл."); else -> tr("Sharp", "Острые") }
+                tile(if (!fill) label else if (family == 0) tr("Filled", "Заливка") else label + tr(" fill", " зал."), path) { p -> state.iconFamily = family; state.iconFill = fill; state.placeIcon(p, n) }
+            }
+        } else items(2) { i ->
+            val fill = i == 1
+            val v = if (pack == 1) IosSymbols.variant(n.removeSuffix("_fill"), fill) else n
+            tile(if (fill) tr("Fill", "Заливка") else tr("Outline", "Контур"), if (pack == 1) v?.let { IosSymbols.path24(it) } else BasicIcons.path24(n, fill)) { p -> state.iconFill = fill; state.placeIcon(p, v ?: n) }
+        }
+    }
+}
 
 /** Box of a path's points (control points included; close enough for icons). */
 private fun List<app.maket.model.Seg>.ctrlBounds(): Rect? {
@@ -135,16 +188,16 @@ fun EditorState.placeIcon(path24: Path, name: String) {
 }
 
 @Composable
-fun IconsTab(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit) {
+fun IconsTab(state: EditorState, query: String, compact: Boolean, pack: Int = state.iconKit ?: state.libraryKit, onClose: () -> Unit) {
     // The pack follows the style chosen at the top of the library
-    when (state.iconKit ?: state.libraryKit) { 1 -> IosIconsTab(state, query, compact, onClose); 2 -> BasicIconsTab(state, query, compact, onClose); else -> MaterialIconsTab(state, query, compact, onClose) }
+    when (pack) { 1 -> IosIconsTab(state, query, compact, onClose); 2 -> BasicIconsTab(state, query, compact, onClose); else -> MaterialIconsTab(state, query, compact, onClose) }
 }
 
 /** The basic pack: plain icons that fit any design (and the One UI kit), outlined or filled, by category. */
 @Composable
 private fun BasicIconsTab(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    var fill by remember { mutableStateOf(false) }
+    var fill by state::iconFill
     var cat by remember { mutableStateOf(BasicIconCategory.POPULAR) }
     val swapping = state.iconSwapTarget != null || state.selectedNodes.singleOrNull()?.let { it.type == NodeType.PATH && it.name.isIconLayer() } == true
     val searching = query.isNotBlank()
@@ -194,7 +247,7 @@ private fun BasicIconsTab(state: EditorState, query: String, compact: Boolean, o
 @Composable
 private fun IosIconsTab(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    var fill by remember { mutableStateOf(false) }
+    var fill by state::iconFill
     var cat by remember { mutableStateOf(IosSymbolCategory.POPULAR) }
     val swapping = state.iconSwapTarget != null || state.selectedNodes.singleOrNull()?.let { it.type == NodeType.PATH && it.name.isIconLayer() } == true
     val searching = query.isNotBlank()
@@ -275,8 +328,8 @@ private fun PathTile(p: Path, name: String, onClick: () -> Unit) {
 private fun MaterialIconsTab(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     // Like fonts.google.com/icons: a style (Outlined / Rounded / Sharp) and a separate Fill switch
-    var family by remember { mutableStateOf(0) }
-    var fill by remember { mutableStateOf(false) }
+    var family by state::iconFamily
+    var fill by state::iconFill
     val scope = rememberCoroutineScope()
     val swapping = state.iconSwapTarget != null || state.selectedNodes.singleOrNull()?.let { it.type == NodeType.PATH && it.name.isIconLayer() } == true
     val q = query.trim().lowercase().replace(" ", "")
@@ -444,14 +497,30 @@ private fun SymbolTile(name: String, style: Int, fill: Boolean, onPick: (Path) -
     }
 }
 
-/** Picks an icon for a component's setting: from the basic pack or the bundled Material ones ([basic] = opens on the basic pack). */
+/**
+ * Picks an icon for a component's setting: from the basic pack or the bundled Material ones ([basic] = opens on the basic
+ * pack), in any of the pack's styles. [current] is the one it has now: another style changes it at once, the sheet stays.
+ */
 @Composable
-fun IconPickerSheet(basic: Boolean = false, samsung: Boolean = false, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+fun IconPickerSheet(basic: Boolean = false, samsung: Boolean = false, current: String? = null, onLook: (String) -> Unit = {}, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     // 0 the basic pack, 1 Material, 2 Samsung's coloured Settings icons (the One UI kit)
     val packs = if (basic) listOf(2, 0, 1) else listOf(0, 1)
-    var pack by remember { mutableStateOf(if (samsung) 2 else if (basic) 0 else 1) }
+    val now = current?.let { iconAndLook(it) }
+    var pack by remember {
+        mutableStateOf(when {
+            now?.first?.startsWith(OneIcons.PREFIX) == true && 2 in packs -> 2
+            now?.first?.startsWith(BasicIcons.PREFIX) == true -> 0
+            samsung -> 2
+            basic && now?.second.let { it != 2 && it != 3 } -> 0
+            else -> 1
+        })
+    }
+    // 0 outlined, 1 filled, 2 rounded, 3 sharp; the basic pack has the first two
+    var look by remember { mutableStateOf(now?.second ?: 0) }
     val colors = MaterialTheme.colorScheme
+    /** The icon's name with its look; the plain name when nothing special is asked of it. */
+    fun named(name: String) = if (look == 0 && now?.second == null) name else "$name@$look"
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow) {
         Text(tr("Choose an icon", "Выберите иконку"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 12.dp))
         Row(
@@ -460,10 +529,19 @@ fun IconPickerSheet(basic: Boolean = false, samsung: Boolean = false, onDismiss:
         ) {
             Box(Modifier.weight(1f)) {
                 if (query.isEmpty()) Text(tr("Search icons", "Поиск иконок"), color = colors.onSurfaceVariant)
-                androidx.compose.foundation.text.BasicTextField(query, { query = it }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface), cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.primary), modifier = Modifier.fillMaxWidth())
+                androidx.compose.foundation.text.BasicTextField(query, { query = it }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface), cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.primary), modifier = Modifier.fillMaxWidth().takesFocus(computerOnly = true))
             }
         }
         ConnectedToggle(packs.map { when (it) { 0 -> tr("Basic", "Базовые"); 1 -> "Material"; else -> "Samsung" } }, packs.indexOf(pack), { pack = packs[it]; Haptics.play(Haptic.TICK) }, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), height = 40.dp)
+        if (pack != 2) {
+            val looks = listOf(tr("Outline", "Контур"), tr("Fill", "Заливка")) + if (pack == 1) listOf(tr("Rounded", "Скругл."), tr("Sharp", "Острые")) else emptyList()
+            ConnectedToggle(looks, look.coerceAtMost(looks.lastIndex), { l ->
+                look = l; Haptics.play(Haptic.TICK)
+                // The icon the component has takes the new look right away
+                val base = now?.first
+                if (base != null && !base.startsWith(OneIcons.PREFIX) && (base.startsWith(BasicIcons.PREFIX) == (pack == 0) || basic && pack == 0 && BasicIcons.forMaterial(base) != null)) onLook("$base@$l")
+            }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), height = 40.dp)
+        }
         if (pack == 2) {
             val q = query.trim().lowercase()
             val icons = OneIcons.all.filter { q.isEmpty() || it.matches(q) }
@@ -497,8 +575,8 @@ fun IconPickerSheet(basic: Boolean = false, samsung: Boolean = false, onDismiss:
                 modifier = Modifier.weight(1f),
             ) {
                 items(names.size, key = { names[it] }) { i ->
-                    val p = BasicIcons.path24(names[i], false) ?: return@items
-                    PathTile(p, names[i].replace('-', ' ')) { onPick(BasicIcons.PREFIX + names[i]) }
+                    val p = BasicIcons.path24(names[i], look == 1) ?: return@items
+                    PathTile(p, names[i].replace('-', ' ')) { look = look.coerceAtMost(1); onPick(named(BasicIcons.PREFIX + names[i])) }
                 }
             }
             return@FloatingSheet
@@ -513,7 +591,7 @@ fun IconPickerSheet(basic: Boolean = false, samsung: Boolean = false, onDismiss:
         ) {
             items(list.size, key = { list[it].name }) { i ->
                 val ic = list[i]
-                IconTile(ic.vector(0), ic.name) { onPick(ic.name) }
+                IconTile(ic.vector(look), ic.name) { onPick(named(ic.name)) }
             }
         }
     }

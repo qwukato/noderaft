@@ -212,6 +212,9 @@ private fun DeviceSpec.note(): String {
 /** What the last mockup was made of: the next one starts with it. */
 internal var lastMockFinish by mutableStateOf(MockFinish.GRAPHITE)
 
+/** Whether devices are put on the canvas as objects of their own rather than around a screen. */
+internal var mockAsObject by mutableStateOf(false)
+
 /** "Device mockups": a body for every device, in the finish picked on top. */
 @Composable
 internal fun MockupsDrop(state: EditorState, open: Boolean, onToggle: () -> Unit, onDone: () -> Unit) {
@@ -235,13 +238,25 @@ internal fun MockupsDrop(state: EditorState, open: Boolean, onToggle: () -> Unit
             }
             Text(lastMockFinish.title, style = MaterialTheme.typography.labelLarge, color = colors.onSurface, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 4.dp))
         }
+        app.maket.ui.components.ConnectedToggle(
+            listOf(tr("Around a screen", "Вокруг экрана"), tr("As an object", "Как объект")), if (mockAsObject) 1 else 0,
+            { mockAsObject = it == 1; Haptics.play(Haptic.TICK) }, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), height = 40.dp,
+        )
+        // The screen whose picture the object can carry: the picked one
+        val shown = state.selectedNodes.singleOrNull()?.takeIf { it.type == app.maket.model.NodeType.FRAME && it.parentId == null }
+        Text(
+            if (!mockAsObject) tr("The body goes around the picked screen, or comes with a new one.", "Корпус встанет вокруг выбранного экрана или появится вместе с новым.")
+            else if (shown != null) tr("An ordinary layer: move, size and turn it anywhere. Its screen will show “${shown.name}” live.", "Обычный слой: двигайте, растягивайте и вращайте где угодно. На экране будет «${shown.name}» вживую.")
+            else tr("An ordinary layer: move, size and turn it anywhere. Give its screen a picture, a colour or a live screen of the design.", "Обычный слой: двигайте, растягивайте и вращайте где угодно. Экрану можно дать картинку, цвет или живой экран из макета."),
+            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+        )
         FilterRow(DeviceKind.entries.map { it to it.title() }, kind) { kind = it }
         Devices.filter { it.kind == kind }.sortedByDescending { it === fits }.forEach { d ->
             androidx.compose.runtime.key(d.id) {
                 val name = FramePresets.firstOrNull { it.name == d.name }?.title() ?: d.name
-                DeviceRow(name, if (d === fits) tr("Fits the selected frame", "Подходит выбранному фрейму") else d.note(), busy = busy == d.id, enabled = busy == null, picture = { MockPicture(d, lastMockFinish) }) {
+                DeviceRow(name, if (d === fits && !mockAsObject) tr("Fits the selected frame", "Подходит выбранному фрейму") else d.note(), busy = busy == d.id, enabled = busy == null, picture = { MockPicture(d, lastMockFinish) }) {
                     busy = d.id
-                    scope.launch { state.addMockup(d, lastMockFinish); busy = null; onDone() }
+                    scope.launch { if (mockAsObject) state.addMockupObject(d, lastMockFinish, shown) else state.addMockup(d, lastMockFinish); busy = null; onDone() }
                 }
             }
         }

@@ -154,12 +154,14 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
 }
 
 
-actual fun fontFromBytes(key: String, bytes: ByteArray, weight: Int, italic: Boolean): androidx.compose.ui.text.font.Font? = runCatching {
-    androidx.compose.ui.text.platform.Font(
-        identity = key, data = bytes,
-        weight = androidx.compose.ui.text.font.FontWeight(weight.coerceIn(1, 1000)),
-        style = if (italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+actual fun fontFromBytes(key: String, bytes: ByteArray, weight: Int, italic: Boolean, variable: Boolean): androidx.compose.ui.text.font.Font? = runCatching {
+    val w = androidx.compose.ui.text.font.FontWeight(weight.coerceIn(1, 1000))
+    val style = if (italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal
+    if (variable) androidx.compose.ui.text.platform.Font(
+        identity = "$key-${w.weight}", data = bytes, weight = w, style = style,
+        variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w.weight)),
     )
+    else androidx.compose.ui.text.platform.Font(identity = key, data = bytes, weight = w, style = style)
 }.getOrNull()
 
 

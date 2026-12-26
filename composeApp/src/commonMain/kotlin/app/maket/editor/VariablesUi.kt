@@ -50,6 +50,7 @@ import app.maket.ui.Haptics
 import app.maket.ui.components.ColorSwatch
 import app.maket.ui.components.GroupLabel
 import app.maket.ui.components.TonalChip
+import app.maket.ui.components.takesFocus
 import app.maket.ui.tr
 
 /** Under a fill / stroke: the colour variable it uses (tap ✕ to detach), or the variables to pick, or make one. */
@@ -164,13 +165,19 @@ internal fun VariablesSheet(state: EditorState) {
     }
 }
 
-/** Replace icon: the icon libraries (Material / iOS) in a sheet, the picked one takes the layer's place, size and colour. */
+/**
+ * Replace icon: the icon libraries in a sheet — which pack, which style — and the picked one takes the layer's place, size and
+ * colour. On top, the same icon in its other styles.
+ */
 @Composable
 internal fun IconSwapSheet(state: EditorState) {
     val colors = MaterialTheme.colorScheme
     var query by remember { mutableStateOf("") }
     val close = { state.iconSheetFor = null; state.iconSwapTarget = null }
-    app.maket.ui.components.FloatingSheet(onDismissRequest = close, containerColor = colors.surfaceContainerLow) {
+    val name = state.iconSheetFor?.let { state.nodeMap[it]?.name }.orEmpty()
+    val from = remember(name) { if (name.isIconLayer()) iconPackOf(name, state.iconKit ?: state.libraryKit) else null }
+    var pack by remember { mutableStateOf(from ?: state.iconKit ?: state.libraryKit) }
+    app.maket.ui.components.FloatingSheet(onDismissRequest = close, containerColor = colors.surfaceContainerLow, halfFraction = 0.74f) {
         Text(tr("Replace icon", "Заменить иконку"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 12.dp))
         Row(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(colors.surfaceContainerHighest).padding(horizontal = 16.dp),
@@ -178,9 +185,14 @@ internal fun IconSwapSheet(state: EditorState) {
         ) {
             Box(Modifier.weight(1f)) {
                 if (query.isEmpty()) Text(tr("Search icons", "Поиск иконок"), color = colors.onSurfaceVariant)
-                BasicTextField(query, { query = it }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary), modifier = Modifier.fillMaxWidth())
+                BasicTextField(query, { query = it }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary), modifier = Modifier.fillMaxWidth().takesFocus(computerOnly = true))
             }
         }
-        Box(Modifier.weight(1f)) { IconsTab(state, query, compact = true, onClose = close) }
+        if (from != null && query.isEmpty()) SameIconRow(state, name, from)
+        app.maket.ui.components.ConnectedToggle(
+            listOf("Material", "iOS", tr("Basic", "Базовые")), pack, { pack = it; app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK) },
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), height = 40.dp,
+        )
+        Box(Modifier.weight(1f)) { IconsTab(state, query, compact = true, pack = pack, onClose = close) }
     }
 }

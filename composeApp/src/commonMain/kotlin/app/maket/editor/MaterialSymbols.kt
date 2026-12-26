@@ -98,7 +98,7 @@ object MaterialSymbols {
     }
 }
 
-private fun String.toSnake(): String = buildString {
+internal fun String.toSnake(): String = buildString {
     this@toSnake.forEachIndexed { i, c ->
         if (c.isUpperCase() && i > 0) append('_')
         append(c.lowercaseChar())

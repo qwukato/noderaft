@@ -721,6 +721,7 @@ private fun RoleValueDialog(state: EditorState, r: RoleDef, night: Boolean, onDi
     val parsed = hex.removePrefix("#").takeIf { it.length == 6 && it.all { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' } }?.toLong(16)?.let { it or 0xFF000000L }
     val base = if (night) DesignColors.darkRoles else DesignColors.roles
     fun roleColor(rd: RoleDef) = if (night) base[rd.base] ?: M3Dark[rd.base] ?: rd.base else base[rd.base] ?: rd.base
+    app.maket.ui.components.ModalMark(onDismiss)
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = {

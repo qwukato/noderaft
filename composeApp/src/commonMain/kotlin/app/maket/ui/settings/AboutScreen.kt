@@ -210,6 +210,10 @@ fun AboutScreen(onBack: () -> Unit) {
                 }
                 // A compact footer: name, version, what it is
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 40.dp)) {
+                    Text(
+                        tr("You have spent ${app.maket.data.TimeSpent.hours(app.maket.data.TimeSpent.total)} in ${AppInfo.NAME}", "Вы провели в ${AppInfo.NAME} ${app.maket.data.TimeSpent.hours(app.maket.data.TimeSpent.total)}"),
+                        style = MaterialTheme.typography.titleSmall, color = colors.primary, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 12.dp),
+                    )
                     Text("${AppInfo.NAME} ${AppInfo.VERSION}", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                     // (what draws the window: the first thing to know when it is slow)
                     if (app.maket.platform.graphicsUsed.isNotEmpty()) Text(tr("Graphics: ", "Графика: ") + app.maket.platform.graphicsUsed, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)

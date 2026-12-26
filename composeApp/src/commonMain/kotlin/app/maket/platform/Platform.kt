@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.platform
 
+import androidx.compose.ui.input.key.type
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
@@ -158,7 +159,8 @@ expect fun readBinaryFile(path: String): ByteArray?
 expect fun writeBinaryFile(path: String, bytes: ByteArray)
 
 /** Builds a font from file bytes; [key] must be unique per file. */
-expect fun fontFromBytes(key: String, bytes: ByteArray, weight: Int, italic: Boolean): androidx.compose.ui.text.font.Font?
+/** [variable]: a font with a weight axis, set to [weight]. */
+expect fun fontFromBytes(key: String, bytes: ByteArray, weight: Int, italic: Boolean, variable: Boolean = false): androidx.compose.ui.text.font.Font?
 
 /** Inside a Dialog: turns off the platform's own dim, the sheet draws its own scrim. */
 @androidx.compose.runtime.Composable
@@ -231,6 +233,12 @@ expect fun wifiLink(on: Boolean)
 /** Shortcuts for key presses that reach the desktop window itself (nothing inside had focus). */
 object WindowKeys {
     var handler: ((androidx.compose.ui.input.key.KeyEvent) -> Boolean)? = null
+
+    /** A key nobody inside took: Esc closes the window on top (a sheet, a dialog), everything else is the screen's. */
+    fun press(e: androidx.compose.ui.input.key.KeyEvent): Boolean {
+        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && latinKey(e) == androidx.compose.ui.input.key.Key.Escape && app.maket.ui.components.Modals.closeTop()) return true
+        return handler?.invoke(e) ?: false
+    }
 }
 
 /** The ↔ cursor for dragging panel edges (desktop). */
@@ -274,3 +282,12 @@ expect fun drawMesh(canvas: androidx.compose.ui.graphics.Canvas, pos: FloatArray
 expect class MeshPicture(bitmap: ImageBitmap) {
     fun close()
 }
+
+/** Asks [url] with [headers] of ours: the answer's code and what came with it. Null when nobody answers. */
+expect suspend fun httpAsk(url: String, headers: Map<String, String>): Pair<Int, ByteArray>?
+
+/** The page (HTML) waiting in the system clipboard, if there is one: Figma keeps what was copied in it that way. */
+expect fun clipboardHtml(): String?
+
+/** Puts a page and, for programs that don't take one, a plain text into the system clipboard. False when it doesn't take them. */
+expect fun putClipboard(html: String, text: String): Boolean

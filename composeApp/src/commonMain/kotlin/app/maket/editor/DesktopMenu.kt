@@ -202,6 +202,10 @@ private fun LayerMenu(state: EditorState, sel: List<Node>, at: Offset?, act: (()
         if (sel.all { it.layout != null }) Item(tr("Remove auto layout", "Убрать автолэйаут"), onClick = act { state.setAutoLayout(false) })
         else Item(tr("Auto layout", "Автолэйаут"), "Shift+A", onClick = act { state.addAutoLayout() })
         Item(tr("Create component", "Создать компонент"), "Ctrl+Alt+K", onClick = act { state.createComponent() })
+        if (single != null) {
+            if (single.liveOf.isNullOrEmpty()) Item(tr("Live copy", "Живая копия"), onClick = act { state.addLiveCopy() })
+            else Item(tr("Go to the original", "Перейти к оригиналу"), onClick = act { state.showLiveSource(single) })
+        }
         if (remember { state.canRepeat() }) Item(tr("Repeat last action", "Повторить действие"), "F4", onClick = act { state.repeatLast() })
         Side(tr("Combine", "Объединить"), "join") {
             Item(tr("Group", "Сгруппировать"), "Ctrl+G", onClick = act { state.group() })

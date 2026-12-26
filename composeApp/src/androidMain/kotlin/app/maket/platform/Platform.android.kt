@@ -506,7 +506,7 @@ actual suspend fun pickAnyFile(mimeTypes: List<String>): Pair<String, ByteArray>
 
 actual suspend fun pickAnyFiles(mimeTypes: List<String>): List<Pair<String, ByteArray>> = AndroidBridge.pickDocuments(mimeTypes)
 
-actual fun fontFromBytes(key: String, bytes: ByteArray, weight: Int, italic: Boolean): androidx.compose.ui.text.font.Font? = runCatching {
+actual fun fontFromBytes(key: String, bytes: ByteArray, weight: Int, italic: Boolean, variable: Boolean): androidx.compose.ui.text.font.Font? = runCatching {
     val ctx = AndroidBridge.appContext
     val safe = key.replace(Regex("[^A-Za-z0-9._-]"), "_")
     val f = java.io.File(ctx.cacheDir, "fonts/$safe.ttf")
@@ -514,10 +514,11 @@ actual fun fontFromBytes(key: String, bytes: ByteArray, weight: Int, italic: Boo
         f.parentFile?.mkdirs()
         f.writeBytes(bytes)
     }
-    androidx.compose.ui.text.font.Font(
-        f, androidx.compose.ui.text.font.FontWeight(weight.coerceIn(1, 1000)),
-        if (italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
-    )
+    val w = androidx.compose.ui.text.font.FontWeight(weight.coerceIn(1, 1000))
+    val style = if (italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal
+    @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+    if (variable) androidx.compose.ui.text.font.Font(f, w, style, androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w.weight)))
+    else androidx.compose.ui.text.font.Font(f, w, style)
 }.getOrNull()
 
 @androidx.compose.runtime.Composable
@@ -922,3 +923,34 @@ actual class MeshPicture actual constructor(bitmap: ImageBitmap) {
     internal val shader = android.graphics.BitmapShader(bitmap.asAndroidBitmap(), android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
     actual fun close() {}
 }
+
+actual suspend fun httpAsk(url: String, headers: Map<String, String>): Pair<Int, ByteArray>? = kotlinx.coroutines.withContext(ioDispatcher) {
+    runCatching {
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 15000
+        // (a big design is put together there for a minute or more)
+        c.readTimeout = 180000
+        headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+        try {
+            val code = c.responseCode
+            code to ((if (code in 200..299) c.inputStream else c.errorStream)?.use { it.readBytes() } ?: ByteArray(0))
+        } finally { c.disconnect() }
+    }.getOrNull()
+}
+
+private fun clipboard() = AndroidBridge.appContext.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+
+actual fun clipboardHtml(): String? = runCatching {
+    val c = clipboard().primaryClip ?: return null
+    (0 until c.itemCount).firstNotNullOfOrNull { i ->
+        val item = c.getItemAt(i)
+        item.htmlText ?: item.uri?.takeIf { c.description.hasMimeType("text/html") }?.let { u -> AndroidBridge.appContext.contentResolver.openInputStream(u)?.use { it.readBytes().decodeToString() } }
+    }
+}.getOrNull()
+
+actual fun putClipboard(html: String, text: String): Boolean = runCatching {
+    // (the system carries about a megabyte between programs, two bytes a letter: more than that would crash it)
+    if (html.length + text.length > 380_000) return false
+    clipboard().setPrimaryClip(android.content.ClipData.newHtmlText("Noderaft", text, html))
+    true
+}.getOrDefault(false)

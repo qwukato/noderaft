@@ -114,7 +114,7 @@ fun PresentScreen(state: EditorState, onClose: () -> Unit) {
                     val s = min((size.width - pad * 2) / f.w, (size.height - pad * 2) / f.h)
                     val ox = (size.width - f.w * s) / 2f
                     val oy = (size.height - f.h * s) / 2f
-                    val env = RenderEnv(measurer, state.document.images, state.imageCache, pixelScale = s)
+                    val env = RenderEnv(measurer, state.document.images, state.imageCache, pixelScale = s, pages = state.document.pages)
                     withTransform({
                         translate(ox, oy)
                         scale(s, s, Offset.Zero)

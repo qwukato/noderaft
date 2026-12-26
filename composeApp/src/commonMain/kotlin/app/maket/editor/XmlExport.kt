@@ -16,9 +16,11 @@ import app.maket.model.TextAlignment
  * those are listed as comments so nothing is silently lost.
  */
 fun EditorState.xmlLayoutFor(rootId: String): String {
-    val map = nodeMap
+    // (code has no word for a live copy: what it shows is written out)
+    val nodes = this.nodes.withLiveUnrolled(document.pages)
+    val map = if (nodes === this.nodes) nodeMap else nodes.associateBy { it.id }
     val root = map[rootId] ?: return ""
-    val kids = tree
+    val kids = if (nodes === this.nodes) tree else buildTree(nodes)
     val sb = StringBuilder()
     sb.appendLine("""<?xml version="1.0" encoding="utf-8"?>""")
     sb.appendLine("<!-- Made in Noderaft — ${root.name.replace("--", "—")} -->")
@@ -103,8 +105,8 @@ fun EditorState.xmlLayoutFor(rootId: String): String {
                     val vertical = lay.direction == LayoutDirection.VERTICAL
                     attrs += "android:orientation=\"${if (vertical) "vertical" else "horizontal"}\""
                     attrs += "android:gravity=\"${gravity(lay.align, vertical, lay.justify)}\""
-                    if (lay.paddingH > 0f) { attrs += "android:paddingStart=\"${dp(lay.paddingH)}\""; attrs += "android:paddingEnd=\"${dp(lay.paddingH)}\"" }
-                    if (lay.paddingV > 0f) { attrs += "android:paddingTop=\"${dp(lay.paddingV)}\""; attrs += "android:paddingBottom=\"${dp(lay.paddingV)}\"" }
+                    if (lay.padX > 0f) { attrs += "android:paddingStart=\"${dp(lay.paddingH)}\""; attrs += "android:paddingEnd=\"${dp(lay.padX - lay.paddingH)}\"" }
+                    if (lay.padY > 0f) { attrs += "android:paddingTop=\"${dp(lay.paddingV)}\""; attrs += "android:paddingBottom=\"${dp(lay.padY - lay.paddingV)}\"" }
                 }
                 if (n.clip) attrs += "android:clipChildren=\"true\""
                 sb.appendLine("$ind<$tag")

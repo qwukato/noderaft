@@ -199,3 +199,33 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 The artwork in `composeApp/src/commonMain/kotlin/app/maket/editor/OneIconData.kt` shows the coloured icons of the Settings
 app of Samsung's One UI. The drawings belong to Samsung Electronics; they are here for mock-ups of One UI screens and are
 **not** covered by Noderaft's GPL licence. Noderaft is not made or endorsed by Samsung.
+
+## OpenPencil (schema of Figma's files)
+
+`composeApp/src/commonMain/kotlin/app/maket/figma/FigmaSchema.kt` holds the list of record kinds of the `.fig` format, compiled from
+`fig.kiwi` of [OpenPencil](https://github.com/open-pencil/open-pencil) 0.19.0 (`@open-pencil/kiwi`). Its code was also a reference for
+how that format works. Noderaft is not made or endorsed by Figma.
+
+```
+MIT License
+
+Copyright (c) 2026 Danila Poyarkov and OpenPencil contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

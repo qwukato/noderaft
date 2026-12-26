@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
+import app.maket.ui.components.followHand
 import app.maket.ui.components.onRightClick
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -582,11 +583,12 @@ fun ColorPickerHost(
             ColorPickerContent(initial, onChange, documentColors, Modifier.androidx_verticalScroll(), state, onVariable, eyedropper)
         }
     } else {
+        app.maket.ui.components.ModalMark(onDismiss)
         Dialog(onDismissRequest = onDismiss) {
             Surface(
                 shape = MaterialTheme.shapes.extraLarge,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.widthIn(max = 380.dp),
+                modifier = Modifier.widthIn(max = 380.dp).followHand(),
             ) {
                 Column {
                     Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp))

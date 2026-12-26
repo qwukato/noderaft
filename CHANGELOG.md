@@ -2,6 +2,19 @@
 
 A short list of what changed in each version. The newest version is at the top.
 
+## 1.15.0
+
+- **Figma, both ways:** open `.fig` files and links with pages, auto layout, components, colour modes, styles and prototypes; paste layers copied in Figma and copy layers from here into it; save any design as a `.fig` file
+- **Text in several styles** in one layer, space between paragraphs, "…" after a number of lines
+- **Auto layout:** wrapping rows, padding for each side, the least and the most width and height
+- **Live copies:** a layer that shows another one as it changes
+- **Devices as layers:** a phone body with any screen in it, moved and copied like everything else
+- **Fonts:** files you add stand on their own in the list and no longer take the place of another font or of the iOS one; variable fonts
+- **Time spent** on each design (⋮ on its card) and in the app (About)
+- **Icons:** choose the style when you change an icon
+- **Computer:** drag a screen by its name at once, Alt + Shift combinations like in Figma, the keyboard language stays when you use them, typing in a window no longer moves layers
+- One undo step for one pull of a slider, tight line heights stand where they should, fixes
+
 ## 1.14.6
 
 - **Now on Linux and iPhone**

@@ -29,9 +29,11 @@ private object MaketIcon : Painter() {
     }
 }
 
-/** A design file passed on the command line (double click on a .noderaft file). */
+/** A design file on the command line (double click on a .noderaft file, "Open with" on a .fig one). */
+private fun designArg(args: Array<String>): String? = args.firstOrNull { it.endsWith(".noderaft", ignoreCase = true) || it.endsWith(".fig", ignoreCase = true) }
+
 private fun readDesignArg(args: Array<String>): ByteArray? =
-    args.firstOrNull { it.endsWith(".noderaft", ignoreCase = true) }?.let { runCatching { java.io.File(it).readBytes() }.getOrNull() }
+    designArg(args)?.let { runCatching { java.io.File(it).readBytes() }.getOrNull() }
 
 /**
  * One Noderaft at a time: a second launch (say, opening another file) hands its file to the running app
@@ -43,7 +45,7 @@ private object SingleInstance {
         java.net.Socket().use { s ->
             s.connect(java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), PORT), 400)
             java.io.DataOutputStream(s.getOutputStream()).use { out ->
-                val f = args.firstOrNull { it.endsWith(".noderaft", ignoreCase = true) }.orEmpty()
+                val f = designArg(args).orEmpty()
                 out.writeUTF("NODERAFT-OPEN"); out.writeUTF(java.io.File(f).absolutePath.takeIf { f.isNotEmpty() }.orEmpty())
             }
         }
@@ -83,6 +85,7 @@ fun main(args: Array<String>) {
         }
     }
     app.maket.platform.Warmup.start()
+    app.maket.platform.LayoutGuard.install()
     if (app.maket.platform.LinuxScreen.wayland) runWayland() else runApp()
 }
 
@@ -108,7 +111,7 @@ private fun runWayland() = java.awt.EventQueue.invokeLater {
     val panel = androidx.compose.ui.awt.ComposePanel()
     panel.setContent {
         // (keys nobody in the window took)
-        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().onKeyEvent { app.maket.platform.WindowKeys.handler?.invoke(it) ?: false }) { WithLinks { Measured { App() } } }
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().onKeyEvent { app.maket.platform.WindowKeys.press(it) }) { WithLinks { Measured { App() } } }
         androidx.compose.runtime.LaunchedEffect(Unit) {
             repeat(5) { androidx.compose.runtime.withFrameNanos { } }
             app.maket.platform.LinuxScreen.shown()
@@ -173,7 +176,7 @@ private fun runApp() = application {
         title = "Noderaft",
         icon = MaketIcon,
         state = windowState,
-        onKeyEvent = { app.maket.platform.WindowKeys.handler?.invoke(it) ?: false },
+        onKeyEvent = { app.maket.platform.WindowKeys.press(it) },
     ) {
         window.minimumSize = Dimension((480 * grow).toInt().coerceAtMost(screen.width), (560 * grow).toInt().coerceAtMost(screen.height))
         androidx.compose.runtime.DisposableEffect(window) {

@@ -18,8 +18,14 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.TouchApp
 import app.maket.model.TextAlignment
 import androidx.compose.runtime.SideEffect
+import app.maket.ui.components.EditorUndo
+import app.maket.ui.components.ModalMark
+import app.maket.ui.components.Modals
+import app.maket.ui.components.Typing
+import app.maket.ui.components.altHeld
 import app.maket.ui.components.holdClickable
 import app.maket.ui.components.onRightClick
+import app.maket.ui.components.shiftHeld
 import app.maket.ui.components.slideTarget
 import app.maket.ui.components.slideToMenu
 import androidx.compose.material.icons.outlined.CallSplit
@@ -325,6 +331,7 @@ fun EditorScreen(
         state.systemClipText = { systemClipboard.getText()?.text }
         if (isDesktopPlatform) state.systemClipTake = { systemClipboard.setText(androidx.compose.ui.text.AnnotatedString(it)) }
     }
+    SideEffect { state.work = { scope.launch(block = it) } }
     // Files dragged onto the canvas: pictures, videos, SVG; a Noderaft file opens
     SideEffect {
         state.dropFiles = { files, at ->
@@ -333,7 +340,7 @@ fun EditorScreen(
             val pics = files.filter { ext(it) in setOf("png", "jpg", "jpeg", "webp", "gif", "bmp") }
             val films = files.filter { ext(it) in setOf("mp4", "mov", "m4v", "webm", "mkv", "avi") }
             val svgs = files.filter { ext(it) == "svg" }
-            val ours = files.filter { ext(it) == "noderaft" }
+            val ours = files.filter { ext(it) == "noderaft" || ext(it) == "fig" }
             scope.launch {
                 state.selection = emptySet()
                 if (pics.isNotEmpty()) {
@@ -410,6 +417,11 @@ fun EditorScreen(
             Unit
         }
         SideEffect { state.focusEditor = onCanvasFocus }
+        androidx.compose.runtime.DisposableEffect(state) {
+            val back = { state.undo() }; val forth = { state.redo() }
+            EditorUndo.undo = back; EditorUndo.redo = forth
+            onDispose { if (EditorUndo.undo === back) { EditorUndo.undo = null; EditorUndo.redo = null } }
+        }
         // Keys that reach the window with nothing focused (say, right after a dialog closed) still work
         androidx.compose.runtime.DisposableEffect(state) {
             app.maket.platform.WindowKeys.handler = { e -> handleShortcut(state, e, ::insertImage) }
@@ -1265,6 +1277,10 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
             if (single != null) MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { state.renamingId = single.id })
             else MenuRow(Icons.Outlined.Edit, tr("Rename all…", "Переименовать все…"), onClick = act { state.renamingMany = true })
             MenuRow(MaketIcons.Components, tr("Create component", "Создать компонент"), onClick = act { state.createComponent() })
+            if (single != null) {
+                if (single.liveOf.isNullOrEmpty()) MenuRow(MaketIcons.Frame, tr("Live copy", "Живая копия"), onClick = act { state.addLiveCopy() })
+                else MenuRow(MaketIcons.Frame, tr("Go to the original", "Перейти к оригиналу"), onClick = act { state.showLiveSource(single) })
+            }
             MenuRow(Icons.Outlined.CropFree, tr("Wrap in frame", "Обернуть во фрейм"), onClick = act { state.wrapInFrame() }) { Shortcut("Ctrl+Alt+G") }
             MenuRow(Icons.Outlined.SwapVert, tr("Make scrollable", "Сделать прокручиваемым"), onClick = act { state.makeScrollable() })
             if (sel.any { it.parentId != null }) MenuRow(Icons.Outlined.Logout, tr("Move out of frame", "Вынести из фрейма"), onClick = act { state.moveOutOfParent() })
@@ -1534,6 +1550,7 @@ internal fun ZoomChip(state: EditorState, modifier: Modifier) {
 
 @Composable
 private fun ShortcutsDialog(onDismiss: () -> Unit) {
+    ModalMark(onDismiss)
     val rows = listOf(
         "V" to tr("Move", "Выделение"), "H" to tr("Hand", "Рука"), "F / A" to tr("Frame", "Фрейм"),
         "Ctrl+Y / F4" to tr("Repeat the last action on another layer", "Повторить действие на другом слое"),
@@ -1561,6 +1578,10 @@ private fun ShortcutsDialog(onDismiss: () -> Unit) {
         tr("Ctrl+arrows (+Shift)", "Ctrl+стрелки (+Shift)") to tr("Resize by 1 (10) px", "Размер на 1 (10) px"),
         "Ctrl+Shift+X" to tr("Strikethrough", "Зачёркнутый"),
         "Alt+, / ." to tr("Letter spacing", "Межбуквенный интервал"),
+        "Alt+Shift+, / ." to tr("Line height", "Высота строки"),
+        "Alt+Shift+H / V" to tr("Even gaps across / down", "Равные отступы по горизонтали / вертикали"),
+        tr("Alt+Shift+drag", "Alt+Shift+перетащить") to tr("Drag out a copy along one axis", "Вытащить копию строго по оси"),
+        tr("Alt+Shift while resizing", "Alt+Shift при изменении") to tr("From the centre, keeping the ratio", "От центра, сохраняя пропорции"),
         "Ctrl+/" to tr("Quick actions: find any command", "Быстрые действия: найти любую команду"),
         "Ctrl+Shift+V" to tr("Paste in place", "Вставить на то же место"),
         "Ctrl+Shift+K" to tr("Place image", "Вставить картинку"),
@@ -1618,10 +1639,22 @@ private fun setTextAlign(state: EditorState, a: TextAlignment) =
     state.updateSelected("textAlign") { n -> if (n.type == NodeType.TEXT) n.copy(textAlign = a) else n }
 
 private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> Unit): Boolean {
-    if (state.editingTextId != null) return false
+    val key = app.maket.platform.latinKey(e)
+    // A key let go is let go, wherever its press went
+    if (e.type != KeyEventType.KeyDown) when (key) {
+        Key.Spacebar -> state.spaceDown = false
+        Key.AltLeft, Key.AltRight -> state.altDown = false
+        Key.Z -> state.zoomKeyDown = false
+    }
+    // Typing — on the canvas, in a dialog, in a panel: letters are only letters
+    if (state.editingTextId != null || Typing.on) return false
     // Play mode has its own keys
     if (state.presenting) return false
-    val key = app.maket.platform.latinKey(e)
+    // A sheet or a dialog is over the canvas: the design waits behind it (Esc closes it, Ctrl+Z still takes back a change made there)
+    if (Modals.open) {
+        if (e.type == KeyEventType.KeyDown && key == Key.Escape) return Modals.closeTop()
+        return EditorUndo.take(e)
+    }
     if (key == Key.Spacebar) {
         state.spaceDown = e.type == KeyEventType.KeyDown
         return true
@@ -1643,8 +1676,8 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
         return true
     }
     val ctrl = e.isCtrlPressed || e.isMetaPressed
-    val shift = e.isShiftPressed
-    val alt = e.isAltPressed
+    val shift = e.shiftHeld
+    val alt = e.altHeld
     val step = if (shift) 10f else 1f
     if (key == Key.F1) { state.shortcutsOpen = true; return true }
     if (key == Key.F4 && !alt) { state.repeatLast(); return true }
@@ -1668,6 +1701,19 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
     // Figma's Alt+8 / Alt+9: the Design and Prototype tabs
     if (alt && !ctrl && (key == Key.Eight || key == Key.NumPad8)) { state.setPrototypeMode(false); return true }
     if (alt && !ctrl && (key == Key.Nine || key == Key.NumPad9)) { state.setPrototypeMode(true); return true }
+    // Figma's Alt+Shift: even gaps across and down (H / V), the lines of a text closer or wider (< / >)
+    if (alt && shift && !ctrl) {
+        val texts = state.selectedNodes.any { it.type == NodeType.TEXT }
+        when (key) {
+            Key.H -> { state.distribute(true); return true }
+            Key.V -> { state.distribute(false); return true }
+            Key.Comma, Key.Period -> if (texts) { state.lineHeightBy(if (key == Key.Period) 1f else -1f); return true }
+        }
+    }
+    if (alt && !shift && !ctrl && (key == Key.Comma || key == Key.Period) && state.selectedNodes.any { it.type == NodeType.TEXT }) {
+        state.letterSpacingBy(if (key == Key.Period) 0.5f else -0.5f)
+        return true
+    }
     // Figma's Alt + A/D/H/W/S/V alignment
     if (alt && !ctrl) {
         val op = when (key) {
@@ -1689,7 +1735,7 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
             Key.U -> if (state.selectedNodes.any { it.type == NodeType.TEXT }) state.updateSelected("underline") { n -> if (n.type == NodeType.TEXT) n.copy(textDecoration = n.textDecoration xor 1) else n } else return false
             Key.Period, Key.Comma -> if (shift && state.selectedNodes.any { it.type == NodeType.TEXT }) {
                 val dv = if (key == Key.Period) 1f else -1f
-                state.updateSelected("fontSize") { n -> if (n.type == NodeType.TEXT) n.copy(fontSize = (n.fontSize + dv * if (alt) 10f else 1f).coerceIn(1f, 999f)) else n }
+                state.updateSelected("fontSize") { n -> if (n.type == NodeType.TEXT) n.sized((n.fontSize + dv * if (alt) 10f else 1f).coerceIn(1f, 999f)) else n }
                 state.refitTexts()
             } else return false
             Key.K -> if (alt) state.createComponent() else if (shift) insertImage() else return false
@@ -1698,13 +1744,12 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
             Key.DirectionRight -> state.resizeBy(step, 0f)
             Key.DirectionUp -> state.resizeBy(0f, -step)
             Key.DirectionDown -> state.resizeBy(0f, step)
-            Key.Z -> if (shift) state.redo() else state.undo()
+            Key.Z -> if (alt) return false else if (shift) state.redo() else state.undo()
             // Redo, and when there is nothing to redo — the last action once more
             Key.Y -> if (state.canRedo) state.redo() else state.repeatLast()
             Key.F -> state.findOpen = true
             Key.Delete, Key.Backspace -> if (state.selection.isNotEmpty()) state.deleteSelection() else return false
         Key.Backslash -> state.selectParent()
-        Key.Comma, Key.Period -> if (alt && state.selectedNodes.any { it.type == NodeType.TEXT }) state.letterSpacingBy(if (key == Key.Period) 0.5f else -0.5f) else return false
             Key.C -> if (alt) state.copyStyle() else state.copy()
             Key.X -> if (shift && state.selectedNodes.any { it.type == NodeType.TEXT }) state.toggleStrike() else state.cut()
             Key.V -> if (alt) state.pasteStyle() else if (shift) state.pasteInPlace() else state.paste()

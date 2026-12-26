@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,15 +78,23 @@ private suspend fun designOut(doc: Document): String = app.maket.data.DesignFile
 /** Devices connected by address stay known until the app closes. */
 private var rememberedPeers: List<LanPeer> = emptyList()
 
-/** .noderaft files opened from outside the app (double click on a computer, "Open with" on a phone). */
+/** .noderaft and .fig files opened from outside the app (double click on a computer, "Open with" on a phone), and designs coming from Figma by link. */
 object IncomingFiles {
     val queue = androidx.compose.runtime.mutableStateListOf<ByteArray>()
+    /** Designs still to be fetched: each says how it goes. */
+    val figma = androidx.compose.runtime.mutableStateListOf<suspend ((String) -> Unit) -> app.maket.figma.FigmaFile>()
+    /** What is being done with the one coming in, when it takes long. */
+    var saying by mutableStateOf<String?>(null)
+    /** Gives up on it. */
+    var stop: (() -> Unit)? = null
+    /** It is open, but there is something to say about it. */
+    var note by mutableStateOf<String?>(null)
     /** A file is being fetched or read just now. */
     var busy by mutableStateOf(false)
     /** The last one couldn't be opened: why, for the person. */
     var failed by mutableStateOf<String?>(null)
     fun offer(bytes: ByteArray) { queue += bytes }
-    fun notOurs() { failed = tr("This isn’t a Noderaft file, or it was damaged on the way. Ask for it once more.", "Это не файл Noderaft, или он повредился по пути. Попросите прислать его ещё раз.") }
+    fun notOurs() { failed = tr("This isn’t a Noderaft or Figma file, or it was damaged on the way. Ask for it once more.", "Это не файл Noderaft и не .fig, или он повредился по пути. Попросите прислать его ещё раз.") }
 }
 
 /** Over any screen while a file from outside is opening, and when it couldn't be opened. */
@@ -105,9 +114,22 @@ internal fun IncomingNotes() {
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 app.maket.ui.components.Busy(size = 44.dp)
-                Text(tr("Opening the design…", "Открываем дизайн…"), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                Text(
+                    IncomingFiles.saying ?: tr("Opening the design…", "Открываем дизайн…"), style = MaterialTheme.typography.titleMedium, color = colors.onSurface,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(min = 200.dp, max = 320.dp),
+                )
+                if (IncomingFiles.saying != null) androidx.compose.material3.TextButton(onClick = { IncomingFiles.stop?.invoke() }) { Text(tr("Cancel", "Отмена")) }
             }
         }
+    }
+    IncomingFiles.note?.let { what ->
+        app.maket.ui.components.ModalMark { IncomingFiles.note = null }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { IncomingFiles.note = null },
+            title = { Text(tr("Opened from Figma", "Открыто из Figma")) },
+            text = { Text(what) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { IncomingFiles.note = null }) { Text(tr("Got it", "Понятно")) } },
+        )
     }
     IncomingFiles.failed?.let { why ->
         androidx.compose.material3.AlertDialog(
@@ -339,6 +361,7 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
                 Modifier.fillMaxWidth().clip(app.maket.ui.theme.rounded(20.dp)).background(colors.surfaceBright).clickable {
                     picker.launch {
                         val f = app.maket.platform.pickAnyFile(listOf("application/octet-stream", "application/json", "*/*")) ?: return@launch
+                        if (app.maket.figma.FigmaFile.isIt(f.second)) { IncomingFiles.offer(f.second); onDismiss(); return@launch }
                         val doc = app.maket.data.DesignFiles.read(f.second)
                         if (doc == null) { message = tr("This isn’t a Noderaft file", "Это не файл Noderaft"); return@launch }
                         val name = acceptIncoming(doc, tr("file", "файл"))

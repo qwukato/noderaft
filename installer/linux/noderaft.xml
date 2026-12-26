@@ -7,4 +7,9 @@
     <icon name="noderaft"/>
     <glob pattern="*.noderaft" weight="80"/>
   </mime-type>
+  <mime-type type="application/x-figma">
+    <comment>Figma design</comment>
+    <comment xml:lang="ru">Дизайн Figma</comment>
+    <glob pattern="*.fig" weight="60"/>
+  </mime-type>
 </mime-info>

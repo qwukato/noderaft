@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Search
@@ -51,6 +52,7 @@ import app.maket.platform.pickAnyFile
 import app.maket.ui.Haptic
 import app.maket.ui.Haptics
 import app.maket.ui.components.ConnectedToggle
+import app.maket.ui.components.takesFocus
 import app.maket.ui.tr
 import kotlinx.coroutines.launch
 
@@ -81,7 +83,14 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
     val italic = if (n?.italic == true) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal
     var query by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf<String?>(null) }
+    var removing by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { FontRegistry.ensure() }
+    removing?.let { name ->
+        app.maket.ui.components.ConfirmDialog(
+            tr("Remove “$name”?", "Убрать «$name»?"), tr("Texts set in it will be shown in the built-in font until you add it again.", "Тексты с этим шрифтом будут показаны встроенным, пока вы не добавите его снова."),
+            tr("Remove", "Убрать"), onConfirm = { FontRegistry.remove(name); state.refitTexts() }, onDismiss = { removing = null },
+        )
+    }
     fun applyKind(k: FontKind) {
         Haptics.play(Haptic.TICK)
         state.updateSelected { it.copy(font = k, fontFamily = null).let { n -> n.copy(fontWeight = n.availableWeights().nearest(n.fontWeight)) } }
@@ -107,7 +116,7 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
                 Spacer(Modifier.width(12.dp))
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) Text(if (tab == 2) tr("Any Google Fonts family", "Любое семейство Google Fonts") else tr("Search fonts", "Поиск шрифтов"), color = colors.onSurfaceVariant)
-                    BasicTextField(query, { query = it }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary), modifier = Modifier.fillMaxWidth())
+                    BasicTextField(query, { query = it }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary), modifier = Modifier.fillMaxWidth().takesFocus(computerOnly = true))
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -115,11 +124,7 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
             LaunchedEffect(Unit) {
                 if (n == null) return@LaunchedEffect
                 val index = when (tab) {
-                    0 -> {
-                        val custom = FontRegistry.names
-                        val i = if (n.fontFamily != null) custom.indexOf(n.fontFamily) else custom.size + FontKind.entries.indexOf(n.font)
-                        if (i >= 0) i + 1 else -1
-                    }
+                    0 -> onDevice("").indexOfFirst { it.shows(n.fontFamily, n.font) }.let { if (it >= 0) it + 1 else -1 }
                     1 -> IosFonts.faces.indexOfFirst { it.name == n.fontFamily }.let { if (it >= 0) it + 1 else -1 }
                     else -> -1
                 }
@@ -138,6 +143,8 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
                                     else {
                                         state.toast(tr("Added: ${added.joinToString()}", "Добавлено: ${added.joinToString()}"))
                                         if (n != null) applyFamily(added.first())
+                                        query = ""
+                                        listState.animateScrollToItem(0)
                                     }
                                 }
                             },
@@ -148,14 +155,33 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
                             Text(tr("Add .ttf, .otf or .zip", "Добавить .ttf, .otf или .zip"))
                         }
                     }
-                    val custom = FontRegistry.names.filter { q.isEmpty() || q in it.lowercase() }
-                    val kinds = FontKind.entries.filter { q.isEmpty() || q in it.title().lowercase() }
-                    val all = custom.map { it to null as FontKind? } + kinds.map { it.title() to it }
-                    items(all.size) { i ->
-                        val (name, kind) = all[i]
+                    val all = onDevice(q)
+                    items(all.size, key = { all[it].key }) { i ->
+                        val r = all[i]
+                        if (r.header != null) {
+                            Text(r.header, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = if (i == 0) 4.dp else 16.dp, bottom = 6.dp))
+                            return@items
+                        }
+                        val kind = r.kind
+                        val name = r.name
                         val fam: FontFamily = kind?.family() ?: FontRegistry.family(name) ?: FontFamily.Default
-                        val selected = if (kind != null) n?.fontFamily == null && n?.font == kind else n?.fontFamily == name
-                        FontRow(name, fam, selected, i == 0, i == all.lastIndex, subtitle = if (kind == null) tr("Added by you", "Добавлен вами") else tr("Built in", "Встроенный")) {
+                        val own = kind == null && FontRegistry.source(name) == FontSource.FILE
+                        val selected = r.shows(n?.fontFamily, n?.font)
+                        FontRow(
+                            name, fam, selected, all.getOrNull(i - 1)?.header != null, all.getOrNull(i + 1).let { it == null || it.header != null },
+                            subtitle = if (kind != null) tr("Built in", "Встроенный") else {
+                                val w = FontRegistry.weights(name).orEmpty()
+                                (if (own) tr("Your file", "Ваш файл") else "Google Fonts") + " · " + if (w.size <= 1) tr("one style", "одно начертание") else tr("${w.size} weights", "толщин: ${w.size}")
+                            },
+                            trailing = if (!own) null else ({
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (selected) Icon(Icons.Outlined.Check, null, tint = colors.onSecondaryContainer)
+                                    app.maket.ui.components.Tip(tr("Remove from the app", "Убрать из приложения")) {
+                                        androidx.compose.material3.IconButton(onClick = { Haptics.play(Haptic.CLICK); removing = name }) { Icon(Icons.Outlined.Delete, tr("Remove", "Убрать"), tint = colors.onSurfaceVariant) }
+                                    }
+                                }
+                            }),
+                        ) {
                             if (kind != null) applyKind(kind) else applyFamily(name)
                         }
                     }
@@ -165,14 +191,14 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
                     items(faces.size, key = { faces[it].name }) { i ->
                         val f = faces[i]
                         @Suppress("UNUSED_VARIABLE") val v = FontRegistry.version.value
-                        val apple = IosFonts.hasApple(f)
-                        val standIn = FontRegistry.has(f.standIn)
+                        val apple = IosFonts.usesOwn(f)
+                        val standIn = IosFonts.hasStandIn(f)
                         FontRow(
                             f.name, FontRegistry.family(f.name) ?: FontFamily.Default, n?.fontFamily == f.name, i == 0, i == faces.lastIndex,
                             subtitle = when {
                                 busy == f.name -> tr("Downloading ${f.standIn}…", "Загрузка ${f.standIn}…")
-                                apple -> f.about() + " · " + tr("Apple's font", "шрифт Apple")
-                                standIn -> f.about() + " · " + tr("shown with ${f.standIn} until you add it", "пока показан ${f.standIn}")
+                                apple -> f.about() + " · " + tr("drawn with your files", "показан вашими файлами")
+                                standIn -> f.about() + " · " + tr("drawn with ${f.standIn}", "показан шрифтом ${f.standIn}")
                                 else -> f.about()
                             },
                             loading = busy == f.name,
@@ -241,6 +267,21 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
         }
         }
     }
+}
+
+/** A row of the "On device" tab: a heading, an added family or a built-in font. */
+private class DeviceFont(val header: String?, val name: String, val kind: FontKind?) {
+    val key: String get() = (if (header != null) "h-" else if (kind != null) "k-" else "f-") + (header ?: name)
+    fun shows(family: String?, font: FontKind?): Boolean = header == null && if (kind != null) family == null && font == kind else name == family
+}
+
+/** What the "On device" tab lists: the user's own files (the newest on top), the downloaded families, the built-in ones. */
+private fun onDevice(q: String): List<DeviceFont> = buildList {
+    fun part(title: String, rows: List<DeviceFont>) { if (rows.isNotEmpty()) { add(DeviceFont(title, "", null)); addAll(rows) } }
+    val (own, net) = FontRegistry.names.filter { q.isEmpty() || q in it.lowercase() }.partition { FontRegistry.source(it) == FontSource.FILE }
+    part(tr("Added by you", "Добавлены вами"), own.map { DeviceFont(null, it, null) })
+    part(tr("From Google Fonts", "Из Google Fonts"), net.map { DeviceFont(null, it, null) })
+    part(tr("Built in", "Встроенные"), FontKind.entries.filter { q.isEmpty() || q in it.title().lowercase() }.map { DeviceFont(null, it.title(), it) })
 }
 
 /** The selected text's weight and style, for the font previews. */
@@ -318,7 +359,13 @@ private fun IosFontsHeader(state: EditorState, scope: kotlinx.coroutines.Corouti
                     else {
                         state.toast(tr("Added: ${added.joinToString()}", "Добавлено: ${added.joinToString()}"))
                         state.refitTexts()
-                        IosFonts.faces.firstOrNull { f -> added.any { it in f.apple } }?.let { onApply(it.name) }
+                        val face = IosFonts.faces.firstOrNull { f -> added.any { it in f.apple } }
+                        when {
+                            face == null -> onApply(added.first())
+                            IosFonts.usesOwn(face) -> onApply(face.name)
+                            // A style or two can't carry a whole interface: it is added as a font of its own, and iOS designs stay as they were
+                            else -> { IosFonts.ensure(face); onApply(added.first { it in face.apple }) }
+                        }
                     }
                 }
             }) {
@@ -326,6 +373,18 @@ private fun IosFontsHeader(state: EditorState, scope: kotlinx.coroutines.Corouti
                 Spacer(Modifier.width(8.dp))
                 Text(tr("Add SF files", "Добавить файлы SF"))
             }
+        }
+        // Whose drawing iOS texts are shown in, for the faces with files of the user's
+        @Suppress("UNUSED_VARIABLE") val v = FontRegistry.version.value
+        IosFonts.faces.filter { IosFonts.hasApple(it) }.forEach { f ->
+            Spacer(Modifier.height(12.dp))
+            Text(tr("${f.name} in iOS designs", "${f.name} в дизайнах iOS"), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+            Spacer(Modifier.height(6.dp))
+            ConnectedToggle(listOf(f.standIn, tr("Your files", "Ваши файлы")), if (IosFonts.usesOwn(f)) 1 else 0, { i ->
+                Haptics.play(Haptic.TICK)
+                IosFonts.choose(f, i == 1)
+                scope.launch { IosFonts.ensure(f); state.refitTexts() }
+            }, height = 40.dp)
         }
     }
 }

@@ -48,6 +48,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import app.maket.model.ZOrder
 import app.maket.ui.components.AnimatedDialog
+import app.maket.ui.components.takesFocus
 import app.maket.ui.tr
 import app.maket.platform.isDesktopPlatform
 
@@ -89,10 +90,12 @@ internal fun quickCommands(state: EditorState, insertImage: () -> Unit, showShor
         cmd("Replace a colour everywhere", "Заменить цвет во всём файле", "", true) { state.findOpen = true },
         cmd("First steps", "Обучение, первые шаги", "", true) { state.changeSettings { it.copy(lesson = 0, showHints = true) } },
         cmd("Copy", "Копировать", "Ctrl+C", sel) { state.copy() },
+        cmd("Copy for Figma", "Копировать для Figma", "", true) { state.copyForFigma() },
         cmd("Cut", "Вырезать", "Ctrl+X", sel) { state.cut() },
         cmd("Paste", "Вставить", "Ctrl+V", true) { state.paste() },
         cmd("Paste in place", "Вставить на то же место", "Ctrl+Shift+V", true) { state.pasteInPlace() },
         cmd("Duplicate", "Дублировать", "Ctrl+D", sel) { state.duplicate() },
+        cmd("Live copy", "Живая копия (трансляция)", "", sel) { state.addLiveCopy() },
         cmd("Delete", "Удалить", "Delete", sel) { state.deleteSelection() },
         cmd("Select all", "Выделить всё", "Ctrl+A", true) { state.selectAll() },
         cmd("Select matching layers", "Выделить похожие", "", one) { state.selectMatching() },
@@ -224,9 +227,7 @@ internal fun QuickActionsDialog(state: EditorState, insertImage: () -> Unit, sho
         }
     }
     if (cursor >= list.size) cursor = (list.size - 1).coerceAtLeast(0)
-    val focus = remember { FocusRequester() }
     val listState = rememberLazyListState()
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     LaunchedEffect(cursor) { if (list.isNotEmpty()) listState.animateScrollToItem((cursor - 3).coerceAtLeast(0)) }
     fun run(c: QuickCommand) {
         onDismiss()
@@ -247,7 +248,7 @@ internal fun QuickActionsDialog(state: EditorState, insertImage: () -> Unit, sho
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.fillMaxWidth().focusRequester(focus).onPreviewKeyEvent { e ->
+                            modifier = Modifier.fillMaxWidth().takesFocus().onPreviewKeyEvent { e ->
                                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                 when (e.key) {
                                     Key.DirectionDown -> { if (list.isNotEmpty()) cursor = (cursor + 1) % list.size; true }

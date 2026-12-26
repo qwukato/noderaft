@@ -95,7 +95,7 @@ fun renderPng(targets: List<Node>, doc: Document, pageNodes: List<Node>, measure
     // Glass and background blur show what lies behind them, even when that isn't part of the export
     val looksBehind = pageNodes.any { n -> n.allEffects().any { e -> e.visible && (e.type == app.maket.model.EffectType.GLASS || e.type == app.maket.model.EffectType.BACKGROUND_BLUR) } }
     val paint: (Canvas) -> Unit = { canvas ->
-        val env = RenderEnv(measurer, doc.images, cache, pixelScale = scale, cacheBackdrops = false)
+        val env = RenderEnv(measurer, doc.images, cache, pixelScale = scale, cacheBackdrops = false, pages = doc.pages)
         CanvasDrawScope().draw(UnitDensity, LayoutDirection.Ltr, canvas, Size(w.toFloat(), h.toFloat())) {
             withTransform({
                 scale(scale, scale, Offset.Zero)
@@ -343,6 +343,11 @@ private fun StringBuilder.svgNode(n: Node, tree: Map<String?, List<Node>>, doc: 
 }
 
 fun renderSvg(targets: List<Node>, doc: Document, pageNodes: List<Node>): ByteArray? {
+    if (pageNodes.any { it.liveOf != null }) {
+        // (a live copy is written out as what it shows)
+        val plain = pageNodes.withLiveUnrolled(doc.pages)
+        return renderSvg(targets.map { t -> plain.firstOrNull { it.id == t.id } ?: t }, doc, plain)
+    }
     val b = exportBounds(targets, pageNodes) ?: return null
     val tree = buildTree(pageNodes)
     val body = StringBuilder()

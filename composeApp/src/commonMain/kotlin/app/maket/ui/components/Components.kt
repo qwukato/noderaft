@@ -347,6 +347,11 @@ fun NumberField(
                     focused = it.isFocused
                 }
                 .onPreviewKeyEvent { e ->
+                    // Nothing typed here yet: Ctrl+Z is about the design (say, a slider pulled while this field had the keyboard)
+                    if ((!dirty || text.text == fmt(current)) && EditorUndo.take(e)) {
+                        if (e.type == KeyEventType.KeyDown) { dirty = false; focusManager.clearFocus() }
+                        return@onPreviewKeyEvent true
+                    }
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (e.key) {
                         Key.Enter, Key.NumPadEnter -> { commit(); focusManager.clearFocus(); true }
@@ -439,13 +444,6 @@ fun ColorSwatch(color: Color, modifier: Modifier = Modifier, size: Dp = 24.dp, o
 @Composable
 fun RenameDialog(title: String, initial: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     var value by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
-    val fr = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        try {
-            fr.requestFocus()
-        } catch (_: Exception) {
-        }
-    }
     val colors = MaterialTheme.colorScheme
     AnimatedDialog(onDismissRequest = onDismiss) {
         DialogCard(
@@ -476,7 +474,7 @@ fun RenameDialog(title: String, initial: String, onConfirm: (String) -> Unit, on
                 trailingIcon = if (value.text.isNotEmpty()) ({
                     IconButton(onClick = { value = TextFieldValue("") }) { Icon(androidx.compose.material.icons.Icons.Outlined.Cancel, app.maket.ui.tr("Clear", "Очистить"), tint = colors.onSurfaceVariant) }
                 }) else null,
-                modifier = Modifier.fillMaxWidth().focusRequester(fr),
+                modifier = Modifier.fillMaxWidth().takesFocus(),
             )
         }
     }

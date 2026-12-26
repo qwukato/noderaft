@@ -36,6 +36,8 @@ import app.maket.ui.settings.SettingsScreen
 import app.maket.ui.theme.MaketTheme
 import app.maket.ui.I18n
 import app.maket.ui.Haptics
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import app.maket.ui.components.followHand
 import app.maket.ui.tr
 import app.maket.model.Example
 import app.maket.editor.withFittedTexts
@@ -64,7 +66,10 @@ sealed interface Screen {
 }
 
 @Composable
-fun App() {
+fun App() = app.maket.ui.components.WatchTyping { AppBody() }
+
+@Composable
+private fun AppBody() {
     remember { app.maket.editor.FontRegistry.ensure(); 0 }
     var settings by remember { mutableStateOf(StartAt.dress(Repository.loadSettings())) }
     val scope = rememberCoroutineScope()
@@ -99,7 +104,7 @@ fun App() {
     }
     app.maket.ui.ThemeSwitchHost(switcher) {
     MaketTheme(mode = settings.theme, dynamic = settings.dynamicColor, expressive = settings.expressiveUi) {
-        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize().followHand().onPreviewKeyEvent { app.maket.data.TimeSpent.touch(); false }) {
         app.maket.ui.components.SheetHost {
             var screen by remember { mutableStateOf<Screen>(Screen.Home) }
             var docs by remember { mutableStateOf<List<DocumentMeta>>(emptyList()) }
@@ -111,6 +116,8 @@ fun App() {
                 loaded = true
             }
             val measurer = rememberTextMeasurer()
+            // (for big designs from Figma, laid out away from the screen)
+            val farMeasurer = rememberTextMeasurer(cacheSize = 0)
             fun createExample(): Document = Example.document(nowMillis()).withFittedTexts(measurer)
 
             // Look for an update once per launch, quietly
@@ -129,24 +136,44 @@ fun App() {
                 if ("editor" in StartAt) docs.firstOrNull()?.let { m -> Repository.load(m.id)?.let { screen = Screen.Editor(it) } }
             }
 
+            // The hours in the app and in each design
+            LaunchedEffect(Unit) { app.maket.data.TimeSpent.run { (screen as? Screen.Editor)?.doc?.id } }
+
             // A .noderaft file opened from outside: save it and open it right away
             val incoming = app.maket.ui.home.IncomingFiles
             // (not keyed by the queue's size: taking a file out of it would stop the effect before the file is open)
             LaunchedEffect(Unit) {
                 var visits = 0
-                androidx.compose.runtime.snapshotFlow { incoming.queue.size }.collect { while (incoming.queue.isNotEmpty()) {
-                    val bytes = incoming.queue.removeAt(0)
+                androidx.compose.runtime.snapshotFlow { incoming.queue.size + incoming.figma.size }.collect { while (incoming.queue.isNotEmpty() || incoming.figma.isNotEmpty()) {
+                    val fetch = if (incoming.figma.isNotEmpty()) incoming.figma.removeAt(0) else null
+                    val bytes = if (fetch == null) incoming.queue.removeAt(0) else ByteArray(0)
                     incoming.busy = true
                     try {
-                        val doc = app.maket.data.DesignFiles.read(bytes)
-                        if (doc == null) { incoming.notOurs(); continue }
-                        val saved = app.maket.data.DesignFiles.accept(doc, tr("file", "файл"))
-                        app.maket.editor.PhotosAhead.decode(saved)
-                        refresh()
-                        screen = Screen.Editor(saved, ++visits)
-                        scope.launch { kotlinx.coroutines.delay(4000); app.maket.editor.PhotosAhead.forget() }
+                        // (its own job: giving up on one file doesn't stop the next)
+                        kotlinx.coroutines.coroutineScope {
+                            val job = launch {
+                                val say = { s: String -> incoming.saying = s }
+                                val fig = when {
+                                    fetch != null -> fetch(say)
+                                    app.maket.figma.FigmaFile.isIt(bytes) -> { say(tr("Reading the Figma file…", "Читаем файл Figma…")); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { app.maket.figma.FigmaFile.read(bytes) } }
+                                    else -> null
+                                }
+                                val taken = fig?.let { app.maket.figma.FigmaBridge.design(it, say) }
+                                val doc = taken?.doc?.let { d -> say(tr("Laying out the texts…", "Раскладываем тексты…")); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { d.copy(pages = d.pages.map { p -> p.copy(nodes = app.maket.figma.FigmaBridge.keepRoom(p.nodes, taken.fonts, farMeasurer)) }).withFittedTexts(farMeasurer) } } ?: app.maket.data.DesignFiles.read(bytes)
+                                if (doc == null) { incoming.notOurs(); return@launch }
+                                val saved = app.maket.data.DesignFiles.accept(doc, tr("file", "файл"))
+                                app.maket.editor.PhotosAhead.decode(saved)
+                                refresh()
+                                screen = Screen.Editor(saved, ++visits)
+                                incoming.note = taken?.note()
+                                scope.launch { kotlinx.coroutines.delay(4000); app.maket.editor.PhotosAhead.forget() }
+                            }
+                            incoming.stop = { job.cancel() }
+                        }
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e
-                    } catch (e: Throwable) { incoming.notOurs() } finally { incoming.busy = false }
+                    } catch (e: app.maket.figma.FigmaRefusal) { incoming.failed = e.say
+                    } catch (e: app.maket.figma.PackError) { incoming.failed = tr("This Figma file is damaged or of a kind that can’t be read yet.", "Этот файл Figma повреждён или такого вида, который пока не читается.")
+                    } catch (e: Throwable) { incoming.notOurs() } finally { incoming.busy = false; incoming.saying = null; incoming.stop = null }
                 } }
             }
 

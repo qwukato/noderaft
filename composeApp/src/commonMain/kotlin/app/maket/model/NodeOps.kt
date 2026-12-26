@@ -205,6 +205,8 @@ fun List<Node>.copySubtrees(rootIds: Collection<String>, dx: Float = 0f, dy: Flo
             // A copy is a new layer of its own, not the mirror of the original's twin
             twin = null,
             mockOf = n.mockOf?.let { mapping[it] },
+            // Copied together with what it shows, it shows the copy
+            liveOf = n.liveOf?.let { mapping[it] ?: it },
             x = n.x + dx,
             y = n.y + dy,
             // Interactions that point inside what's copied point at the copies (like Figma)
@@ -492,19 +494,68 @@ private fun List<Node>.applyAutoLayoutPass(): List<Node> {
         fun crossFill(n: Node) = if (horizontal) n.fillH else n.fillW
         // Fill container: along the frame, the fillers share what the others leave; across it, they take it all
         if (!hugMain || !hugCross) {
-            val innerMain = if (horizontal) f.w - lay.paddingH * 2 else f.h - lay.paddingV * 2
-            val innerCross = if (horizontal) f.h - lay.paddingV * 2 else f.w - lay.paddingH * 2
+            val innerMain = if (horizontal) f.w - lay.padX else f.h - lay.padY
+            val innerCross = if (horizontal) f.h - lay.padY else f.w - lay.padX
             val fillers = if (hugMain) emptyList() else kids.filter { mainFill(arr[it]) }
             if (fillers.isNotEmpty()) {
                 var fixed = if (lay.spaceBetween) 0f else lay.gap * max(0, kids.size - 1)
                 for (k in kids) if (k !in fillers) arr[k].bounds().let { fixed += if (horizontal) it.width else it.height }
-                val each = max(1f, (innerMain - fixed) / fillers.size)
-                for (k in fillers) arr[k] = if (horizontal) arr[k].copy(w = each) else arr[k].copy(h = each)
+                // Those that may not be that big or that small get what they may; the rest share again what is left
+                var open: List<Int> = fillers
+                var left = innerMain - fixed
+                while (open.isNotEmpty()) {
+                    val each = max(1f, left / open.size)
+                    val held = open.filter { k -> arr[k].limits?.let { l -> (if (horizontal) l.w(each) else l.h(each)) != each } == true }
+                    val now = if (held.isEmpty()) open else {
+                        // First the ones on the side that decides: too much taken in all, or too little
+                        val more = held.sumOf { k -> arr[k].limits!!.let { l -> (if (horizontal) l.w(each) else l.h(each)) - each }.toDouble() }
+                        held.filter { k -> arr[k].limits!!.let { l -> (if (horizontal) l.w(each) else l.h(each)) - each }.let { if (more >= 0) it > 0 else it < 0 } }.ifEmpty { held }
+                    }
+                    for (k in now) {
+                        val v = arr[k].limits?.let { l -> if (horizontal) l.w(each) else l.h(each) } ?: each
+                        arr[k] = if (horizontal) arr[k].copy(w = v) else arr[k].copy(h = v)
+                        left -= v
+                    }
+                    if (now === open) break
+                    open = open - now.toSet()
+                }
             }
             if (!hugCross) for (k in kids) if (crossFill(arr[k])) {
                 val c = max(1f, innerCross)
-                arr[k] = if (horizontal) arr[k].copy(h = c) else arr[k].copy(w = c)
+                val l = arr[k].limits
+                arr[k] = if (horizontal) arr[k].copy(h = l?.h(c) ?: c) else arr[k].copy(w = l?.w(c) ?: c)
             }
+        }
+        if (lay.wraps && !hugsW && kids.isNotEmpty()) {
+            // Lines filled one after another; each is set along by itself, all of them share the height
+            val inner = f.w - lay.padX
+            val lines = ArrayList<MutableList<Int>>()
+            var used = 0f
+            for (k in kids) {
+                val w = arr[k].bounds().width
+                if (lines.isEmpty() || used + lay.gap + w > inner + 0.5f) { lines += arrayListOf(k); used = w } else { lines.last() += k; used += lay.gap + w }
+            }
+            val between = lay.crossGap ?: lay.gap
+            val tall = lines.map { l -> l.maxOf { arr[it].bounds().height } }
+            val whole = tall.sum() + between * (lines.size - 1)
+            val fh = if (hugsH) max(whole + lay.padY, 1f).let { f.limits?.h(it) ?: it } else f.h
+            fun share(a: LayoutAlign, free: Float) = when (a) { LayoutAlign.START -> 0f; LayoutAlign.CENTER -> free / 2f; LayoutAlign.END -> free }
+            var top = f.y + lay.paddingV + share(lay.align, fh - lay.padY - whole)
+            lines.forEachIndexed { i, line ->
+                val items = line.sumOf { arr[it].bounds().width.toDouble() }.toFloat()
+                val spread = lay.spaceBetween && line.size > 1
+                val gap = if (spread) (inner - items) / (line.size - 1) else lay.gap
+                var left = f.x + lay.paddingH + if (spread) 0f else share(lay.justify, inner - items - lay.gap * (line.size - 1))
+                for (k in line) {
+                    val b = arr[k].bounds()
+                    val dx = left - b.left; val dy = top + share(lay.align, tall[i] - b.height) - b.top
+                    if (dx != 0f || dy != 0f) shift(k, dx, dy)
+                    left += b.width + gap
+                }
+                top += tall[i] + between
+            }
+            if (fh != f.h) arr[fi] = arr[fi].copy(h = fh)
+            continue
         }
         var contentMain = 0f
         var contentCross = 0f
@@ -518,23 +569,29 @@ private fun List<Node>.applyAutoLayoutPass(): List<Node> {
         var fw = f.w
         var fh = f.h
         if (horizontal) {
-            if (hugsW) fw = max(contentMain + lay.paddingH * 2, 1f)
-            if (hugsH) fh = max(contentCross + lay.paddingV * 2, 1f)
+            if (hugsW) fw = max(contentMain + lay.padX, 1f)
+            if (hugsH) fh = max(contentCross + lay.padY, 1f)
         } else {
-            if (hugsW) fw = max(contentCross + lay.paddingH * 2, 1f)
-            if (hugsH) fh = max(contentMain + lay.paddingV * 2, 1f)
+            if (hugsW) fw = max(contentCross + lay.padX, 1f)
+            if (hugsH) fh = max(contentMain + lay.padY, 1f)
         }
-        val innerMainNow = if (horizontal) fw - lay.paddingH * 2 else fh - lay.paddingV * 2
+        // (a frame around its content that may not be so small or so big: the content stands in it as in one of a set size)
+        var held = false
+        f.limits?.let { l ->
+            if (hugsW) l.w(fw).let { if (it != fw) { if (horizontal) held = true; fw = it } }
+            if (hugsH) l.h(fh).let { if (it != fh) { if (!horizontal) held = true; fh = it } }
+        }
+        val innerMainNow = if (horizontal) fw - lay.padX else fh - lay.padY
         // "Auto" spacing spreads the children edge to edge
-        val gap = if (lay.spaceBetween && !hugMain && kids.size > 1) (innerMainNow - itemsMain) / (kids.size - 1) else lay.gap
+        val gap = if (lay.spaceBetween && (!hugMain || held) && kids.size > 1) (innerMainNow - itemsMain) / (kids.size - 1) else lay.gap
         var cursor = if (horizontal) f.x + lay.paddingH else f.y + lay.paddingV
-        if (!hugMain && !(lay.spaceBetween && kids.size > 1) && lay.justify != LayoutAlign.START) {
+        if ((!hugMain || held) && !(lay.spaceBetween && kids.size > 1) && lay.justify != LayoutAlign.START) {
             val free = innerMainNow - contentMain
             cursor += if (lay.justify == LayoutAlign.CENTER) free / 2f else free
         }
         for (k in kids) {
             val b = arr[k].bounds()
-            val crossAvail = if (horizontal) fh - lay.paddingV * 2 else fw - lay.paddingH * 2
+            val crossAvail = if (horizontal) fh - lay.padY else fw - lay.padX
             val crossSize = if (horizontal) b.height else b.width
             val crossOffset = when (lay.align) {
                 LayoutAlign.START -> 0f
@@ -586,24 +643,24 @@ private fun List<Node>.applyAutoLayoutGeneral(): List<Node> {
         var fh = f.h
         if (lay.hug) {
             if (horizontal) {
-                fw = contentMain + lay.paddingH * 2
-                fh = contentCross + lay.paddingV * 2
+                fw = contentMain + lay.padX
+                fh = contentCross + lay.padY
             } else {
-                fw = contentCross + lay.paddingH * 2
-                fh = contentMain + lay.paddingV * 2
+                fw = contentCross + lay.padX
+                fh = contentMain + lay.padY
             }
             fw = max(fw, 1f)
             fh = max(fh, 1f)
         }
         var cursor = if (horizontal) f.x + lay.paddingH else f.y + lay.paddingV
         if (!lay.hug && lay.justify != LayoutAlign.START) {
-            val free = (if (horizontal) fw - lay.paddingH * 2 else fh - lay.paddingV * 2) - contentMain
+            val free = (if (horizontal) fw - lay.padX else fh - lay.padY) - contentMain
             cursor += if (lay.justify == LayoutAlign.CENTER) free / 2f else free
         }
         val moves = mutableListOf<Triple<String, Float, Float>>()
         kids.forEach { k ->
             val b = k.bounds()
-            val crossAvail = if (horizontal) fh - lay.paddingV * 2 else fw - lay.paddingH * 2
+            val crossAvail = if (horizontal) fh - lay.padY else fw - lay.padX
             val crossSize = if (horizontal) b.height else b.width
             val crossOffset = when (lay.align) {
                 LayoutAlign.START -> 0f
@@ -755,7 +812,8 @@ fun Node.scaledContent(old: Rect, new: Rect): Node {
             }
             looks.copy(
                 x = nx, y = slot.y + (slot.h - nh) / 2f, w = nw, h = nh,
-                fontSize = fontSize * k, letterSpacing = letterSpacing * k, lineHeight = lineHeight * k,
+                fontSize = fontSize * k, letterSpacing = letterSpacing * k, lineHeight = lineHeight * k, paragraphGap = paragraphGap * k,
+                spans = if (k == 1f) spans else spans.map { it.copy(size = it.size?.times(k), spacing = it.spacing?.times(k)) },
             )
         }
         !even && keepsShape() -> {
@@ -775,7 +833,7 @@ fun Node.scaledContent(old: Rect, new: Rect): Node {
             layout = layout?.let { l ->
                 l.copy(
                     gap = l.gap * (if (l.direction == LayoutDirection.HORIZONTAL) sx else sy),
-                    paddingH = l.paddingH * sx, paddingV = l.paddingV * sy,
+                    paddingH = l.paddingH * sx, paddingV = l.paddingV * sy, paddingR = l.paddingR?.times(sx), paddingB = l.paddingB?.times(sy), crossGap = l.crossGap?.times(sy),
                     // A stretched frame keeps the size it was stretched to (Figma turns "hug" into "fixed")
                     hug = if (even) l.hug else false,
                     // Per axis: only the side that was stretched stops hugging

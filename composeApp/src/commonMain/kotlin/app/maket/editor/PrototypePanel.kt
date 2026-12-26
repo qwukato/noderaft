@@ -1659,7 +1659,7 @@ private fun FrameThumb(state: EditorState, f: Node, measurer: androidx.compose.u
             val k = minOf(size.width / f.w.coerceAtLeast(1f), size.height / f.h.coerceAtLeast(1f))
             val ox = (size.width - f.w * k) / 2f
             val oy = (size.height - f.h * k) / 2f
-            val env = RenderEnv(measurer, state.document.images, state.imageCache)
+            val env = RenderEnv(measurer, state.document.images, state.imageCache, pages = state.document.pages)
             withTransform({ translate(ox, oy); scale(k, k, Offset.Zero); translate(-f.x, -f.y) }) {
                 drawNode(f.copy(rotation = 0f), state.tree, env)
             }

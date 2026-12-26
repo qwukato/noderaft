@@ -119,12 +119,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        app.maket.data.TimeSpent.away = true
         ioScope.launch { AppLifecycle.flush() }
         app.maket.editor.VideoStage.playing?.background(true)
     }
 
     override fun onStart() {
         super.onStart()
+        app.maket.data.TimeSpent.away = false
         app.maket.editor.VideoStage.playing?.background(false)
     }
 

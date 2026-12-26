@@ -723,7 +723,8 @@ private fun SliderRow(
             Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).mouseScrub(value, range, per, left = true) { onChange(it.roundToInt().toFloat()) })
             NumberField("", value, onChange, Modifier.width(96.dp), min = fieldRange.start, max = fieldRange.endInclusive, suffix = suffix)
         }
-        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = { onChange(it.roundToInt().toFloat()) }, valueRange = range)
+        val focus = androidx.compose.ui.platform.LocalFocusManager.current
+        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = { if (app.maket.ui.components.Typing.on) focus.clearFocus(); onChange(it.roundToInt().toFloat()) }, valueRange = range)
     }
 }
 
@@ -1052,6 +1053,55 @@ private fun AddButton(label: String, onClick: () -> Unit) {
     }
 }
 
+/** What a live copy (or a device's screen) shows: which screen, how it sits in the outline, the way to it and out of it. */
+@Composable
+private fun LiveBlock(state: EditorState, n: Node) {
+    val colors = MaterialTheme.colorScheme
+    val src = state.liveSourceOf(n)
+    var picking by remember { mutableStateOf(false) }
+    // The file's screens; one that has this very layer on it can't be shown here
+    val inside = remember(n.id, state.nodeMap) { state.nodeMap.ancestors(n).map { it.id }.toSet() }
+    val screens = state.document.pages.flatMap { p -> p.nodes.filter { it.parentId == null && (it.type == NodeType.FRAME || it.id == n.liveOf) && it.id !in inside && it.id != n.id }.map { p to it } }
+    Column(Modifier.fillMaxWidth().padding(horizontal = H, vertical = 4.dp).clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHighest).padding(vertical = 8.dp)) {
+        Box {
+            Row(
+                Modifier.fillMaxWidth().clickable { Haptics.play(Haptic.TICK); picking = true }.padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(MaketIcons.Frame, null, Modifier.size(24.dp), tint = colors.primary)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Shows live", "Показывает вживую"), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    Text(src?.name ?: if (n.liveOf.isNullOrEmpty()) tr("Choose a screen", "Выберите экран") else tr("The original is gone", "Оригинала больше нет"), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                Icon(Icons.Outlined.KeyboardArrowDown, null, tint = colors.onSurfaceVariant)
+            }
+            app.maket.ui.components.DropdownMenu(picking, { picking = false }) {
+                fun pick(id: String) { picking = false; Haptics.play(Haptic.CLICK); state.updateNode(n.id) { it.copy(liveOf = id) } }
+                if (!n.liveOf.isNullOrEmpty()) DropdownMenuItem(text = { Text(tr("Nothing", "Ничего")) }, onClick = { pick("") })
+                screens.forEach { (p, f) ->
+                    DropdownMenuItem(
+                        text = { Text(if (p.id == state.page.id) f.name else "${f.name} · ${p.name}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                        trailingIcon = if (f.id == n.liveOf) ({ Icon(Icons.Outlined.Check, null) }) else null, onClick = { pick(f.id) },
+                    )
+                }
+                if (screens.isEmpty()) DropdownMenuItem(text = { Text(tr("No screens in the file yet", "В файле ещё нет экранов")) }, onClick = { picking = false }, enabled = false)
+            }
+        }
+        if (src != null) {
+            app.maket.ui.components.ConnectedToggle(
+                listOf(tr("Fill", "Заполнить"), tr("Whole", "Целиком")), if (n.imageScale == app.maket.model.ImageScale.FIT) 1 else 0,
+                { i -> Haptics.play(Haptic.TICK); state.updateNode(n.id) { it.copy(imageScale = if (i == 1) app.maket.model.ImageScale.FIT else app.maket.model.ImageScale.FILL) } },
+                Modifier.padding(horizontal = 12.dp, vertical = 4.dp), height = 40.dp,
+            )
+            Row(Modifier.padding(horizontal = 4.dp)) {
+                TextButton(onClick = { Haptics.play(Haptic.CLICK); state.showLiveSource(n) }) { Text(tr("Go to it", "Перейти"), maxLines = 1) }
+                TextButton(onClick = { Haptics.play(Haptic.CLICK); state.unrollLive() }) { Text(tr("Make ordinary layers", "Сделать слоями"), maxLines = 1) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
     val isOpen = n.type == NodeType.LINE || (n.type == NodeType.PATH && !n.closed)
@@ -1059,7 +1109,8 @@ private fun FillBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit) {
         Hint(tr("Lines and open paths have no fill. Use Stroke to color them.", "У линий и открытых контуров нет заливки — цвет задаётся в «Обводке»."))
         return
     }
-    if (n.type == NodeType.PATH && n.isIconLike()) Row(Modifier.padding(horizontal = H, vertical = 2.dp)) {
+    if (n.liveOf != null) LiveBlock(state, n)
+    if (n.type == NodeType.PATH && n.isIconLike() && !n.name.isIconLayer()) Row(Modifier.padding(horizontal = H, vertical = 2.dp)) {
         androidx.compose.material3.FilledTonalButton(onClick = { Haptics.play(Haptic.CLICK); state.swapIcon(n.id) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp), modifier = Modifier.height(36.dp)) {
             Icon(Icons.Outlined.SwapHoriz, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
@@ -1398,7 +1449,7 @@ private fun ParamBody(state: EditorState, n: Node, comp: ParamComponent) {
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.title(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(art?.title ?: name.removePrefix(BasicIcons.PREFIX).replace('-', ' '), style = MaterialTheme.typography.bodyLarge)
+                        Text(art?.title ?: iconAndLook(name).first.removePrefix(BasicIcons.PREFIX).replace('-', ' '), style = MaterialTheme.typography.bodyLarge)
                     }
                     Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -1406,7 +1457,7 @@ private fun ParamBody(state: EditorState, n: Node, comp: ParamComponent) {
         }
     }
     iconFor?.let { key ->
-        IconPickerSheet(basic = isOneUi(comp.id), samsung = comp.id == "oui-seticon" || comp.id == "oui-list" && values["colored"] == "true", onDismiss = { iconFor = null }) { name -> set(key, name); iconFor = null }
+        IconPickerSheet(basic = isOneUi(comp.id), samsung = comp.id == "oui-seticon" || comp.id == "oui-list" && values["colored"] == "true", current = values[key], onLook = { set(key, it) }, onDismiss = { iconFor = null }) { name -> set(key, name); iconFor = null }
     }
     Hint(tr("Change any setting — the component is rebuilt in place, keeping its position.", "Меняйте любые параметры — компонент перестраивается на месте."))
 }
@@ -1973,7 +2024,10 @@ private fun CompactSlider(
         ) {
             Box(Modifier.padding(end = 8.dp)) { app.maket.ui.components.FitText(label, MaterialTheme.typography.bodyMedium, if (changed) colors.primary else colors.onSurface) }
         }
+        val focus = androidx.compose.ui.platform.LocalFocusManager.current
         Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = { v ->
+            // A field being typed in lets go of the keyboard: what is typed there counts first, then the slider
+            if (app.maket.ui.components.Typing.on) focus.clearFocus()
             // The neutral value (and any marked one) catches the finger
             val reach = (range.endInclusive - range.start) * 0.014f
             val stop = (stops + default).firstOrNull { kotlin.math.abs(v - it) < reach }
@@ -2013,8 +2067,17 @@ private fun PhotoAdjustBlock(state: EditorState, imageId: String?, a: app.maket.
 
 @Composable
 private fun VectorBody(state: EditorState, n: Node) {
-    // Any vector (an icon or a shape drawn by hand) can be swapped for an icon from the library
-
+    // An icon: its other styles are a tap away, and any other icon behind the button
+    if (n.type == NodeType.PATH && n.name.isIconLayer()) {
+        iconPackOf(n.name, state.iconKit ?: state.libraryKit)?.let { pack -> SameIconRow(state, n.name, pack) }
+        Row(Modifier.padding(horizontal = H)) {
+            FilledTonalButton(onClick = { Haptics.play(Haptic.CLICK); state.swapIcon(n.id) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Outlined.SwapHoriz, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(tr("Replace icon", "Заменить иконку"))
+            }
+        }
+    }
     if (n.type == NodeType.PATH && n.segs.isNotEmpty() && n.segs.contours().size > 1) {
         Hint(tr("This vector has several contours. Split it into separate vectors to edit their points.", "В векторе несколько контуров. Разделите его на отдельные векторы, чтобы менять точки."))
         Row(Modifier.padding(horizontal = H)) {
@@ -2033,7 +2096,7 @@ private fun VectorBody(state: EditorState, n: Node) {
             Text(tr("Edit points", "Редактировать точки"))
         }
     }
-    Hint(tr("Drag points and their handles. Tap a midpoint to add a point, double-tap a point to switch corner ↔ smooth, long press to delete.", "Тяните точки и их усики. Середина отрезка — новая точка, двойной тап — угол ↔ плавная, долгое нажатие — удалить."))
+    Hint(tr("Drag points and their handles. Tap a midpoint to add a point, double-tap a point to switch between corner and smooth, long press to delete.", "Тяните точки и их усики. Середина отрезка — новая точка, двойной тап — угол или плавная, долгое нажатие — удалить."))
     if (n.type == NodeType.PATH && n.segs.isEmpty()) {
         val smoothNow = n.smooth || (n.points.isNotEmpty() && n.points.all { it.m != 0 })
         SwitchRow(tr("Smooth all points", "Сгладить все точки"), smoothNow) { v ->
@@ -2084,7 +2147,7 @@ private fun TextBody(state: EditorState, n: Node) {
     }
     if (fontsOpen) FontPickerSheet(state) { fontsOpen = false }
     WeightPicker(n) { w -> state.updateSelected { it.copy(fontWeight = w) }; state.refitTexts() }
-    SliderRow(tr("Font size", "Размер шрифта"), n.fontSize, 6f..200f, fieldRange = 1f..5000f) { v -> state.updateSelected("font-size") { it.copy(fontSize = v) } }
+    SliderRow(tr("Font size", "Размер шрифта"), n.fontSize, 6f..200f, fieldRange = 1f..5000f) { v -> state.updateSelected("font-size") { it.sized(v) } }
     FieldRow {
         val opts = listOf(
             TextAlignment.LEFT to Icons.AutoMirrored.Outlined.FormatAlignLeft,
@@ -2116,6 +2179,13 @@ private fun TextBody(state: EditorState, n: Node) {
     FieldRow {
         NumberField(tr("Line", "Строка"), n.lineHeight, { v -> state.updateSelected("line-height") { it.copy(lineHeight = v) } }, Modifier.weight(1f), min = 0f)
         NumberField(tr("Letter", "Буквы"), n.letterSpacing, { v -> state.updateSelected("letter") { it.copy(letterSpacing = v) } }, Modifier.weight(1f), min = -50f, max = 100f, step = 0.1f)
+    }
+    if ('\n' in n.text || n.paragraphGap != 0f) FieldRow {
+        NumberField(tr("Between paragraphs", "Между абзацами"), n.paragraphGap, { v -> state.updateSelected("para-gap") { it.copy(paragraphGap = v) } }, Modifier.weight(1f), min = 0f)
+    }
+    if (!n.autoWidth) SwitchRow(tr("Cut long text off with “…”", "Обрезать длинный текст с «…»"), n.maxLines > 0) { v -> state.updateSelected { it.copy(maxLines = if (v) 1 else 0) } }
+    if (!n.autoWidth && n.maxLines > 0) FieldRow {
+        NumberField(tr("Lines at most", "Не больше строк"), n.maxLines.toFloat(), { v -> state.updateSelected("max-lines") { it.copy(maxLines = v.toInt().coerceIn(1, 999)) } }, Modifier.weight(1f), min = 1f, max = 999f)
     }
     SwitchRow(tr("Auto width", "Автоширина"), n.autoWidth) { v -> state.updateSelected { it.copy(autoWidth = v) } }
     // Figma's "Outline text": glyphs become an editable vector (for logos, lettering, print)
@@ -2189,6 +2259,8 @@ private fun LayoutBody(state: EditorState, n: Node, count: Int) {
         ), height = 44.dp, fill = false, itemWidth = 46.dp)
     }
     }
+    // A device placed as an object: what is on its screen, without digging for it
+    if (n.type == NodeType.GROUP && count == 1) state.nodes.firstOrNull { it.parentId == n.id && it.liveOf != null }?.let { LiveBlock(state, it) }
     // Constraints: how this layer follows its frame when the frame is resized (Figma)
     val parentFrame = n.parentId?.let { state.nodeMap[it] }?.takeIf { it.type == NodeType.FRAME && (it.layout == null || it.layout.direction == app.maket.model.LayoutDirection.NONE) }
     if (count == 1 && parentFrame != null) {
@@ -3129,10 +3201,27 @@ private fun AutoLayoutBody(state: EditorState, n: Node, count: Int) {
             else Text(tr("Gap: auto", "Промежуток: авто"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    if (lay.direction == LayoutDirection.HORIZONTAL && !lay.hugsW) {
+        SwitchRow(tr("Wrap to the next line", "Переносить на новую строку"), lay.wrap) { v -> upd("wrap") { it.copy(wrap = v) } }
+        if (lay.wrap) FieldRow { NumberField(tr("Between lines", "Между строками"), lay.crossGap ?: lay.gap, { v -> upd("crossGap") { it.copy(crossGap = v) } }, Modifier.weight(1f)) }
+    }
     GroupLabel(tr("Padding", "Внутренние отступы"))
-    FieldRow {
+    val sides = lay.paddingR != null || lay.paddingB != null
+    if (!sides) FieldRow {
         NumberField(tr("Left & right", "Слева и справа"), lay.paddingH, { v -> upd("padH") { it.copy(paddingH = v) } }, Modifier.weight(1f), min = 0f)
         NumberField(tr("Top & bottom", "Сверху и снизу"), lay.paddingV, { v -> upd("padV") { it.copy(paddingV = v) } }, Modifier.weight(1f), min = 0f)
+    } else {
+        FieldRow {
+            NumberField(tr("Left", "Слева"), lay.paddingH, { v -> upd("padL") { it.copy(paddingH = v, paddingR = it.padX - it.paddingH) } }, Modifier.weight(1f), min = 0f)
+            NumberField(tr("Right", "Справа"), lay.padX - lay.paddingH, { v -> upd("padR") { it.copy(paddingR = v) } }, Modifier.weight(1f), min = 0f)
+        }
+        FieldRow {
+            NumberField(tr("Top", "Сверху"), lay.paddingV, { v -> upd("padT") { it.copy(paddingV = v, paddingB = it.padY - it.paddingV) } }, Modifier.weight(1f), min = 0f)
+            NumberField(tr("Bottom", "Снизу"), lay.padY - lay.paddingV, { v -> upd("padB") { it.copy(paddingB = v) } }, Modifier.weight(1f), min = 0f)
+        }
+    }
+    SwitchRow(tr("Each side separately", "Каждая сторона отдельно"), sides) { v ->
+        upd("padSides") { if (v) it.copy(paddingR = it.paddingH, paddingB = it.paddingV) else it.copy(paddingR = null, paddingB = null) }
     }
     SwitchRow(tr("Clip content", "Обрезать содержимое"), n.clip) { v -> state.updateSelected("clip") { it.copy(clip = v) } }
     Row(Modifier.padding(horizontal = 8.dp)) {
@@ -3347,6 +3436,25 @@ private fun ExportBody(state: EditorState) {
             Text(if (exporting) tr("Exporting…", "Экспортирую…") else tr("Export ", "Экспорт: ") + what, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+    // Figma: layers through the clipboard, or the whole design as its file
+    GroupLabel("Figma")
+    var making by remember { mutableStateOf(false) }
+    Row(Modifier.padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = { Haptics.play(Haptic.CLICK); state.copyForFigma() }, enabled = targets.isNotEmpty(), modifier = Modifier.weight(1f)) { Text(tr("Copy layers", "Копировать"), maxLines = 1) }
+        FilledTonalButton(
+            onClick = {
+                Haptics.play(Haptic.CLICK); making = true
+                scope.launch {
+                    val ok = app.maket.ui.home.shareFig(state.document, state.measurer)
+                    making = false
+                    if (ok) Haptics.play(Haptic.CONFIRM) else state.toast(tr("Couldn’t make the file", "Не удалось сделать файл"))
+                }
+            }, enabled = !making, modifier = Modifier.weight(1f),
+        ) {
+            if (making) { app.maket.ui.components.Busy(Modifier, 18.dp); Spacer(Modifier.width(8.dp)) }
+            Text(tr(".fig file", "Файл .fig"), maxLines = 1)
+        }
+    }
     // As code: a Jetpack Compose screen (real M3 components) or a web page
     val one = targets.singleOrNull()
     if (one != null) {
@@ -3363,7 +3471,7 @@ private fun ExportBody(state: EditorState) {
         val base = composeName(one.name)
         Row(Modifier.padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = { save("$base.kt", state.composeFor(one.id), "text/x-kotlin") }, modifier = Modifier.weight(1f)) {
-                Text("Jetpack Compose", maxLines = 1)
+                Text("Compose", maxLines = 1)
             }
             FilledTonalButton(onClick = { save("$base.html", state.pageHtml(one.id), "text/html") }, modifier = Modifier.weight(1f)) {
                 Text(tr("Web (HTML)", "Веб (HTML)"), maxLines = 1)
@@ -3896,7 +4004,7 @@ private fun ImageFillEditor(state: EditorState, n: Node, f: Fill, upd: (String?,
             IconButton(onClick = remove) { Icon(Icons.Outlined.Delete, tr("Remove", "Удалить")) }
         }
     }
-    ChipRow(listOf(0 to tr("Fill", "Заполнить"), 1 to tr("Fit", "Вписать"), 2 to tr("Stretch", "Растянуть"), 3 to tr("Tile", "Плитка")), f.imageMode) { k -> upd(null) { it.copy(imageMode = k) } }
+    ChipRow(listOf(0 to tr("Fill", "Заполнить"), 1 to tr("Fit", "Вписать"), 2 to tr("Stretch", "Растянуть"), 3 to tr("Tile", "Плитка")), if (f.place.isEmpty()) f.imageMode else -1) { k -> upd(null) { it.copy(imageMode = k, place = emptyList()) } }
     if (f.imageMode == 3) CompactSlider(tr("Tile size", "Размер плитки"), f.tile * 100f, 5f..200f, "%", default = 100f, fieldMax = 2000f) { v -> upd("fill-tile") { it.copy(tile = v / 100f) } }
     Row(Modifier.padding(horizontal = 8.dp)) {
         TextButton(onClick = { state.requestImageFill(n.id) }) {

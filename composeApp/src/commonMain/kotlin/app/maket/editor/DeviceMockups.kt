@@ -28,6 +28,7 @@ import app.maket.model.NodeType
 import app.maket.model.bounds
 import app.maket.model.laptop
 import app.maket.model.newId
+import app.maket.model.scaledContent
 import app.maket.model.title
 import app.maket.model.unionBounds
 import app.maket.platform.encodePng
@@ -317,20 +318,65 @@ fun renderMockup(d: DeviceSpec, finish: MockFinish, scale: Float = d.mockScale()
     return out
 }
 
+/** The mockup's picture and its key in the file, drawn when it isn't there yet. */
+@OptIn(ExperimentalEncodingApi::class)
+private suspend fun EditorState.mockPicture(d: DeviceSpec, finish: MockFinish): Pair<String, String>? {
+    val key = "mock-${d.id}-${finish.key}"
+    val png = document.images[key] ?: withContext(Dispatchers.Default) { runCatching { Base64.Default.encode(encodePng(renderMockup(d, finish))) }.getOrNull() }
+    if (png.isNullOrEmpty()) { toast(tr("Not enough memory for this mockup", "Не хватило памяти для этой рамки")); return null }
+    return key to png
+}
+
+/**
+ * Puts a device on the canvas as an object: its body with a screen in it, one group that is moved, sized and turned like
+ * any other layer and can lie in any frame. The screen can hold a picture or a colour — or show a screen of the design
+ * live: the picked one, when there is one ([live]).
+ */
+suspend fun EditorState.addMockupObject(d: DeviceSpec, finish: MockFinish, live: Node? = null) {
+    val (key, png) = mockPicture(d, finish) ?: return
+    val b = d.mockBounds()
+    val title = app.maket.model.FramePresets.firstOrNull { it.name == d.name }?.title() ?: d.name
+    val group = Node(newId(), NodeType.GROUP, title, null, b.left, b.top, b.width, b.height, lockAspect = true)
+    val screen = Node(
+        newId(), NodeType.PATH, tr("Screen", "Экран"), group.id, 0f, 0f, d.w, d.h, segs = d.screenPath().toSegs(Offset.Zero), closed = true,
+        fills = listOf(app.maket.model.Fill(0xFFF3EDF7L)), liveOf = live?.id.orEmpty(),
+    )
+    val body = Node(
+        newId(), NodeType.IMAGE, tr("Body", "Корпус"), group.id, b.left, b.top,
+        ceil(b.width * d.mockScale()) / d.mockScale(), ceil(b.height * d.mockScale()) / d.mockScale(), imageId = key, mockOf = screen.id,
+    )
+    document = document.copy(images = document.images + (key to png))
+    // In a frame that is smaller than the device it comes in at a size that fits
+    val into = frameAt(toWorld(canvasCenter()), emptySet())?.takeIf { it.id != live?.id }
+    val k = if (into == null) 1f else min(1f, min(into.w * 0.86f / b.width, into.h * 0.86f / b.height))
+    val old = group.bounds()
+    val new = Rect(old.left, old.top, old.left + old.width * k, old.top + old.height * k)
+    val all = listOf(group, screen, body).map { if (k == 1f) it else it.scaledContent(old, new) }
+    if (live != null && into == null) {
+        // Beside the screen it shows, not over it
+        val right = unionBounds(nodes.filter { it.parentId == null })?.right ?: 0f
+        val at = live.bounds().top
+        commit(nodes + all.map { it.copy(x = it.x + right + 80f - new.left, y = it.y + at - new.top) })
+        selection = setOf(group.id)
+        tool = Tool.SELECT
+        selectionBounds?.let { zoomToRect(it) }
+        Haptics.play(Haptic.CONFIRM)
+    } else insertNodes(all)
+    toast(if (live != null) tr("$title shows “${live.name}” live", "$title показывает «${live.name}» вживую") else tr("$title added", "Добавлено: $title"))
+}
+
 /**
  * Puts a mockup on the canvas. A selected screen of the device's size gets it around itself; otherwise the screen is
  * added too. The picture is stored once per device and finish, however many screens wear it.
  */
 @OptIn(ExperimentalEncodingApi::class)
 suspend fun EditorState.addMockup(d: DeviceSpec, finish: MockFinish) {
-    val key = "mock-${d.id}-${finish.key}"
-    val png = document.images[key] ?: withContext(Dispatchers.Default) { runCatching { Base64.Default.encode(encodePng(renderMockup(d, finish))) }.getOrNull() }
-    if (png.isNullOrEmpty()) { toast(tr("Not enough memory for this mockup", "Не хватило памяти для этой рамки")); return }
+    val (key, png) = mockPicture(d, finish) ?: return
     val b = d.mockBounds()
     val title = app.maket.model.FramePresets.firstOrNull { it.name == d.name }?.title() ?: d.name
     // The picked screen, or the one the picked mockup is around: a new finish takes the old one's place
     val picked = selectedNodes.firstOrNull { it.type == NodeType.FRAME && kotlin.math.abs(it.w - d.w) <= 2f && kotlin.math.abs(it.h - d.h) <= 2f && it.rotation == 0f }
-        ?: selectedNodes.firstNotNullOfOrNull { m -> m.mockOf?.let { nodeMap[it] } }?.takeIf { kotlin.math.abs(it.w - d.w) <= 2f && kotlin.math.abs(it.h - d.h) <= 2f }
+        ?: selectedNodes.firstNotNullOfOrNull { m -> m.mockOf?.let { nodeMap[it] } }?.takeIf { it.type == NodeType.FRAME && kotlin.math.abs(it.w - d.w) <= 2f && kotlin.math.abs(it.h - d.h) <= 2f }
     checkpoint()
     document = document.copy(images = document.images + (key to png))
     val screen = picked ?: run {

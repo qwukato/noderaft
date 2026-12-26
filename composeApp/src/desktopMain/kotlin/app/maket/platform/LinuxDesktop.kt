@@ -22,7 +22,7 @@ internal object Os {
  */
 internal object LinuxDesktop {
     /** Runs a tool and returns what it printed, or null if it isn't there, failed or took too long. */
-    private fun ask(vararg cmd: String, waitMs: Long = 1200): String? = runCatching {
+    internal fun ask(vararg cmd: String, waitMs: Long = 1200): String? = runCatching {
         val p = ProcessBuilder(*cmd).apply { clean(environment()); redirectErrorStream(false); redirectError(ProcessBuilder.Redirect.DISCARD) }.start()
         p.outputStream.close()
         if (!p.waitFor(waitMs, TimeUnit.MILLISECONDS)) { p.destroyForcibly(); return null }

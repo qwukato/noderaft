@@ -198,7 +198,7 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                 when (t) {
                     0 -> LibraryGrid(state, query, category, { category = it }, compact, onClose, measurer)
                     1 -> ShapesGrid(state, query, compact, onClose, measurer)
-                    2 -> IconsTab(state, query, compact, onClose)
+                    2 -> IconsTab(state, query, compact, onClose = onClose)
                     else -> SavedGrid(state, query, compact, onClose, measurer)
                 }
             }

@@ -19,9 +19,11 @@ import app.maket.model.descendantIds
  * offsets for free placement. Prototype "open frame" taps become an onNavigate callback.
  */
 fun EditorState.composeFor(rootId: String): String {
-    val map = nodeMap
+    // (code has no word for a live copy: what it shows is written out)
+    val nodes = this.nodes.withLiveUnrolled(document.pages)
+    val map = if (nodes === this.nodes) nodeMap else nodes.associateBy { it.id }
     val root = map[rootId] ?: return ""
-    val kids = tree
+    val kids = if (nodes === this.nodes) tree else buildTree(nodes)
     val navigates = (setOf(rootId) + nodes.descendantIds(rootId)).flatMap { map[it]?.allInteractions.orEmpty() }
         .any { it.action == ProtoAction.NAVIGATE || it.action == ProtoAction.BACK }
     val fn = composeName(root.name)
@@ -104,7 +106,7 @@ fun EditorState.composeFor(rootId: String): String {
             }
         }
         val l = n.layout
-        if (l != null && l.direction != LayoutDirection.NONE && (l.paddingH > 0f || l.paddingV > 0f)) m.append(".padding(horizontal = ${dp(l.paddingH)}, vertical = ${dp(l.paddingV)})")
+        if (l != null && l.direction != LayoutDirection.NONE && (l.paddingH > 0f || l.paddingV > 0f)) m.append(if (l.paddingR == null && l.paddingB == null) ".padding(horizontal = ${dp(l.paddingH)}, vertical = ${dp(l.paddingV)})" else ".padding(start = ${dp(l.paddingH)}, top = ${dp(l.paddingV)}, end = ${dp(l.padX - l.paddingH)}, bottom = ${dp(l.padY - l.paddingV)})")
         return m.toString()
     }
 

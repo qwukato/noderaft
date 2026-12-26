@@ -325,6 +325,7 @@ fun FloatingSheet(
 ) {
     val state = rememberMorphSheetState(onDismissRequest)
     val host = LocalSheetHost.current
+    ModalMark { state.close() }
     val body: @Composable () -> Unit = {
         app.maket.platform.PlatformBackHandler(true) { state.close() }
         BoxWithConstraints(Modifier.fillMaxSize()) {

@@ -122,6 +122,41 @@ fun Node.displayText(): String = when (textCase) {
     else -> text
 }
 
+/** The text as it is laid out: its words with the looks some of them have of their own. */
+fun Node.styledText(scale: Float = 1f): androidx.compose.ui.text.AnnotatedString {
+    val t = displayText()
+    val gaps = paragraphGap >= 1f && '\n' in t
+    if ((spans.isEmpty() || t.length != text.length) && !gaps) return androidx.compose.ui.text.AnnotatedString(t)
+    return androidx.compose.ui.text.buildAnnotatedString {
+        // The room between paragraphs is an empty line of that height, standing where the line break was: the letters keep their numbers
+        append(if (gaps) t.replace('\n', '\u200B') else t)
+        if (gaps) for (i in t.indices) if (t[i] == '\n') {
+            addStyle(androidx.compose.ui.text.ParagraphStyle(lineHeight = (paragraphGap * scale).sp, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None)), i, i + 1)
+            addStyle(androidx.compose.ui.text.SpanStyle(fontSize = (0.5f * scale).sp), i, i + 1)
+        }
+        if (t.length != text.length) return@buildAnnotatedString
+        for (s in spans) {
+            val a = s.start.coerceIn(0, t.length); val b = s.end.coerceIn(a, t.length)
+            if (a == b) continue
+            addStyle(
+                androidx.compose.ui.text.SpanStyle(
+                    color = s.color?.toColor() ?: Color.Unspecified,
+                    fontSize = s.size?.let { (it * scale).sp } ?: androidx.compose.ui.unit.TextUnit.Unspecified,
+                    fontWeight = s.weight?.let { FontWeight(it.coerceIn(100, 900)) },
+                    fontStyle = s.italic?.let { if (it) FontStyle.Italic else FontStyle.Normal },
+                    fontFamily = if (s.family != null || s.font != null) FontRegistry.family(s.family, s.size ?: fontSize) ?: (s.font ?: font).family() else null,
+                    letterSpacing = s.spacing?.let { (it * scale).sp } ?: androidx.compose.ui.unit.TextUnit.Unspecified,
+                    textDecoration = s.decoration?.let { d ->
+                        androidx.compose.ui.text.style.TextDecoration.combine(listOfNotNull(
+                            if (d and 1 != 0) androidx.compose.ui.text.style.TextDecoration.Underline else null, if (d and 2 != 0) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                        ))
+                    },
+                ), a, b,
+            )
+        }
+    }
+}
+
 /** The node's own text layout, measured once per node version (the measurer's own cache holds only a few). */
 fun TextMeasurer.layoutNodeCached(node: Node): TextLayoutResult {
     if (node.cachedLayoutBy === this) (node.cachedLayout as? TextLayoutResult)?.let { return it }
@@ -130,6 +165,21 @@ fun TextMeasurer.layoutNodeCached(node: Node): TextLayoutResult {
     node.cachedLayoutBy = this
     return r
 }
+
+/**
+ * How tall a text is: its lines, as high as they are set. Lines set closer than the letters are tall get room added above
+ * and below by the text engine, so nothing is cut off; in a design they are exactly as high as they say, and the
+ * letters may stick out of the box.
+ */
+fun TextLayoutResult.tall(node: Node): Float =
+    if (node.lineHeight > 0f && !(node.paragraphGap >= 1f && '\n' in node.text)) kotlin.math.round(lineCount * node.lineHeight).coerceAtLeast(1f) else size.height.toFloat()
+
+/** The room the engine added above the first line: the text is drawn that much higher. */
+fun TextLayoutResult.slack(node: Node): Float =
+    if (node.lineHeight > 0f && !(node.paragraphGap >= 1f && '\n' in node.text)) ((size.height - lineCount * node.lineHeight) / 2f).let { if (it > 0.75f) it else 0f } else 0f
+
+/** A text of another size: lines set by hand keep their share of it. */
+internal fun Node.sized(v: Float): Node = copy(fontSize = v, lineHeight = if (lineHeight > 0f && fontSize > 0f) kotlin.math.round(lineHeight * v / fontSize * 100f) / 100f else lineHeight)
 
 /** The outline in world space, built once per node version. Read-only: copy before transforming it. */
 fun Node.outlineCached(): Path =
@@ -140,8 +190,10 @@ fun TextMeasurer.layoutNode(node: Node, maxWidthOverride: Float? = null): TextLa
     val constraints = if (node.autoWidth && maxWidthOverride == null) Constraints()
     else Constraints.fixedWidth(max(1, ceil(maxWidthOverride ?: node.w).toInt()))
     return measure(
-        text = node.displayText().ifEmpty { " " },
+        text = if (node.text.isEmpty()) androidx.compose.ui.text.AnnotatedString(" ") else node.styledText(),
         style = node.textStyle(),
+        overflow = if (node.maxLines > 0) androidx.compose.ui.text.style.TextOverflow.Ellipsis else androidx.compose.ui.text.style.TextOverflow.Clip,
+        maxLines = if (node.maxLines > 0) node.maxLines else Int.MAX_VALUE,
         constraints = constraints,
         density = UnitDensity,
     )
@@ -351,6 +403,10 @@ class RenderEnv(
     val stretches: Map<String, Stretch> = emptyMap(),
     /** Things move by themselves here (Play mode): a 3D body is kept or stretched while its layers animate, not made anew each frame. */
     val live: Boolean = false,
+    /** The file's pages: a live copy may show a screen of another one. */
+    val pages: List<app.maket.model.Page> = emptyList(),
+    /** What live copies are being painted right now, one inside another. */
+    internal val liveInside: Set<String> = emptySet(),
     /** What lies behind the 3D layer on whose face this paints; null anywhere else. */
     private val through: Through? = null,
 ) {
@@ -449,8 +505,17 @@ class RenderEnv(
     fun forFace(tree: Map<String?, List<Node>>, toWorld: FloatArray): RenderEnv = RenderEnv(
         measurer, images, imageCache, hiddenTextId, background, pixelScale, view = null, trackBackdrop = trackBackdrop, scales = scales,
         cacheBackdrops = cacheBackdrops, rawPhotos = rawPhotos, photos = photos, zooming = zooming, videos = videos, stretches = stretches, live = live,
-        through = inverted3x3(toWorld)?.let { Through(this, tree, drawn.size, toWorld, it) },
+        pages = pages, liveInside = liveInside, through = inverted3x3(toWorld)?.let { Through(this, tree, drawn.size, toWorld, it) },
     ).also { it.inBackdrop = inBackdrop }
+
+    private val trees = HashMap<String, Map<String?, List<Node>>>()
+    internal fun pageTree(p: app.maket.model.Page): Map<String?, List<Node>> = trees.getOrPut(p.id) { buildTree(p.nodes) }
+
+    /** For a live copy's contents, [k] times their size: a small world of their own, whose recordings stay apart from the original's. */
+    internal fun forLive(of: String, k: Float): RenderEnv = RenderEnv(
+        measurer, images, imageCache, null, Color.Transparent, pixelScale * k, view = null, trackBackdrop = trackBackdrop, cacheBackdrops = false,
+        rawPhotos = rawPhotos, photos = photos, zooming = zooming, videos = videos, live = live, pages = pages, liveInside = liveInside + of,
+    )
 
     /** Re-paints what was drawn before, as it was clipped, skipping what lies outside [area]. */
     fun DrawScope.paintBehind(history: Int, area: Rect, tree: Map<String?, List<Node>>) {
@@ -677,11 +742,28 @@ fun DrawScope.drawFill(path: Path, f: app.maket.model.Fill, node: Node, alpha0: 
     if (f.type == app.maket.model.FillType.IMAGE) {
         val a = alpha * f.opacity.coerceIn(0f, 1f)
         val bmp = env?.photo(f.imageId, f.adjust) ?: run { drawPath(path, Color(0xFFD9D9D9), alpha = a); return }
+        if (f.place.size == 6) {
+            val p = f.place
+            // From the picture stretched over the layer to where it really lies
+            val m = androidx.compose.ui.graphics.Matrix()
+            m[0, 0] = p[0]; m[1, 0] = p[1] * node.w / node.h.coerceAtLeast(0.01f); m[3, 0] = p[2] * node.w
+            m[0, 1] = p[3] * node.h / node.w.coerceAtLeast(0.01f); m[1, 1] = p[4]; m[3, 1] = p[5] * node.h
+            clipPath(path) { withTransform({ translate(node.x, node.y); transform(m) }) { drawPhotoMode(bmp, Rect(0f, 0f, node.w, node.h), 2, f.turn, 1f, a, f.adjust?.colorFilter()) } }
+            return
+        }
         clipPath(path) { drawPhotoMode(bmp, Rect(node.x, node.y, node.x + node.w, node.y + node.h), f.imageMode, f.turn, f.tile, a, f.adjust?.colorFilter()) }
         return
     }
     if (f.type == app.maket.model.FillType.STAR) { drawStarGradient(path, f, node, alpha); return }
     val b = f.brush(node)
+    if (b != null && f.across != 1f && f.across > 0.001f && f.type != app.maket.model.FillType.LINEAR) {
+        // An ellipse: the round gradient pressed together across its handles, seen through the shape
+        val (c, e) = f.handles(node)
+        val turn = kotlin.math.atan2(e.y - c.y, e.x - c.x) * 180f / PI.toFloat()
+        val far = (abs(c.x - node.x) + abs(c.y - node.y) + node.w + node.h) * 1.5f / min(1f, f.across)
+        clipPath(path) { withTransform({ rotate(turn, c); scale(1f, f.across, c); rotate(-turn, c) }) { drawRect(b, Offset(c.x - far, c.y - far), Size(far * 2f, far * 2f), alpha = alpha) } }
+        return
+    }
     if (b != null) drawPath(path, b, alpha = alpha) else drawPath(path, f.color.toColor(), alpha = alpha)
 }
 
@@ -794,16 +876,16 @@ fun Node.inflated(s: Float): Node {
 }
 
 private fun DrawScope.drawDropShadows(node: Node, fx: List<app.maket.model.Effect>, alpha: Float) {
-    if (fx.none { it.visible && it.type == app.maket.model.EffectType.DROP_SHADOW }) return
+    if (fx.none { it.visible && it.type == app.maket.model.EffectType.DROP_SHADOW && !it.shape }) return
     val draw: DrawScope.() -> Unit = {
         fx.forEach { e ->
-            if (!e.visible || e.type != app.maket.model.EffectType.DROP_SHADOW) return@forEach
+            if (!e.visible || e.type != app.maket.model.EffectType.DROP_SHADOW || e.shape) return@forEach
             val color = e.color.toColor()
             drawShadowPath(node.inflated(e.spread).outline(), color.copy(alpha = color.alpha * alpha), e.blur, e.x, e.y)
         }
     }
     // Glass and frosted layers show what is behind them, not their own shadow (like Figma)
-    if (fx.any { it.seesBackdrop() }) clipPath(node.outlineCached(), androidx.compose.ui.graphics.ClipOp.Difference) { draw() }
+    if (fx.any { it.seesBackdrop() || it.visible && it.cut }) clipPath(node.outlineCached(), androidx.compose.ui.graphics.ClipOp.Difference) { draw() }
     else draw()
 }
 
@@ -954,7 +1036,7 @@ internal fun DrawScope.drawGlass(node: Node, path: Path?, fx: List<app.maket.mod
     val sized = GlassMasks.getLive(node.id, key, node.w, node.h, bevel, amount) {
         if (layout != null) {
             flipped(node.flipX, node.flipY, Offset(node.w / 2f, node.h / 2f)) {
-                drawText(layout, color = Color.Black, topLeft = Offset.Zero, shadow = androidx.compose.ui.graphics.Shadow.None, drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
+                drawText(layout, color = Color.Black, topLeft = Offset(0f, -layout.slack(node)), shadow = androidx.compose.ui.graphics.Shadow.None, drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
             }
         } else if (path != null) {
             translate(-node.x, -node.y) { drawPath(path, Color.Black) }
@@ -1085,7 +1167,7 @@ private fun DrawScope.drawGlassOver(
             faded()
             cv.saveLayer(region, Paint().apply { blendMode = androidx.compose.ui.graphics.BlendMode.DstIn })
             rot(node.rotation, c) { flipped(node.flipX, node.flipY, c) {
-                drawText(layout, color = Color.Black, topLeft = Offset(node.x, node.y), shadow = androidx.compose.ui.graphics.Shadow.None, drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
+                drawText(layout, color = Color.Black, topLeft = Offset(node.x, node.y - layout.slack(node)), shadow = androidx.compose.ui.graphics.Shadow.None, drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
             } }
             cv.restore()
             cv.restore()
@@ -1501,7 +1583,22 @@ fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEn
     val flat: DrawScope.() -> Unit = if (outlines.isEmpty()) recoloured else ({
         drawSilhouetteStrokes(subtreeBounds(node, tree).inflate(outlines.maxOf { it.width } * 2f + 2f), outlines, alpha, recoloured)
     })
-    val painted = flat
+    val cast = if (node.type == NodeType.TEXT) emptyList() else fx.filter { it.visible && it.shape && it.type == app.maket.model.EffectType.DROP_SHADOW }
+    val painted: DrawScope.() -> Unit = if (cast.isEmpty()) flat else ({
+        // Shadows of what is seen of the layer: the same picture in the shadow's colour, blurred and moved
+        val area = subtreeBounds(node, tree).inflate(node.effectReach())
+        for (e in cast) withTransform({ translate(e.x, e.y) }) {
+            val tinted: DrawScope.() -> Unit = {
+                drawIntoCanvas { c ->
+                    c.saveLayer(area, Paint().apply { colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(e.color.toColor(), androidx.compose.ui.graphics.BlendMode.SrcIn) })
+                    recoloured()
+                    c.restore()
+                }
+            }
+            if (e.blur < 0.3f || !drawBlurredLayer(area, e.blur, env.pixelScale, content = tinted)) tinted()
+        }
+        flat()
+    })
     if (node.blend != app.maket.model.LayerBlend.NORMAL) {
         drawIntoCanvas { c ->
             val p = Paint().apply { blendMode = node.blend.toBlendMode() }
@@ -1510,7 +1607,7 @@ fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEn
             c.restore()
         }
     } else painted()
-    if (env.trackBackdrop && !env.inBackdrop && node.type != NodeType.GROUP && node.type != NodeType.FRAME) env.remember(node, node.backdropFrost())
+    if (env.trackBackdrop && !env.inBackdrop && node.type != NodeType.GROUP && node.type != NodeType.FRAME) env.remember(node, node.backdropFrost(), inside = if (node.liveOf != null) env.liveParts(node, tree) else emptyList())
 }
 
 /** Paints [node] where it was designed, moved to where scrolling has carried it: its outline and all that is made from it stay the same. */
@@ -1580,7 +1677,7 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
             drawGlass(node, null, fx, tree, env, alpha)
             rot(node.rotation, c) { flipped(node.flipX, node.flipY, c) {
                 val layout = env.measurer.layoutNodeCached(node)
-                val tl = Offset(node.x, node.y)
+                val tl = Offset(node.x, node.y - layout.slack(node))
                 val sh = fx.firstOrNull { it.visible && it.type == app.maket.model.EffectType.DROP_SHADOW }?.let {
                     // The mirror would flip the shadow too; keep it falling the same way as everywhere else
                     androidx.compose.ui.graphics.Shadow(it.color.toColor(), Offset(if (node.flipX) -it.x else it.x, if (node.flipY) -it.y else it.y), it.blur)
@@ -1636,7 +1733,13 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
             drawGlass(node, path, fx, tree, env, alpha)
             rot(node.rotation, c) {
                 drawDropShadows(node, fx, alpha)
-                drawFillsAndStrokes(node, path, alpha, fx, env)
+                if (node.liveOf == null) drawFillsAndStrokes(node, path, alpha, fx, env) else {
+                    node.fills.forEach { f -> if (f.visible) drawFill(path, f, node, alpha, env) }
+                    drawLive(node, path, tree, env, alpha)
+                    drawNoise(path, fx, alpha)
+                    drawInnerShadows(node, path, fx, alpha)
+                    node.strokes.forEach { s -> drawStrokeStyled(path, s, alpha, false, node) }
+                }
             }
         }
     }
@@ -1650,7 +1753,7 @@ fun fitTextNodes(list: List<Node>, m: TextMeasurer): List<Node> = list.map { n -
     else {
         val r = m.layoutNodeCached(n)
         val nw = if (n.autoWidth) r.size.width.toFloat() else n.w
-        val nh = r.size.height.toFloat()
+        val nh = r.tall(n)
         if (nw != n.w || nh != n.h) n.copy(w = nw, h = nh) else n
     }
 }

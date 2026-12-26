@@ -103,6 +103,8 @@ Root: HKA; Subkey: "Software\Classes\.noderaft"; ValueType: string; ValueName: "
 Root: HKA; Subkey: "Software\Classes\Noderaft.Design"; ValueType: string; ValueName: ""; ValueData: "{cm:DesignFile}"; Flags: uninsdeletekey; Tasks: assoc
 Root: HKA; Subkey: "Software\Classes\Noderaft.Design\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\Noderaft.exe,0"; Tasks: assoc
 Root: HKA; Subkey: "Software\Classes\Noderaft.Design\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Noderaft.exe"" ""%1"""; Tasks: assoc
+; (Figma's own files: offered in "Open with", their usual program stays)
+Root: HKA; Subkey: "Software\Classes\.fig\OpenWithProgids"; ValueType: none; ValueName: "Noderaft.Design"; Flags: uninsdeletevalue; Tasks: assoc
 
 [Files]
 Source: "..\composeApp\build\compose\binaries\main\app\Noderaft\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

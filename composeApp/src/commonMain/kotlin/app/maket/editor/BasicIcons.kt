@@ -184,12 +184,32 @@ object BasicIcons {
     )
 }
 
+/**
+ * The look picked for an icon in a component's settings stands after its name: "Home@2". 0 outlined, 1 filled, 2 rounded,
+ * 3 sharp; no mark — whatever the component gives it (outlined, and filled where it is on).
+ */
+fun iconAndLook(name: String): Pair<String, Int?> {
+    val i = name.lastIndexOf('@')
+    return if (i <= 0) name to null else name.substring(0, i) to name.substring(i + 1).toIntOrNull()?.takeIf { it in 0..3 }
+}
+
 /** An icon chosen in a component's settings: "ph:name" from the basic pack, otherwise a bundled Material icon. */
-fun iconByName(name: String?, filled: Boolean = false): ImageVector? =
-    if (name != null && name.startsWith(OneIcons.PREFIX)) OneIcons.byName(name)?.vector
-    else if (name != null && name.startsWith(BasicIcons.PREFIX)) BasicIcons.vector(name.removePrefix(BasicIcons.PREFIX), filled)
-    else BundledIcons.firstOrNull { it.name == name }?.vector?.invoke(if (filled) 1 else 0)
+fun iconByName(name: String?, filled: Boolean = false): ImageVector? {
+    if (name == null) return null
+    val (n, look) = iconAndLook(name)
+    val fill = if (look != null) look != 0 else filled
+    return when {
+        n.startsWith(OneIcons.PREFIX) -> OneIcons.byName(n)?.vector
+        n.startsWith(BasicIcons.PREFIX) -> BasicIcons.vector(n.removePrefix(BasicIcons.PREFIX), fill)
+        else -> BundledIcons.firstOrNull { it.name == n }?.vector?.invoke(look ?: if (filled) 1 else 0)
+    }
+}
 
 /** The same, but in the basic pack's look when it has that icon (the One UI kit). */
-fun basicIconByName(name: String?, filled: Boolean = false): ImageVector? =
-    name?.let { n -> BasicIcons.forMaterial(n)?.let { BasicIcons.vector(it, filled) } } ?: iconByName(name, filled)
+fun basicIconByName(name: String?, filled: Boolean = false): ImageVector? {
+    if (name == null) return null
+    val (n, look) = iconAndLook(name)
+    // (rounded and sharp are Material's own: asked for by name, they stay Material's)
+    val basic = if (look == 2 || look == 3) null else BasicIcons.forMaterial(n)
+    return basic?.let { BasicIcons.vector(it, if (look != null) look == 1 else filled) } ?: iconByName(name, filled)
+}

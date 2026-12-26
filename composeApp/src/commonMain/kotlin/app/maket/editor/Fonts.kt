@@ -23,28 +23,55 @@ import kotlinx.coroutines.sync.withPermit
 /** The typeface of Samsung's One UI, as layers of that kit name it. */
 const val ONE_FONT = "One UI Sans"
 
+/** Where a family in the app folder came from: a file the user added, Google Fonts, or an open font fetched to stand in for Apple's. */
+enum class FontSource { FILE, GOOGLE, STAND_IN }
+
 /**
  * Fonts the user added (from .ttf / .otf files, .zip archives or Google Fonts).
- * Stored in the app folder as fonts/<Family>/<weight>[i].ttf, so every file can use them.
+ * Stored in the app folder as fonts/<Family>/<weight>[i].ttf (a variable font: var[i].ttf), so every file can use them.
+ * Every added font is a family of its own: it never goes into another one's folder or takes its place.
  */
 object FontRegistry {
     private val dir get() = appDataDir() + "/fonts"
     private val families = HashMap<String, FontFamily>()
-    /** Family names, in the order they were added; observable. */
+    /** Family names: the user's own files first, the newest on top, then the downloaded ones; observable. */
     val names = mutableStateListOf<String>()
     /** Bumps whenever a family changes, so text gets re-measured. */
     val version = mutableStateOf(0)
     private var loaded = false
+    private val origins = HashMap<String, Pair<FontSource, Long>>()
+
+    /** Open fonts standing in for Apple's lie beside the user's under a name of their own ("~Inter"), and out of the lists. */
+    const val HIDDEN = "~"
 
     fun ensure() {
         if (loaded) return
         loaded = true
-        listFileNames(dir).sorted().forEach { fam -> loadFamily(fam) }
+        val all = listFileNames(dir).filter { !it.endsWith(".txt") }.sorted()
+        all.forEach { fam -> loadFamily(fam) }
+        if (app.maket.platform.readTextFile("$dir/healed.txt") == null && all.isNotEmpty()) {
+            all.filter { !it.startsWith(HIDDEN) }.forEach { runCatching { sortOut(it) } }
+            runCatching { app.maket.platform.writeTextFile("$dir/healed.txt", "1") }
+        }
+        order()
     }
 
     private val weightMap = HashMap<String, List<Int>>()
 
-    /** Upright weights a downloaded/imported family really has (Figma shows only these). */
+    fun source(name: String): FontSource = origins[name]?.first ?: FontSource.FILE
+
+    private fun setOrigin(fam: String, source: FontSource) {
+        val at = app.maket.platform.nowMillis()
+        origins[fam] = source to at
+        runCatching { app.maket.platform.writeTextFile("$dir/$fam/origin.txt", "${source.name} $at") }
+    }
+
+    /** The user's own files on top, the newest first; the downloaded ones after them by name. */
+    private fun order() {
+        val want = names.filter { !it.startsWith(HIDDEN) }.sortedWith(compareBy<String> { source(it) != FontSource.FILE }.thenBy { if (source(it) == FontSource.FILE) -(origins[it]?.second ?: 0L) else 0L }.thenBy { it.lowercase() })
+        if (want != names.toList()) { names.clear(); names.addAll(want) }
+    }
+
     /** Removes a family and its files. */
     fun remove(name: String) {
         ensure()
@@ -53,10 +80,13 @@ object FontRegistry {
         app.maket.platform.deleteFile(path)
         families.remove(name)
         weightMap.remove(name)
+        origins.remove(name)
         names.remove(name)
+        IosFonts.forget(name)
         version.value++
     }
 
+    /** Upright weights a downloaded/imported family really has (Figma shows only these). */
     fun weights(name: String?): List<Int>? {
         if (name == null) return null
         ensure()
@@ -65,6 +95,9 @@ object FontRegistry {
 
     /** Whether the family's files are here (not an iOS name standing for another family). */
     fun has(name: String): Boolean { ensure(); return families.containsKey(name) }
+
+    /** Enough of a family to set a whole interface in: a regular and a bold (one lone style isn't). */
+    fun isWhole(name: String): Boolean = has(name) && weightMap[name].orEmpty().let { w -> w.any { it in 300..500 } && w.any { it >= 600 } }
 
     /**
      * The family for a layer. iOS names ("SF Pro", "SF Mono"…) resolve to Apple's files when they were added
@@ -75,24 +108,62 @@ object FontRegistry {
         ensure()
         // One UI Sans isn't free to ship: the file you added, else the open face made to its measure
         if (name == ONE_FONT) return families[name] ?: families["SamsungOneUI"] ?: app.maket.platform.oneFontFamily()
-        return families[name] ?: IosFonts.resolve(name, size, ::has)?.let { families[it] }
+        if (IosFonts.face(name) == null) families[name]?.let { return it }
+        return IosFonts.resolve(name, size, ::has)?.let { families[it] } ?: families[name]
     }
 
     private fun loadFamily(fam: String) {
         val files = listFileNames("$dir/$fam").filter { it.endsWith(".ttf") || it.endsWith(".otf") }
-        val fonts = files.mapNotNull { f ->
-            val bytes = readBinaryFile("$dir/$fam/$f") ?: return@mapNotNull null
+        val weights = HashSet<Int>()
+        val fonts = files.flatMap { f ->
+            val bytes = readBinaryFile("$dir/$fam/$f") ?: return@flatMap emptyList()
             val stem = f.substringBeforeLast('.')
             val italic = stem.endsWith("i")
-            val w = stem.removeSuffix("i").toIntOrNull() ?: 400
-            fontFromBytes("$fam-$stem", bytes, w, italic)
+            // (the contents are in the key: another file under the same name is another font for every cache on the way)
+            val key = "$fam-$stem-${bytes.contentHashCode().toUInt().toString(16)}"
+            if (stem.startsWith("var")) {
+                val range = FontFile.read(bytes)?.variable ?: 400..400
+                val steps = (100..900 step 100).filter { it in range }.ifEmpty { listOf(400) }
+                if (!italic) weights += steps
+                steps.mapNotNull { w -> fontFromBytes(key, bytes, w, italic, variable = true) }
+            } else {
+                val w = stem.removeSuffix("i").toIntOrNull() ?: 400
+                if (!italic) weights += w
+                listOfNotNull(fontFromBytes(key, bytes, w, italic))
+            }
         }
         if (fonts.isEmpty()) return
-        weightMap[fam] = files.map { it.substringBeforeLast('.') }.filter { !it.endsWith("i") }
-            .mapNotNull { it.toIntOrNull() }.distinct().sorted().ifEmpty { listOf(400) }
+        origins[fam] = app.maket.platform.readTextFile("$dir/$fam/origin.txt")?.trim()?.split(' ')?.let { o ->
+            FontSource.entries.firstOrNull { it.name == o[0] }?.let { it to (o.getOrNull(1)?.toLongOrNull() ?: 0L) }
+        } ?: guessOrigin(fam, files)
+        weightMap[fam] = weights.sorted().ifEmpty { listOf(400) }
         families[fam] = FontFamily(fonts)
-        if (fam !in names) names += fam
+        if (fam !in names && !fam.startsWith(HIDDEN)) names += fam
         version.value++
+    }
+
+    /** Families from before origins were written down: several weights of a known Google family came from there. */
+    private fun guessOrigin(fam: String, files: List<String>): Pair<FontSource, Long> =
+        (if (files.size >= 4 && (fam in PopularGoogleFonts || IosFonts.faces.any { it.standIn == fam })) FontSource.GOOGLE else FontSource.FILE) to 0L
+
+    /**
+     * Earlier versions named a font by its file and put it into the folder of that name — over whatever was there. A file
+     * that calls itself something else than the rest of its folder goes out into a family of its own.
+     */
+    private fun sortOut(fam: String) {
+        fun bare(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val files = listFileNames("$dir/$fam").filter { it.endsWith(".ttf") || it.endsWith(".otf") }
+        if (files.size < 2) return
+        val said = files.mapNotNull { f -> readBinaryFile("$dir/$fam/$f")?.let { b -> FontFile.read(b)?.let { Triple(f, it, b) } } }
+        val main = bare(fam)
+        fun belongs(i: FontInfo) = bare(i.family).let { main in it || it in main }
+        if (said.none { belongs(it.second) }) return
+        val strangers = said.filter { !belongs(it.second) }
+        if (strangers.isEmpty()) return
+        strangers.forEach { (f, _, _) -> app.maket.platform.deleteFile("$dir/$fam/$f") }
+        families.remove(fam); weightMap.remove(fam); names.remove(fam)
+        loadFamily(fam)
+        strangers.forEach { (_, _, b) -> addFile("", b)?.let { loadFamily(it) } }
     }
 
     /** Guesses weight and italic from a file name such as "Inter-SemiBoldItalic.ttf". */
@@ -100,19 +171,7 @@ object FontRegistry {
         val stem = file.substringAfterLast('/').substringBeforeLast('.')
         // Apple's files carry the size in the name ("NewYorkMedium-Bold"): only the part after the last dash is the style
         val n = (if (IosFonts.appleFamily(stem) != null && '-' in stem) stem.substringAfterLast('-') else stem).lowercase().replace("-", "").replace("_", "").replace(" ", "")
-        val italic = "italic" in n || n.endsWith("it")
-        val w = when {
-            "thin" in n || "hairline" in n -> 100
-            "extralight" in n || "ultralight" in n -> 200
-            "light" in n -> 300
-            "medium" in n -> 500
-            "semibold" in n || "demibold" in n -> 600
-            "extrabold" in n || "ultrabold" in n -> 800
-            "black" in n || "heavy" in n -> 900
-            "bold" in n -> 700
-            else -> Regex("(\\d{3})").find(n)?.value?.toIntOrNull() ?: 400
-        }
-        return w to italic
+        return (FontFile.weightOf(n) ?: Regex("(\\d{3})").find(n)?.value?.toIntOrNull()?.takeIf { it in 100..900 } ?: 400) to ("italic" in n || n.endsWith("it"))
     }
 
     /** Family name from a file name: "Inter-Bold.ttf" → "Inter". */
@@ -123,23 +182,48 @@ object FontRegistry {
         return cut.ifBlank { base }.replace(Regex("([a-z])([A-Z])"), "$1 $2").trim()
     }
 
-    private fun store(fam: String, weight: Int, italic: Boolean, bytes: ByteArray) {
-        val safe = fam.replace(Regex("[^A-Za-z0-9 ._-]"), "").trim().ifBlank { "Font" }
-        writeBinaryFile("$dir/$safe/$weight${if (italic) "i" else ""}.ttf", bytes)
+    /** A family's name as a folder's name (letters of any language are letters). */
+    private fun safe(fam: String) = fam.filter { it.isLetterOrDigit() || it in " ._-~" }.trim().trimStart('~', '.').take(80).ifBlank { "Font" }
+
+    private fun store(fam: String, weight: Int, italic: Boolean, bytes: ByteArray) =
+        writeBinaryFile("$dir/$fam/$weight${if (italic) "i" else ""}.ttf", bytes)
+
+    /**
+     * Puts one font file into its family — the one its own names say — and returns that family. Styles of one family added
+     * one after another come together; anything that would land on another font (a downloaded one, or the same style with
+     * different contents) starts a family beside it: "Name 2".
+     */
+    private fun addFile(fileName: String, bytes: ByteArray): String? {
+        val info = FontFile.read(bytes)
+        if (info == null && !FontFile.isFont(bytes)) return null
+        val said = info?.family ?: familyFromName(fileName)
+        val base = safe(IosFonts.appleFamily(said) ?: said)
+        val (w, italic) = info?.let { it.weight to it.italic } ?: styleFromName(fileName)
+        val file = (if (info?.variable != null) "var" else "$w") + if (italic) "i" else ""
+        var fam = base
+        var n = 2
+        while (true) {
+            val there = listFileNames("$dir/$fam").filter { it.endsWith(".ttf") || it.endsWith(".otf") }
+            if (there.isEmpty()) break
+            val same = there.firstOrNull { it.substringBeforeLast('.') == file }
+            if (same != null && readBinaryFile("$dir/$fam/$same")?.contentEquals(bytes) == true) break
+            if (same == null && source(fam) == FontSource.FILE && there.any { it.startsWith("var") } == (info?.variable != null)) break
+            fam = "$base ${n++}"
+        }
+        writeBinaryFile("$dir/$fam/$file.ttf", bytes)
+        setOrigin(fam, FontSource.FILE)
+        return fam
     }
 
     /** Adds a .ttf/.otf or every font inside a .zip. Returns the families added. */
     fun import(fileName: String, bytes: ByteArray): List<String> {
-        val entries = if (fileName.lowercase().endsWith(".zip")) unzip(bytes) else listOf(fileName to bytes)
+        ensure()
+        val zip = fileName.lowercase().endsWith(".zip") || bytes.size > 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()
+        val entries = if (zip) unzip(bytes) else listOf(fileName to bytes)
         val added = linkedSetOf<String>()
-        entries.filter { (n, _) -> n.lowercase().let { it.endsWith(".ttf") || it.endsWith(".otf") } && !n.contains("__MACOSX") }
-            .forEach { (n, b) ->
-                val fam = familyFromName(n)
-                val (w, it) = styleFromName(n)
-                store(fam, w, it, b)
-                added += fam.replace(Regex("[^A-Za-z0-9 ._-]"), "").trim()
-            }
+        entries.filter { (n, b) -> FontFile.isFont(b) && !n.contains("__MACOSX") }.forEach { (n, b) -> addFile(n, b)?.let { added += it } }
         added.forEach { loadFamily(it) }
+        order()
         return added.toList()
     }
 
@@ -147,8 +231,9 @@ object FontRegistry {
      * Downloads a Google Fonts family (regular, medium, semibold, bold and italics when available).
      * Uses the CSS API, which serves plain TrueType files to simple clients.
      */
-    suspend fun downloadGoogleFont(family: String): Boolean = kotlinx.coroutines.coroutineScope {
+    suspend fun downloadGoogleFont(family: String, standIn: Boolean = false): Boolean = kotlinx.coroutines.coroutineScope {
         val name = family.trim()
+        val folder = if (standIn) HIDDEN + safe(name) else safe(name)
         val q = name.replace(' ', '+')
         // One request per style: the CSS API rejects the whole request if any listed weight is missing,
         // so asking separately gets every weight the family really has (Thin … Black)
@@ -159,7 +244,7 @@ object FontRegistry {
                 val css = httpGet(url)?.decodeToString() ?: return@async false
                 val file = Regex("url\\((https://[^)]+)\\)").find(css)?.groupValues?.get(1) ?: return@async false
                 val bytes = httpGet(file) ?: return@async false
-                store(name, w, italic, bytes)
+                store(folder, w, italic, bytes)
                 true
             }
         }.awaitAll()
@@ -170,11 +255,11 @@ object FontRegistry {
             if (css != null) for (b in css.split("@font-face").drop(1)) {
                 val url = Regex("url\\((https://[^)]+)\\)").find(b)?.groupValues?.get(1) ?: continue
                 val bytes = httpGet(url) ?: continue
-                store(name, 400, false, bytes)
+                store(folder, 400, false, bytes)
                 any = true
             }
         }
-        if (any) loadFamily(name.replace(Regex("[^A-Za-z0-9 ._-]"), "").trim())
+        if (any) { setOrigin(folder, if (standIn) FontSource.STAND_IN else FontSource.GOOGLE); loadFamily(folder); order() }
         any
     }
 
@@ -233,20 +318,59 @@ object IosFonts {
 
     fun face(name: String?): Face? = faces.firstOrNull { it.name == name }
 
+    /** What the user chose for a face: true — the files added, false — the open font; none — by themselves. */
+    private val chosen = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    private var read = false
+    private val file get() = appDataDir() + "/fonts/ios.txt"
+
+    private fun choices(): Map<String, Boolean> {
+        if (!read) {
+            read = true
+            app.maket.platform.readTextFile(file)?.lines()?.forEach { l -> val (n, v) = l.split('=').takeIf { it.size == 2 } ?: return@forEach; chosen[n] = v == "own" }
+        }
+        return chosen
+    }
+
+    /** Whether iOS texts in [f] are drawn with the files added: as chosen, else when they make a whole family. */
+    fun usesOwn(f: Face): Boolean = hasApple(f) && (choices()[f.name] ?: f.apple.any { FontRegistry.isWhole(it) })
+
+    /** Draws [f] with the files added ([own]) or with the open font. */
+    fun choose(f: Face, own: Boolean) {
+        choices(); chosen[f.name] = own
+        save()
+        FontRegistry.version.value++
+    }
+
+    /** The last of the files for a face is gone: what was chosen for it too. */
+    internal fun forget(family: String) {
+        val f = faces.firstOrNull { family in it.apple } ?: return
+        if (hasApple(f) || choices()[f.name] == null) return
+        chosen.remove(f.name)
+        save()
+    }
+
+    private fun save() { runCatching { app.maket.platform.writeTextFile(file, chosen.entries.joinToString("\n") { "${it.key}=${if (it.value) "own" else "open"}" }) } }
+
+    private fun Face.open(has: (String) -> Boolean): String? = (FontRegistry.HIDDEN + standIn).takeIf(has) ?: standIn.takeIf { has(it) && FontRegistry.isWhole(it) }
+
     /** The family a layer set to an iOS font is drawn with (null: nothing usable is here yet). */
     fun resolve(name: String, size: Float, has: (String) -> Boolean): String? {
         val f = face(name) ?: return null
         val order = if (f.apple.size > 1 && size >= 20f) listOf(f.apple[1], f.apple[0]) + f.apple.drop(2) else f.apple
-        return order.firstOrNull(has) ?: f.standIn.takeIf(has)
+        val own = order.firstOrNull { has(it) && FontRegistry.isWhole(it) } ?: order.firstOrNull(has)
+        return if (own != null && usesOwn(f)) own else f.open(has) ?: own
     }
 
     /** Whether Apple's own files for [f] were added. */
     fun hasApple(f: Face): Boolean = f.apple.any { FontRegistry.has(it) }
 
-    /** Downloads the open stand-in for [f] when neither Apple's font nor it is here. */
+    /** Whether the open font for [f] is here. */
+    fun hasStandIn(f: Face): Boolean = f.open(FontRegistry::has) != null
+
+    /** Downloads the open stand-in for [f] when nothing whole is here to draw it with. */
     suspend fun ensure(f: Face = faces[0]): Boolean {
-        if (hasApple(f) || FontRegistry.has(f.standIn)) return true
-        return FontRegistry.downloadGoogleFont(f.standIn)
+        if (usesOwn(f) || hasStandIn(f)) return true
+        return FontRegistry.downloadGoogleFont(f.standIn, standIn = true)
     }
 
     /** "SF-Pro-Display-Bold" → "SF Pro Display" (Apple's file names), else null. */

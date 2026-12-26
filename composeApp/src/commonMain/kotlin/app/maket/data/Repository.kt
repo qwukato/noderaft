@@ -186,6 +186,7 @@ object AppLifecycle {
     var pending: Document? = null
 
     suspend fun flush() {
+        TimeSpent.save()
         val d = pending ?: return
         pending = null
         Repository.save(d)

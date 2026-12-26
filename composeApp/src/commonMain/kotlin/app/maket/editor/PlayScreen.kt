@@ -1664,8 +1664,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                 val depthK = ph?.let { motionOf(it.root).depth } ?: 1f
                 val sq = sq0?.let { (id, k) -> id to (1f - (1f - k) * depthK * pressProg.value) }
                 val allScales = if (sq != null && sq.second != 1f) blendScales + sq else blendScales.toMap()
-                val env = RenderEnv(measurer, state.document.images, state.imageCache, scales = allScales, videos = videos, stretches = scroll.stretches, live = true)
-                val plain = RenderEnv(measurer, state.document.images, state.imageCache, videos = videos, stretches = scroll.stretches, live = true)
+                val env = RenderEnv(measurer, state.document.images, state.imageCache, scales = allScales, pages = state.document.pages, videos = videos, stretches = scroll.stretches, live = true)
+                val plain = RenderEnv(measurer, state.document.images, state.imageCache, pages = state.document.pages, videos = videos, stretches = scroll.stretches, live = true)
 
                 // Feedback on a screen: hover and press state layers, ripple, the hotspot flash
                 fun feedback(f: Node, pl: Placement) {

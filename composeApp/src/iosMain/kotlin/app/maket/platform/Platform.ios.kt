@@ -354,3 +354,27 @@ actual fun latinKey(e: androidx.compose.ui.input.key.KeyEvent): androidx.compose
 actual fun clipboardPictures(): List<ByteArray> = emptyList()
 
 actual fun androidx.compose.ui.Modifier.onFilesDropped(action: (List<DroppedFile>, androidx.compose.ui.geometry.Offset) -> Unit): androidx.compose.ui.Modifier = this
+
+actual suspend fun httpAsk(url: String, headers: Map<String, String>): Pair<Int, ByteArray>? = withContext(ioDispatcher) {
+    suspendCancellableCoroutine { co ->
+        val u = NSURL.URLWithString(url)
+        if (u == null) co.resume(null)
+        else {
+            val request = NSMutableURLRequest(uRL = u).apply { setTimeoutInterval(180.0); headers.forEach { (k, v) -> setValue(v, forHTTPHeaderField = k) } }
+            val task = NSURLSession.sharedSession.dataTaskWithRequest(request) { data, response, _ ->
+                val code = (response as? NSHTTPURLResponse)?.statusCode?.toInt() ?: 0
+                if (co.isActive) co.resume(if (code == 0) null else code to (data?.toBytes() ?: ByteArray(0)))
+            }
+            co.invokeOnCancellation { task.cancel() }
+            task.resume()
+        }
+    }
+}
+
+actual fun clipboardHtml(): String? =
+    platform.UIKit.UIPasteboard.generalPasteboard.dataForPasteboardType("public.html")?.toBytes()?.decodeToString()
+
+actual fun putClipboard(html: String, text: String): Boolean = runCatching {
+    platform.UIKit.UIPasteboard.generalPasteboard.setItems(listOf(mapOf<Any?, Any?>("public.html" to html, "public.utf8-plain-text" to text)))
+    true
+}.getOrDefault(false)

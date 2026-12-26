@@ -286,6 +286,7 @@ fun DropdownMenuItem(
  */
 @Composable
 fun AnimatedDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+    ModalMark(onDismissRequest)
     val host = LocalSheetHost.current
     if (host == null) {
         androidx.compose.ui.window.Dialog(onDismissRequest = onDismissRequest) { content() }

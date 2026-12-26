@@ -166,6 +166,29 @@ fun Node.cssLook(): List<Pair<String, String>> {
     return out.filter { it.first != "box-shadow" } + if (shadowsAll.isNotEmpty()) listOf("box-shadow" to shadowsAll) else emptyList()
 }
 
+/** "16px 24px", or all four when they differ. */
+private fun app.maket.model.AutoLayout.cssPadding(): String =
+    if (paddingR == null && paddingB == null) "${px(paddingV)} ${px(paddingH)}" else "${px(paddingV)} ${px(padX - paddingH)} ${px(padY - paddingV)} ${px(paddingH)}"
+
+/** A text for a page, its stretches with looks of their own in spans. */
+private fun Node.htmlText(): String {
+    if (spans.isEmpty()) return htmlEscape(text)
+    val cuts = (spans.flatMap { listOf(it.start, it.end) } + 0 + text.length).filter { it in 0..text.length }.distinct().sorted()
+    return cuts.zipWithNext().joinToString("") { (a, b) ->
+        val on = spans.filter { it.start <= a && it.end >= b }
+        val css = buildList {
+            on.lastOrNull { it.weight != null }?.let { add("font-weight: ${it.weight}") }
+            on.lastOrNull { it.italic != null }?.let { add("font-style: ${if (it.italic == true) "italic" else "normal"}") }
+            on.lastOrNull { it.size != null }?.let { add("font-size: ${px(it.size!!)}") }
+            on.lastOrNull { it.color != null }?.let { add("color: ${cssColor(it.color!!)}") }
+            on.lastOrNull { it.family != null }?.let { add("font-family: '${it.family}'") }
+            on.lastOrNull { it.decoration != null }?.let { add("text-decoration: ${listOfNotNull("underline".takeIf { _ -> it.decoration!! and 1 != 0 }, "line-through".takeIf { _ -> it.decoration!! and 2 != 0 }).joinToString(" ").ifEmpty { "none" }}") }
+        }
+        val t = htmlEscape(text.substring(a, b))
+        if (css.isEmpty()) t else "<span style=\"${css.joinToString("; ")}\">$t</span>"
+    }
+}
+
 /** The CSS shown in dev mode for one layer: size and look. */
 fun Node.cssSnippet(): String {
     val sz = buildList {
@@ -174,8 +197,9 @@ fun Node.cssSnippet(): String {
         layout?.takeIf { it.direction != LayoutDirection.NONE }?.let { l ->
             add("display" to "flex")
             add("flex-direction" to if (l.direction == LayoutDirection.HORIZONTAL) "row" else "column")
-            add("gap" to px(l.gap))
-            add("padding" to "${px(l.paddingV)} ${px(l.paddingH)}")
+            if (l.wraps) add("flex-wrap" to "wrap")
+            add("gap" to if (l.wraps && l.crossGap != null) "${px(l.crossGap)} ${px(l.gap)}" else px(l.gap))
+            add("padding" to l.cssPadding())
             add("align-items" to when (l.align) { LayoutAlign.START -> "flex-start"; LayoutAlign.CENTER -> "center"; LayoutAlign.END -> "flex-end" })
         }
     }
@@ -187,9 +211,11 @@ fun Node.cssSnippet(): String {
  * constraints; with [adaptive], layers pinned to the left (the default) stretch and move with the width instead.
  */
 fun EditorState.htmlFor(rootId: String, adaptive: Boolean, viewportWidth: Int? = null, inlineImages: Boolean = true): String {
-    val map = nodeMap
+    // (code has no word for a live copy: what it shows is written out)
+    val nodes = this.nodes.withLiveUnrolled(document.pages)
+    val map = if (nodes === this.nodes) nodeMap else nodes.associateBy { it.id }
     val root = map[rootId] ?: return ""
-    val tree = tree
+    val tree = if (nodes === this.nodes) tree else buildTree(nodes)
     val css = StringBuilder()
     val body = StringBuilder()
     val used = mutableMapOf<String, Int>()
@@ -249,8 +275,9 @@ fun EditorState.htmlFor(rootId: String, adaptive: Boolean, viewportWidth: Int? =
         n.layout?.takeIf { it.direction != LayoutDirection.NONE }?.let { l ->
             props += "display" to "flex"
             props += "flex-direction" to if (l.direction == LayoutDirection.HORIZONTAL) "row" else "column"
-            props += "gap" to px(l.gap)
-            props += "padding" to "${px(l.paddingV)} ${px(l.paddingH)}"
+            if (l.wraps) props += "flex-wrap" to "wrap"
+            props += "gap" to if (l.wraps && l.crossGap != null) "${px(l.crossGap)} ${px(l.gap)}" else px(l.gap)
+            props += "padding" to l.cssPadding()
             props += "box-sizing" to "border-box"
             props += "align-items" to when (l.align) { LayoutAlign.START -> "flex-start"; LayoutAlign.CENTER -> "center"; LayoutAlign.END -> "flex-end" }
             if (parent != null) props += "position" to (if (parentFlex != null) "relative" else "absolute")
@@ -266,7 +293,7 @@ fun EditorState.htmlFor(rootId: String, adaptive: Boolean, viewportWidth: Int? =
             n.type == NodeType.TEXT -> {
                 // Big type reads as a heading, so the page has a real outline (and SEO)
                 val tag = when { n.fontSize >= 32f -> "h1"; n.fontSize >= 22f -> "h2"; else -> "p" }
-                sb.append(indent).append("<$tag class=\"$c\">").append(htmlEscape(n.text)).append("</$tag>\n")
+                sb.append(indent).append("<$tag class=\"$c\">").append(n.htmlText()).append("</$tag>\n")
             }
             n.type == NodeType.IMAGE -> {
                 val data = n.imageId?.let { document.images[it] }

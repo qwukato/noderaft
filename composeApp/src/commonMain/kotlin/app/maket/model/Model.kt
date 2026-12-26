@@ -57,6 +57,13 @@ data class Fill(
     val adjust: ImageAdjust? = null,
     val turn: Int = 0,
     val tile: Float = 1f,
+    /**
+     * Image fill: where the whole picture lies when it is cropped by hand (Figma's "Crop"), as a matrix from the picture's square to the
+     * layer's, both 1 × 1: x = 0·u + 1·v + 2, y = 3·u + 4·v + 5. Empty: as [imageMode] says.
+     */
+    val place: List<Float> = emptyList(),
+    /** Radial and angular gradients: how far they reach across, as a share of how far they reach along the handles (1 = a circle). */
+    val across: Float = 1f,
 )
 
 /** A photo's colour adjustments, each -100..100 (0 = untouched; sharpness 0..100, hue in degrees -180..180). */
@@ -155,6 +162,10 @@ data class Effect(
     val progStart: Float = 100f,
     val progEnd: Float = 0f,
     val progDir: Int = 0,
+    /** A shadow that isn't seen through the layer (Figma hides it behind translucent ones unless told otherwise). */
+    val cut: Boolean = false,
+    /** A shadow of what the layer shows, its content or its lines, and not of its box. */
+    val shape: Boolean = false,
 )
 
 /** True for effects that look through the layer at what is painted behind it. */
@@ -203,6 +214,38 @@ fun List<Node>.withVariables(modes: List<VarMode>, vars: List<ColorVar>): List<N
     return if (changed) out else this
 }
 
+/** The least and the most an auto layout makes of a layer's sides; null = no such limit. */
+@Serializable
+data class SizeLimits(val minW: Float? = null, val maxW: Float? = null, val minH: Float? = null, val maxH: Float? = null) {
+    val isNone: Boolean get() = minW == null && maxW == null && minH == null && maxH == null
+    fun w(v: Float): Float = v.coerceAtMost(maxW ?: v).coerceAtLeast(minW ?: 0f)
+    fun h(v: Float): Float = v.coerceAtMost(maxH ?: v).coerceAtLeast(minH ?: 0f)
+}
+
+/** A stretch of a text ([start] until [end]) that looks different from the rest of it (Figma's mixed text); null = as the layer. */
+@Serializable
+data class TextSpan(
+    val start: Int, val end: Int,
+    val weight: Int? = null, val italic: Boolean? = null, val color: Long? = null, val size: Float? = null,
+    /** As [Node.textDecoration]. */
+    val decoration: Int? = null, val family: String? = null, val font: FontKind? = null, val spacing: Float? = null,
+) {
+    val isPlain: Boolean get() = weight == null && italic == null && color == null && size == null && decoration == null && family == null && font == null && spacing == null
+}
+
+/** The stretches of [old] text carried over to [new]: what was typed takes the look of what it was typed into. */
+fun List<TextSpan>.after(old: String, new: String): List<TextSpan> {
+    if (isEmpty() || old == new) return this
+    val most = minOf(old.length, new.length)
+    var head = 0; while (head < most && old[head] == new[head]) head++
+    var tail = 0; while (tail < most - head && old[old.length - 1 - tail] == new[new.length - 1 - tail]) tail++
+    val d = new.length - old.length
+    // Typed between two stretches, letters look like those before them; what was replaced lets the ends of a stretch close in on it
+    val typed = d > 0 && head > 0 && head + tail == old.length
+    fun at(i: Int, end: Boolean): Int = when { i < head || i == head && !typed && !(end && d > 0 && head > 0) -> i; i >= old.length - tail -> i + d; else -> if (end) new.length - tail else head }
+    return mapNotNull { s -> s.copy(start = at(s.start, false), end = at(s.end, true)).takeIf { it.end > it.start } }
+}
+
 @Serializable
 enum class CompPropType { TEXT, BOOLEAN, SWAP }
 
@@ -247,7 +290,17 @@ data class AutoLayout(
     /** Hug the content in width / height separately (null: as [hug]); Figma's "Hug" vs "Fixed" per axis. */
     val hugW: Boolean? = null,
     val hugH: Boolean? = null,
+    /** Right and bottom padding when they differ from [paddingH] (then the left one) and [paddingV] (the top one). */
+    val paddingR: Float? = null,
+    val paddingB: Float? = null,
+    /** A row that goes on in the next line when it is full (Figma's "Wrap"), [crossGap] between the lines (null: as [gap]). */
+    val wrap: Boolean = false,
+    val crossGap: Float? = null,
 ) {
+    /** Left and right together, top and bottom together. */
+    val padX: Float get() = paddingH + (paddingR ?: paddingH)
+    val padY: Float get() = paddingV + (paddingB ?: paddingV)
+    val wraps: Boolean get() = wrap && direction == LayoutDirection.HORIZONTAL && !hugsW
     val hugsW: Boolean get() = hugW ?: hug
     val hugsH: Boolean get() = hugH ?: hug
 }
@@ -329,11 +382,15 @@ data class Node(
     val part: String? = null,
     /** A device mockup: the screen it frames. They move, copy and go together, and a tap inside the screen passes it by. */
     val mockOf: String? = null,
+    /** A live copy: shows the layer with this id as it is now, inside its own outline ("" = a device's screen with nothing on it yet). */
+    val liveOf: String? = null,
     /** Ignores the auto layout of its frame (Figma's "absolute position"): stays where it is put. */
     val absolute: Boolean = false,
     /** In an auto layout frame: fills the frame's width / height (Figma's "Fill container"). */
     val fillW: Boolean = false,
     val fillH: Boolean = false,
+    /** How small and how big auto layout may make it (Figma's min and max width and height). */
+    val limits: SizeLimits? = null,
     /** Masks the layers above it in the same parent (Figma "Use as mask"). */
     val isMask: Boolean = false,
     val clip: Boolean = true,
@@ -341,6 +398,12 @@ data class Node(
     val lockAspect: Boolean = false,
     // Text
     val text: String = "",
+    /** Parts of the text with a look of their own. */
+    val spans: List<TextSpan> = emptyList(),
+    /** Extra room between paragraphs. */
+    val paragraphGap: Float = 0f,
+    /** No more lines than this, with "…" at the end of the last one (0: as many as there are). */
+    val maxLines: Int = 0,
     val fontSize: Float = 16f,
     val fontWeight: Int = 400,
     val italic: Boolean = false,

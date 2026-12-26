@@ -436,3 +436,41 @@ actual fun wifiLink(on: Boolean) {}
 
 actual val resizeHorizontalPointer: androidx.compose.ui.input.pointer.PointerIcon =
     androidx.compose.ui.input.pointer.PointerIcon(java.awt.Cursor(java.awt.Cursor.E_RESIZE_CURSOR))
+
+actual suspend fun httpAsk(url: String, headers: Map<String, String>): Pair<Int, ByteArray>? = kotlinx.coroutines.withContext(ioDispatcher) {
+    runCatching {
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 15000
+        // (a big design is put together there for a minute or more)
+        c.readTimeout = 180000
+        headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+        try {
+            val code = c.responseCode
+            code to ((if (code in 200..299) c.inputStream else c.errorStream)?.use { it.readBytes() } ?: ByteArray(0))
+        } finally { c.disconnect() }
+    }.getOrNull()
+}
+
+actual fun clipboardHtml(): String? = runCatching {
+    val t = java.awt.Toolkit.getDefaultToolkit().systemClipboard.getContents(null) ?: return null
+    val kinds = t.transferDataFlavors.filter { it.isMimeTypeEqual("text/html") }
+    // As a text when it is given as one, otherwise as bytes (some programs give only those)
+    for (k in kinds.filter { it.representationClass == String::class.java }) (t.getTransferData(k) as? String)?.takeIf { "(figma)" in it }?.let { return it }
+    for (k in kinds.filter { it.isRepresentationClassInputStream }.take(4)) {
+        val b = (t.getTransferData(k) as? java.io.InputStream)?.use { it.readBytes() } ?: continue
+        val s = String(b, if (b.size > 1 && (b[0] == 0.toByte() || b[1] == 0.toByte())) Charsets.UTF_16 else Charsets.UTF_8)
+        if ("(figma)" in s) return s
+    }
+    kinds.firstOrNull { it.representationClass == String::class.java }?.let { t.getTransferData(it) as? String }
+}.getOrNull()
+
+actual fun putClipboard(html: String, text: String): Boolean = runCatching {
+    val page = java.awt.datatransfer.DataFlavor("text/html;class=java.lang.String;charset=Unicode")
+    val parts = arrayOf(java.awt.datatransfer.DataFlavor.fragmentHtmlFlavor, java.awt.datatransfer.DataFlavor.allHtmlFlavor, page, java.awt.datatransfer.DataFlavor.stringFlavor)
+    java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(object : java.awt.datatransfer.Transferable {
+        override fun getTransferDataFlavors() = parts
+        override fun isDataFlavorSupported(f: java.awt.datatransfer.DataFlavor) = parts.any { it.equals(f) }
+        override fun getTransferData(f: java.awt.datatransfer.DataFlavor): Any = if (f.isMimeTypeEqual("text/html")) html else if (f == java.awt.datatransfer.DataFlavor.stringFlavor) text else throw java.awt.datatransfer.UnsupportedFlavorException(f)
+    }, null)
+    true
+}.getOrDefault(false)

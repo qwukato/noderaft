@@ -1500,8 +1500,8 @@ fun scrollRange(nodes: List<Node>, frame: Node): Offset {
     }
     visit(frame.id)
     val l = frame.layout
-    if (right > frame.x + frame.w + 0.5f) right += l?.paddingH ?: 0f
-    if (bottom > frame.y + frame.h + 0.5f) bottom += l?.paddingV ?: 0f
+    if (right > frame.x + frame.w + 0.5f) right += l?.let { it.padX - it.paddingH } ?: 0f
+    if (bottom > frame.y + frame.h + 0.5f) bottom += l?.let { it.padY - it.paddingV } ?: 0f
     return Offset(
         if (frame.overflow == 2 || frame.overflow == 3) (right - frame.x - frame.w).coerceAtLeast(0f) else 0f,
         if (frame.overflow == 1 || frame.overflow == 3) (bottom - frame.y - frame.h).coerceAtLeast(0f) else 0f,

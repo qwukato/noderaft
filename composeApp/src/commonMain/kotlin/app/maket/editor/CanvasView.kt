@@ -58,10 +58,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
-import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
-import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextMeasurer
@@ -85,6 +83,8 @@ import app.maket.model.rotatePoint
 import app.maket.model.center
 import app.maket.ui.components.awaitAnyDown
 import app.maket.ui.Haptic
+import app.maket.ui.components.altHeld
+import app.maket.ui.components.shiftHeld
 import app.maket.ui.Haptics
 import app.maket.ui.tr
 import androidx.compose.animation.core.Animatable
@@ -289,7 +289,7 @@ private class PaintedFrom(val scale: Float, val offset: Offset, val view: Rect, 
 
 /** Some neighbouring screens (or loose layers) of the page, with everything in them: painted together, kept while none of it changes. */
 @androidx.compose.runtime.Immutable
-private class Sheaf(val roots: List<Node>, val all: List<Node>, val tree: Map<String?, List<Node>>) {
+private class Sheaf(val roots: List<Node>, val all: List<Node>, val tree: Map<String?, List<Node>>, /** What its live copies show from other pages. */ val pages: List<app.maket.model.Page> = emptyList()) {
     fun same(o: Sheaf): Boolean {
         if (all.size != o.all.size || roots.size != o.roots.size) return false
         for (i in all.indices) if (all[i] !== o.all[i]) return false
@@ -318,13 +318,19 @@ private fun DocumentLayers(state: EditorState, measurer: androidx.compose.ui.tex
     val tree = state.tree
     val glass = state.hasBackdropBlur
     val held = remember { arrayOf(emptyList<Sheaf>()) }
-    val sheaves = remember(tree, glass) {
+    // Live copies of screens on other pages (rare: only then do those pages count)
+    val away = remember(tree) { tree.values.any { l -> l.any { n -> !n.liveOf.isNullOrEmpty() && state.nodeMap[n.liveOf] == null } } }
+    val others = if (away) state.document.pages else emptyList()
+    val sheaves = remember(tree, glass, others) {
         val roots = tree[null].orEmpty()
         fun gather(some: List<Node>): Sheaf {
             val all = ArrayList<Node>()
             fun add(n: Node) { all += n; tree[n.id]?.forEach(::add) }
             some.forEach(::add)
-            return Sheaf(some, all, tree)
+            // A live copy is painted anew with what it shows
+            val shown = all.mapNotNull { it.liveOf?.ifEmpty { null } }
+            shown.distinct().forEach { id -> (state.nodeMap[id] ?: others.firstNotNullOfOrNull { p -> p.nodes.firstOrNull { it.id == id } })?.let { src -> if (state.nodeMap[id] != null) add(src) else others.first { p -> p.nodes.any { it.id == id } }.nodes.let { all += it } } }
+            return Sheaf(some, all, tree, if (shown.isEmpty()) emptyList() else others)
         }
         // (a mask at the top level clips all that follows: nothing to take apart)
         val made = if (glass || roots.size <= 1 || roots.any { it.isMask }) listOf(gather(roots))
@@ -378,7 +384,7 @@ private fun SheafLayer(
         val f = from.value
         val env = RenderEnv(
             measurer, pictures.map, cache, hiddenTextId = hiddenText, background = bg, pixelScale = f.scale,
-            view = if (whole) null else f.view, trackBackdrop = glass, rawPhotos = rawPhotos, videos = videos,
+            view = if (whole) null else f.view, trackBackdrop = glass, rawPhotos = rawPhotos, videos = videos, pages = sheaf.pages,
         )
         withTransform({
             translate(f.offset.x, f.offset.y)
@@ -402,7 +408,7 @@ private fun InlineTextEditor(state: EditorState, node: Node) {
     }
     val k = state.scale / (density.density * density.fontScale)
     val style = node.textStyle(k)
-    val topLeft = state.toScreen(Offset(node.x, node.y))
+    val topLeft = state.toScreen(Offset(node.x, node.y - (state.measurer?.layoutNodeCached(node)?.slack(node) ?: 0f)))
     val slack = if (node.autoWidth) node.fontSize * state.scale * 0.6f else 0f
     val widthPx = max(node.w, 1f) * state.scale + slack + 2f
     BasicTextField(
@@ -412,6 +418,11 @@ private fun InlineTextEditor(state: EditorState, node: Node) {
             state.updateEditingText(it.text)
         },
         textStyle = style,
+        // Words with a look of their own keep it while the text is being typed
+        visualTransformation = if (node.spans.isEmpty()) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.VisualTransformation { t ->
+            val s = node.copy(text = t.text, textCase = 0, spans = node.spans).styledText(k)
+            androidx.compose.ui.text.input.TransformedText(if (s.length == t.length) s else t, androidx.compose.ui.text.input.OffsetMapping.Identity)
+        },
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         modifier = Modifier
             .offset { IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()) }
@@ -439,7 +450,7 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.hoverAn
         while (true) {
             val e = awaitPointerEvent()
             val ch = e.changes.firstOrNull() ?: continue
-            if (ch.type == PointerType.Mouse) state.altDown = e.keyboardModifiers.isAltPressed
+            if (ch.type == PointerType.Mouse) state.altDown = e.keyboardModifiers.altHeld
             if (ch.type == PointerType.Mouse && e.buttons.isTertiaryPressed && e.type == PointerEventType.Press) {
                 state.panning = true
                 state.stopGlide()
@@ -465,7 +476,7 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.hoverAn
                     val fine = d.x != kotlin.math.round(d.x) || d.y != kotlin.math.round(d.y)
                     // Shift+wheel scrolls sideways. Depending on the system the delta arrives already
                     // turned (x) or not (y): either way it ends up horizontal, never back to vertical
-                    val shift = e.keyboardModifiers.isShiftPressed
+                    val shift = e.keyboardModifiers.shiftHeld
                     val side = if (kotlin.math.abs(d.x) >= kotlin.math.abs(d.y)) d.x else d.y
                     if (fine && !ctrl) {
                         val dd = if (shift) Offset(-side, 0f) else Offset(-d.x, -d.y)
@@ -549,9 +560,9 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
         state.contextMenuAt = null
         val touch = down.type == PointerType.Touch
         val mods = ev0.keyboardModifiers
-        val shift = mods.isShiftPressed || state.multiSelect
+        val shift = mods.shiftHeld || state.multiSelect
         val ctrl = mods.isCtrlPressed || mods.isMetaPressed
-        val alt = mods.isAltPressed
+        val alt = mods.altHeld
         val startPos = down.position
         val startWorld = state.toWorld(startPos)
 
@@ -704,7 +715,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                 val slop0 = if (touch) viewConfiguration.touchSlop else 3f
                 // Holding a point or a side adds it to the picked set (several points / sides, like Figma's Shift)
                 val canDelete = touch && (hit is VHit.Point || hit is VHit.Edge) && !penMode
-                val shiftHeld = currentEvent.keyboardModifiers.isShiftPressed
+                val shiftHeld = currentEvent.keyboardModifiers.shiftHeld
                 // Wait to see whether this is a tap, a drag or (for points) a long press
                 var dragging = false
                 var longPressed = false
@@ -885,11 +896,20 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                         val b = target.bounds()
                         b.width * state.scale > state.canvasSize.width * 0.8f && b.height * state.scale > state.canvasSize.height * 0.6f
                     }
-                    if (target != null && target.id !in state.selection && inSelBox && !shift) {
+                    val byName = !touch && target != null && state.onFrameName(target, startWorld)
+                    if (!byName && target != null && target.id !in state.selection && inSelBox && !shift) {
                         // A tap still picks what is under the finger; a drag moves the selection
                         intent = Intent.MOVE
                     } else if (huge) {
                         intent = Intent.PAN
+                    } else if (byName && target != null) {
+                        // Held by its name, like Figma: the whole frame goes with the mouse at once
+                        if (target.id !in state.selection) {
+                            state.selection = if (shift) state.selection + target.id else setOf(target.id)
+                            Haptics.play(Haptic.TICK)
+                            selectedOnDown = true
+                        }
+                        intent = Intent.MOVE
                     } else if (!touch && target != null && target.id !in state.selection && !shift && (ctrl || (target.type == NodeType.FRAME && target.parentId == null && state.nodes.any { it.parentId == target.id }))) {
                         // The mouse, like Figma: a click picks the screen, a drag that starts on its background draws a
                         // selection box inside it (Ctrl does so over anything)
@@ -1014,6 +1034,15 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
         // ---- phase 2: dragging
         state.dragCancelled = false
         state.interacting = true
+        var copied = false
+        /** What is being dragged goes where the mouse is. */
+        fun follow(w: Offset, sh: Boolean, al: Boolean) = when (intent) {
+            Intent.MOVE -> state.updateMove(w, sh)
+            Intent.RESIZE -> state.updateResize(w, sh, al)
+            Intent.MARQUEE -> state.updateMarquee(w)
+            Intent.CREATE -> state.updateCreate(w, sh, al)
+            else -> {}
+        }
         try {
         when (intent) {
             Intent.MOVE -> {
@@ -1022,7 +1051,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                     Haptics.play(Haptic.TICK)
                 }
                 // Alt-drag drags out a copy, like Figma
-                if (!touch && currentEvent.keyboardModifiers.isAltPressed) state.duplicateInPlace()
+                if (!touch && currentEvent.keyboardModifiers.altHeld) { state.duplicateInPlace(); copied = true }
                 state.beginMove(startWorld)
             }
             Intent.RESIZE -> state.beginResize(handle!!, startWorld)
@@ -1034,6 +1063,8 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
             else -> {}
         }
         if (intent == Intent.PAN) state.panBy(lastPos - startPos)
+        // Where the hand already is: a quick pull can be over before the next word from the mouse
+        if (!touch) follow(state.toWorld(lastPos), currentEvent.keyboardModifiers.shiftHeld, currentEvent.keyboardModifiers.altHeld)
         var prev = lastPos
         val slides = !touch && (intent == Intent.MOVE || intent == Intent.RESIZE || intent == Intent.MARQUEE || intent == Intent.CREATE)
         var lastSh = shift; var lastAl = alt
@@ -1067,11 +1098,12 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
             }
             val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
             val m = ev.keyboardModifiers
-            val sh = m.isShiftPressed
-            val al = m.isAltPressed
+            val sh = m.shiftHeld
+            val al = m.altHeld
             lastSh = sh; lastAl = al
             val w = state.toWorld(ch.position)
             if (!ch.pressed) {
+                if (!touch && ch.position != prev) follow(w, sh, al)
                 when (intent) {
                     Intent.MOVE -> state.endMove(w)
                     Intent.RESIZE -> state.endResize()
@@ -1094,7 +1126,11 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
             }
             when (intent) {
                 Intent.PAN -> state.panBy(ch.position - prev)
-                Intent.MOVE -> state.updateMove(w, sh)
+                Intent.MOVE -> {
+                    // Alt pressed on the way: the layer stays where it was and a copy goes on with the mouse, as in Figma
+                    if (al && !copied && !touch) { copied = true; state.copyWhileMoving() }
+                    state.updateMove(w, sh)
+                }
                 Intent.RESIZE -> state.updateResize(w, sh, al)
                 Intent.ROTATE -> state.updateRotate(w, sh)
                 Intent.MARQUEE -> state.updateMarquee(w)
@@ -1192,10 +1228,14 @@ private fun handleTap(
                 return
             }
             if (isDouble) {
+                // Its name twice: a new one is typed in
+                if (!touch && state.onFrameName(target, world)) { state.renamingId = target.id; return }
                 if (target.type == NodeType.TEXT) {
                     state.startTextEditing(target.id)
                     return
                 }
+                // A live copy leads to what it shows
+                if (!target.liveOf.isNullOrEmpty()) { state.showLiveSource(target); return }
                 // Like Figma: double-tap a shape or a vector to edit its points
                 if (target.libKey == null && (target.isPointEditable() || (target.type == NodeType.PATH && target.segs.isNotEmpty()) ||
                         target.type in setOf(NodeType.RECT, NodeType.ELLIPSE, NodeType.POLYGON, NodeType.STAR))) {
@@ -1368,6 +1408,7 @@ private fun DrawScope.drawOverlays(
                 maxLines = 1,
                 constraints = Constraints(maxWidth = max(maxW, (48 * d).roundToInt())),
             )
+            state.frameNameWidths[f.id] = layout.size.width.toFloat()
             drawText(layout, topLeft = Offset(p.x, p.y - layout.size.height - 4f * d))
         }
     }

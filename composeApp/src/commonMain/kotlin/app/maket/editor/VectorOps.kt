@@ -52,7 +52,7 @@ fun EditorState.textOutline(n: Node): Path? {
         val line = text.substring(s, e)
         if (line.isBlank()) continue
         val run = textRunPath(line, family, n.fontWeight, n.italic, n.fontSize, n.letterSpacing) ?: return null
-        out.addPath(run, Offset(n.x + layout.getLineLeft(i), n.y + layout.getLineBaseline(i)))
+        out.addPath(run, Offset(n.x + layout.getLineLeft(i), n.y - layout.slack(n) + layout.getLineBaseline(i)))
         any = true
     }
     if (!any) return null

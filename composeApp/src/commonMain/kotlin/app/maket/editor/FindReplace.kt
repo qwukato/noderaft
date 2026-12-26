@@ -56,6 +56,7 @@ import app.maket.ui.Haptic
 import app.maket.ui.Haptics
 import app.maket.ui.Motion
 import app.maket.ui.components.LazyColumn
+import app.maket.ui.components.takesFocus
 import app.maket.ui.tr
 
 /** A text layer that has what is looked for. */
@@ -146,7 +147,7 @@ private fun TextSide(state: EditorState) {
     }
     Column(Modifier.imePadding()) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), label = { Text(tr("Find", "Найти")) }, singleLine = true, shape = app.maket.ui.theme.rounded(16.dp, 4.dp))
+            OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().takesFocus(computerOnly = true), label = { Text(tr("Find", "Найти")) }, singleLine = true, shape = app.maket.ui.theme.rounded(16.dp, 4.dp))
             OutlinedTextField(with, { with = it }, Modifier.fillMaxWidth(), label = { Text(tr("Replace with", "Заменить на")) }, singleLine = true, shape = app.maket.ui.theme.rounded(16.dp, 4.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 app.maket.ui.components.TonalChip(exact, { exact = !exact; Haptics.play(Haptic.TICK) }, { Text(tr("Match case", "С учётом регистра")) })

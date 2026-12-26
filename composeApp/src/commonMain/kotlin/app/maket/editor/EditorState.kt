@@ -30,6 +30,7 @@ import app.maket.model.Page
 import app.maket.model.Pt
 import app.maket.model.StrokeStyle
 import app.maket.model.ZOrder
+import app.maket.model.after
 import app.maket.model.ancestors
 import app.maket.model.applyAutoLayout
 import app.maket.model.autoLayoutReorder
@@ -75,6 +76,7 @@ import app.maket.ui.Haptic
 import app.maket.ui.Haptics
 import app.maket.ui.tr
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 import kotlin.io.encoding.Base64
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.scale
@@ -219,6 +221,9 @@ class EditorState(initial: Document) {
     var libraryKit by mutableStateOf(0)
     /** The icon pack shown in the library: 0 Material, 1 iOS, 2 basic; null = the one that goes with [libraryKit]. */
     var iconKit by mutableStateOf<Int?>(null)
+    /** The look icons are shown and placed in: 0 outlined, 1 rounded, 2 sharp (Material's families), and whether they are filled. */
+    var iconFamily by mutableStateOf(0)
+    var iconFill by mutableStateOf(false)
     var libraryIos: Boolean
         get() = libraryKit == 1
         set(v) { libraryKit = if (v) 1 else 0 }
@@ -317,6 +322,7 @@ class EditorState(initial: Document) {
     private val redoStack = ArrayDeque<Document>()
     private var coalesceKey: String? = null
     private var coalesceTime = 0L
+    private var coalescePress = -1
 
     val page: Page get() = document.pages.firstOrNull { it.id == pageId } ?: document.pages.first()
     val nodes: List<Node> get() = page.nodes
@@ -637,10 +643,21 @@ class EditorState(initial: Document) {
         lastTextStyle = n
     }
 
+    /**
+     * Whether a change under [key] belongs to the step already in the history: the same control is still held (however
+     * long), or its last change was a moment ago. A new pull of the same slider is a new step.
+     */
+    private fun goesOn(key: String, now: Long): Boolean {
+        val hand = app.maket.ui.components.Hand
+        val same = key == coalesceKey && if (hand.held) hand.press == coalescePress else now - coalesceTime < 1200
+        coalescePress = hand.press
+        return same
+    }
+
     /** A change to the file itself (variables…), one undo step ([key]: rapid edits merge); bound colours follow on every page. */
     fun commitDocument(doc: app.maket.model.Document, key: String? = null) {
         val now = nowMillis()
-        val record = key == null || !(key == coalesceKey && now - coalesceTime < 1200)
+        val record = key == null || !goesOn(key, now)
         if (record) checkpoint()
         coalesceKey = key
         coalesceTime = now
@@ -650,7 +667,7 @@ class EditorState(initial: Document) {
     /** Commit that merges rapid edits of the same property (sliders, typing) into one undo step. */
     fun commitCoalesced(key: String, list: List<Node>) {
         val now = nowMillis()
-        val record = !(key == coalesceKey && now - coalesceTime < 1200)
+        val record = !goesOn(key, now)
         if (record) checkpoint()
         coalesceKey = key
         coalesceTime = now
@@ -658,20 +675,33 @@ class EditorState(initial: Document) {
         rememberTextStyle()
     }
 
+    /** A look set for a whole text is set for all of it: parts that had their own take it too. */
+    private fun Node.evened(was: Node): Node {
+        if (spans.isEmpty() || type != NodeType.TEXT || spans !== was.spans) return this
+        val out = spans.map { s ->
+            s.copy(
+                weight = s.weight.takeIf { fontWeight == was.fontWeight }, italic = s.italic.takeIf { italic == was.italic }, size = s.size.takeIf { fontSize == was.fontSize },
+                color = s.color.takeIf { fills == was.fills }, decoration = s.decoration.takeIf { textDecoration == was.textDecoration }, spacing = s.spacing.takeIf { letterSpacing == was.letterSpacing },
+                family = s.family.takeIf { fontFamily == was.fontFamily && font == was.font }, font = s.font.takeIf { fontFamily == was.fontFamily && font == was.font },
+            )
+        }.filter { !it.isPlain }
+        return if (out == spans) this else copy(spans = out)
+    }
+
     fun updateSelected(key: String? = null, f: (Node) -> Node) {
         if (selection.isEmpty()) return
-        val list = nodes.map { if (it.id in selection) f(it) else it }
+        val list = nodes.map { if (it.id in selection) f(it).evened(it) else it }
         if (key != null) commitCoalesced(key, list) else commit(list)
     }
 
     fun updateNode(id: String, key: String? = null, f: (Node) -> Node) {
-        val list = nodes.map { if (it.id == id) f(it) else it }
+        val list = nodes.map { if (it.id == id) f(it).evened(it) else it }
         if (key != null) commitCoalesced(key, list) else commit(list)
     }
 
     fun updatePage(key: String, f: (Page) -> Page) {
         val now = nowMillis()
-        if (!(key == coalesceKey && now - coalesceTime < 1200)) checkpoint()
+        if (!goesOn(key, now)) checkpoint()
         coalesceKey = key
         coalesceTime = now
         val pid = pageId
@@ -687,7 +717,7 @@ class EditorState(initial: Document) {
                 // (re-measuring every text on each drag frame was a big part of the lag with many layers)
                 val r = m.layoutNodeCached(n)
                 val nw = if (n.autoWidth) r.size.width.toFloat() else n.w
-                val nh = r.size.height.toFloat()
+                val nh = r.tall(n)
                 if (nw != n.w || nh != n.h) n.copy(w = nw, h = nh) else n
             }
         }
@@ -705,6 +735,17 @@ class EditorState(initial: Document) {
         return Rect(frame.x, frame.y - h, frame.x + max(frame.w, 48f * density / scale), frame.y)
     }
 
+    /** How wide the screens' names came out on the canvas, in pixels (filled in as they are drawn). */
+    internal val frameNameWidths = HashMap<String, Float>()
+
+    /** Whether [world] is on the name written over a screen: the words themselves, not the empty place beside them. */
+    fun onFrameName(n: Node, world: Offset): Boolean {
+        if (!settings.showFrameNames || n.type != NodeType.FRAME || n.parentId != null || n.rotation != 0f) return false
+        val r = frameLabelRect(n)
+        val w = frameNameWidths[n.id]?.let { (it + 6f * density) / scale } ?: r.width
+        return r.copy(right = min(r.right, r.left + w)).contains(world)
+    }
+
     /** A device mockup is only its body: what is inside the screen is touched through it. */
     private fun throughMockup(n: Node, world: Offset): Boolean = n.mockOf?.let { nodeMap[it] }?.hitSelf(world, 0f) == true
 
@@ -715,7 +756,7 @@ class EditorState(initial: Document) {
         val t = tree
         if (settings.showFrameNames) {
             t[null].orEmpty().asReversed().forEach { n ->
-                if (n.type == NodeType.FRAME && n.visible && !n.locked && n.rotation == 0f && frameLabelRect(n).contains(world)) return n
+                if (n.type == NodeType.FRAME && n.visible && !n.locked && n.rotation == 0f && (if (touch) frameLabelRect(n).contains(world) else onFrameName(n, world))) return n
             }
         }
         fun visit(children: List<Node>, world: Offset): Node? {
@@ -836,7 +877,7 @@ class EditorState(initial: Document) {
             drawRect(bg)
             translate(-world.x * k + n / 2f, -world.y * k + n / 2f) {
                 scale(k, k, Offset.Zero) {
-                    val env = RenderEnv(m, document.images, imageCache, background = bg, pixelScale = k, cacheBackdrops = false, rawPhotos = eyedropperRaw, photos = 2,
+                    val env = RenderEnv(m, document.images, imageCache, pages = document.pages, background = bg, pixelScale = k, cacheBackdrops = false, rawPhotos = eyedropperRaw, photos = 2,
                         view = Rect(world.x - half, world.y - half, world.x + half, world.y + half))
                     drawNodes(tree[null].orEmpty(), tree, env)
                 }
@@ -1347,6 +1388,16 @@ class EditorState(initial: Document) {
         gestureActive = true
         dragStartNodes = nodes
         dragStartWorld = world
+    }
+
+    /** Alt during a drag: what was dragged goes back to its place, and a copy of it is dragged on. One step of the history. */
+    fun copyWhileMoving() {
+        if (!gestureActive || dragIds.isEmpty()) return
+        val (list, roots) = dragStartNodes.duplicatedAfter(dragIds, 0f, 0f).withCopiedMockups(dragIds)
+        setNodes(list)
+        dragStartNodes = nodes
+        dragIds = roots
+        selection = roots.toSet()
     }
 
     fun updateMove(world: Offset, shift: Boolean) {
@@ -2027,7 +2078,7 @@ class EditorState(initial: Document) {
         val id = editingTextId ?: return
         // Like Figma, a text layer is named after what it says — until it is renamed by hand
         val follows = nodeMap[id]?.let { n -> n.part == null && mainAround(id) == null && (n.name == textLayerName(n.text) || DefaultTextName.matches(n.name)) } == true
-        setNodes(fitTexts(nodes.map { if (it.id == id) it.copy(text = text, name = if (follows) textLayerName(text).ifEmpty { it.name } else it.name) else it }).normalized())
+        setNodes(fitTexts(nodes.map { if (it.id == id) it.copy(text = text, spans = it.spans.after(it.text, text), name = if (follows) textLayerName(text).ifEmpty { it.name } else it.name) else it }).normalized())
     }
 
     private val DefaultTextName = Regex("^(Text|Текст)( \\d+)?$")
@@ -2205,6 +2256,12 @@ class EditorState(initial: Document) {
     fun toggleStrike() = updateSelected("strike") { n -> if (n.type == NodeType.TEXT) n.copy(textDecoration = n.textDecoration xor 2) else n }
     fun letterSpacingBy(d: Float) { updateSelected("letterSpacing") { n -> if (n.type == NodeType.TEXT) n.copy(letterSpacing = n.letterSpacing + d) else n }; refitTexts() }
 
+    /** Alt+Shift+, / . : the lines of the picked texts closer or wider (from the font's own height when it was left to it). */
+    fun lineHeightBy(d: Float) {
+        updateSelected("line-height") { n -> if (n.type == NodeType.TEXT) n.copy(lineHeight = ((if (n.lineHeight > 0f) n.lineHeight else (n.fontSize * 1.2f).roundToInt().toFloat()) + d).coerceAtLeast(1f)) else n }
+        refitTexts()
+    }
+
     /** Ctrl+Shift+V: pastes exactly where the copied layers were. */
     fun pasteInPlace() {
         if (Clipboard.nodes.isEmpty()) { paste(); return }
@@ -2222,6 +2279,7 @@ class EditorState(initial: Document) {
     /** Reads the system clipboard's text (set by the screen); used to paste SVG copied from Figma or a browser. */
     var systemClipText: (() -> String?)? = null
     private var systemClipAtCopy: String? = null
+    private var pieceAtCopy: Int? = null
     /** A computer: our copy takes the system clipboard too, so what is newer there (a screenshot, a text) is known by itself. */
     var systemClipTake: ((String) -> Unit)? = null
 
@@ -2238,6 +2296,7 @@ class EditorState(initial: Document) {
         val take = systemClipTake
         if (take != null) runCatching { take(roots.mapNotNull { nodeMap[it]?.let { n -> if (n.type == NodeType.TEXT) n.text else n.name } }.joinToString("\n")) }
         systemClipAtCopy = runCatching { systemClipText?.invoke() }.getOrNull()
+        pieceAtCopy = figmaPiece()?.hashCode()
         val all = mutableSetOf<String>()
         roots.forEach { all += it; all += nodes.descendantIds(it) }
         Clipboard.nodes = nodes.filter { it.id in all }
@@ -2245,6 +2304,66 @@ class EditorState(initial: Document) {
         val imgIds = Clipboard.nodes.flatMap { listOfNotNull(it.imageId) + it.fills.mapNotNull { f -> f.imageId } }.toSet()
         Clipboard.images = document.images.filterKeys { it in imgIds }
         toast(tr("Copied", "Скопировано"))
+        // A computer: what was copied here pastes into Figma as layers too. Big pieces take a moment: they are put there when ready
+        if (take != null && Clipboard.nodes.size <= 4000 && Clipboard.images.values.sumOf { it.length.toLong() } < 24_000_000L) {
+            val page = nodes; val doc = document; val said = systemClipAtCopy
+            work {
+                val html = runCatching { app.maket.figma.FigmaBridge.clip(doc, page, roots.toSet(), measurer) }.getOrNull() ?: return@work
+                // (nothing else was copied meanwhile)
+                if (said != null && runCatching { systemClipText?.invoke() }.getOrNull() == said) app.maket.platform.putClipboard(html, said)
+            }
+        }
+    }
+
+    /** Runs what takes a while beside the editor (set by the screen to its own scope). */
+    internal var work: (suspend kotlinx.coroutines.CoroutineScope.() -> Unit) -> Unit = { kotlinx.coroutines.MainScope().launch(block = it) }
+
+    /** Puts the selection (or every screen) into the clipboard so that it pastes into Figma as layers. */
+    fun copyForFigma() {
+        val roots = nodeMap.topLevelOf(selection).ifEmpty { nodes.filter { it.parentId == null && it.visible }.map { it.id }.toSet() }
+        if (roots.isEmpty()) { toast(tr("Nothing to copy", "Нечего копировать")); return }
+        val page = nodes; val doc = document
+        work {
+            val html = runCatching { app.maket.figma.FigmaBridge.clip(doc, page, roots.toSet(), measurer) }.getOrNull()
+            val names = roots.mapNotNull { nodeMap[it]?.name }.joinToString("\n")
+            if (html != null && app.maket.platform.putClipboard(html, names)) {
+                pieceAtCopy = figmaPiece()?.hashCode()
+                toast(if (app.maket.platform.isDesktopPlatform) tr("Copied: paste it in Figma with Ctrl+V", "Скопировано: вставьте в Figma через Ctrl+V") else tr("Copied: now paste it in Figma", "Скопировано: теперь вставьте в Figma"))
+            } else toast(tr("Too much for the clipboard: save a .fig file instead", "Для буфера это слишком много: сохраните файл .fig"))
+        }
+    }
+
+    /** Layers copied in Figma, waiting in the system clipboard. */
+    private fun figmaPiece(): String? = runCatching { app.maket.platform.clipboardHtml() }.getOrNull()?.takeIf { "(figma)" in it }
+
+    /** Pastes them as layers of this design: with their fonts and, when the Figma key is known, with their pictures. */
+    private fun pasteFigma(html: String) {
+        val target = selectedNodes.singleOrNull()?.takeIf { it.type == NodeType.FRAME }?.id
+        val on = pageId
+        work {
+            val piece = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { app.maket.figma.FigmaFile.fromClipboard(html)?.let { f -> val r = app.maket.figma.FigmaRead(f); Triple(f, r, r.layers()) } }.getOrNull()
+            }
+            if (piece == null || piece.third.first.isEmpty()) { toast(tr("Nothing here to paste from Figma", "Из Figma вставить нечего")); return@work }
+            val (file, read, got) = piece
+            val known = document.colorVars.map { it.id }.toSet(); val modes = document.varModes.map { it.id }.toSet()
+            // Colours tied to variables of another design stay as colours
+            val plain = got.first.map { n -> n.copy(fills = n.fills.map { if (it.varId != null && it.varId !in known) it.copy(varId = null) else it }, strokes = n.strokes.map { if (it.varId != null && it.varId !in known) it.copy(varId = null) else it }, varMode = n.varMode?.takeIf { it in modes }) }
+            // Their fonts first: laid out once, and right
+            val lost = app.maket.figma.FigmaBridge.fonts(read.families) { }
+            val m = measurer
+            val layers = if (m == null || lost.isEmpty()) plain else app.maket.figma.FigmaBridge.keepRoom(plain, lost, m)
+            if (pageId != on) selectPage(on)
+            placeCopied(layers, layers.filter { it.parentId == null }.map { it.id }, got.second, target?.let { nodeMap[it] })
+            var bare = read.missing.size
+            // Figma's clipboard has only the names of pictures: they are asked for by them
+            if (bare > 0 && file.source != null && app.maket.figma.FigmaWeb.key.isNotEmpty()) {
+                val pics = runCatching { app.maket.figma.FigmaWeb.pictures(file.source, read.missing) }.getOrDefault(emptyMap())
+                if (pics.isNotEmpty()) { document = document.copy(images = document.images + with(app.maket.figma.FigmaBridge) { pics.kept() }); bare -= pics.size }
+            }
+            if (bare > 0) toast(tr("Figma doesn’t put pictures into the clipboard: open the .fig file, or add the Figma key on the home screen", "Figma не кладёт картинки в буфер: откройте файл .fig или добавьте ключ Figma на главном экране"))
+            else if (lost.isNotEmpty()) toast(tr("Fonts not found: ", "Не нашлись шрифты: ") + lost.take(3).joinToString(", "))
+        }
     }
 
     private fun selectionSubtree(): Set<String> {
@@ -2367,6 +2486,13 @@ class EditorState(initial: Document) {
     fun paste() {
         // SVG copied elsewhere (Figma "Copy as SVG", a browser, an icon site) pastes as editable layers
         clipboardSvg()?.let { importSvgText(it, "SVG"); return }
+        // Layers copied in Figma
+        figmaPiece()?.let { piece ->
+            // (our own copy lies there for Figma too)
+            val said = runCatching { systemClipText?.invoke() }.getOrNull()
+            val ours = Clipboard.nodes.isNotEmpty() && (piece.hashCode() == pieceAtCopy || systemClipTake != null && said != null && said == systemClipAtCopy)
+            if (!ours) { pasteFigma(piece); return }
+        }
         // A computer: a picture or a text copied in another program becomes a layer
         if (systemClipTake != null) {
             val pics = app.maket.platform.clipboardPictures()
@@ -2375,11 +2501,12 @@ class EditorState(initial: Document) {
             if (t != null) { addText(t.trim().take(20_000)); return }
         }
         if (Clipboard.nodes.isEmpty()) return
-        val src = Clipboard.nodes
-        val srcIds = src.map { it.id }.toSet()
-        val roots = Clipboard.roots.filter { it in srcIds }
+        val srcIds = Clipboard.nodes.map { it.id }.toSet()
         // Paste into the selected frame if one is selected, keeping relative offsets
-        val target = selectedNodes.singleOrNull()?.takeIf { it.type == NodeType.FRAME && it.id !in srcIds }
+        placeCopied(Clipboard.nodes, Clipboard.roots.filter { it in srcIds }, Clipboard.images, selectedNodes.singleOrNull()?.takeIf { it.type == NodeType.FRAME && it.id !in srcIds })
+    }
+
+    private fun placeCopied(src: List<Node>, roots: List<String>, images: Map<String, String>, target: Node?) {
         val (copies, newRoots) = src.copySubtrees(roots)
         var list = copies
         if (target != null) {
@@ -2403,7 +2530,7 @@ class EditorState(initial: Document) {
                 }
             }
         }
-        if (Clipboard.images.isNotEmpty()) document = document.copy(images = document.images + Clipboard.images)
+        if (images.isNotEmpty()) document = document.copy(images = document.images + images)
         commit(nodes + list)
         selection = newRoots.toSet()
     }

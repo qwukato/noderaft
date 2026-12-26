@@ -26,7 +26,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- .noderaft designs opened or shared from Telegram, Files, a browser… -->
+            <!-- .noderaft and .fig designs opened or shared from Telegram, Files, a browser… -->
             <intent-filter android:label="Noderaft">
                 <action android:name="android.intent.action.VIEW" />
                 <action android:name="android.intent.action.SEND" />
@@ -48,6 +48,10 @@
                 <data android:pathPattern=".*\\..*\\.noderaft" />
                 <data android:pathPattern=".*\\..*\\..*\\.noderaft" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.noderaft" />
+                <data android:pathPattern=".*\\.fig" />
+                <data android:pathPattern=".*\\..*\\.fig" />
+                <data android:pathPattern=".*\\..*\\..*\\.fig" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.fig" />
             </intent-filter>
         </activity>
 

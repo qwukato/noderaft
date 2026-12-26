@@ -73,8 +73,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.automirrored.outlined.MenuOpen
@@ -169,6 +171,7 @@ import app.maket.ui.pressScale
 import app.maket.ui.components.shimmer
 import app.maket.ui.theme.MaketLogo
 import app.maket.ui.theme.MaketMark
+import app.maket.ui.components.takesFocus
 import app.maket.ui.tr
 import kotlin.math.min
 
@@ -192,6 +195,8 @@ fun HomeScreen(
 ) {
     var trash by remember { mutableStateOf(false) }
     var nearby by remember { mutableStateOf("nearby" in app.maket.StartAt) }
+    var figma by remember { mutableStateOf("figma" in app.maket.StartAt) }
+    if (figma) FigmaSheet(onDismiss = { figma = false })
     if (nearby) NearbySheet(onDismiss = { nearby = false }, onFilesChanged = onFilesChanged)
     app.maket.editor.FullScreenPage(trash, onBack = { trash = false }) { TrashScreen(onBack = { trash = false }, onChanged = onFilesChanged) }
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(if ("resources" in app.maket.StartAt) 1 else if ("settings" in app.maket.StartAt) 2 else 0) }
@@ -347,6 +352,7 @@ fun HomeScreen(
                         text = { Text(label) }, leadingIcon = { Icon(icon, null) }, onClick = { pageMenu = null; go() },
                     )
                     row(Icons.Outlined.Add, tr("New design", "Новый дизайн")) { creating = true }
+                    row(Icons.Outlined.FileOpen, tr("Open from Figma", "Открыть из Figma")) { figma = true }
                     row(Icons.Outlined.Search, tr("Search files", "Поиск файлов")) { searching = true }
                     if (docs.isNotEmpty()) row(Icons.Outlined.Checklist, tr("Select files", "Выбрать файлы")) { selecting = true }
                     row(Icons.Outlined.Delete, tr("Trash", "Корзина")) { trash = true }
@@ -513,7 +519,7 @@ fun HomeScreen(
     }
     }
 
-    if (creating) NewDesignChooser(onDismiss = { creating = false }, onExample = { creating = false; onOpenExample() }) { creating = false; onCreate(it) }
+    if (creating) NewDesignChooser(onDismiss = { creating = false }, onExample = { creating = false; onOpenExample() }, onFigma = { creating = false; figma = true }) { creating = false; onCreate(it) }
     renaming?.let { m ->
         RenameDialog(tr("Rename file", "Переименовать файл"), m.name, onConfirm = { onRename(m.id, it); renaming = null }, onDismiss = { renaming = null })
     }
@@ -616,8 +622,6 @@ private object SearchHistory { val items = androidx.compose.runtime.mutableState
 private fun SearchView(docs: List<DocumentMeta>, thumbs: Map<String, Document?>, bottom: androidx.compose.ui.unit.Dp, onClose: () -> Unit, onOpen: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var byName by remember { mutableStateOf(false) }
-    val fr = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
     PlatformBackHandler(true, onClose)
     val colors = MaterialTheme.colorScheme
     val q = query.trim()
@@ -642,7 +646,7 @@ private fun SearchView(docs: List<DocumentMeta>, thumbs: Map<String, Document?>,
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                         cursorBrush = SolidColor(colors.primary),
-                        modifier = Modifier.fillMaxWidth().focusRequester(fr),
+                        modifier = Modifier.fillMaxWidth().takesFocus(),
                     )
                 }
                 AnimatedVisibility(query.isNotEmpty(), enter = fadeIn() + androidx.compose.animation.scaleIn(), exit = fadeOut() + androidx.compose.animation.scaleOut()) {
@@ -876,6 +880,7 @@ private fun DocCard(
     hero: Boolean = false,
 ) {
     var menu by remember { mutableStateOf(false) }
+    val figMeasurer = rememberTextMeasurer(cacheSize = 0)
     val interaction = remember { MutableInteractionSource() }
     val colors = MaterialTheme.colorScheme
     // Picked: the preview shrinks a little inside a tinted card, like the system gallery
@@ -936,11 +941,22 @@ private fun DocCard(
                             leadingIcon = { Icon(icon, null, tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
                             onClick = { menu = false; go() },
                         )
+                    // How long it has been worked on: a line of its own, nothing to press
+                    Row(Modifier.padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Schedule, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(tr("Time on this design", "Время в работе"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(app.maket.data.TimeSpent.words(app.maket.data.TimeSpent.of(meta.id)), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     item(Icons.Outlined.FileOpen, tr("Open", "Открыть"), go = onOpen)
                     item(Icons.Outlined.Edit, tr("Rename", "Переименовать"), go = onRename)
                     item(Icons.Outlined.ContentCopy, tr("Duplicate", "Дублировать"), go = onDuplicate)
                     androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     item(Icons.Outlined.Share, tr("Share file", "Поделиться файлом")) { shareDocFile(meta.id) }
+                    item(Icons.Outlined.UploadFile, tr("For Figma (.fig)", "Для Figma (.fig)")) { sendFig(meta.id, figMeasurer) }
                     item(Icons.Outlined.Checklist, tr("Select", "Выбрать"), go = onStartSelect)
                     androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     item(Icons.Outlined.Delete, tr("Delete", "Удалить"), danger = true, go = onDelete)
@@ -976,7 +992,7 @@ internal fun Thumbnail(doc: Document, pad: androidx.compose.ui.unit.Dp = 12.dp) 
                     val ox = (size.width - bounds.width * s) / 2f
                     val oy = (size.height - bounds.height * s) / 2f
                     val tree = buildTree(page.nodes)
-                    val env = RenderEnv(measurer, doc.images, ThumbPhotos.of(doc) ?: ImageCache(), background = bg, pixelScale = s,
+                    val env = RenderEnv(measurer, doc.images, ThumbPhotos.of(doc) ?: ImageCache(), pages = doc.pages, background = bg, pixelScale = s,
                         trackBackdrop = page.nodes.any { n -> n.effects.any { it.seesBackdrop() } }, cacheBackdrops = false)
                     withTransform({
                         translate(ox, oy)
@@ -1083,8 +1099,19 @@ private fun EmptyRecents(onExample: () -> Unit) {
 // ------------------------------------------------------------------ chooser
 
 @Composable
-private fun ChooserContent(onPick: (DocTemplate) -> Unit, onExample: () -> Unit) {
+private fun ChooserContent(onPick: (DocTemplate) -> Unit, onExample: () -> Unit, onFigma: (() -> Unit)? = null) {
     Column(Modifier.padding(horizontal = 16.dp)) {
+        // A design made in Figma goes on here
+        if (onFigma != null) Row(
+            Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(app.maket.ui.theme.rounded(20.dp)).background(MaterialTheme.colorScheme.secondaryContainer).clickable { Haptics.play(Haptic.CLICK); onFigma() }.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.FileOpen, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(tr("Open from Figma", "Открыть из Figma"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Text(tr("A .fig file or a link", "Файл .fig или ссылка"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f))
+            }
+        }
         DocTemplates.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 12.dp)) {
                 row.forEach { t ->
@@ -1118,23 +1145,24 @@ private fun TemplateCardWide(t: DocTemplate, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NewDesignChooser(onDismiss: () -> Unit, onExample: () -> Unit, onPick: (DocTemplate) -> Unit) {
+private fun NewDesignChooser(onDismiss: () -> Unit, onExample: () -> Unit, onFigma: () -> Unit, onPick: (DocTemplate) -> Unit) {
     BoxWithConstraints {
         if (maxWidth < 600.dp) {
             app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
                 Text(tr("New design", "Новый дизайн"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 16.dp))
                 // Scrolls when the list is taller than the sheet
                 androidx.compose.foundation.layout.Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                    ChooserContent(onPick, onExample)
+                    ChooserContent(onPick, onExample, onFigma)
                     Spacer(Modifier.height(16.dp))
                 }
             }
         } else {
+            app.maket.ui.components.ModalMark(onDismiss)
             Dialog(onDismissRequest = onDismiss) {
                 Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.widthIn(max = 480.dp)) {
                     Column(Modifier.padding(vertical = 24.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                         Text(tr("New design", "Новый дизайн"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 16.dp))
-                        ChooserContent(onPick, onExample)
+                        ChooserContent(onPick, onExample, onFigma)
                     }
                 }
             }
