@@ -191,6 +191,13 @@ class PhoneTest {
         while (all.isNotEmpty()) { val n = all.removeFirst(); if (n.text?.toString() == text || n.contentDescription?.toString() == text) return android.graphics.Rect().also { n.getBoundsInScreen(it) }; for (i in 0 until n.childCount) n.getChild(i)?.let { all += it } }
         return null
     }
+    /** Where the plugin's page is on the screen. */
+    private fun web(): android.graphics.Rect? {
+        var r: android.graphics.Rect? = null
+        fun look(v: android.view.View) { if (v is android.webkit.WebView) { val at = IntArray(2); v.getLocationOnScreen(at); r = android.graphics.Rect(at[0], at[1], at[0] + v.width, at[1] + v.height) } else if (v is android.view.ViewGroup) for (i in 0 until v.childCount) look(v.getChildAt(i)) }
+        scene.onActivity { look(it.window.decorView) }
+        return r
+    }
     private fun tap(text: String): Boolean {
         val end = System.nanoTime() + 20e9.toLong(); var r = find(text)
         while (r == null && System.nanoTime() < end) { Thread.sleep(300); r = find(text) }
@@ -208,7 +215,8 @@ class PhoneTest {
             scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { EditorScreen(remember { doc }, AppSettings(lesson = 33, showHints = false), {}, {}, {}, initialSelection = setOf("a"), onState = { st = it }) } } }
             Thread.sleep(9000); shot("plugin_window")
             // (the page has taken the colour of the selected layer: the plugin's code has spoken to it)
-            val pressed = tap("Make shades") || tap("Создать оттенки")
+            // (old web views don't tell what is in them: there the button is pressed where it stands, at the page's lower edge)
+            val pressed = tap("Make shades") || tap("Создать оттенки") || web()?.let { r -> swipe(r.exactCenterX(), r.bottom - r.width() * .14f, r.bottom - r.width() * .14f, 60); true } ?: false
             Thread.sleep(3500); shot("plugin_done")
             val folded = tap("Fold") || tap("Свернуть"); Thread.sleep(1200); shot("plugin_folded")
             android.util.Log.i("Noderaft", "plugin: pressed $pressed, folded $folded, layers ${layers().size}, ${layers().map { it.name }.take(12)}")
