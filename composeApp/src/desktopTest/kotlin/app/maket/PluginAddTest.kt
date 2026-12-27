@@ -188,4 +188,24 @@ class PluginAddTest {
             assertEquals(0xFFFFFFFF, colour("Day")); assertEquals(0xFF000000, colour("Night")); assertEquals(0xFF112233, colour("a")); assertEquals(listOf("m1", "m2"), state.document.varModes.map { it.id })
         }
     }
+
+    /** The code the request to an AI shows as an example works, alone or in an answer copied with or without its marks; parts that come one by one find each other. */
+    @Test
+    fun theRequestsOwnExampleWorks() {
+        val ask = app.maket.plugins.PluginSamples.promptForAi("x")
+        val code = Regex("```js\\n(.*?)\\n```", RegexOption.DOT_MATCHES_ALL).find(ask)!!.groupValues[1]
+        val manifest = """{ "name": "Счёт", "api": "1.0.0", "main": "code.js", "editorType": ["figma"], "networkAccess": { "allowedDomains": ["none"] } }"""
+        val ways = listOf(code, "Вот плагин:\n\n```json\n$manifest\n```\n\n```js\n$code\n```\nГотово!", "manifest.json\n\njson\nКопировать код\n$manifest\ncode.js\n\njs\nКопировать код\n$code\n")
+        for (w in ways) {
+            val p = PluginReader.text(w, "text").plugins.single()
+            assertEquals(code.trim(), p.code.trim()); assertEquals(if (w === code) Regex("name: (.*)").find(code)!!.groupValues[1] else "Счёт", p.name)
+            assertTrue(!PluginReader.lacksPage(p))
+        }
+        // The page inside is one a browser can read: no marks of the string around it left in it
+        val page = code.substringAfter("UI_HTML = `").substringBefore("`"); assertTrue("\${" !in page && "</script>" in page)
+        val old = "figma.showUI(__html__, { width: 300 })\nfigma.ui.onmessage = m => figma.notify(m)"
+        val half = PluginReader.text(old, "text").plugins.single(); assertTrue(PluginReader.lacksPage(half))
+        val rest = PluginReader.text("```html\n<b>Hi</b>\n```", "text"); assertTrue(rest.plugins.isEmpty()); assertEquals("<b>Hi</b>", rest.parts["ui.html"])
+        val both = PluginReader.joined(half, rest.parts); assertTrue(!PluginReader.lacksPage(both)); assertEquals("<b>Hi</b>", both.html)
+    }
 }

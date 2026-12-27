@@ -68,6 +68,8 @@ class PluginDesk(private val state: EditorState) {
     /** Something is being read or fetched: what the person sees meanwhile. */
     var busy by mutableStateOf<String?>(null)
         private set
+    /** The name of a plugin just added whose window's page is still missing. */
+    var lacking by mutableStateOf<String?>(null)
     /** Why what came last isn't a plugin. */
     var trouble by mutableStateOf<String?>(null)
 
@@ -77,7 +79,7 @@ class PluginDesk(private val state: EditorState) {
     var around: PluginAround? = null
     var scope: CoroutineScope? = null
 
-    fun show(at: Int = 0) { PluginStore.ensure(); trouble = null; page = at; open = true }
+    fun show(at: Int = 0) { PluginStore.ensure(); trouble = null; lacking = null; page = at; open = true }
     fun edit(id: String?, at: Int = 0) { line = at; editing = id }
 
     private fun commands(l: List<PluginCommand>): List<PluginCommand> = l.flatMap { if (it.inside.isNotEmpty()) commands(it.inside) else if (it.command != null) listOf(it) else emptyList() }
@@ -114,7 +116,10 @@ class PluginDesk(private val state: EditorState) {
         busy = saying; trouble = null
         work.launch {
             val f = try { read { busy = it } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { PluginReader.Found(emptyList(), e.message ?: tr("This can’t be read", "Это не удалось прочитать")) } finally { busy = null }
+            // A page or a manifest by itself belongs to the plugin whose code came last
+            val last = PluginStore.all.filter { it.folder.isEmpty() }.maxByOrNull { it.added }?.takeIf { nowMillis() - it.added < 30 * 60_000L }
             when {
+                f.plugins.isEmpty() && f.parts.isNotEmpty() && last != null -> { PluginStore.save(PluginReader.joined(last, f.parts)); lacking = null; page = 0; open = true; state.toast(tr("Added to “${last.name}”", "Добавлено к «${last.name}»")) }
                 f.plugins.isEmpty() -> { trouble = f.trouble ?: tr("There is no plugin here", "Здесь нет плагина"); if (!open) { page = 1; open = true } }
                 f.plugins.size > 1 -> { found = f.plugins }
                 else -> add(f.plugins)
@@ -123,7 +128,12 @@ class PluginDesk(private val state: EditorState) {
     }
     fun add(l: List<Plugin>) {
         val had = PluginStore.all.mapTo(HashSet()) { it.id }
-        val now = l.map { PluginStore.add(it) }
+        val now = l.map { p ->
+            // (a new code without its page keeps the page that was there)
+            val old = PluginStore.all.firstOrNull { it.name == p.name && it.from == p.from && p.from.isNotEmpty() }
+            PluginStore.add(if (old != null && PluginReader.lacksPage(p) && old.html.isNotBlank()) PluginReader.joined(p, mapOf("ui.html" to old.html)) else p)
+        }
+        lacking = now.singleOrNull()?.takeIf(PluginReader::lacksPage)?.name
         found = null; page = 0; open = true
         val one = now.singleOrNull()
         state.toast(when {
@@ -137,8 +147,10 @@ class PluginDesk(private val state: EditorState) {
     /** What went wrong, with the code, in words an AI can mend it by. */
     fun forAi(r: PluginRun): String = buildString {
         append(tr("My Noderaft plugin (it has the Figma Plugin API) doesn’t work right. Mend it and give me the whole files again, each in a code block of its own: manifest.json, code.js", "Мой плагин для Noderaft (в нём Figma Plugin API) работает с ошибкой. Исправь его и пришли файлы целиком заново, каждый в отдельном блоке кода: manifest.json, code.js"))
-        if (r.plugin.manifest.ui.isNotEmpty()) append(", ui.html")
-        append(".\n\n").append(tr("What the console says:", "Что пишет консоль:")).append("\n```\n")
+        if (r.plugin.html.isNotBlank()) append(", ui.html")
+        append(".\n")
+        if (r.plugin.html.isBlank() && "showUI" in r.plugin.code) append(tr("There is no separate ui.html: the page of the window has to be a string in code.js, const UI_HTML = `…`, opened with figma.showUI(UI_HTML, …); no backticks and no \${…} inside it.", "Отдельного ui.html нет: HTML окна должен лежать в code.js в строке const UI_HTML = `…` и открываться через figma.showUI(UI_HTML, …); внутри неё нет обратных кавычек и \${…}.")).append('\n')
+        append('\n').append(tr("What the console says:", "Что пишет консоль:")).append("\n```\n")
         r.console.takeLast(30).forEach { append(it.level).append(": ").append(it.text.take(1200)).append('\n') }
         append("```\n")
         for ((k, v) in r.plugin.files) if (v.length < 60_000) append('\n').append(k).append("\n```").append(when (k.substringAfterLast('.')) { "json" -> "json"; "html" -> "html"; else -> "js" }).append('\n').append(v.trimEnd()).append("\n```\n")

@@ -2,7 +2,12 @@ figma.showUI(__html__, { width: 320, height: 420, themeColors: true })
 
 const line = v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
 const light = c => 0.2126 * line(c.r) + 0.7152 * line(c.g) + 0.0722 * line(c.b)
-const solid = n => 'fills' in n && Array.isArray(n.fills) ? n.fills.filter(f => f.visible && f.type === 'SOLID' && f.opacity > 0.5).pop() : null
+// {{The colour of a layer: a plain one or, of a gradient, its middle; nothing for pictures|Цвет слоя: сплошной, а у градиента средний; у картинок его нет}}
+const middle = stops => { const sum = k => stops.reduce((s, p) => s + p.color[k], 0) / stops.length; return { r: sum('r'), g: sum('g'), b: sum('b') } }
+const solid = n => {
+  const top = 'fills' in n && Array.isArray(n.fills) ? n.fills.filter(f => f.visible && f.opacity > 0.5).pop() : null
+  return !top ? null : top.type === 'SOLID' ? top : top.gradientStops ? { color: middle(top.gradientStops) } : { color: null }
+}
 
 /** {{What lies behind a text: the nearest layer around it that has a colour|Что под текстом: ближайший слой вокруг него, у которого есть цвет}} */
 function behind(node) {
@@ -21,8 +26,9 @@ function check() {
   const found = []
   for (const t of figma.currentPage.findAllWithCriteria({ types: ['TEXT'] })) {
     const paint = solid(t)
-    if (!t.visible || !paint || !t.characters.trim()) continue
-    const a = light(paint.color), b = light(behind(t))
+    const under = behind(t)
+    if (!t.visible || !paint || !paint.color || !under || !t.characters.trim()) continue
+    const a = light(paint.color), b = light(under)
     const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
     const size = typeof t.fontSize === 'number' ? t.fontSize : 14
     const need = size >= 24 || size >= 19 && t.fontWeight >= 700 ? 3 : 4.5

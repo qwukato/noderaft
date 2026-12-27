@@ -2,8 +2,9 @@ figma.showUI(__html__, { width: 300, height: 250, themeColors: true })
 
 // {{The colour of what is selected is the one to begin with|Начинаем с цвета того, что выделено}}
 const layer = figma.currentPage.selection[0]
-const paint = layer && 'fills' in layer && Array.isArray(layer.fills) ? layer.fills.find(f => f.type === 'SOLID') : null
-if (paint) figma.ui.postMessage(paint.color)
+const paint = layer && 'fills' in layer && Array.isArray(layer.fills) ? layer.fills.filter(f => f.visible && f.type !== 'IMAGE').pop() : null
+const first = paint && (paint.color || paint.gradientStops && paint.gradientStops[0].color)
+if (first) figma.ui.postMessage(first)
 
 const mix = (a, b, k) => ({ r: a.r + (b.r - a.r) * k, g: a.g + (b.g - a.g) * k, b: a.b + (b.b - a.b) * k })
 const hex = c => '#' + [c.r, c.g, c.b].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('').toUpperCase()

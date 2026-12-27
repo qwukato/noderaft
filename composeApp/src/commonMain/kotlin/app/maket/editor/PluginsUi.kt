@@ -298,6 +298,7 @@ private fun BoxScope.FloatingPlugin(state: EditorState, desk: PluginDesk, r: Plu
             Column {
                 val here = rememberUpdatedState(kept(at ?: home))
                 SideEffect { w.onCanvas = { x, y -> with(density) { here.value + Offset((x * k).dp.toPx(), (y * k).dp.toPx() + 48.dp.toPx()) - (desk.canvas.topLeft - whole.topLeft) } } }
+                SideEffect { w.covers = { androidx.compose.ui.geometry.Rect(here.value - (desk.canvas.topLeft - whole.topLeft), with(density) { androidx.compose.ui.geometry.Size(wide.toPx(), bodyH.toPx() + 48.dp.toPx()) }) } }
                 WindowHead(desk, r, w, Modifier.pointerInput(w) { detectDragGestures(onDragStart = { at = here.value }) { ch, d -> ch.consume(); at = kept((at ?: here.value) + d) } }, folded) { folded = !folded }
                 Box(Modifier.fillMaxWidth().height(bodyH).clipToBounds().background(c.surface), contentAlignment = Alignment.TopStart) { PluginPage(w, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(tall)) }
             }
@@ -363,7 +364,7 @@ internal fun PluginNotes(state: EditorState, modifier: Modifier = Modifier) {
                 Row(Modifier.clickable { if (n != null) r?.noteGone(n, false) }.heightIn(min = 44.dp).padding(start = 18.dp, end = if (n?.button != null) 6.dp else 18.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(n?.text.orEmpty(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
                     n?.button?.let { b ->
-                        Box(Modifier.padding(start = 12.dp).height(32.dp).clip(CircleShape).background(ink.copy(alpha = 0.14f)).clickable { Haptics.play(Haptic.CLICK); r?.noteButton(n) }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.padding(start = 12.dp).height(32.dp).clip(CircleShape).background(ink.copy(alpha = 0.14f)).clickable { Haptics.play(Haptic.CLICK); r?.noteButton(n); if (n.console) desk.console = true }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                             Text(b, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
                         }
                     }
@@ -450,6 +451,20 @@ private fun PluginsSheet(state: EditorState, desk: PluginDesk) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 10.dp).clip(rounded(20.dp)).background(c.secondaryContainer).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Busy(size = 20.dp)
                         Text(app.maket.ui.components.lingering(desk.busy).orEmpty(), style = MaterialTheme.typography.bodyMedium, color = c.onSecondaryContainer, modifier = Modifier.padding(start = 14.dp))
+                    }
+                }
+                AnimatedVisibility(desk.lacking != null, enter = expandVertically(Motion.intSizeSmooth) + fadeIn(Motion.effects()), exit = shrinkVertically(Motion.intSizeSmooth) + fadeOut(Motion.effects())) {
+                    val clip = LocalClipboardManager.current
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(rounded(20.dp)).background(c.secondaryContainer).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+                        val name = app.maket.ui.components.lingering(desk.lacking).orEmpty()
+                        Text(tr("“$name” has a window, but its page, ui.html, didn’t come with the code. Copy that block of the answer, too.", "У «$name» есть окно, но его страница, ui.html, вместе с кодом не пришла. Скопируйте из ответа и этот блок."), style = MaterialTheme.typography.bodyMedium, color = c.onSecondaryContainer)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { desk.lacking = null }) { Text(tr("Later", "Позже")) }
+                            TextButton(onClick = {
+                                val t = runCatching { clip.getText()?.text }.getOrNull().orEmpty()
+                                desk.take(tr("Reading…", "Читаем…")) { kotlinx.coroutines.withContext(Dispatchers.Default) { PluginReader.text(t, "text") } }
+                            }) { Text(tr("Paste ui.html", "Вставить ui.html")) }
+                        }
                     }
                 }
                 AnimatedVisibility(desk.trouble != null, enter = expandVertically(Motion.intSizeSmooth) + fadeIn(Motion.effects()), exit = shrinkVertically(Motion.intSizeSmooth) + fadeOut(Motion.effects())) {
@@ -556,7 +571,7 @@ private fun AddPage(desk: PluginDesk) {
     var text by remember { mutableStateOf("") }
     var link by remember { mutableStateOf(runCatching { clip.getText()?.text }.getOrNull()?.trim()?.takeIf { it.length < 400 && Regex("^https?://(\\w+\\.)*github(usercontent)?\\.com/\\S+$").matches(it) }.orEmpty()) }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Way(Icons.Outlined.UploadFile, tr("Files of the plugin", "Файлы плагина"), tr("A .zip, or manifest.json, code.js and ui.html together; one .js will do, too", "Архив .zip или вместе manifest.json, code.js и ui.html; хватит и одного .js"), {
+        Way(Icons.Outlined.UploadFile, tr("Files of the plugin", "Файлы плагина"), tr("One code.js will do; or a .zip, or manifest.json, code.js and ui.html together", "Хватит одного code.js; можно .zip или вместе manifest.json, code.js и ui.html"), {
             scope.launch {
                 val f = app.maket.platform.pickAnyFiles(listOf("*/*")); if (f.isEmpty()) return@launch
                 desk.take(tr("Reading…", "Читаем…")) { PluginReader.read(f, f.first().first) }
@@ -611,7 +626,7 @@ private fun MakePage(state: EditorState, desk: PluginDesk) {
             @Composable fun step(n: Int, t: String) = Row { Text("$n", style = MaterialTheme.typography.titleSmall, color = c.primary, modifier = Modifier.width(24.dp)); Text(t, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.weight(1f)) }
             step(1, tr("Copy the request: everything an AI has to know about plugins is in it already.", "Скопируйте запрос: в нём уже есть всё, что ИИ нужно знать о плагинах."))
             step(2, tr("Send it to any AI: Claude, ChatGPT, Gemini…", "Отправьте его любому ИИ: Claude, ChatGPT, Gemini…"))
-step(3, tr("Copy the whole answer and paste it here. If it gave files, choose them under “Add”", "Скопируйте ответ целиком и вставьте сюда. Если он дал файлы — выберите их на вкладке «Добавить»") +
+step(3, tr("Copy the whole answer (or just the code.js block) and paste it here. If it gave files, choose them under “Add”", "Скопируйте ответ целиком (или только блок code.js) и вставьте сюда. Если он дал файлы — выберите их на вкладке «Добавить»") +
                 (if (app.maket.platform.isDesktopPlatform) tr(" or drop them on the canvas.", " или перетащите на холст.") else "."))
             Button(onClick = {
                 clip.setText(AnnotatedString(PluginSamples.promptForAi(wish)))

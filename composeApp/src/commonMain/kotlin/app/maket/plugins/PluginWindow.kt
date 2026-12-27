@@ -17,6 +17,9 @@ class PluginWindow(val title: String, val html: String, width: Float, height: Fl
     /** Where a point of the page is on the canvas, in the canvas's pixels: something was dragged out of the window. */
     var onCanvas: ((Float, Float) -> androidx.compose.ui.geometry.Offset)? = null
 
+    /** The part of the canvas the window lies over, in the canvas's pixels: what a plugin shows is shown beside it. */
+    var covers: (() -> androidx.compose.ui.geometry.Rect?)? = null
+
     // What the plugin says before the page is there to listen waits for it
     private val lock = kotlinx.coroutines.sync.Mutex()
     private val waiting = ArrayList<String>()

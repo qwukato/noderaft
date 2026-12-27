@@ -14,6 +14,7 @@ import app.maket.model.normalized
 import app.maket.plugins.Plugin
 import app.maket.plugins.PluginAround
 import app.maket.plugins.PluginRun
+import app.maket.plugins.PluginSamples
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -392,5 +393,43 @@ class PluginTest {
             assertEquals(null, run.failed); assertEquals("2 1", run.console.single().text)
             assertEquals(emptyList<String>(), strays.distinct())
         } finally { watch.dispose() }
+    }
+
+    @Test
+    fun anEmptyWindowSaysSo() {
+        val d = run("figma.showUI(__html__, { width: 300 })", fails = true)
+        assertTrue("UI_HTML" in d.said && "ui.html" in d.run.failed.orEmpty(), "${d.run.failed} / ${d.said}")
+    }
+
+    /** A page a web view can only say “Script error” about; one a little taller than its window. */
+    @Test
+    fun aPagesMistakeIsNamedAndItsWindowGrows() {
+        val d = begin("figma.showUI(__html__, { width: 300, height: 120 })", html = "<b>x</b>\n<script type=\"text/template\">{{ no code }}</script>\n<script>\nvar a = 1\nvar s = 'one\ntwo'\n</script>")
+        fun wait(what: () -> Boolean) { val end = System.nanoTime() + 20_000_000_000L; while (!what() && System.nanoTime() < end) Thread.sleep(3); assertTrue(what(), d.said) }
+        wait { d.run.window != null }
+        val w = d.run.window!!
+        w.heard("""{"t":"tall","h":168}"""); assertEquals(168f, w.height)
+        w.heard("""{"t":"tall","h":200}"""); assertEquals(168f, w.height)
+        w.heard("""{"t":"log","level":"error","broken":true,"text":"Script error."}""")
+        wait { d.run.note?.text?.contains("var s = 'one") == true }
+        assertTrue("SyntaxError" in d.said, d.said)
+        d.run.close(); wait { d.run.over }
+    }
+
+    /** Copies of a layer of an auto layout stand in a grid of their own, not one after another. */
+    @Test
+    fun theGridPluginKnowsAutoLayout() {
+        val p = PluginSamples.of("grid")
+        val column = Node("f", NodeType.FRAME, "f", null, 0f, 0f, 400f, 600f, layout = app.maket.model.AutoLayout())
+        val d = begin(p.files.getValue("code.js"), listOf(column, rect("a", 0f, 0f, parent = "f"), rect("z", 0f, 60f, parent = "f")), html = p.files.getValue("ui.html")) { it.selection = setOf("a") }
+        fun wait(what: () -> Boolean) { val end = System.nanoTime() + 20_000_000_000L; while (!what() && System.nanoTime() < end) Thread.sleep(3); assertTrue(what(), d.said + d.run.failed) }
+        wait { d.run.window != null }
+        d.run.window!!.heard("""{"t":"ui","v":"{\"rows\":2,\"columns\":3,\"gapX\":10,\"gapY\":10,\"together\":true}"}""")
+        wait { d.state.page.nodes.any { it.name == "a × 6" } }
+        val box = d.named("a × 6"); val kids = d.state.page.nodes.filter { it.parentId == box.id }
+        assertEquals("f", box.parentId); assertEquals(6, kids.size)
+        assertEquals(3, kids.map { it.x }.distinct().size); assertEquals(2, kids.map { it.y }.distinct().size)
+        assertEquals(320f, box.w); assertEquals(110f, box.h)
+        d.run.close(); wait { d.run.over }
     }
 }

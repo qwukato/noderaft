@@ -23,7 +23,7 @@ expect suspend fun pickPluginFolder(): String?
  */
 object PluginReader {
     /** What was found, and what is in the way of the rest, in words for the person. */
-    class Found(val plugins: List<Plugin>, val trouble: String? = null)
+    class Found(val plugins: List<Plugin>, val trouble: String? = null, /** Only a page or a manifest: a part of a plugin whose code came before. */ val parts: Map<String, String> = emptyMap())
 
     private val texts = setOf("js", "ts", "tsx", "jsx", "mjs", "cjs", "html", "htm", "json", "css", "txt", "md")
     private fun String.end() = substringAfterLast('/').substringAfterLast('.', "").lowercase()
@@ -80,7 +80,14 @@ object PluginReader {
             files[main] = code
         } else files["code.js"] = "figma.showUI(__html__, { width: 400, height: 500 })"
         for ((_, p) in m.ui) {
-            val page = at(p) ?: listOf("ui.html", "src/ui.html", "src/ui/index.html", "ui/index.html", "index.html").firstNotNullOfOrNull { at(it) }?.takeIf { val t = all.getValue(it); !Regex("<script[^>]+src=[\"'](?!https?:|//)").containsMatchIn(t) && Regex("<script[^>]*>\\s*\\S").containsMatchIn(t) } ?: return null to unbuilt(name, p)
+            val page = at(p) ?: listOf("ui.html", "src/ui.html", "src/ui/index.html", "ui/index.html", "index.html").firstNotNullOfOrNull { at(it) }?.takeIf { val t = all.getValue(it); !Regex("<script[^>]+src=[\"'](?!https?:|//)").containsMatchIn(t) && Regex("<script[^>]*>\\s*\\S").containsMatchIn(t) }
+            if (page == null) {
+                val code = main?.let { files[it] }.orEmpty()
+                // (its window is written in the code itself: the manifest only thinks there is a page)
+                if ("showUI" in code && "__html__" !in code && "__uiFiles__" !in code) continue
+                return null to if (all.keys.any { it.substringAfterLast('/') in setOf("package.json", "tsconfig.json") }) unbuilt(name, p)
+                    else tr("“$name” has no $p, and that is its window. Add it together with the other files.", "У «$name» нет файла $p, а это его окно. Добавьте его вместе с остальными файлами.")
+            }
             files[p] = whole(all, page)
         }
         val text = if (main != null) all.entries.first { it.key == (if (dir.isEmpty()) "" else "$dir/") + "manifest.json" }.value else pretty(JsonObject(m.json + buildJsonObject { put("main", "code.js") }))
@@ -138,7 +145,7 @@ object PluginReader {
     fun text(s: String, from: String): Found {
         val blocks = ArrayList<Triple<String, String, String>>() // what stands before it, its language, itself
         for (m in Regex("(?:^|\\n)[ \\t]*(`{3,}|~{3,})[ \\t]*([\\w+#.-]*)([^\\n]*)\\n(.*?)\\n[ \\t]*\\1", RegexOption.DOT_MATCHES_ALL).findAll("\n" + s)) blocks += Triple((s.take((m.range.first - 1).coerceAtLeast(0)).trimEnd().takeLast(160).substringAfterLast('\n') + " " + m.groupValues[3]).lowercase(), m.groupValues[2].lowercase(), m.groupValues[4])
-        if (blocks.isEmpty()) blocks += Triple("", "", s)
+        if (blocks.isEmpty()) blocks += unfenced(s)
         var code: String? = null; var ts = false; var page: String? = null; var manifest: String? = null
         for ((_, lang, b) in blocks) {
             val t = b.trimStart()
@@ -152,10 +159,43 @@ object PluginReader {
                 }
             }
         }
-        val c = code ?: return Found(emptyList(), if (manifest != null || page != null) tr("There is no code here: a plugin needs a code that speaks with “figma”.", "Здесь нет самого кода: плагину нужен код, который обращается к «figma».") else tr("This doesn’t look like a plugin: there is no “figma.” in it.", "Это не похоже на плагин: в тексте нет «figma.»."))
+        val parts = buildMap { page?.let { put("ui.html", it) }; manifest?.let { put("manifest.json", it) } }
+        val c = code ?: return Found(emptyList(), parts = parts, trouble = if (manifest != null || page != null) tr("There is no code here: a plugin needs a code that speaks with “figma”.", "Здесь нет самого кода: плагину нужен код, который обращается к «figma».") else tr("This doesn’t look like a plugin: there is no “figma.” in it.", "Это не похоже на плагин: в тексте нет «figma.»."))
         val clean = plain(mapOf((if (ts || typed(c)) "code.ts" else "code.js") to c), if (ts || typed(c)) "code.ts" else "code.js").getOrElse { return Found(emptyList(), it.message) }
         val name = manifest?.let(PluginManifest::read)?.name ?: nameIn(c) ?: Regex("(?:^|\\n)#{1,3}\\s*(.{3,50})\\n").find(s)?.groupValues?.get(1)?.trim('*', ' ', '`')?.takeIf { blocks.size > 1 || "```" in s } ?: tr("My plugin", "Мой плагин")
         return Found(listOf(made(name, clean, page, from, manifest = manifest)))
+    }
+
+    /** An answer copied without its ``` marks: a manifest, the names of the files and the code, one after another. */
+    private fun unfenced(s: String): List<Triple<String, String, String>> {
+        val out = ArrayList<Triple<String, String, String>>(); var rest = s
+        val label = Regex("^[\\s#*`]*(manifest\\.json|code\\.js|ui\\.html|json|js|javascript|html|copy(?: code)?|копировать(?: код)?)[\\s:*`]*$", RegexOption.IGNORE_CASE)
+        fun trimmed(t: String) = t.lines().dropWhile { it.isBlank() || label.matches(it) }.dropLastWhile { it.isBlank() || label.matches(it) }.joinToString("\n")
+        val at = Regex("(?:^|\\n)[ \\t]*\\{\\s*\\n?\\s*\"").find(s)?.let { s.indexOf('{', it.range.first) } ?: -1
+        // (only one that stands before the code: braces further on are the code's own)
+        if (at >= 0 && "figma." !in s.take(at)) {
+            var depth = 0; var i = at; var quoted = false
+            while (i < s.length) { val ch = s[i]; if (quoted) { if (ch == '\\') i++ else if (ch == '"') quoted = false } else if (ch == '"') quoted = true else if (ch == '{') depth++ else if (ch == '}' && --depth == 0) break; i++ }
+            val m = s.substring(at, (i + 1).coerceAtMost(s.length))
+            if (Regex("\"(main|api|editorType)\"\\s*:").containsMatchIn(m)) { out += Triple("", "json", m); rest = s.substring((i + 1).coerceAtMost(s.length)) }
+        }
+        val page = Regex("\\n[\\s#*`]*ui\\.html[\\s:*`]*\\n(?=(?:\\s*(?:html|copy(?: code)?|копировать(?: код)?)\\s*\\n)*\\s*<)", RegexOption.IGNORE_CASE).find(rest)
+        if (page != null) { out += Triple("", "html", trimmed(rest.substring(page.range.last + 1))); rest = rest.substring(0, page.range.first) }
+        trimmed(rest).let { if (it.isNotBlank()) out += Triple("", "", it) }
+        return out
+    }
+
+    /** Whether the code opens the page of a ui.html that isn't there. */
+    fun lacksPage(p: Plugin): Boolean = p.html.isBlank() && Regex("showUI\\s*\\(\\s*__html__").containsMatchIn(p.code)
+
+    /** [p] with a page or a manifest that came after its code. */
+    fun joined(p: Plugin, parts: Map<String, String>): Plugin {
+        val m = parts["manifest.json"]?.let(PluginManifest::read) ?: p.manifest
+        val page = parts["ui.html"] ?: p.html.takeIf { it.isNotBlank() }
+        val files = linkedMapOf((p.manifest.main ?: "code.js").let { "code.js" to p.code })
+        if (page != null) files["ui.html"] = page
+        files["manifest.json"] = pretty(JsonObject(m.json.filterKeys { it != "ui" } + buildJsonObject { put("name", m.name); put("main", "code.js"); if (page != null) put("ui", "ui.html") }))
+        return p.copy(files = files)
     }
 
     private fun typed(c: String) = Regex("\\b(interface|type|enum)\\s+[A-Z]\\w*\\s*[={<]|\\)\\s*:\\s*[A-Z]\\w+(<[^>]*>)?\\s*(\\{|=>)|\\bas\\s+(const|any|unknown|[A-Z]\\w+)\\b|(const|let|var)\\s+\\w+\\s*:\\s*[\\w<{\\[(]|\\(\\w+\\s*:\\s*(string|number|boolean|any|[A-Z]\\w+)").containsMatchIn(c)

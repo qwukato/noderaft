@@ -6,6 +6,9 @@
   try { window.parent = { postMessage: function (m, o, t) { up.postMessage(m, '*', o && typeof o === 'object' && !Array.isArray(o) ? o.transfer : t) } } } catch (e) {}
   // JavaFX's web view doesn't say where a thing dragged out of the window was let go: the app is asked, and the page hears of it with the place
   if (/JavaFX/.test(navigator.userAgent)) {
+    // (its scrollbars are of another age: thin ones, unless the page has its own, which come later and win)
+    var bars = document.createElement('style'); bars.textContent = '::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}::-webkit-scrollbar-button{display:none;width:0;height:0}::-webkit-scrollbar-thumb{background:rgba(128,128,128,.45);border-radius:4px}'
+    ;(document.head || document.documentElement).appendChild(bars)
     var held = null
     window.addEventListener('message', function (e) {
       var m = e.data && e.data.__mouse
@@ -45,8 +48,10 @@
   }
   function text(a) { return Array.prototype.map.call(a, function (v) { if (typeof v === 'string') return v; if (v instanceof Error) return v + (v.stack ? '\n' + v.stack : ''); try { return JSON.stringify(v, null, 1) } catch (e) { return String(v) } }).join(' ') }
   ;['log', 'info', 'warn', 'error'].forEach(function (k) { var was = console[k]; console[k] = function () { app({ t: 'log', level: k === 'info' ? 'log' : k, text: text(arguments) }); if (was) was.apply(console, arguments) } })
-  window.addEventListener('error', function (e) { app({ t: 'log', level: 'error', text: (e.message || 'Error') + (e.lineno ? ' (ui.html:' + e.lineno + ')' : '') }) })
+  window.addEventListener('error', function (e) { app({ t: 'log', level: 'error', broken: true, text: (e.message || 'Error') + (e.lineno ? ' (ui.html:' + e.lineno + ')' : '') }) })
   window.addEventListener('unhandledrejection', function (e) { app({ t: 'log', level: 'error', text: 'Unhandled: ' + text([e.reason]) }) })
+  function tall() { var d = document.documentElement; if (d && d.scrollHeight > innerHeight + 1) app({ t: 'tall', h: d.scrollHeight }) }
+  window.addEventListener('load', function () { requestAnimationFrame(tall) })
   // Storage of its own a page here has none, as in Figma; for those that count on it: something that lasts while the window is open
   try { window.localStorage } catch (e) { var m = {}; var st = { getItem: function (k) { return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null }, setItem: function (k, v) { m[k] = String(v) }, removeItem: function (k) { delete m[k] }, clear: function () { m = {} }, key: function (i) { return Object.keys(m)[i] || null }, get length() { return Object.keys(m).length } }; try { Object.defineProperty(window, 'localStorage', { value: st }); Object.defineProperty(window, 'sessionStorage', { value: st }) } catch (x) {} }
 })()

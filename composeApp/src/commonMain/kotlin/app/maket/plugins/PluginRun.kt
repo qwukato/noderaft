@@ -44,7 +44,7 @@ import kotlin.io.encoding.Base64
 class PluginLine(val level: String, val text: String, val time: Long)
 
 /** What a plugin has to say to the person for a moment (`figma.notify`). */
-class PluginNote(val n: Int, val text: String, val error: Boolean, val button: String?, val millis: Long)
+class PluginNote(val n: Int, val text: String, val error: Boolean, val button: String?, val millis: Long, /** The button opens the console. */ val console: Boolean = false)
 
 /** Answers a plugin gives while the person fills in what it asks for. */
 class PluginHint(val name: String, val data: String?)
@@ -321,7 +321,7 @@ class PluginRun(val plugin: Plugin, private val state: EditorState, private val 
     private fun view(o: JsonObject) {
         val show = o["show"].arr().mapNotNull { it.num() }
         views += {
-            if (show.size == 4) state.zoomToRect(Rect(show[0], show[1], show[0] + show[2], show[1] + show[3]), 2f)
+            if (show.size == 4) state.zoomToRect(Rect(show[0], show[1], show[0] + show[2], show[1] + show[3]), 2f, covered = window?.takeIf { it.shown }?.covers?.invoke())
             else {
                 val z = o.f("zoom")
                 if (z != null) state.zoomAt(z.coerceIn(app.maket.editor.MIN_SCALE, app.maket.editor.MAX_SCALE), state.canvasCenter())
@@ -452,7 +452,8 @@ class PluginRun(val plugin: Plugin, private val state: EditorState, private val 
                 }
                 "show" -> w?.shown = true
                 "hide" -> w?.shown = false
-                "size" -> { w?.width = o.f("w") ?: 300f; w?.height = o.f("h") ?: 200f }
+                "slip" -> slip = o.s("text")
+                "size" -> { sized = true; w?.width = o.f("w") ?: 300f; w?.height = o.f("h") ?: 200f }
                 "at" -> w?.at = (o.f("x") ?: 0f) to (o.f("y") ?: 0f)
                 "close" -> { w?.closed = true; window = null }
             }
@@ -472,7 +473,9 @@ class PluginRun(val plugin: Plugin, private val state: EditorState, private val 
                 val w = state.toWorld(at); val under = state.nodes.lastOrNull { it.visible && it.bounds().contains(w) }
                 events.trySend(JsonObject(o + mapOf("x" to JsonPrimitive(w.x), "y" to JsonPrimitive(w.y)) + if (under != null) mapOf("node" to JsonPrimitive(under.id)) else emptyMap()).toString())
             }
-            "log" -> say(o.s("level") ?: "log", o.s("text").orEmpty())
+            // (a page a little taller than its window: the window grows, once, instead of a scrollbar for the last few points)
+            "tall" -> onScreen { val h = o.f("h"); window?.takeIf { h != null && !sized && h > it.height && h - it.height <= 96f }?.let { sized = true; it.height = h!! } }
+            "log" -> { val broken = o.b("broken") == true; val text = o.s("text").orEmpty().let { t -> slip?.takeIf { broken && (t.startsWith("Script error") || "SyntaxError" in t) } ?: t }; say(o.s("level") ?: "log", text); if (broken && !pageBroke) { pageBroke = true; onScreen { note = PluginNote(0, tr("A mistake in the plugin’s window: ", "Ошибка в окне плагина: ") + text.lineSequence().first().take(140), true, tr("Details", "Подробнее"), 12_000, console = true) } } }
             "open" -> o.s("url")?.let { u -> onScreen { around.openLink(u) } }
             "copy" -> o.s("text")?.let { t -> onScreen { around.copy(t); note = PluginNote(0, tr("Copied", "Скопировано"), false, null, 1500) } }
             "save" -> beside.launch {
@@ -484,6 +487,11 @@ class PluginRun(val plugin: Plugin, private val state: EditorState, private val 
         }
     }
 
+    private var pageBroke = false
+    /** What is wrong in the scripts of the page, in full: a web view itself says only “Script error”. */
+    @kotlin.concurrent.Volatile private var slip: String? = null
+    /** The window has the size the plugin itself asked for, or has grown already. */
+    @kotlin.concurrent.Volatile private var sized = false
     private fun dequeued(n: PluginNote, why: String) { if (n.n != 0) events.trySend("{\"t\":\"notified\",\"n\":${n.n},\"why\":\"$why\"}") }
     /** The words have been on the screen long enough, or were tapped away. */
     fun noteGone(n: PluginNote, timeout: Boolean) { if (note === n) note = null; dequeued(n, if (timeout) "timeout" else "dismiss") }

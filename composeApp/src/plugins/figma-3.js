@@ -240,6 +240,20 @@ const no = (what, why) => () => { throw new Error(`in ${what}: ${why || 'Noderaf
 const noAsync = (what, why) => async () => { throw new Error(`in ${what}: ${why || 'Noderaft has nothing like it'}`) }
 const LIBRARY = 'Team libraries belong to Figma\'s own server'
 
+/** What can't be read in the scripts of a page: a web view says only “Script error” of them. */
+function slipIn(html) {
+  const all = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi
+  for (let m; (m = all.exec(html));) {
+    if (/\bsrc\s*=/i.test(m[1]) || /\btype\s*=/i.test(m[1]) && !/javascript/i.test(m[1]) || m[2].length > 300000) continue
+    try { new Function(m[2]) } catch (e) {
+      // (the place comes last in the first line of the stack; the function's own head is two lines)
+      const at = /:(\d+)(?::\d+)?\)?\s*$/m.exec(String(e.stack || '')), line = at ? m[2].split('\n')[at[1] - 3] : null
+      return `${e.name}: ${e.message}${line && line.trim() ? ' → ' + line.trim().slice(0, 120) : ''}`
+    }
+  }
+  return null
+}
+
 const figma = {
   apiVersion: '1.0.0', editorType: 'figma', mode: 'default', pluginId: info.plugin, fileKey: undefined, command: info.command || '', mixed, root,
   get skipInvisibleInstanceChildren() { return hidden }, set skipInvisibleInstanceChildren(v) { hidden = !!v },
@@ -252,7 +266,10 @@ const figma = {
   showUI(html, o) {
     if (typeof html !== 'string') throw new Error(`in showUI: Expected argument #1 to be a string, received ${typeof html}`)
     o = o || {}
+    if (!html.trim() && o.visible !== false) throw new Error('in showUI: the page of the window is empty: this plugin has no ui.html, so there is nothing in __html__. Put the HTML into code.js as a string, const UI_HTML = `…`, and call figma.showUI(UI_HTML, …)')
     uiState.open = true
+    const slip = slipIn(html)
+    if (slip) host('ui', JSON.stringify({ k: 'slip', text: slip }))
     host('ui', JSON.stringify({ k: 'open', html, w: o.width === undefined ? 300 : Number(o.width), h: o.height === undefined ? 200 : Number(o.height), title: o.title === undefined ? null : String(o.title), visible: o.visible !== false, colors: !!o.themeColors, at: o.position || null }))
   },
   closePlugin(m) { if (closed) return; fire('close'); host('close', m === undefined ? '' : String(m)); closed = true },

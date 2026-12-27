@@ -389,7 +389,8 @@ class EditorState(initial: Document) {
         }
     }
 
-    fun zoomToRect(rect: Rect?, maxScale: Float = 2f, animate: Boolean = true) {
+    /** [covered]: a part of the canvas something lies over (a plugin's window): the biggest place beside it is taken, if there is a fair one. */
+    fun zoomToRect(rect: Rect?, maxScale: Float = 2f, animate: Boolean = true, covered: Rect? = null) {
         if (canvasSize.width <= 0f || canvasSize.height <= 0f) return
         if (rect == null || rect.width <= 0f && rect.height <= 0f) {
             applyView(1f, canvasCenter() - (rect?.center ?: Offset.Zero), animate)
@@ -400,14 +401,15 @@ class EditorState(initial: Document) {
         // The property sheet, when it's up, covers the bottom too: aim above it (the selection never lands under it)
         val dock = if (selection.isNotEmpty() && dockOpen && dockHeight > 0f) dockHeight + 16f * density else 0f
         val bottomPad = max(insetBottom, dock) + 24f * density
-        val aw = max(1f, canvasSize.width - side * 2)
-        val ah = max(1f, canvasSize.height - pad - bottomPad)
-        val s = min(aw / max(rect.width, 1f), ah / max(rect.height, 1f)).coerceIn(MIN_SCALE, maxScale)
-        applyView(
-            s,
-            Offset(canvasSize.width / 2f - rect.center.x * s, pad + ah / 2f - rect.center.y * s),
-            animate,
-        )
+        val free = Rect(side, pad, max(side + 1f, canvasSize.width - side), max(pad + 1f, canvasSize.height - bottomPad))
+        fun fit(r: Rect) = min(r.width / max(rect.width, 1f), r.height / max(rect.height, 1f)).coerceIn(MIN_SCALE, maxScale)
+        val least = 120f * density
+        val room = covered?.takeIf { it.overlaps(free) }?.let { w ->
+            listOf(Rect(free.left, free.top, w.left - side, free.bottom), Rect(w.right + side, free.top, free.right, free.bottom), Rect(free.left, free.top, free.right, w.top - side), Rect(free.left, w.bottom + side, free.right, free.bottom))
+                .filter { it.width >= least && it.height >= least }.maxWithOrNull(compareBy({ fit(it) }, { it.width * it.height }))
+        } ?: free
+        val s = fit(room)
+        applyView(s, room.center - rect.center * s, animate)
     }
 
     /** Pans (animated) so the selection is fully visible, e.g. after the property dock opens. */

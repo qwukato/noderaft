@@ -238,6 +238,12 @@ actual fun PluginApart(window: PluginWindow, canvas: androidx.compose.ui.geometr
             val v = runCatching { page.view.locationOnScreen }.getOrDefault(Point()); val o = runCatching { (owner as javax.swing.RootPaneContainer).contentPane.locationOnScreen }.getOrDefault(Point())
             Offset((v.x + x - o.x) * zoom - place.value.left, (v.y + y - o.y) * zoom - place.value.top)
         }
+        window.covers = {
+            runCatching {
+                val o = (owner as javax.swing.RootPaneContainer).contentPane.locationOnScreen; val at = d.locationOnScreen
+                androidx.compose.ui.geometry.Rect(Offset((at.x - o.x) * zoom - place.value.left, (at.y - o.y) * zoom - place.value.top), androidx.compose.ui.geometry.Size(d.width * zoom, d.height * zoom))
+            }.getOrNull()
+        }
         runCatching { page.open() }
         frame = d
         onDispose {
