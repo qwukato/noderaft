@@ -515,10 +515,14 @@ actual suspend fun pickAnyFiles(mimeTypes: List<String>): List<Pair<String, Byte
 actual fun fontFromBytes(key: String, bytes: ByteArray, weight: Int, italic: Boolean, variable: Boolean): androidx.compose.ui.text.font.Font? = runCatching {
     val ctx = AndroidBridge.appContext
     val safe = key.replace(Regex("[^A-Za-z0-9._-]"), "_")
-    val f = java.io.File(ctx.cacheDir, "fonts/$safe.ttf")
+    // (not among the things Android throws away when room runs short: letters without their font would be gone from the screen)
+    val f = java.io.File(ctx.noBackupFilesDir, "typefaces/$safe.ttf")
     if (!f.exists() || f.length() != bytes.size.toLong()) {
         f.parentFile?.mkdirs()
-        f.writeBytes(bytes)
+        // (whole or not at all)
+        val part = java.io.File(f.path + ".part")
+        part.writeBytes(bytes)
+        if (!part.renameTo(f)) { f.writeBytes(bytes); part.delete() }
     }
     val w = androidx.compose.ui.text.font.FontWeight(weight.coerceIn(1, 1000))
     val style = if (italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal

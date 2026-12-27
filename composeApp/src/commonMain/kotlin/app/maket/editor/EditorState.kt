@@ -2477,7 +2477,8 @@ class EditorState(initial: Document) {
         }
         updateSelected { n ->
             var r = n.copy(
-                fills = if (n.type == NodeType.GROUP) n.fills else s.fills,
+                // (a text without any paint can't be seen: the look of a layer that has none leaves it its own)
+                fills = if (n.type == NodeType.GROUP || n.type == NodeType.TEXT && s.fills.none { it.visible }) n.fills else s.fills,
                 strokes = s.strokes, effects = s.effects, shadow = s.shadow,
                 opacity = s.opacity, blend = s.blend,
             )
