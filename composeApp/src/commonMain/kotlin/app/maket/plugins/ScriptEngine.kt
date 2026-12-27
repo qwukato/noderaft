@@ -32,3 +32,13 @@ internal fun scriptError(s: String): ScriptError {
     val at = lines.indexOfFirst { val t = it.trimStart(); t.startsWith("at ") || Regex("^[^\\s]*@[^\\s]*:\\d+").containsMatchIn(t) }.let { if (it < 0) lines.size else it }
     return ScriptError(lines.take(at.coerceAtLeast(1)).joinToString("\n").trim(), lines.drop(at.coerceAtLeast(1)).joinToString("\n").trim())
 }
+
+/** Where a mistake came from as Apple's engine says it ("name@file:///code.js:3:5"), said the way all the others do ("    at name (code.js:3:5)"). */
+internal fun appleStack(stack: String): String = stack.lineSequence().mapNotNull { l ->
+    val at = l.lastIndexOf('@'); val name = if (at > 0) l.substring(0, at).trim() else ""; val place = l.substring(at + 1).trim().removePrefix("file:///")
+    when {
+        place.isEmpty() || place == "[native code]" -> null
+        name.isEmpty() || name == "global code" || name == "eval code" -> "    at $place"
+        else -> "    at $name ($place)"
+    }
+}.joinToString("\n")

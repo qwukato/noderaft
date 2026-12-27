@@ -157,7 +157,7 @@ actual class ScriptEngine actual constructor(internal val host: ScriptHost) {
         val say = textOf(ctx, v)
         if (!JSValueIsObject(ctx, v)) return say
         fun part(k: String): String { val s = jsString(k); val p = JSObjectGetProperty(ctx, v, s, null); JSStringRelease(s); return if (p != null && !platform.JavaScriptCore.JSValueIsUndefined(ctx, p)) textOf(ctx, p) else "" }
-        val stack = part("stack").ifBlank { part("line").takeIf { it.isNotBlank() }?.let { "at ${part("sourceURL")}:$it" }.orEmpty() }
+        val stack = appleStack(part("stack")).ifBlank { part("line").takeIf { it.isNotBlank() }?.let { "    at ${part("sourceURL").removePrefix("file:///")}:$it" }.orEmpty() }
         return "$say\n$stack"
     }
 

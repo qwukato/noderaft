@@ -364,4 +364,11 @@ class PluginTest {
             }
         }
     }
+
+    @Test
+    fun applesMistakesReadLikeTheOthers() {
+        assertEquals("    at draw (code.js:7:12)\n    at code.js:3:5", app.maket.plugins.appleStack("draw@file:///code.js:7:12\n[native code]\nforEach@[native code]\nglobal code@file:///code.js:3:5"))
+        val e = app.maket.plugins.scriptError("TypeError: null is not an object (evaluating 'null.x')\n" + app.maket.plugins.appleStack("global code@file:///code.js:3:5"))
+        assertTrue("code.js:3:5" in e.where && "null" in e.message!!, "${e.message} / ${e.where}")
+    }
 }
