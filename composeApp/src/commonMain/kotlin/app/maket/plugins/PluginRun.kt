@@ -249,6 +249,7 @@ class PluginRun(val plugin: Plugin, private val state: EditorState, private val 
             "do" -> return if (arg == "{\"k\":\"undo\"}") { give(); onScreen { state.undo() }; "{}" } else stage.act(arg)
             "page" -> return stage.page(arg)
             "where" -> return stage.where(arg)
+            "wells" -> return stage.wells(arg)
             "data" -> return stage.data(arg)
             "vector" -> return stage.vector(arg)
             "outline" -> return stage.outline(arg)

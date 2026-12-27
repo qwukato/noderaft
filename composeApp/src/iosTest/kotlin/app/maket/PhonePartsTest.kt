@@ -30,6 +30,7 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -148,4 +149,29 @@ class PhonePartsTest {
     }
 }
 
-private const val ZIP = "UEsDBBQAAAAAAAAAIVyzJE6WCAAAAAgAAAAKAAAAc3RvcmVkLnR4dGFzIGl0IGlzUEsDBBQAAAAAAAAAIVwAAAAAAAAAAAAAAAAHAAAAZm9sZGVyL1BLAwQUAAAACAAAACFcmKznpxwAAADQBwAAEQAAAGZvbGRlci9wYWNrZWQudHh0S0xPzMxTSMxLUUgcZY2yRlmjrFHWKGuUNURZAFBLAQIUAxQAAAAAAAAAIVyzJE6WCAAAAAgAAAAKAAAAAAAAAAAAAACAAQAAAABzdG9yZWQudHh0UEsBAhQDFAAAAAAAAAAhXAAAAAAAAAAAAAAAAAcAAAAAAAAAAAAAAIABMAAAAGZvbGRlci9QSwECFAMUAAAACAAAACFcmKznpxwAAADQBwAAEQAAAAAAAAAAAAAAgAFVAAAAZm9sZGVyL3BhY2tlZC50eHRQSwUGAAAAAAMAAwCsAAAAoAAAAAAA"
+private const val ZIP = "UEsDBBQAAAAAAAAAIVyzJE6WCAAAAAgAAAAKAAAAc3RvcmVkLnR4dGFzIGl0IGlzUEsDBBQAAAAAAAAAIVwAAAAAAAAAAAAAAAAHAAAAZm9sZGVyL1BLAwQUAAAACAAAACFcmKznpxwAAADQBwAAEQAAAGZvbGRlci9wYWNrZWQudHh0S0xPzMxTSMxLUUgcZY2yRlmjrFHWKGuUNURZAFBLAQIUAxQAAAAAAAAAIVyzJE6WCAAAAAgAAAAKAAAAAAAAAAAAAACAAQAAAABzdG9yZWQudHh0UEsBAhQDFAAAAAAAAAAhXAAAAAAAAAAAAAAAAAcAAAAAAAAAAAAAAIABMAAAAGZvbGRlci9QSwECFAMUAAAACAAAACFcmKznpxwAAADQBwAAEQAAAAAAAAAAAAAAgAFVAAAAZm9sZGVyL3BhY2tlZC50eHRQSwUGAAAAAAMAAwCsAAAAoAAAAAAA
+    /** The engine of plugins here is the system's own: words, bytes, mistakes, lost promises, and an end to what runs in circles. */
+    @Test
+    fun pluginsRunHere() {
+        val said = ArrayList<String>()
+        fun engine() = app.maket.plugins.ScriptEngine { op, arg, bytes -> when (op) { "twice" -> arg + arg; "bytes" -> ByteArray(3) { (it + (bytes?.size ?: 0)).toByte() }; "no" -> throw Exception("not allowed"); else -> { said += "$op $arg"; null } } }
+        val e = engine()
+        e.run("globalThis.f = s => __host('twice', s) + '|' + Array.from(__host('bytes', '', new Uint8Array(5))).join(); globalThis.bad = () => { try { __host('no', '') } catch (x) { return x.message } }; globalThis.lost = () => { Promise.reject(new Error('nobody heard')) }", "a.js")
+        assertEquals("Привет 🙂Привет 🙂|5,6,7", e.invoke("f", "Привет 🙂")); assertEquals("not allowed", e.invoke("bad", ""))
+        val m = assertFailsWith<app.maket.plugins.ScriptError> { e.run("let a = 1\n\nnull.x", "code.js") }; assertTrue(m.message!!.contains("null") && m.where.contains("code.js"), "${m.message} / ${m.where}")
+        e.invoke("lost", ""); assertTrue(said.any { it.startsWith("rejected") && "nobody heard" in it }, "$said")
+        var stopped = false
+        app.maket.plugins.scriptThread("t") { val c = engine(); kotlin.runCatching { app.maket.plugins.scriptThread("stop") { platform.posix.usleep(400_000u); c.stop() }; c.run("while (true) {}", "circle.js") }; stopped = true }
+        repeat(100) { if (!stopped) platform.posix.usleep(100_000u) }; assertTrue(stopped, "it runs in circles")
+        e.close()
+    }
+
+    @Test
+    fun aPluginDrawsHere() {
+        val state = app.maket.editor.EditorState(app.maket.model.Document("d", "D", listOf(app.maket.model.Page("p", "P")))); state.canvasSize = androidx.compose.ui.geometry.Size(1000f, 800f)
+        val p = app.maket.plugins.Plugin("q", mapOf("manifest.json" to "{\"name\":\"Q\",\"api\":\"1.0.0\",\"main\":\"code.js\"}", "code.js" to "for (let i = 0; i < 1000; i++) { const b = figma.createRectangle(); b.x = i % 40 * 110; b.y = Math.floor(i / 40) * 110; b.name = 'Квадрат ' + i }\nsetTimeout(() => { console.log(figma.currentPage.findAll(n => n.name.endsWith('7')).length); figma.closePlugin('ok') }, 50)"))
+        val r = app.maket.plugins.PluginRun(p, state, null, null, app.maket.plugins.PluginAround(onScreen = { it() }))
+        val t = app.maket.platform.nowMillis(); r.start(); repeat(300) { if (!r.over) platform.posix.usleep(100_000u) }
+        println("plugin: ${app.maket.platform.nowMillis() - t} ms ${r.failed}"); assertEquals(null, r.failed); assertEquals(1000, state.page.nodes.size); assertTrue(r.console.any { it.text == "100" })
+    }
+}

@@ -121,6 +121,7 @@ function put(p, c, at, what) {
   at = Math.floor(num(at, 'index'))
   if (at < 0 || at > kids.length) throw new Error(`in ${what}: Index must be between 0 and the number of children`)
   if (old) {
+    stir(old)
     const o = old[S].kids, i = o.indexOf(c)
     if (old === p && (i === at)) return
     o.splice(i, 1); old[S].view = null
@@ -129,7 +130,7 @@ function put(p, c, at, what) {
   }
   placed(c)
   kids.splice(at, 0, c); ps.view = null; cs.parent = p
-  log.push(['p', cs.id, ps.id, at])
+  log.push(['p', cs.id, ps.id, at]); stir(c)
   if (ps.p && ps.p.layoutMode === 'GRID') grids.add(p)
   placed(c)
   if (old && old !== p) emptied(old)
@@ -138,7 +139,7 @@ function put(p, c, at, what) {
 function emptied(p) { const s = p[S]; if (GROUPS.has(s.type) && !s.kids.length && !s.removed) drop(p) }
 function drop(n) {
   const s = n[S], p = s.parent
-  placed(n)
+  placed(n); stir(n)
   if (p) { const k = p[S].kids; k.splice(k.indexOf(n), 1); p[S].view = null }
   ;(function gone(x) { x[S].removed = true; all.delete(x[S].id); entry.delete(x[S].id); if (x[S].kids) x[S].kids.forEach(gone) })(n)
   log.push(['d', s.id])

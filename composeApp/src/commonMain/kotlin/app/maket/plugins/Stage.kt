@@ -181,6 +181,9 @@ internal class Stage(design: Document, private val measurer: TextMeasurer) {
 
     fun look(ids: List<String>): String = Say(1024).obj { for (id in ids) items[id]?.let { i -> obj(id) { with(shapes) { look(i.node, i.parent?.node, i.isGroup) } } } }.toString()
 
+    /** The main components the likenesses in a layer are of. */
+    fun wells(id: String): String = Say(128).list { val seen = HashSet<String>(); items[id]?.each { i -> i.node.mainId?.let { if (seen.add(it)) put(null, it) } } }.toString()
+
     fun data(id: String): String? = written[id]
 
     // ---------------------------------------------------------------- pages and layers
@@ -200,7 +203,8 @@ internal class Stage(design: Document, private val measurer: TextMeasurer) {
     fun item(id: String): Item = items[id] ?: where(id)?.let { items[id] } ?: throw Refusal("The node with id \"$id\" does not exist")
     fun peek(id: String): Item? = items[id]
 
-    private fun Item.top(): Item { var i = this; while (true) i = i.parent ?: return i }
+    /** What has to be laid out anew when this has changed: up to a frame that doesn't care how big what is in it is (a plain one). */
+    private fun Item.part(): Item { var i = this; while (true) { val p = i.parent ?: return i; if (p.node.type == NodeType.FRAME && (p.node.layout?.direction ?: LayoutDirection.NONE) == LayoutDirection.NONE) return i; i = p } }
     private fun Item.each(f: (Item) -> Unit) { f(this); for (k in kids) k.each(f) }
     private fun Item.list(): ArrayList<Node> = ArrayList<Node>().also { o -> each { o += it.node } }
     private fun Sheet.list(): ArrayList<Node> = ArrayList<Node>().also { o -> tops.forEach { t -> t.each { o += it.node } } }
@@ -272,7 +276,7 @@ internal class Stage(design: Document, private val measurer: TextMeasurer) {
     // ---------------------------------------------------------------- the plugin's list of changes
 
     private val unlaid = LinkedHashSet<Item>()
-    private fun disturbed(i: Item) { unlaid += i.top(); touchMain(i) }
+    private fun disturbed(i: Item) { unlaid += i.part(); touchMain(i) }
 
     fun ops(text: String): String? {
         val news = News()
@@ -337,7 +341,7 @@ internal class Stage(design: Document, private val measurer: TextMeasurer) {
 
     private fun change(i: Item, o: JsonObject, news: News) {
         val moves = "x" in o; val sizes = "width" in o
-        if (moves || sizes || "name" in o || "textAutoResize" in o || "layoutMode" in o || "layoutGrow" in o || "strokes" in o) disturbed(i) else touchMain(i)
+        if (moves || sizes || "name" in o && o.b("visible") != i.node.visible || "textAutoResize" in o || "layoutMode" in o || "layoutGrow" in o || "strokes" in o) disturbed(i) else touchMain(i)
         if (moves || sizes) stand(i, o.f("x") ?: i.x, o.f("y") ?: i.y, o.f("rotation") ?: i.turn, o.f("width") ?: i.w, o.f("height") ?: i.h)
         if ("textAutoResize" in o) {
             // (the text's own height comes later, from its letters: the box waits for it)
@@ -420,8 +424,15 @@ internal class Stage(design: Document, private val measurer: TextMeasurer) {
     private fun settle(news: News) {
         var guard = 0
         while (guard++ < 6) {
-            for (t in unlaid.toList()) {
-                val list = t.list(); val laid = inOrder(fit(list))
+            // (what an unlaid part stands in may have become auto layout since)
+            val parts = unlaid.filter { items[it.id] === it }.mapTo(LinkedHashSet()) { it.part() }
+            for (t in parts) {
+                var up = t.parent; while (up != null && up !in parts) up = up.parent
+                if (up != null) continue
+                val whole = t.list(); val at = t.node.parentId
+                if (at != null) whole[0] = t.node.copy(parentId = null)
+                var laid = inOrder(fit(whole))
+                if (at != null) laid = laid.map { if (it.id == t.id) it.copy(parentId = at) else it }
                 for (n in laid) items[n.id]?.let { i ->
                     if (i.box > 0f && n.rotation == 0f && i.parent?.node?.layout == null) { val top = if (i.loose) n.y else n.y - i.down(); i.loose = false; set(i, n); val d = i.down(); if (n.y != top + d) set(i, n.copy(y = top + d)) } else set(i, n)
                 }
@@ -463,7 +474,7 @@ internal class Stage(design: Document, private val measurer: TextMeasurer) {
                 val root = list[0]
                 val built = (listOf(root.copy(parentId = null)) + list.drop(1)).rebuildInstance(inst.id, before, after, ::fit, ::subOf).map { if (it.id == inst.id) it.copy(parentId = root.parentId) else it }
                 adoptUnder(inst, built, news)
-                unlaid += inst.top(); any = true
+                unlaid += inst.part(); any = true
             }
         }
         return any
@@ -502,7 +513,7 @@ internal class Stage(design: Document, private val measurer: TextMeasurer) {
         for (n in nodes) items.getValue(n.id).let { if (it.kids.isNotEmpty()) news.kids(it, s) }
         noteProps(nodes.asSequence())
         s.changed = true; changed = true; instancesOf = null
-        roots.forEach { unlaid += it.top(); touchMain(it) }
+        roots.forEach { unlaid += it.part(); touchMain(it) }
         return roots
     }
 
@@ -644,7 +655,7 @@ internal class Stage(design: Document, private val measurer: TextMeasurer) {
     }
 
     /** The layers of [i]'s branch as they are in [list] now. */
-    private fun put(i: Item, list: List<Node>) { for (n in list) items[n.id]?.let { set(it, n) }; unlaid += i.top() }
+    private fun put(i: Item, list: List<Node>) { for (n in list) items[n.id]?.let { set(it, n) }; unlaid += i.part() }
 
     private fun resize(i: Item, w: Float, h: Float, news: News) {
         disturbed(i)
@@ -722,7 +733,7 @@ internal class Stage(design: Document, private val measurer: TextMeasurer) {
         val list = i.list(); val root = list[0]
         val built = (listOf(root.copy(parentId = null)) + list.drop(1)).rebuildInstance(i.id, old, fresh, ::fit, ::subOf).map { if (it.id == i.id) it.copy(parentId = root.parentId, mainId = fresh[0].id) else it }
         adoptUnder(i, built, news); instancesOf = null
-        unlaid += i.top()
+        unlaid += i.part()
     }
 
     // ---------------------------------------------------------------- properties of components

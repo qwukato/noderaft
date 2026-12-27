@@ -10,6 +10,7 @@ import app.maket.model.LayoutDirection
 import app.maket.model.Node
 import app.maket.model.NodeType
 import app.maket.model.Page
+import app.maket.model.normalized
 import app.maket.plugins.Plugin
 import app.maket.plugins.PluginAround
 import app.maket.plugins.PluginRun
@@ -308,5 +309,59 @@ class PluginTest {
         val ms = (System.nanoTime() - t) / 1e6
         println("4000 layers: $ms ms")
         assertTrue("4000 200" in d.said, d.said); assertTrue(ms < 8000, "$ms ms")
+    }
+
+    /** Only what a change can reach is laid out anew: after hundreds of them everything is still where a whole layout puts it. */
+    @Test
+    fun aPartIsLaidOutAsGoodAsTheWhole() {
+        for (seed in 1..12) {
+            val d = run("""
+                let s = $seed * 7919; const rnd = n => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor(s / 2147483648 * n) }
+                const pick = l => l[rnd(l.length)]
+                const main = figma.createComponent(); main.name = 'Main'; main.layoutMode = 'HORIZONTAL'; main.primaryAxisSizingMode = 'AUTO'; main.counterAxisSizingMode = 'AUTO'
+                for (let i = 0; i < 3; i++) { const r = figma.createRectangle(); r.name = 'part' + i; r.resize(20 + i * 10, 20); main.appendChild(r) }
+                main.x = 3000
+                const frames = [], leaves = [], likes = []
+                const inside = (a, b) => { for (let p = a; p; p = p.parent) if (p === b) return true; return false }
+                const frame = p => { const f = figma.createFrame(); f.name = 'f' + frames.length; f.resize(100 + rnd(300), 100 + rnd(300)); if (p) p.appendChild(f); if (rnd(3)) { f.layoutMode = pick(['HORIZONTAL', 'VERTICAL']); f.itemSpacing = rnd(20); f.paddingLeft = rnd(20); f.primaryAxisSizingMode = pick(['AUTO', 'FIXED']); f.counterAxisSizingMode = pick(['AUTO', 'FIXED']) } frames.push(f); return f }
+                for (let i = 0; i < 14; i++) frame(i > 2 ? pick(frames) : null)
+                for (let i = 0; i < 40; i++) { const r = rnd(5) ? figma.createRectangle() : figma.createEllipse(); r.name = 'l' + i; r.resize(5 + rnd(80), 5 + rnd(80)); pick(frames).appendChild(r); r.x = rnd(200); r.y = rnd(200); leaves.push(r) }
+                for (let i = 0; i < 8; i++) { const n = main.createInstance(); n.name = 'like' + i; pick(frames).appendChild(n); likes.push(n) }
+                let seen = 0
+                for (let i = 0; i < 260; i++) {
+                  const l = pick(leaves), f = pick(frames)
+                  switch (rnd(12)) {
+                    case 0: l.resize(5 + rnd(120), 5 + rnd(120)); break
+                    case 1: if (!inside(f, l)) f.appendChild(l); break
+                    case 2: { const g = pick(frames); if (!inside(g, f) && f !== g) g.appendChild(f); break }
+                    case 3: l.visible = !l.visible; break
+                    case 4: if (f.layoutMode !== 'NONE') f.itemSpacing = rnd(30); else f.resize(60 + rnd(300), 60 + rnd(300)); break
+                    case 5: if (f.layoutMode === 'NONE') { f.layoutMode = 'VERTICAL'; f.primaryAxisSizingMode = 'AUTO' } else f.paddingTop = rnd(30); break
+                    case 6: main.children[rnd(3)].resize(10 + rnd(60), 10 + rnd(60)); break
+                    case 7: main.children[rnd(3)].opacity = rnd(10) / 10; seen += pick(likes).children[rnd(3)].opacity; break
+                    case 8: seen += pick(likes).width + f.height; break
+                    case 9: l.x = rnd(300); l.y = rnd(300); break
+                    case 10: { const n = pick(likes); if (!inside(f, n)) f.appendChild(n); break }
+                    case 11: seen += l.absoluteBoundingBox.x; f.name = f.name; break
+                  }
+                }
+                main.children[0].opacity = .35
+                console.log(likes.every(n => n.children[0].opacity > .34 && n.children[0].opacity < .36 && Math.abs(n.width - main.width) < .1))
+                console.log(JSON.stringify(figma.currentPage.findAll().map(n => { const b = n.absoluteBoundingBox; return [n.id, b.x, b.y, b.width, b.height] })))
+                figma.closePlugin()
+            """)
+            val nodes = d.state.page.nodes; val whole = nodes.normalized()
+            assertEquals("true", d.run.console[0].text, "likenesses follow, $seed")
+            assertEquals(nodes.map { it.id }, whole.map { it.id })
+            for ((a, b) in nodes.zip(whole)) assertTrue(listOf(a.x - b.x, a.y - b.y, a.w - b.w, a.h - b.h).all { kotlin.math.abs(it) < 0.05f }, "$seed ${a.name}: ${a.x} ${a.y} ${a.w} ${a.h}, whole ${b.x} ${b.y} ${b.w} ${b.h}")
+            // And the plugin knows them where they are
+            val at = nodes.associateBy { it.id }
+            for (r in kotlinx.serialization.json.Json.parseToJsonElement(d.run.console[1].text) as kotlinx.serialization.json.JsonArray) {
+                val l = r as kotlinx.serialization.json.JsonArray
+                fun f(k: Int) = l[k].toString().toFloat()
+                val n = at.getValue(l[0].toString().trim('"'))
+                assertTrue(kotlin.math.abs(n.x - f(1)) < 0.05f && kotlin.math.abs(n.y - f(2)) < 0.05f && kotlin.math.abs(n.w - f(3)) < 0.05f && kotlin.math.abs(n.h - f(4)) < 0.05f, "$seed ${n.name}: ${n.x} ${n.y} ${n.w} ${n.h}, told $l")
+            }
+        }
     }
 }

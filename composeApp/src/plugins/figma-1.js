@@ -325,10 +325,22 @@ function apply(d) {
   if (d.geo) for (const g of d.geo) { const n = all.get(g[0]); if (n) { const s = n[S]; s.x = g[1]; s.y = g[2]; s.w = g[3]; s.h = g[4]; s.rot = g[5] } }
 }
 
-/** Whether the layer is a likeness of something in a main component: what is changed there shows here. */
-function follows(n) { for (let p = n; p; p = p[S].parent) if (p[S].type === 'INSTANCE') return true; return false }
+/** Main components something was changed in that isn't told yet. */
+const stirred = new Set()
+function stir(n) { for (let p = n; p; p = p[S].parent) if (p[S].type === 'COMPONENT') stirred.add(p[S].id) }
+/** Whether the layer is a likeness of something in one of them: what is changed there shows here. */
+function follows(n) {
+  if (!stirred.size) return false
+  let i = null
+  for (let p = n; p; p = p[S].parent) if (p[S].type === 'INSTANCE') i = p
+  if (!i) return false
+  let w = wells.get(i)
+  if (!w) wells.set(i, w = JSON.parse(host('wells', i[S].id)))
+  return w.some(id => stirred.has(id))
+}
+let wells = new Map()
 const kidsOf = n => { const s = n[S]; if (s.type === 'PAGE') ready(n); else if (s.type === 'DOCUMENT') return pages; return s.kids }
-function view(n) { if (n[S].type === 'INSTANCE' && (entry.size || log.length)) flush(); const k = kidsOf(n), s = n[S]; return s.view || (s.view = Object.freeze(k.slice())) }
+function view(n) { if (n[S].type === 'INSTANCE' && follows(n)) flush(); const k = kidsOf(n), s = n[S]; return s.view || (s.view = Object.freeze(k.slice())) }
 function pageOf(n) { let p = n; while (p && p[S].type !== 'PAGE') p = p[S].parent; return p }
 
 /** The layer by its number, wherever it is. */
@@ -344,7 +356,7 @@ function find(id) {
 /** Everything a layer has besides its place, asked for once; its neighbours come along, they are often next. */
 function props(n) {
   const s = n[S]
-  if ((entry.size || log.length) && follows(n)) flush()
+  if (stirred.size && follows(n)) flush()
   if (s.p) return s.p
   if (s.type === 'PAGE' || s.type === 'DOCUMENT') return s.p = {}
   if (s.removed) throw new Error(`in get: The node with id "${s.id}" does not exist`)
@@ -365,7 +377,7 @@ function alive(n, what) { if (n[S].removed) throw new Error(`in ${what}: The nod
 function mark(n, part) {
   const s = n[S]
   let e = entry.get(s.id)
-  if (!e) { e = { n, parts: new Set() }; entry.set(s.id, e) }
+  if (!e) { e = { n, parts: new Set() }; entry.set(s.id, e); stir(n) }
   e.parts.add(part)
   if (!unsettled && SHAPES.has(part) && moves(n, part)) unsettled = true
 }
@@ -401,7 +413,7 @@ function flush() {
   for (const [id, e] of entry) if (!e.n[S].removed) ops.push(['s', id, told(e.n, e.parts)])
   for (const t of touched) ops.push(TELL[t]())
   touched.clear()
-  log = []; entry = new Map(); unsettled = false
+  log = []; entry = new Map(); unsettled = false; stirred.clear(); wells.clear()
   const r = host('ops', JSON.stringify(ops))
   if (r) apply(JSON.parse(r))
 }

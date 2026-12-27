@@ -37,6 +37,7 @@ xc ui "$PHONE" appearance light
 shot resources "resources ru" 8
 shot home_m3 "ru m3" 8
 shot play "editor play ru" 15
+shot plugin "editor plugin ru" 20
 shot nearby "nearby ru" 8
 # Phone and computer, for real: the app above stays open on its "Phone and computer" sheet
 within 900 ./gradlew :composeApp:desktopTest --tests "app.maket.LanPhoneTest" -Pphone=127.0.0.1 --no-daemon || fail=1

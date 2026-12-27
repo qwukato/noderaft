@@ -43,6 +43,8 @@ actual fun PluginPage(window: PluginWindow, modifier: Modifier) {
     AndroidView(
         factory = { context ->
             WebView(context).apply {
+                // (left at "as tall as its content", a web view gives a page that fills its height no height at all)
+                layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
