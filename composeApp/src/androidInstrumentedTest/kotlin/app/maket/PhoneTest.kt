@@ -184,4 +184,52 @@ class PhoneTest {
         scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { app.maket.editor.EditorScreen(remember { doc }, app.maket.data.AppSettings(lesson = 33), {}, {}, {}) } } }
         Thread.sleep(9000); shot("solid_components")
     }
+
+    private fun find(text: String): android.graphics.Rect? {
+        val root = auto.rootInActiveWindow ?: return null
+        val all = ArrayDeque(listOf(root))
+        while (all.isNotEmpty()) { val n = all.removeFirst(); if (n.text?.toString() == text || n.contentDescription?.toString() == text) return android.graphics.Rect().also { n.getBoundsInScreen(it) }; for (i in 0 until n.childCount) n.getChild(i)?.let { all += it } }
+        return null
+    }
+    private fun tap(text: String): Boolean {
+        val end = System.nanoTime() + 20e9.toLong(); var r = find(text)
+        while (r == null && System.nanoTime() < end) { Thread.sleep(300); r = find(text) }
+        r ?: return false
+        swipe(r.exactCenterX(), r.exactCenterY(), r.exactCenterY(), 60); return true
+    }
+
+    /** A plugin with a window on a phone: its engine, its page in Android's web view and what they say to each other. */
+    @Test
+    fun aPluginWithAWindow() {
+        val doc = app.maket.model.Document("plug", "Plugin", listOf(app.maket.model.Page("p", "P", nodes = listOf(app.maket.model.Node("a", app.maket.model.NodeType.RECT, "Box", x = 0f, y = 0f, w = 100f, h = 100f, fills = listOf(app.maket.model.Fill(0xFF2E7D45)))))))
+        var st: EditorState? = null; fun layers() = st!!.document.pages[0].nodes
+        StartAt.words = setOf("plugin")
+        try {
+            scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { EditorScreen(remember { doc }, AppSettings(lesson = 33, showHints = false), {}, {}, {}, initialSelection = setOf("a"), onState = { st = it }) } } }
+            Thread.sleep(9000); shot("plugin_window")
+            // (the page has taken the colour of the selected layer: the plugin's code has spoken to it)
+            val pressed = tap("Make shades") || tap("Создать оттенки")
+            Thread.sleep(3500); shot("plugin_done")
+            val folded = tap("Fold") || tap("Свернуть"); Thread.sleep(1200); shot("plugin_folded")
+            android.util.Log.i("Noderaft", "plugin: pressed $pressed, folded $folded, layers ${layers().size}, ${layers().map { it.name }.take(12)}")
+            assertTrue("the button is there", pressed)
+            assertTrue("ten shades: ${layers().map { it.name }}", layers().any { it.name == "Primary/900" })
+            assertTrue("of the layer's colour", layers().first { it.name == "Primary/500" }.fills.first().color == 0xFF2E7D45)
+        } finally { StartAt.words = emptySet() }
+    }
+
+    /** The engine itself on this phone: quick, and stopped when it runs in circles. */
+    @Test
+    fun pluginsAreQuickHereToo() {
+        fun run(code: String, most: Long): Pair<EditorState, app.maket.plugins.PluginRun> {
+            val state = EditorState(app.maket.model.Document("q", "Q", listOf(app.maket.model.Page("p", "P")))); state.canvasSize = androidx.compose.ui.geometry.Size(1000f, 1000f)
+            val r = app.maket.plugins.PluginRun(app.maket.plugins.Plugin("q", mapOf("manifest.json" to """{"name":"Q","api":"1.0.0","main":"code.js"}""", "code.js" to code)), state, null, null, app.maket.plugins.PluginAround(onScreen = { f -> runBlocking(kotlinx.coroutines.Dispatchers.Main) { f() } }))
+            val t = System.nanoTime(); r.start(); while (!r.over && System.nanoTime() - t < most * 1_000_000) Thread.sleep(5)
+            android.util.Log.i("Noderaft", "plugin code: over ${r.over} in ${(System.nanoTime() - t) / 1_000_000} ms, ${r.failed.orEmpty()} ${r.console.joinToString { it.text }}")
+            return state to r
+        }
+        val (s, r) = run("for (let i = 0; i < 1000; i++) { const b = figma.createRectangle(); b.x = i % 40 * 110; b.y = Math.floor(i / 40) * 110; b.name = 'Квадрат ' + i }\nconsole.log(figma.currentPage.findAll(n => n.name.endsWith('7')).length)\nfigma.closePlugin()", 60_000)
+        assertEquals(null, r.failed); assertEquals(1000, s.page.nodes.size); assertTrue(r.console.any { it.text == "100" })
+        val (_, e) = run("while (true) {}", 1500); e.stop(); Thread.sleep(1500); assertTrue("an endless one stops", e.over)
+    }
 }

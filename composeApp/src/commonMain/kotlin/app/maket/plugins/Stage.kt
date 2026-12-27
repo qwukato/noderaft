@@ -1052,8 +1052,8 @@ internal class Stage(design: Document, private val measurer: TextMeasurer) {
     private fun variables(o: JsonObject) {
         val sets = o["sets"].arr().mapNotNull { it.obj() }; val vars = o["vars"].arr().mapNotNull { it.obj() }; val byId = vars.associateBy { it.s("id").orEmpty() }
         val colours = vars.filter { it.s("type") == "COLOR" }.groupingBy { it.s("set") }.eachCount()
-        // The set with several looks and the most colours is the one whose modes the design has
-        val main = sets.maxWithOrNull(compareBy({ (colours[it.s("id")] ?: 0) > 0 }, { it["modes"].arr().size > 1 }, { colours[it.s("id")] ?: 0 }))
+        // The design has the modes of one set: those it had already, or of the set with several looks and the most colours
+        val main = sets.firstOrNull { s -> doc.varModes.any { d -> s["modes"].arr().any { it.obj()?.s("modeId") == d.id } } } ?: sets.maxWithOrNull(compareBy({ (colours[it.s("id")] ?: 0) > 0 }, { it["modes"].arr().size > 1 }, { colours[it.s("id")] ?: 0 }))
         val modes = main?.get("modes").arr().mapNotNull { it.obj() }.map { VarMode(it.s("modeId").orEmpty(), it.s("name").orEmpty()) }
         fun first(set: String?) = sets.firstOrNull { it.s("id") == set }?.get("modes").arr().firstOrNull().obj()?.s("modeId")
         fun value(v: JsonObject, mode: String, deep: Int = 0): Long? {
@@ -1061,7 +1061,9 @@ internal class Stage(design: Document, private val measurer: TextMeasurer) {
             return if (x.s("type") == "VARIABLE_ALIAS") { if (deep > 12) null else byId[x.s("id").orEmpty()]?.let { value(it, mode, deep + 1) } } else colorOf(x)
         }
         modesNow = modes
-        varsNow = vars.filter { it.s("type") == "COLOR" }.map { v -> ColorVar(v.s("id").orEmpty(), v.s("name").orEmpty(), modes.mapNotNull { m -> value(v, m.id)?.let { m.id to it } }.toMap()) }
+        varsNow = vars.filter { it.s("type") == "COLOR" }.map { v -> ColorVar(v.s("id").orEmpty(), v.s("name").orEmpty(), 
+            // (a colour of another set keeps the looks of its own, too: a frame may be put into one of them)
+            (modes.map { it.id } + if (v.s("set") == main?.s("id")) emptyList() else sets.firstOrNull { it.s("id") == v.s("set") }?.get("modes").arr().mapNotNull { it.obj()?.s("modeId") }).mapNotNull { m -> value(v, m)?.let { m to it } }.toMap()) }
         if (sets.isEmpty()) written.remove("vars") else written["vars"] = o.toString()
         changed = true
     }

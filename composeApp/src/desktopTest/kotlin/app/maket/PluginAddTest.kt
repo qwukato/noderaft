@@ -169,4 +169,23 @@ class PluginAddTest {
         val buttons = l.filter { it.mainId != null && it.type == NodeType.FRAME && l.first { p -> p.id == it.parentId }.parentId == home.id }; assertEquals(listOf(169f, 169f), buttons.map { it.w })
         assertEquals(0xFF0E0F13, dark.fills.single().color); assertEquals(0xFFF6F7FB, home.fills.single().color)
     }
+
+    /** A plugin brings colours with a light and a dark look into a design that has such ones of its own. */
+    @Test
+    fun aSecondSetOfColoursHasItsOwnLooks() {
+        val p = Plugin("x", mapOf("manifest.json" to """{"name":"Modes","api":"1.0.0","main":"code.js"}""", "code.js" to """
+            const c = figma.variables.createVariableCollection('Bank'); c.renameMode(c.modes[0].modeId, 'Light'); const dark = c.addMode('Dark')
+            const v = figma.variables.createVariable('bg', c, 'COLOR'); v.setValueForMode(c.modes[0].modeId, { r: 1, g: 1, b: 1 }); v.setValueForMode(dark, { r: 0, g: 0, b: 0 })
+            const f = figma.createFrame(); f.name = 'Day'; f.fills = [figma.variables.setBoundVariableForPaint({ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }, 'color', v)]
+            const g = f.clone(); g.name = 'Night'; g.setExplicitVariableModeForCollection(c, dark)
+            figma.closePlugin()
+        """))
+        val state = EditorState(Document("d", "File", listOf(Page("p1", "Page 1", listOf(rect("a", 0f, 0f).copy(fills = listOf(Fill(0xFF112233, varId = "v1")))))),
+            varModes = listOf(app.maket.model.VarMode("m1", "Light"), app.maket.model.VarMode("m2", "Dark")), colorVars = listOf(app.maket.model.ColorVar("v1", "ink", mapOf("m1" to 0xFF112233, "m2" to 0xFFDDEEFF)))))
+        state.measurer = measurerApart(); state.canvasSize = androidx.compose.ui.geometry.Size(1000f, 800f)
+        Going(state, PluginRun(p, state, null, null, PluginAround(onScreen = { synchronized(screen) { it() } }, fonts = { false }))).run {
+            run.start(); wait { run.over }; assertNull(run.failed, said); fun colour(n: String) = state.nodes.first { it.name == n }.fills.single().color
+            assertEquals(0xFFFFFFFF, colour("Day")); assertEquals(0xFF000000, colour("Night")); assertEquals(0xFF112233, colour("a")); assertEquals(listOf("m1", "m2"), state.document.varModes.map { it.id })
+        }
+    }
 }
