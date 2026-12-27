@@ -60,6 +60,7 @@ Export PNG and SVG, or copy a layer as CSS. Dev mode turns any frame into a resp
 | **Lay out** | Auto layout, constraints, Figma-style alignment, smart guides, tidy up, fixed-size layers in groups |
 | **Style** | Solid and gradient fills, stacked effects, blend modes, reusable styles and a style library |
 | **Share** | Preset packs that send your styles and palettes to a friend as one file or a short code |
+| **Extend** | Plugins written for Figma, or your own: write one in the app or have an AI write it ([how](docs/plugins.md)) |
 | **Hand off** | PNG (1×–4×) and SVG export, SVG import and paste, CSS for any layer, HTML pages with a live preview |
 | **Stay current** | The app tells you when a new version is out and installs it in one tap |
 

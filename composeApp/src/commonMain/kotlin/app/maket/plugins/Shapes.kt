@@ -330,11 +330,13 @@ internal class Shapes(doc: Document) {
             at = end
         }
         val lh = most["lineHeight"].obj()
+        // (a layer has one height for all its lines here: where a line has letters of several sizes, the largest need theirs)
+        val large = if ('\n' in text) b.size else runs.maxOf { it.second.f("fontSize") ?: b.size }
         val auto = o.s("textAutoResize")
         return n.copy(
             text = text, spans = spans, fontSize = b.size, fontWeight = b.weight, italic = b.italic, fontFamily = b.family, font = b.font, letterSpacing = b.spacing, textDecoration = b.decoration, fills = b.fills,
             textCase = when (most.s("textCase")) { "UPPER" -> 1; "LOWER" -> 2; "TITLE" -> 3; else -> 0 },
-            lineHeight = when (lh?.s("unit")) { "PIXELS" -> lh.f("value") ?: 0f; "PERCENT" -> (lh.f("value") ?: 100f) / 100f * b.size; else -> 0f }.coerceAtLeast(0f),
+            lineHeight = when (lh?.s("unit")) { "PIXELS" -> lh.f("value") ?: 0f; "PERCENT" -> (lh.f("value") ?: 100f) / 100f * large; else -> 0f }.coerceAtLeast(0f),
             textAlign = when (o.s("textAlignHorizontal")) { "CENTER" -> TextAlignment.CENTER; "RIGHT" -> TextAlignment.RIGHT; else -> TextAlignment.LEFT },
             autoWidth = auto == "WIDTH_AND_HEIGHT", paragraphGap = o.f("paragraphSpacing") ?: 0f,
             maxLines = if (o.s("textTruncation") == "ENDING" || auto == "TRUNCATE") (o.f("maxLines")?.toInt() ?: if (auto == "TRUNCATE") 1 else 0) else 0,

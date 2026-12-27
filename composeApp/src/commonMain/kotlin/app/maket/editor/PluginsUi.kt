@@ -614,13 +614,13 @@ private fun MakePage(state: EditorState, desk: PluginDesk) {
 step(3, tr("Copy the whole answer and paste it here. If it gave files, choose them under “Add”", "Скопируйте ответ целиком и вставьте сюда. Если он дал файлы — выберите их на вкладке «Добавить»") +
                 (if (app.maket.platform.isDesktopPlatform) tr(" or drop them on the canvas.", " или перетащите на холст.") else "."))
             Button(onClick = {
-                clip.setText(AnnotatedString(PluginSamples.promptForAi() + "\n" + (if (wish.isBlank()) tr("What the plugin should do: ", "Что должен делать плагин: ") else tr("What the plugin should do: ", "Что должен делать плагин: ") + wish.trim() + "\n")))
+                clip.setText(AnnotatedString(PluginSamples.promptForAi(wish)))
                 copied = true; Haptics.play(Haptic.CONFIRM)
             }, modifier = Modifier.fillMaxWidth()) { Icon(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (copied) tr("Copied", "Скопировано") else tr("Copy the request", "Скопировать запрос"), maxLines = 1) }
             FilledTonalButton(onClick = {
                 val t = runCatching { clip.getText()?.text }.getOrNull().orEmpty()
                 if (t.isBlank()) desk.trouble = tr("The clipboard is empty: copy the AI’s answer first.", "Буфер обмена пуст: сначала скопируйте ответ ИИ.")
-                else if (t.trimEnd().startsWith(PluginSamples.promptForAi().trimEnd().take(200))) desk.trouble = tr("This is the request itself: send it to an AI and copy its answer.", "Это сам запрос: отправьте его ИИ и скопируйте ответ.")
+                else if (t.trimEnd().startsWith(PluginSamples.rulesForAi().take(200))) desk.trouble = tr("This is the request itself: send it to an AI and copy its answer.", "Это сам запрос: отправьте его ИИ и скопируйте ответ.")
                 else desk.take(tr("Reading…", "Читаем…")) { kotlinx.coroutines.withContext(Dispatchers.Default) { PluginReader.text(t, "text") } }
             }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.ContentPasteGo, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Paste the answer", "Вставить ответ"), maxLines = 1) }
         }
@@ -771,7 +771,7 @@ private fun PluginEditor(state: EditorState, desk: PluginDesk, id: String) {
                     }
                     line(tr("Copy everything for an AI", "Скопировать всё для ИИ"), Icons.Outlined.AutoAwesome) {
                         val now = kept()
-                        clip.setText(AnnotatedString(PluginSamples.promptForAi() + "\n" + tr("Here is a plugin that works already. Change it as I ask and give the whole files again.\n", "Вот уже готовый плагин. Измени его, как я прошу, и пришли файлы целиком заново.\n") +
+                        clip.setText(AnnotatedString(PluginSamples.rulesForAi() + "\n" + tr("Here is a plugin that works already. Change it as I ask and give the whole files again.\n", "Вот уже готовый плагин. Измени его, как я прошу, и пришли файлы целиком заново.\n") +
                             now.files.entries.joinToString("") { (k, v) -> "\n$k\n```${when (k.substringAfterLast('.')) { "json" -> "json"; "html" -> "html"; else -> "js" }}\n${v.trimEnd()}\n```\n" } + "\n" + tr("What to change: ", "Что изменить: ")))
                         state.toast(tr("Copied", "Скопировано"))
                     }

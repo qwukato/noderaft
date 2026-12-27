@@ -152,4 +152,21 @@ class PluginAddTest {
             wait { state.nodes.any { it.parentId == "f" && it.x == 280f && it.y == 230f } }; run.close(); wait { run.over }
         }
     }
+
+    /** Two answers as an AI gives them, whole screens drawn by them. */
+    @Test
+    fun screensDrawnByPluginsOfAnAi() {
+        fun drawn(file: String): Going { val t = javaClass.getResource("/plugins/$file")!!.readText(); return begin(PluginReader.text(t, "text").plugins.single(), emptyList()).apply { wait { run.over }; assertNull(run.failed, said) } }
+        val cards = drawn("cards.md").state.nodes.let { l -> fun n(s: String) = l.first { it.name == s }
+            // A row that hugs cards that fill it: all as tall as the tallest needs; the badge keeps to the corner though the card became narrower
+            val three = listOf(n("Старт"), n("Про"), n("Команда")); assertTrue(three.all { it.h == three[0].h && it.h > 300f && kotlin.math.abs(it.w - 341.33f) < 0.1f }, "${three.map { it.w to it.h }}")
+            val b = n("Badge"); assertEquals(24f, three[1].x + three[1].w - b.x - b.w, 0.1f); assertEquals(24f, b.y - three[1].y, 0.1f)
+            assertEquals(three[0].h + 80f, n("Pricing").y + n("Pricing").h - three[0].y, 0.1f); l }
+        assertEquals(56f, cards.first { it.text.startsWith("0 ₽") }.h)
+        val app = drawn("app.md").state; val l = app.nodes; val home = l.first { it.name == "Home" }; val dark = l.first { it.name == "Home / Dark" }
+        assertEquals(390f to 844f, home.w to home.h); assertEquals(2, app.document.varModes.size); assertEquals(5, app.document.colorVars.size)
+        val list = l.first { it.name == "History" && it.parentId == home.id }; assertEquals(224f, list.h); assertEquals(350f, list.w)
+        val buttons = l.filter { it.mainId != null && it.type == NodeType.FRAME && l.first { p -> p.id == it.parentId }.parentId == home.id }; assertEquals(listOf(169f, 169f), buttons.map { it.w })
+        assertEquals(0xFF0E0F13, dark.fills.single().color); assertEquals(0xFFF6F7FB, home.fills.single().color)
+    }
 }

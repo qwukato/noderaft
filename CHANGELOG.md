@@ -4,15 +4,19 @@ A short list of what changed in each version. The newest version is at the top.
 
 ## 1.15.0
 
+- **Plugins:** those written for Figma run here as they are, with their windows, menus and parameters. Add one from files, a folder, a GitHub link or straight from an AI's answer; six are ready to use
+- **Make your own plugin:** describe it to any AI with the request the app gives you, or write it in the app: an editor, a console, templates
 - **Figma, both ways:** open `.fig` files and links with pages, auto layout, components, colour modes, styles and prototypes; paste layers copied in Figma and copy layers from here into it; save any design as a `.fig` file
 - **Text in several styles** in one layer, space between paragraphs, "…" after a number of lines
 - **Auto layout:** wrapping rows, padding for each side, the least and the most width and height
 - **Live copies:** a layer that shows another one as it changes
 - **Devices as layers:** a phone body with any screen in it, moved and copied like everything else
 - **Fonts:** files you add stand on their own in the list and no longer take the place of another font or of the iOS one; variable fonts
-- **Time spent** on each design (⋮ on its card) and in the app (About)
+- **Time spent** on each design (⋮ on its card) and in the app (About), the time before this version included
 - **Icons:** choose the style when you change an icon
 - **Computer:** drag a screen by its name at once, Alt + Shift combinations like in Figma, the keyboard language stays when you use them, typing in a window no longer moves layers
+- **A stroke of its own for each side** of a layer
+- **Quicker** with large designs, Liquid Glass and the list of files; exporting works beside the canvas and no longer stops the app
 - One undo step for one pull of a slider, tight line heights stand where they should, fixes
 
 ## 1.14.6

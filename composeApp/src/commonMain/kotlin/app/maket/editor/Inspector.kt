@@ -156,6 +156,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
 import app.maket.model.AutoLayout
 import app.maket.model.Fill
@@ -577,7 +579,10 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
     } else {
     val scrolled = rememberScrollState()
     val panelHeight = remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    Column(Modifier.weight(1f).onSizeChanged { panelHeight.intValue = it.height }.verticalScroll(scrolled).padding(bottom = 24.dp)) {
+    // Where each section begins, counted from the top of the whole list
+    val places = remember { HashMap<Section, Int>() }
+    val listTop = remember { floatArrayOf(0f) }
+    Column(Modifier.weight(1f).onSizeChanged { panelHeight.intValue = it.height }.verticalScroll(scrolled).onGloballyPositioned { listTop[0] = it.positionInRoot().y }.padding(bottom = 24.dp)) {
         if (n == null) {
             PageSection(state) { colorTarget = it }
         } else {
@@ -621,6 +626,15 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
                 for (sec in shown) if (sec !in atOnce && sec !in there) { androidx.compose.runtime.withFrameNanos { }; there += sec; ready.value = there.toSet() }
                 ready.value = shown.toSet()
             }
+            // "Export…" and the like, chosen from a menu or by keys: the section opens and comes into view
+            LaunchedEffect(state.sectionAsk) {
+                val (sec, _) = state.sectionAsk ?: return@LaunchedEffect
+                if (sec !in shown) return@LaunchedEffect
+                state.foldedSections -= sec
+                repeat(40) { if (ready.value.containsAll(shown) && it > 2) return@repeat; androidx.compose.runtime.withFrameNanos { } }
+                places[sec]?.let { scrolled.animateScrollTo((it - 8).coerceIn(0, scrolled.maxValue), Motion.smooth()) }
+                state.sectionAsk = null
+            }
             groups.forEach { (label, members) ->
                 val list = secs.filter { it in members }.sortedBy { members.indexOf(it) }
                 if (list.isEmpty()) return@forEach
@@ -640,7 +654,7 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
                             bottomStart = if (i == list.lastIndex) outer else inner, bottomEnd = if (i == list.lastIndex) outer else inner,
                         )
                         val open = sec !in state.foldedSections
-                        Column(Modifier.fillMaxWidth().then(if (e) Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainer) else Modifier).animateContentSize(Motion.intSizeSmooth)) {
+                        Column(Modifier.fillMaxWidth().then(if (e) Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainer) else Modifier).onGloballyPositioned { places[sec] = (it.positionInRoot().y - listTop[0]).toInt() }.animateContentSize(Motion.intSizeSmooth)) {
                             Row(
                                 Modifier.fillMaxWidth()
                                     .clickable { state.foldedSections = if (open) state.foldedSections + sec else state.foldedSections - sec }

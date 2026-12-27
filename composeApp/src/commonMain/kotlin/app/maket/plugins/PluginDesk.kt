@@ -32,8 +32,10 @@ object PluginSamples {
         return p.copy(id = app.maket.model.newId(), added = nowMillis(), sample = "").renamed(n)
     }
 
-    /** What to tell an AI so that what it writes works here. */
-    fun promptForAi(): String = PluginTexts.of(tr("samples/ai-en.md", "samples/ai-ru.md")).trimEnd() + "\n"
+    /** What to tell an AI so that what it writes works here; its last line is where the [wish] goes. */
+    fun promptForAi(wish: String = ""): String = PluginTexts.of(tr("samples/ai-en.md", "samples/ai-ru.md")).trimEnd() + " " + wish.trim() + "\n"
+    /** The same without the last line, when something else follows. */
+    fun rulesForAi(): String = promptForAi().trimEnd().substringBeforeLast('\n').trimEnd() + "\n"
 }
 
 /** The same plugin under another name. */

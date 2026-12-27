@@ -37,6 +37,7 @@ import app.maket.model.LayoutDirection
 import app.maket.model.Node
 import app.maket.model.NodeType
 import app.maket.model.Page
+import app.maket.model.bounds
 import app.maket.model.Pt
 import app.maket.model.SavedStyle
 import app.maket.model.Seg
@@ -344,6 +345,7 @@ internal class Stage(design: Document, private val measurer: TextMeasurer) {
             val was = i.down(); val b = if (o.s("textAutoResize") == "NONE" && k > 0f) (if (i.box > 0f) i.box else i.h) else 0f
             if (b != i.box || k != i.stand) { set(i, i.node.copy(y = i.node.y - was)); i.box = b; i.stand = k; i.loose = b > 0f }
         }
+        if ("layoutMode" in o) { if (o.b("fillsW") == true) needsW += i.id else needsW -= i.id; if (o.b("fillsH") == true) needsH += i.id else needsH -= i.id }
         var n = shapes.change(i.node, o, i.parent?.node)
         if ("componentPropertyReferences" in o) {
             // A layer tied to a property says what the property is worth to begin with
@@ -366,12 +368,60 @@ internal class Stage(design: Document, private val measurer: TextMeasurer) {
         if (w == n.w && h == n.h) n else if (n.rotation == 0f) n.copy(w = w, h = h) else n.stood(n.stand(), w, h)
     }
 
+    /** Frames that hugged what is in them and now fill the frame around them: across one that hugs, too, they still say how much they need. */
+    private val needsW = HashSet<String>()
+    private val needsH = HashSet<String>()
+
+    /** What is in a frame keeps its distance from the sides it is held by; in auto layout that goes only for layers outside of the flow. */
+    private fun List<Node>.keptBy(old: Node, new: Node): List<Node> {
+        if (new.layout == null || new.layout.direction == LayoutDirection.NONE) return applyConstraints(old, new)
+        val free = filter { it.parentId == new.id && it.absolute && (it.constraintH != 0 || it.constraintV != 0) }; if (free.isEmpty()) return this
+        val flow = HashMap<String, Node>(); for (n in this) if (n.parentId == new.id && !n.absolute) flow[n.id] = n
+        return map { if (it.id in flow) it.copy(constraintH = 0, constraintV = 0) else it }.applyConstraints(old, new).map { flow[it.id] ?: it }
+    }
+
+    /** [laidOut], and then what is held by the sides of frames that have become bigger or smaller by it. */
+    private fun inOrder(list: List<Node>): List<Node> {
+        val laid = laidOut(list)
+        if (laid === list || list.none { it.constraintH != 0 || it.constraintV != 0 }) return laid
+        val was = HashMap<String, Node>(list.size * 2); for (n in list) was[n.id] = n
+        var out = laid; var moved = false
+        for (n in laid) {
+            if (n.type != NodeType.FRAME || n.rotation != 0f || n.mainId != null) continue
+            val o = was[n.id] ?: continue
+            if (abs(o.w - n.w) < 0.01f && abs(o.h - n.h) < 0.01f) continue
+            val now = out.keptBy(n.copy(w = o.w, h = o.h), n)
+            if (now !== out) { out = now; moved = true }
+        }
+        return if (moved) laidOut(out) else laid
+    }
+
+    /** Auto layout. Cards that fill a row which hugs them: the row is as tall as the tallest needs, and all of them are as tall as the row. */
+    private fun laidOut(list: List<Node>): List<Node> {
+        if (list.none { it.fillW || it.fillH }) return list.normalized()
+        val at = HashMap<String, Node>(list.size * 2); for (n in list) at[n.id] = n
+        fun needs(n: Node, wide: Boolean): Boolean {
+            if (n.absolute || !n.visible || !(if (wide) n.fillW else n.fillH)) return false
+            val own = n.layout?.takeIf { it.direction != LayoutDirection.NONE } ?: return false
+            val up = n.parentId?.let { at[it] }?.layout?.takeIf { it.direction != LayoutDirection.NONE && !it.wraps } ?: return false
+            if ((up.direction == LayoutDirection.HORIZONTAL) == wide) return false
+            return if (wide) up.hugsW && (own.hugsW || n.id in needsW) else up.hugsH && (own.hugsH || n.id in needsH)
+        }
+        val w = list.filterTo(ArrayList()) { needs(it, true) }.mapTo(HashSet()) { it.id }; val h = list.filterTo(ArrayList()) { needs(it, false) }.mapTo(HashSet()) { it.id }
+        if (w.isEmpty() && h.isEmpty()) return list.normalized()
+        fun hold(n: Node, hugs: Boolean) = n.layout!!.let { l -> l.copy(hugW = if (n.id in w) hugs else l.hugsW, hugH = if (n.id in h) hugs else l.hugsH) }
+        val free = list.map { if (it.id in w || it.id in h) it.copy(layout = hold(it, true)) else it }.normalized()
+        val most = HashMap<String, Pair<Float, Float>>()
+        for (n in free) if (n.visible && !n.absolute && n.parentId != null) { val b = n.bounds(); val m = most[n.parentId]; most[n.parentId] = maxOf(m?.first ?: 0f, b.width) to maxOf(m?.second ?: 0f, b.height) }
+        return free.map { n -> if (n.id !in w && n.id !in h) n else { val m = most.getValue(n.parentId!!); n.copy(w = if (n.id in w) m.first else n.w, h = if (n.id in h) m.second else n.h, layout = hold(n, false)) } }.normalized()
+    }
+
     /** Texts take their size, auto layout puts its layers in their places, groups close around what is in them, instances follow their components. */
     private fun settle(news: News) {
         var guard = 0
         while (guard++ < 6) {
             for (t in unlaid.toList()) {
-                val list = t.list(); val laid = fit(list).normalized()
+                val list = t.list(); val laid = inOrder(fit(list))
                 for (n in laid) items[n.id]?.let { i ->
                     if (i.box > 0f && n.rotation == 0f && i.parent?.node?.layout == null) { val top = if (i.loose) n.y else n.y - i.down(); i.loose = false; set(i, n); val d = i.down(); if (n.y != top + d) set(i, n.copy(y = top + d)) } else set(i, n)
                 }
@@ -616,7 +666,7 @@ internal class Stage(design: Document, private val measurer: TextMeasurer) {
         val ids = list.mapTo(HashSet()) { it.id }
         val up = if (flat == 0f) list else list.rotateSubtree(ids, Offset(m.e.toFloat(), m.f.toFloat()), -flat)
         val a = up.first(); val b = a.copy(w = w, h = h)
-        var out = up.map { if (it.id == i.id) b else it }.applyConstraints(a, b)
+        var out = up.map { if (it.id == i.id) b else it }.keptBy(a, b)
         if (flat != 0f) out = out.rotateSubtree(ids, Offset(m.e.toFloat(), m.f.toFloat()), flat)
         put(i, out)
     }

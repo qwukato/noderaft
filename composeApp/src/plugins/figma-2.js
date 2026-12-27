@@ -5,7 +5,7 @@ const PARTS = {
   fills: ['fills'],
   strokes: ['strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'strokeAlign', 'strokeJoin', 'strokeCap', 'dashPattern'],
   corners: ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius', 'cornerSmoothing'],
-  layout: ['layoutMode', 'layoutWrap', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom', 'itemSpacing', 'counterAxisSpacing', 'itemReverseZIndex'],
+  layout: ['layoutMode', 'layoutWrap', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom', 'itemSpacing', 'counterAxisSpacing', 'itemReverseZIndex', 'fillsW', 'fillsH'],
   child: ['layoutAlign', 'layoutGrow', 'layoutPositioning', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'],
   frame: ['clipsContent', 'overflowDirection'],
   hold: ['constraints', 'constrainProportions'],
@@ -207,10 +207,12 @@ function resize(n, w, h, held, what) {
   if (s.stack) {
     // A side set by hand no longer hugs what is inside
     const p = props(n), row = p.layoutMode === 'HORIZONTAL'
-    if (s.w !== w && p[row ? 'primaryAxisSizingMode' : 'counterAxisSizingMode'] !== 'FIXED') { p[row ? 'primaryAxisSizingMode' : 'counterAxisSizingMode'] = 'FIXED'; mark(n, 'layout') }
-    if (s.h !== h && p[row ? 'counterAxisSizingMode' : 'primaryAxisSizingMode'] !== 'FIXED') { p[row ? 'counterAxisSizingMode' : 'primaryAxisSizingMode'] = 'FIXED'; mark(n, 'layout') }
+    // (but where the code has just said that it hugs and there is nothing in it yet, the number is only a number to begin with)
+    const empty = !(s.kids && s.kids.length), sides = row ? ['primaryAxisSizingMode', 'counterAxisSizingMode'] : ['counterAxisSizingMode', 'primaryAxisSizingMode']
+    ;[s.w !== w, s.h !== h].forEach((other, i) => { const k = sides[i]; if (other && p[k] !== 'FIXED' && !(empty && s.hugs && s.hugs[k])) { p[k] = 'FIXED'; mark(n, 'layout') } if (other && p[i ? 'fillsH' : 'fillsW']) { p[i ? 'fillsH' : 'fillsW'] = false; mark(n, 'layout') } })
   }
-  if (s.kids && s.kids.length && !s.stack && held !== false || s.type === 'INSTANCE') { act({ k: 'resize', id: s.id, w, h }); return }
+  const pinned = s.stack && s.kids && s.kids.some(k => props(k).layoutPositioning === 'ABSOLUTE')
+  if (s.kids && s.kids.length && (!s.stack || pinned) && held !== false || s.type === 'INSTANCE') { act({ k: 'resize', id: s.id, w, h }); return }
   s.w = w; s.h = h
   mark(n, 'size'); placed(n)
 }
@@ -322,7 +324,9 @@ function setSizing(n, wide, v, name) {
     else if (p.layoutAlign === 'STRETCH') p.layoutAlign = 'INHERIT'
     mark(n, 'child')
   }
-  if (s.stack) { p[(s.stack === 4) === wide ? 'primaryAxisSizingMode' : 'counterAxisSizingMode'] = v === 'HUG' ? 'AUTO' : 'FIXED'; mark(n, 'layout'); if (v === 'FIXED') mark(n, 'size') }
+  if (s.stack) { const k = (s.stack === 4) === wide ? 'primaryAxisSizingMode' : 'counterAxisSizingMode'; const f = wide ? 'fillsW' : 'fillsH'
+    // (one that hugged and now fills a frame that hugs, too, still says how much room it needs)
+    p[f] = v === 'FILL' && (p[k] === 'AUTO' || p[f] === true); p[k] = v === 'HUG' ? 'AUTO' : 'FIXED'; (s.hugs = s.hugs || {})[k] = v === 'HUG'; mark(n, 'layout'); if (v === 'FIXED') mark(n, 'size') }
   else if (s.type === 'TEXT') {
     if (wide) p.textAutoResize = v === 'HUG' ? 'WIDTH_AND_HEIGHT' : p.textAutoResize === 'WIDTH_AND_HEIGHT' ? 'HEIGHT' : p.textAutoResize
     else if (v === 'HUG') { if (p.textAutoResize === 'NONE' || p.textAutoResize === 'TRUNCATE') p.textAutoResize = 'HEIGHT' } else p.textAutoResize = 'NONE'
@@ -395,8 +399,7 @@ def(Framed, 'layoutMode', function () { return props(this).layoutMode || 'NONE' 
   mark(this, 'layout')
 })
 field(Framed, 'layoutWrap', 'layout', among('NO_WRAP', 'WRAP'), 'NO_WRAP')
-field(Framed, 'primaryAxisSizingMode', 'layout', among('FIXED', 'AUTO'), 'AUTO')
-field(Framed, 'counterAxisSizingMode', 'layout', among('FIXED', 'AUTO'), 'AUTO')
+for (const k of ['primaryAxisSizingMode', 'counterAxisSizingMode']) { const which = among('FIXED', 'AUTO'); field(Framed, k, 'layout', (v, name, n) => { v = which(v, name, n); (n[S].hugs = n[S].hugs || {})[k] = v === 'AUTO'; return v }, 'AUTO') }
 field(Framed, 'primaryAxisAlignItems', 'layout', among('MIN', 'MAX', 'CENTER', 'SPACE_BETWEEN'), 'MIN')
 field(Framed, 'counterAxisAlignItems', 'layout', among('MIN', 'MAX', 'CENTER', 'BASELINE'), 'MIN')
 extra(Framed, 'counterAxisAlignContent', 'AUTO')

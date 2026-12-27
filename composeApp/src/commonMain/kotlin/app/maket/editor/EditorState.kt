@@ -251,6 +251,8 @@ class EditorState(initial: Document) {
     /** Phone property dock: open only when the user asks for it. */
     var dockOpen by mutableStateOf(false)
     var dockSection by mutableStateOf<Section?>(null)
+    /** Asked for by a command: the panel of a computer brings this section into view. */
+    var sectionAsk by mutableStateOf<Pair<Section, Int>?>(null)
     /** Vector point editing (double tap a path). */
     var editingPathId by mutableStateOf<String?>(null)
     /** Selected point while editing a vector. */
@@ -2158,7 +2160,7 @@ class EditorState(initial: Document) {
     fun openDock(section: Section? = null) {
         libraryOpen = false
         if (selection.isEmpty()) return
-        if (section != null) dockSection = section
+        if (section != null) { dockSection = section; sectionAsk = section to (sectionAsk?.second ?: 0) + 1 }
         dockOpen = true
         Haptics.play(Haptic.CLICK)
     }
