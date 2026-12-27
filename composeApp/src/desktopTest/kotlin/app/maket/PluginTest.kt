@@ -277,7 +277,7 @@ class PluginTest {
         """, listOf(rect("a", 0f, 0f)), html = "<b>hi</b>")
         fun wait(what: () -> Boolean) { val end = System.nanoTime() + 20_000_000_000L; while (!what() && System.nanoTime() < end) Thread.sleep(3); assertTrue(what(), d.said) }
         wait { d.run.window != null }
-        val got = java.util.Collections.synchronizedList(ArrayList<String>())
+        val got = java.util.Collections.synchronizedList(java.util.concurrent.CopyOnWriteArrayList<String>())
         val w = d.run.window!!
         assertEquals(320f, w.width); assertTrue("<b>hi" in w.shell() || "\\u003cb" in w.shell())
         w.ready { got += it }
