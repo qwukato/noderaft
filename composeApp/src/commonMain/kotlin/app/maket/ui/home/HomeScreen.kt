@@ -173,6 +173,8 @@ import app.maket.ui.components.shimmer
 import app.maket.ui.theme.MaketLogo
 import app.maket.ui.theme.MaketMark
 import app.maket.ui.components.takesFocus
+import app.maket.platform.onFilesDropped
+import androidx.compose.runtime.rememberCoroutineScope
 import app.maket.ui.tr
 import kotlin.math.min
 
@@ -248,7 +250,18 @@ fun HomeScreen(
     var homeView by remember { mutableStateOf(0) }
     // Material 3: the search bar scrolls away with the content and comes back on the way up (enter-always)
     val searchScroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    // Designs, .fig files and plugins dropped on the home screen
+    val dropped = rememberCoroutineScope()
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().onFilesDropped { files, _ ->
+        dropped.launch(app.maket.platform.ioDispatcher) {
+            for (f in files) {
+                val dir = f.folder
+                if (dir == null) { val b = f.read(); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { if (b == null) IncomingFiles.notOurs() else IncomingFiles.offer(b, f.name) }; continue }
+                val found = app.maket.plugins.PluginReader.read(app.maket.plugins.readPluginFolder(dir).orEmpty(), dir, dir)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { if (found.plugins.isEmpty()) IncomingFiles.failed = found.trouble else IncomingFiles.plugins = found.plugins.map { app.maket.plugins.PluginStore.add(it) } }
+            }
+        }
+    }) {
     val wide = maxWidth >= 600.dp
     Row(Modifier.fillMaxSize()) {
     if (wide) HomeRail(tab, { tab = it }) { Haptics.play(Haptic.CLICK); creating = true }

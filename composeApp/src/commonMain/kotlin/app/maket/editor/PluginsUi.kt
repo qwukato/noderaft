@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -106,7 +107,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -294,7 +295,7 @@ private fun BoxScope.FloatingPlugin(state: EditorState, desk: PluginDesk, r: Plu
             Column {
                 val here = rememberUpdatedState(kept(at ?: home))
                 WindowHead(desk, r, w, Modifier.pointerInput(w) { detectDragGestures(onDragStart = { at = here.value }) { ch, d -> ch.consume(); at = kept((at ?: here.value) + d) } }, folded) { folded = !folded }
-                Box(Modifier.fillMaxWidth().height(bodyH).background(c.surface)) { PluginPage(w, Modifier.fillMaxWidth().height(tall)) }
+                Box(Modifier.fillMaxWidth().height(bodyH).clipToBounds().background(c.surface), contentAlignment = Alignment.TopStart) { PluginPage(w, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(tall)) }
             }
         }
     }
@@ -432,7 +433,7 @@ private fun Way(icon: ImageVector, title: String, about: String, onClick: () -> 
 
 @Composable
 private fun PluginsSheet(state: EditorState, desk: PluginDesk) {
-    LaunchedEffect(Unit) { PluginStore.ensure() }
+    LaunchedEffect(Unit) { PluginStore.ensure(); kotlinx.coroutines.withContext(Dispatchers.Default) { delay(400); app.maket.plugins.warmPluginPages() } }
     val c = MaterialTheme.colorScheme
     FloatingSheet(onDismissRequest = { desk.open = false }, halfFraction = 0.72f) {
         val sheet = this

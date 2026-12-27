@@ -71,7 +71,7 @@ fun MainViewController(): UIViewController {
 fun openFile(url: NSURL) {
     background.launch {
         val bytes = readPicked(url)
-        onMain { if (bytes == null) IncomingFiles.notOurs() else IncomingFiles.offer(bytes) }
+        onMain { if (bytes == null) IncomingFiles.notOurs() else IncomingFiles.offer(bytes, url.lastPathComponent.orEmpty()) }
     }
 }
 

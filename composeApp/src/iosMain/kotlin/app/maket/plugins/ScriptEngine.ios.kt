@@ -15,6 +15,7 @@ import kotlinx.cinterop.cstr
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.nativeHeap
+import kotlinx.cinterop.plus
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.readBytes
@@ -56,8 +57,7 @@ import platform.JavaScriptCore.JSValueMakeUndefined
 import platform.JavaScriptCore.JSValueRef
 import platform.JavaScriptCore.JSValueRefVar
 import platform.JavaScriptCore.JSValueToStringCopy
-import platform.JavaScriptCore.kJSTypedArrayTypeNone
-import platform.JavaScriptCore.kJSTypedArrayTypeUint8Array
+import platform.JavaScriptCore.JSTypedArrayType
 import platform.posix.RTLD_DEFAULT
 import platform.posix.dlsym
 import platform.posix.memcpy
@@ -91,7 +91,7 @@ private fun hostCall(ctx: JSContextRef?, @Suppress("UNUSED_PARAMETER") f: JSObje
     val n = count.toInt()
     val op = textOf(ctx, args!![0])
     val arg = if (n > 1 && JSValueIsString(ctx, args[1])) textOf(ctx, args[1]) else ""
-    val bytes = if (n > 2 && JSValueIsObject(ctx, args[2]) && JSValueGetTypedArrayType(ctx, args[2], null) != kJSTypedArrayTypeNone) {
+    val bytes = if (n > 2 && JSValueIsObject(ctx, args[2]) && JSValueGetTypedArrayType(ctx, args[2], null) != JSTypedArrayType.kJSTypedArrayTypeNone) {
         val o = args[2]
         val len = JSObjectGetTypedArrayByteLength(ctx, o, null).toInt()
         if (len == 0) ByteArray(0) else {
@@ -106,7 +106,7 @@ private fun hostCall(ctx: JSContextRef?, @Suppress("UNUSED_PARAMETER") f: JSObje
             is ByteArray -> {
                 val p = platform.posix.malloc(maxOf(1, r.size).toULong())
                 if (r.isNotEmpty()) r.usePinned { memcpy(p, it.addressOf(0), r.size.toULong()) }
-                JSObjectMakeTypedArrayWithBytesNoCopy(ctx, kJSTypedArrayTypeUint8Array, p, r.size.toULong(), staticCFunction { b, _ -> platform.posix.free(b) }, null, exception)
+                JSObjectMakeTypedArrayWithBytesNoCopy(ctx, JSTypedArrayType.kJSTypedArrayTypeUint8Array, p, r.size.toULong(), staticCFunction { b, _ -> platform.posix.free(b) }, null, exception)
             }
             else -> JSValueMakeUndefined(ctx)
         }
@@ -120,8 +120,6 @@ private fun hostCall(ctx: JSContextRef?, @Suppress("UNUSED_PARAMETER") f: JSObje
         JSValueMakeUndefined(ctx)
     }
 }
-
-private operator fun CPointer<ByteVar>.plus(n: Long): CPointer<ByteVar>? = kotlinx.cinterop.interpretCPointer(this.rawValue + n)
 
 private typealias ShouldStop = CFunction<(JSContextRef?, COpaquePointer?) -> Boolean>
 

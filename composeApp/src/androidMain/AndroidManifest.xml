@@ -29,7 +29,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- .noderaft and .fig designs opened or shared from Telegram, Files, a browser… -->
+            <!-- .noderaft and .fig designs and plugins opened or shared from Telegram, Files, a browser… -->
             <intent-filter android:label="Noderaft">
                 <action android:name="android.intent.action.VIEW" />
                 <action android:name="android.intent.action.SEND" />
@@ -38,6 +38,12 @@
                 <data android:mimeType="application/x-noderaft" />
                 <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="application/json" />
+                <!-- plugins -->
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/javascript" />
+                <data android:mimeType="application/x-javascript" />
+                <data android:mimeType="text/javascript" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

@@ -30,7 +30,7 @@ private object MaketIcon : Painter() {
 }
 
 /** A design file on the command line (double click on a .noderaft file, "Open with" on a .fig one). */
-private fun designArg(args: Array<String>): String? = args.firstOrNull { it.endsWith(".noderaft", ignoreCase = true) || it.endsWith(".fig", ignoreCase = true) }
+private fun designArg(args: Array<String>): String? = args.firstOrNull { a -> listOf(".noderaft", ".fig", ".zip", ".js").any { a.endsWith(it, ignoreCase = true) } }
 
 private fun readDesignArg(args: Array<String>): ByteArray? =
     designArg(args)?.let { runCatching { java.io.File(it).readBytes() }.getOrNull() }
@@ -73,14 +73,15 @@ private object SingleInstance {
 private var focusWindow: (() -> Unit)? = null
 
 fun main(args: Array<String>) {
+    System.getenv("NODERAFT_START")?.let { StartAt.words = it.split(' ', ',').filter(String::isNotEmpty).toSet() }
     if (SingleInstance.handOver(args)) return
     app.maket.platform.LinuxScreen.prepare()
     // (started here, the window carries the app's own class name: Linux docks find its icon by it)
     if (app.maket.platform.Os.linux) runCatching { java.awt.Toolkit.getDefaultToolkit() }
-    readDesignArg(args)?.let { app.maket.ui.home.IncomingFiles.offer(it) }
+    readDesignArg(args)?.let { app.maket.ui.home.IncomingFiles.offer(it, java.io.File(designArg(args).orEmpty()).name) }
     SingleInstance.listen { path ->
         java.awt.EventQueue.invokeLater {
-            if (path.isNotEmpty()) runCatching { java.io.File(path).readBytes() }.getOrNull()?.let { app.maket.ui.home.IncomingFiles.offer(it) }
+            if (path.isNotEmpty()) runCatching { java.io.File(path).readBytes() }.getOrNull()?.let { app.maket.ui.home.IncomingFiles.offer(it, java.io.File(path).name) }
             focusWindow?.invoke()
         }
     }

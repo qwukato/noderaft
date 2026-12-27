@@ -387,6 +387,7 @@ fun EditorScreen(
 
     // (pictures of the app made by the build: the file's second page, played)
     if ("play" in app.maket.StartAt) LaunchedEffect(Unit) { kotlinx.coroutines.delay(2500); state.document.pages.getOrNull(1)?.let { state.selectPage(it.id) }; state.play() }
+    if ("plugin" in app.maket.StartAt) LaunchedEffect(Unit) { kotlinx.coroutines.delay(2500); state.plugins.start(app.maket.plugins.PluginSamples.of("shades")) }
     PlatformBackHandler(enabled = !state.presenting) {
         when {
             drawer.isOpen -> scope.launch { drawer.close() }

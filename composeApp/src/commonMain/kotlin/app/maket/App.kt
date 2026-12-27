@@ -147,7 +147,7 @@ private fun AppBody() {
                 var visits = 0
                 androidx.compose.runtime.snapshotFlow { incoming.queue.size + incoming.figma.size }.collect { while (incoming.queue.isNotEmpty() || incoming.figma.isNotEmpty()) {
                     val fetch = if (incoming.figma.isNotEmpty()) incoming.figma.removeAt(0) else null
-                    val bytes = if (fetch == null) incoming.queue.removeAt(0) else ByteArray(0)
+                    val (called, bytes) = if (fetch == null) incoming.queue.removeAt(0) else "" to ByteArray(0)
                     incoming.busy = true
                     try {
                         // (its own job: giving up on one file doesn't stop the next)
@@ -161,7 +161,13 @@ private fun AppBody() {
                                 }
                                 val taken = fig?.let { app.maket.figma.FigmaBridge.design(it, say) }
                                 val doc = taken?.doc?.let { d -> say(tr("Laying out the texts…", "Раскладываем тексты…")); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { d.copy(pages = d.pages.map { p -> p.copy(nodes = app.maket.figma.FigmaBridge.keepRoom(p.nodes, taken.fonts, farMeasurer)) }).withFittedTexts(farMeasurer) } } ?: app.maket.data.DesignFiles.read(bytes)
-                                if (doc == null) { incoming.notOurs(); return@launch }
+                                if (doc == null) {
+                                    // Not a design: a plugin, perhaps
+                                    val found = if (fetch == null) app.maket.plugins.PluginReader.whatever(called, bytes) else null
+                                    if (found == null || found.plugins.isEmpty()) { if (found?.trouble != null) incoming.failed = found.trouble else incoming.notOurs() }
+                                    else { incoming.plugins = found.plugins.map { app.maket.plugins.PluginStore.add(it) } }
+                                    return@launch
+                                }
                                 val saved = app.maket.data.DesignFiles.accept(doc, tr("file", "файл"))
                                 app.maket.editor.PhotosAhead.decode(saved)
                                 refresh()

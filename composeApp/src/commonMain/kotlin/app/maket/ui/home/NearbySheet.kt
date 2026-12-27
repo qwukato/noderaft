@@ -80,7 +80,7 @@ private var rememberedPeers: List<LanPeer> = emptyList()
 
 /** .noderaft and .fig files opened from outside the app (double click on a computer, "Open with" on a phone), and designs coming from Figma by link. */
 object IncomingFiles {
-    val queue = androidx.compose.runtime.mutableStateListOf<ByteArray>()
+    val queue = androidx.compose.runtime.mutableStateListOf<Pair<String, ByteArray>>()
     /** Designs still to be fetched: each says how it goes. */
     val figma = androidx.compose.runtime.mutableStateListOf<suspend ((String) -> Unit) -> app.maket.figma.FigmaFile>()
     /** What is being done with the one coming in, when it takes long. */
@@ -97,7 +97,9 @@ object IncomingFiles {
     var busy by mutableStateOf(false)
     /** The last one couldn't be opened: why, for the person. */
     var failed by mutableStateOf<String?>(null)
-    fun offer(bytes: ByteArray) { queue += bytes }
+    /** Plugins that came with it instead of a design: they are here now. */
+    var plugins by mutableStateOf<List<app.maket.plugins.Plugin>>(emptyList())
+    fun offer(bytes: ByteArray, name: String = "") { queue += name to bytes }
     fun notOurs() { failed = tr("This isn’t a Noderaft or Figma file, or it was damaged on the way. Ask for it once more.", "Это не файл Noderaft и не .fig, или он повредился по пути. Попросите прислать его ещё раз.") }
 }
 
@@ -133,6 +135,16 @@ internal fun IncomingNotes() {
             title = { Text(tr("Opened from Figma", "Открыто из Figma")) },
             text = { Text(what) },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { IncomingFiles.note = null }) { Text(tr("Got it", "Понятно")) } },
+        )
+    }
+    if (IncomingFiles.plugins.isNotEmpty()) {
+        val l = IncomingFiles.plugins; val names = l.joinToString(", ") { "“${it.name}”" }; val ru = l.joinToString(", ") { "«${it.name}»" }
+        app.maket.ui.components.ModalMark { IncomingFiles.plugins = emptyList() }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { IncomingFiles.plugins = emptyList() },
+            title = { Text(if (l.size == 1) tr("Plugin added", "Плагин добавлен") else tr("Plugins added: ${l.size}", "Добавлено плагинов: ${l.size}")) },
+            text = { Text(tr("$names — run it in any design: ⋮ → Plugins.", "$ru — запускается в любом дизайне: ⋮ → «Плагины».")) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { IncomingFiles.plugins = emptyList() }) { Text(tr("Got it", "Понятно")) } },
         )
     }
     IncomingFiles.made?.let { where ->

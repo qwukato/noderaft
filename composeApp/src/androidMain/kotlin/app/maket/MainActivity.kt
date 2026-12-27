@@ -113,7 +113,8 @@ class MainActivity : ComponentActivity() {
         files.busy = true
         ioScope.launch {
             val bytes = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-            kotlinx.coroutines.withContext(Dispatchers.Main) { files.busy = false; if (bytes == null) files.notOurs() else files.offer(bytes) }
+            val name = runCatching { contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+            kotlinx.coroutines.withContext(Dispatchers.Main) { files.busy = false; if (bytes == null) files.notOurs() else files.offer(bytes, name) }
         }
     }
 

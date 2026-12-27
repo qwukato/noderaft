@@ -73,3 +73,5 @@ actual fun PluginPage(window: PluginWindow, modifier: Modifier) {
         onRelease = { window.gone(); it.loadUrl("about:blank"); it.destroy() },
     )
 }
+
+actual fun warmPluginPages() {}

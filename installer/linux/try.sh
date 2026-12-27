@@ -32,6 +32,8 @@ cp "$(find "$XDG_DATA_HOME" -path '*/docs/*.json' -size +4k | head -1)" "$HOME/d
 cmp -s "$OUT/deb.png" "$OUT/opened_file.png" && bad "a file given to a running app does not open"
 find "$XDG_DATA_HOME" | head -20
 kill $LAST; sleep 2; stop; sleep 1
+# A plugin's window with its web page (the picture shows whether it is there)
+export NODERAFT_START=editor,plugin; run plugin noderaft; grep -q "Web view:" "$OUT/plugin.log" && bad "no web view for plugins"; unset NODERAFT_START; stop; sleep 1
 # An X11 screen that asks for 150 %
 echo "Xft.dpi: 144" | xrdb -merge; run x11_150 noderaft; xrdb -remove; stop; sleep 1
 # A Wayland desktop scaled to 150 %: the app's window must be Wayland's own (sharp); an X11 one there is stretched
@@ -51,6 +53,7 @@ grep -q '"shell": "xdg_shell"' "$OUT/wayland.txt" || bad "no Wayland window on a
 wtype -k F1 2>/dev/null; sleep 2; grim "$OUT/wayland_keys.png"
 grep -q "Graphics: Wayland" "$OUT/wayland.log" || bad "the graphics card isn't used on Wayland"
 stop; sleep 2
+export NODERAFT_START=editor,plugin; way wayland_plugin ""; grep -q "Web view:" "$OUT/wayland_plugin.log" && bad "no web view for plugins on Wayland"; unset NODERAFT_START; stop; sleep 2
 # How many pictures a second, drawing without a pause (no graphics card here: Mesa does it on the processor)
 export NODERAFT_FPS=1; way wayland_fps ""; stop; sleep 1; way x11_fps x11; stop; unset NODERAFT_FPS; sleep 1
 way wayland_as_x11 x11; stop; pkill sway; unset WAYLAND_DISPLAY; sleep 1

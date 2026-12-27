@@ -29,6 +29,15 @@ object PluginReader {
     private fun String.end() = substringAfterLast('/').substringAfterLast('.', "").lowercase()
     private fun String.stem() = substringAfterLast('/').substringBeforeLast('.')
 
+    /** A single file from somewhere, perhaps without a name: a plugin if it looks like one, null if it is something else altogether. */
+    suspend fun whatever(name: String, b: ByteArray): Found? {
+        val zip = b.size > 4 && b[0] == 'P'.code.toByte() && b[1] == 'K'.code.toByte()
+        val text = if (zip || b.size > 24_000_000) "" else b.decodeToString()
+        if (!zip && "figma" !in text) return null
+        val called = name.takeIf { it.end() in texts || it.end() == "zip" } ?: ((name.stem().ifBlank { "plugin" }) + if (zip) ".zip" else if (text.trimStart().startsWith("{")) ".json" else if ("```" in text) ".md" else ".js")
+        return read(listOf(called to b), called).takeIf { it.plugins.isNotEmpty() || !zip }
+    }
+
     suspend fun read(files: List<Pair<String, ByteArray>>, from: String, folder: String = ""): Found = withContext(Dispatchers.Default) {
         val all = LinkedHashMap<String, String>()
         fun take(name: String, b: ByteArray, deep: Int) {

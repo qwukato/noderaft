@@ -20,3 +20,6 @@ expect fun PluginApart(window: PluginWindow, /** The canvas on the app's window,
 internal fun PluginWindow.fromPage(message: String, say: (String) -> Unit) {
     if (message == "{\"t\":\"ready\"}") ready { say("window.__in(${kotlinx.serialization.json.JsonPrimitive(it)})") } else heard(message)
 }
+
+/** Wakes the web view up ahead of the first window: it takes a moment. Not on the screen's thread. */
+expect fun warmPluginPages()

@@ -259,7 +259,7 @@ compose.desktop {
             description = "Noderaft"
             vendor = "Noderaft"
             // What the web view of plugins needs of Java besides the usual
-            modules("java.net.http", "java.xml", "java.scripting", "java.datatransfer", "java.desktop", "jdk.jsobject", "jdk.unsupported", "jdk.unsupported.desktop", "jdk.xml.dom", "jdk.crypto.ec", "java.logging")
+            modules("java.net.http", "jdk.httpserver", "java.xml", "java.scripting", "java.datatransfer", "java.desktop", "jdk.jsobject", "jdk.unsupported", "jdk.unsupported.desktop", "jdk.xml.dom", "jdk.crypto.ec", "java.logging")
             windows {
                 iconFile.set(project.file("icons/noderaft.ico"))
                 menu = true

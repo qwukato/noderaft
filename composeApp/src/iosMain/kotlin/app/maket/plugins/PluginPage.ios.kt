@@ -56,3 +56,5 @@ actual fun PluginPage(window: PluginWindow, modifier: Modifier) {
         modifier = modifier,
     )
 }
+
+actual fun warmPluginPages() {}
