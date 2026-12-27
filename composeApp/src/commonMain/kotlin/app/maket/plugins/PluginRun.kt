@@ -20,6 +20,8 @@ import app.maket.model.Document
 import app.maket.model.bounds
 import app.maket.platform.nowMillis
 import app.maket.ui.tr
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -174,7 +176,9 @@ class PluginRun(val plugin: Plugin, private val state: EditorState, private val 
             attempt { e.invoke("__event", next) }
         }
     }
-    private fun await(millis: Long): String? = runBlocking { if (millis > 3_600_000L * 24) events.receive() else withTimeoutOrNull(millis.coerceAtLeast(1)) { events.receive() } }
+    // (one or the other, never both: with a time limit around receive() an answer that came at the very last moment was lost, and the plugin waited for it for ever)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private fun await(millis: Long): String? = runBlocking { if (millis > 3_600_000L * 24) events.receive() else select<String?> { events.onReceive { it }; onTimeout(millis.coerceAtLeast(1)) { null } } }
     private var wakeAt = Long.MAX_VALUE
     private var ended = false
 

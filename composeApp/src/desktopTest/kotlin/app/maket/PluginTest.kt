@@ -432,4 +432,19 @@ class PluginTest {
         assertEquals(320f, box.w); assertEquals(110f, box.h)
         d.run.close(); wait { d.run.over }
     }
+
+    /** Answers that come just as the waiting ends: not one may be lost, or the plugin waits for it for ever. */
+    @Test
+    fun noAnswerIsLost() {
+        val d = run("""
+            (async () => {
+              const r = figma.createRectangle(); r.resize(20, 20)
+              const img = figma.createImage(await r.exportAsync())
+              // The work of a moment, then an answer some 19 to 21 thousandths of a second later, over and over, with timers beside it
+              for (let i = 0; i < 400; i++) { r.x = i; const t = setTimeout(() => {}, i % 7); const from = Date.now(); while (Date.now() - from < i % 3) {} await img.getBytesAsync(); await Promise.all([img.getBytesAsync(), new Promise(y => setTimeout(y, i % 5))]); clearTimeout(t) }
+              console.log('all'); figma.closePlugin()
+            })()
+        """)
+        assertTrue("all" in d.said, d.said)
+    }
 }
