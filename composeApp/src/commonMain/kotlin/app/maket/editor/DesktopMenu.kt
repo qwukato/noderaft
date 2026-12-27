@@ -101,6 +101,23 @@ internal fun DesktopContextMenu(state: EditorState, at: Offset?, onDismiss: () -
     }
 }
 
+/** Plugins used lately, and the way to all of them. */
+@Composable
+private fun PluginsSide(state: EditorState, act: (() -> Unit) -> () -> Unit) {
+    val desk = state.plugins
+    val l = remember { app.maket.plugins.PluginStore.ensure(); app.maket.plugins.PluginStore.all.sortedByDescending { maxOf(it.used, it.added) }.take(8).ifEmpty { app.maket.plugins.PluginSamples.ready.map(app.maket.plugins.PluginSamples::of) } }
+    Side(tr("Plugins", "Плагины"), "plugins") {
+        if (app.maket.plugins.PluginStore.last != null) { Item(tr("The last one again", "Последний ещё раз"), "Ctrl+Alt+P", onClick = act { desk.again() }); Divider(always = true) }
+        l.forEach { p ->
+            val c = desk.commandsOf(p)
+            // (one with several commands is opened in the list, where they are)
+            Item(p.name, onClick = act { if (c.size > 1) desk.show() else desk.start(p, c.firstOrNull()) })
+        }
+        Divider(always = true)
+        Item(tr("All plugins…", "Все плагины…"), "Ctrl+Alt+Shift+P", onClick = act { desk.show() })
+    }
+}
+
 /** Points of a vector are being edited: what can be done with them (Figma's vector mode). */
 @Composable
 private fun PointsMenu(state: EditorState, act: (() -> Unit) -> () -> Unit) {
@@ -143,6 +160,7 @@ private fun CanvasMenu(state: EditorState, at: Offset?, act: (() -> Unit) -> () 
     }
     Divider()
     MenuGroup(first = false, last = true) {
+        PluginsSide(state, act)
         Item(if (state.prototypeMode) tr("Design", "Дизайн") else tr("Prototype", "Прототип"), if (state.prototypeMode) "Alt+8" else "Alt+9", onClick = act { state.setPrototypeMode(!state.prototypeMode) })
         Item(tr("Play", "Запустить"), "Ctrl+Alt+Enter", onClick = act { state.play() })
         Item(tr("Quick actions…", "Быстрые действия…"), "Ctrl+/", onClick = act { state.quickActionsOpen = true })
@@ -273,6 +291,7 @@ private fun LayerMenu(state: EditorState, sel: List<Node>, at: Offset?, act: (()
 
     Divider()
     MenuGroup(first = false, last = true) {
+        PluginsSide(state, act)
         Item(if (single != null) tr("Rename", "Переименовать") else tr("Rename all…", "Переименовать все…"), "Ctrl+R",
             onClick = act { if (single != null) state.renamingId = single.id else state.renamingMany = true })
         Item(if (sel.all { !it.visible }) tr("Show", "Показать") else tr("Hide", "Скрыть"), "Ctrl+Shift+H", onClick = act { state.toggleVisible() })

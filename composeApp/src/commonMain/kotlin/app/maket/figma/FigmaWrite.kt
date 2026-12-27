@@ -167,22 +167,6 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
 
     private fun matrix(m: Mat) = mapOf("m00" to m.a.toFloat(), "m01" to m.c.toFloat(), "m02" to m.e.toFloat(), "m10" to m.b.toFloat(), "m11" to m.d.toFloat(), "m12" to m.f.toFloat())
 
-    /** Where the layer's own corner is and how it is turned, on the page. */
-    private fun Node.world(): Mat {
-        if (type == NodeType.GROUP) return Mat(1.0, 0.0, x.toDouble(), 0.0, 1.0, y.toDouble())
-        if (straight()) {
-            val a = points[0]; val b = points[1]; val t = atan2((b.y - a.y).toDouble(), (b.x - a.x).toDouble())
-            return Mat(cos(t), -sin(t), (x + a.x).toDouble(), sin(t), cos(t), (y + a.y).toDouble())
-        }
-        val r = rotation * PI / 180.0; val c = center()
-        val mirrored = type == NodeType.TEXT || type == NodeType.IMAGE
-        val sx = if (mirrored && flipX) -1.0 else 1.0; val sy = if (mirrored && flipY) -1.0 else 1.0
-        val m = Mat(cos(r) * sx, -sin(r) * sy, 0.0, sin(r) * sx, cos(r) * sy, 0.0)
-        return Mat(m.a, m.c, c.x - m.x(w / 2.0, h / 2.0), m.b, m.d, c.y - m.y(w / 2.0, h / 2.0))
-    }
-
-    private fun Node.straight() = type == NodeType.LINE && points.size == 2 && points.none { it.hasHandles } && rotation == 0f && !arrowEnd && !arrowStart
-
     private fun layer(n: Node, parent: Any, at: Int, around: Mat) {
         val instance = if (isInstance(n, tree)) instance(n, n.mainId!!, around) else null
         val r = instance ?: fields(n, around)
@@ -313,7 +297,7 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
         varIds[varId ?: return@apply]?.let { put("colorVar", mapOf("value" to mapOf("alias" to mapOf("guid" to guid(it))), "dataType" to "ALIAS", "resolvedDataType" to "COLOR")) }
     }
 
-    private fun paint(f: Fill, n: Node): Rec? = when (f.type) {
+    internal fun paint(f: Fill, n: Node): Rec? = when (f.type) {
         FillType.SOLID -> solid(f.color, f.varId, f.visible)
         FillType.IMAGE -> f.imageId?.let(::pictureOf)?.let { b ->
             rec("type" to "IMAGE", "opacity" to f.opacity, "visible" to f.visible, "blendMode" to "NORMAL", "image" to image(b, n.name), "originalImageWidth" to b.w, "originalImageHeight" to b.h, "rotation" to f.turn * 90f, "scale" to f.tile,
@@ -345,6 +329,7 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
         r["strokeAlign"] = when (first.align) { 1 -> "INSIDE"; 2 -> "OUTSIDE"; else -> "CENTER" }
         r["strokeJoin"] = when (if (first.join >= 0) first.join else if (first.round) 1 else 0) { 1 -> "ROUND"; 2 -> "BEVEL"; else -> "MITER" }
         when (if (first.cap >= 0) first.cap else if (first.round) 1 else 0) { 1 -> r["strokeCap"] = "ROUND"; 2 -> r["strokeCap"] = "SQUARE" }
+        if (first.sides.size == 4) { r["borderStrokeWeightsIndependent"] = true; r["borderTopWeight"] = first.sides[0]; r["borderRightWeight"] = first.sides[1]; r["borderBottomWeight"] = first.sides[2]; r["borderLeftWeight"] = first.sides[3] }
         if (first.dash > 0f) r["dashPattern"] = listOf(first.dash, first.gap)
     }
 
@@ -386,7 +371,7 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
             "imageScaleMode" to when (n.imageScale) { ImageScale.FILL -> "FILL"; ImageScale.FIT -> "FIT"; ImageScale.TILE -> "TILE"; else -> "STRETCH" })
     }
 
-    private fun effect(e: Effect): Rec? = when (e.type) {
+    internal fun effect(e: Effect): Rec? = when (e.type) {
         EffectType.DROP_SHADOW, EffectType.INNER_SHADOW -> rec("type" to e.type.name, "color" to color(e.color), "offset" to mapOf("x" to e.x, "y" to e.y), "radius" to e.blur, "spread" to e.spread, "visible" to e.visible, "blendMode" to "NORMAL",
             "showShadowBehindNode" to (if (e.type == EffectType.DROP_SHADOW) !e.cut else null))
         EffectType.LAYER_BLUR -> rec("type" to "FOREGROUND_BLUR", "radius" to e.blur, "visible" to e.visible)
@@ -486,24 +471,11 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
 
     // ------------------------------------------------------------------ texts
 
-    private fun family(name: String?, kind: FontKind): String = when {
-        name == ONE_FONT -> "Figtree"
-        name != null -> name
-        else -> when (kind) { FontKind.SANS -> if (app.maket.platform.isDesktopPlatform) "Roboto" else "Google Sans"; FontKind.ROBOTO -> "Roboto"; FontKind.SERIF -> "Noto Serif"; FontKind.MONO -> "Roboto Mono"; FontKind.CURSIVE -> "Dancing Script" }
-    }
-
-    /** The faces' names as Figma's own list has them: most families run the words together, Inter doesn't. */
-    private fun style(family: String, weight: Int, italic: Boolean): String {
-        val apart = family == "Inter" || family == "Inter Tight" || family == "Inter Display"
-        val w = when ((weight + 50) / 100 * 100) { in 0..100 -> "Thin"; 200 -> if (apart) "Extra Light" else "ExtraLight"; 300 -> "Light"; 400 -> "Regular"; 500 -> "Medium"; 600 -> if (apart) "Semi Bold" else if (family.startsWith("SF ")) "Semibold" else "SemiBold"; 700 -> "Bold"; 800 -> if (apart) "Extra Bold" else "ExtraBold"; else -> "Black" }
-        return if (!italic) w else if (w == "Regular") "Italic" else "$w Italic"
-    }
-
-    private fun font(family: String, weight: Int, italic: Boolean) = mapOf("family" to family, "style" to style(family, weight, italic), "postscript" to "")
+    private fun font(family: String, weight: Int, italic: Boolean) = mapOf("family" to family, "style" to figmaStyle(family, weight, italic), "postscript" to "")
 
     private fun text(n: Node, r: Rec) {
         r["type"] = "TEXT"
-        val fam = family(n.fontFamily, n.font)
+        val fam = figmaFamily(n.fontFamily, n.font)
         r["fontSize"] = n.fontSize; r["fontName"] = font(fam, n.fontWeight, n.italic)
         r["textAlignHorizontal"] = n.textAlign.name; r["textAlignVertical"] = "TOP"
         r["textAutoResize"] = if (n.autoWidth) "WIDTH_AND_HEIGHT" else "HEIGHT"
@@ -532,7 +504,7 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
                 val size = l.lastOrNull { it.size != null }?.size
                 val face = l.lastOrNull { it.family != null || it.font != null }
                 size?.let { put("fontSize", it) }
-                if (face != null || l.any { it.weight != null || it.italic != null }) put("fontName", font(if (face != null) family(face.family, face.font ?: n.font) else fam, l.lastOrNull { it.weight != null }?.weight ?: n.fontWeight, l.lastOrNull { it.italic != null }?.italic ?: n.italic))
+                if (face != null || l.any { it.weight != null || it.italic != null }) put("fontName", font(if (face != null) figmaFamily(face.family, face.font ?: n.font) else fam, l.lastOrNull { it.weight != null }?.weight ?: n.fontWeight, l.lastOrNull { it.italic != null }?.italic ?: n.italic))
                 l.lastOrNull { it.color != null }?.let { put("fillPaints", listOf(solid(it.color!!, null, true))) }
                 l.lastOrNull { it.decoration != null }?.let { put("textDecoration", deco(it.decoration!!) ?: "NONE") }
                 l.lastOrNull { it.spacing != null }?.let { put("letterSpacing", mapOf("value" to it.spacing!! / (size ?: n.fontSize) * 100f, "units" to "PERCENT")) }
@@ -569,7 +541,7 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
     private val treeCache = HashMap<String, Map<String?, List<Node>>>()
 
     /** What of a layer's record an instance may say otherwise than its main component. */
-    private val changeable = listOf("visible", "opacity", "blendMode", "fillPaints", "strokePaints", "strokeWeight", "strokeAlign", "strokeCap", "strokeJoin", "dashPattern", "effects", "cornerRadius", "rectangleTopLeftCornerRadius", "rectangleTopRightCornerRadius",
+    private val changeable = listOf("visible", "opacity", "blendMode", "fillPaints", "strokePaints", "strokeWeight", "borderStrokeWeightsIndependent", "borderTopWeight", "borderRightWeight", "borderBottomWeight", "borderLeftWeight", "strokeAlign", "strokeCap", "strokeJoin", "dashPattern", "effects", "cornerRadius", "rectangleTopLeftCornerRadius", "rectangleTopRightCornerRadius",
         "rectangleBottomRightCornerRadius", "rectangleBottomLeftCornerRadius", "rectangleCornerRadiiIndependent", "cornerSmoothing", "textData", "fontSize", "fontName", "lineHeight", "letterSpacing", "textCase", "textDecoration", "textAlignHorizontal", "paragraphSpacing",
         "stackMode", "stackSpacing", "stackHorizontalPadding", "stackVerticalPadding", "stackPaddingRight", "stackPaddingBottom", "stackPrimarySizing", "stackCounterSizing", "stackPrimaryAlignItems", "stackCounterAlignItems", "stackChildPrimaryGrow", "stackChildAlignSelf", "prototypeInteractions")
 
@@ -665,7 +637,7 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
             val v = when (p.type) { CompPropType.BOOLEAN -> tied?.visible?.toString(); CompPropType.TEXT -> tied?.text; CompPropType.SWAP -> tied?.mainId } ?: n.propValues[p.id] ?: return@mapNotNull null
             val (value, data) = when (p.type) {
                 CompPropType.BOOLEAN -> mapOf("boolValue" to (v == "true")) to mapOf("value" to mapOf("boolValue" to (v == "true")), "dataType" to "BOOLEAN", "resolvedDataType" to "BOOLEAN")
-                CompPropType.TEXT -> (if (tied != null && tied.spans.isNotEmpty() && tied.text == v) letters(tied, family(tied.fontFamily, tied.font)) else plain(v)).let { mapOf("textValue" to it) to mapOf("value" to mapOf("textDataValue" to it), "dataType" to "TEXT_DATA", "resolvedDataType" to "TEXT_DATA") }
+                CompPropType.TEXT -> (if (tied != null && tied.spans.isNotEmpty() && tied.text == v) letters(tied, figmaFamily(tied.fontFamily, tied.font)) else plain(v)).let { mapOf("textValue" to it) to mapOf("value" to mapOf("textDataValue" to it), "dataType" to "TEXT_DATA", "resolvedDataType" to "TEXT_DATA") }
                 CompPropType.SWAP -> { if (v !in mains) return@mapNotNull null; mapOf("guidValue" to guidOf(v)) to mapOf("value" to mapOf("symbolIdValue" to mapOf("guid" to guidOf(v))), "dataType" to "SYMBOL_ID", "resolvedDataType" to "SYMBOL_ID") }
             }
             mapOf("defID" to guidOf("prop:${p.id}"), "value" to value, "varValue" to data)
@@ -778,6 +750,36 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
         const val MOST = 4096
         val NOTHING: Map<String, Any> = listOf("fillPaints", "strokePaints", "effects", "dashPattern", "prototypeInteractions").associateWith { emptyList<Any?>() } +
             listOf("cornerRadius", "rectangleTopLeftCornerRadius", "rectangleTopRightCornerRadius", "rectangleBottomRightCornerRadius", "rectangleBottomLeftCornerRadius", "cornerSmoothing", "stackChildPrimaryGrow", "paragraphSpacing", "stackSpacing").associateWith { 0f } +
-            mapOf("textCase" to "ORIGINAL", "textDecoration" to "NONE", "blendMode" to "PASS_THROUGH", "stackChildAlignSelf" to "AUTO", "strokeCap" to "NONE", "stackMode" to "NONE", "rectangleCornerRadiiIndependent" to false)
+            mapOf("textCase" to "ORIGINAL", "textDecoration" to "NONE", "blendMode" to "PASS_THROUGH", "stackChildAlignSelf" to "AUTO", "strokeCap" to "NONE", "stackMode" to "NONE", "rectangleCornerRadiiIndependent" to false, "borderStrokeWeightsIndependent" to false)
     }
+}
+
+/** Where the layer's own corner is and how it is turned, on the page. */
+internal fun Node.world(): Mat {
+    if (type == NodeType.GROUP) return Mat(1.0, 0.0, x.toDouble(), 0.0, 1.0, y.toDouble())
+    if (straight()) {
+        val a = points[0]; val b = points[1]; val t = atan2((b.y - a.y).toDouble(), (b.x - a.x).toDouble())
+        return Mat(cos(t), -sin(t), (x + a.x).toDouble(), sin(t), cos(t), (y + a.y).toDouble())
+    }
+    val r = rotation * PI / 180.0; val c = center()
+    val mirrored = type == NodeType.TEXT || type == NodeType.IMAGE
+    val sx = if (mirrored && flipX) -1.0 else 1.0; val sy = if (mirrored && flipY) -1.0 else 1.0
+    val m = Mat(cos(r) * sx, -sin(r) * sy, 0.0, sin(r) * sx, cos(r) * sy, 0.0)
+    return Mat(m.a, m.c, c.x - m.x(w / 2.0, h / 2.0), m.b, m.d, c.y - m.y(w / 2.0, h / 2.0))
+}
+
+internal fun Node.straight() = type == NodeType.LINE && points.size == 2 && points.none { it.hasHandles } && rotation == 0f && !arrowEnd && !arrowStart
+
+/** The family a text of this app is set in, as Figma would call it. */
+internal fun figmaFamily(name: String?, kind: FontKind): String = when {
+    name == ONE_FONT -> "Figtree"
+    name != null -> name
+    else -> when (kind) { FontKind.SANS -> if (app.maket.platform.isDesktopPlatform) "Roboto" else "Google Sans"; FontKind.ROBOTO -> "Roboto"; FontKind.SERIF -> "Noto Serif"; FontKind.MONO -> "Roboto Mono"; FontKind.CURSIVE -> "Dancing Script" }
+}
+
+/** The faces' names as Figma's own list has them: most families run the words together, Inter doesn't. */
+internal fun figmaStyle(family: String, weight: Int, italic: Boolean): String {
+    val apart = family == "Inter" || family == "Inter Tight" || family == "Inter Display"
+    val w = when ((weight + 50) / 100 * 100) { in 0..100 -> "Thin"; 200 -> if (apart) "Extra Light" else "ExtraLight"; 300 -> "Light"; 400 -> "Regular"; 500 -> "Medium"; 600 -> if (apart) "Semi Bold" else if (family.startsWith("SF ")) "Semibold" else "SemiBold"; 700 -> "Bold"; 800 -> if (apart) "Extra Bold" else "ExtraBold"; else -> "Black" }
+    return if (!italic) w else if (w == "Regular") "Italic" else "$w Italic"
 }

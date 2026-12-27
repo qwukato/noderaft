@@ -239,7 +239,7 @@ internal class FigmaJson {
         return Made(m.filterValues { it != null })
     }
 
-    private fun effect(e: JsonObject): Fields? {
+    internal fun effect(e: JsonObject): Fields? {
         val type = e.s("type") ?: return null
         return made("type" to (if (type == "LAYER_BLUR") "FOREGROUND_BLUR" else type), "visible" to e.b("visible"), "radius" to e.f("radius"), "spread" to e.f("spread"), "color" to color(e["color"].obj()), "offset" to xy(e["offset"].obj()),
             "showShadowBehindNode" to e.b("showShadowBehindNode"), "blurOpType" to (if (e.s("blurType") == "PROGRESSIVE") "PROGRESSIVE" else null), "startOffset" to xy(e["startOffset"].obj()), "endOffset" to xy(e["endOffset"].obj()), "startRadius" to e.f("startRadius"),

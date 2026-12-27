@@ -1,0 +1,12 @@
+<style>/*style.css*/ .check{display:flex;align-items:center;gap:10px;margin-bottom:16px;font-size:14px;color:inherit}.check input{width:20px;height:20px;accent-color:var(--figma-color-bg-brand)}</style>
+<div class="row"><div><label>{{Colour|Цвет}}</label><input id="color" type="color" value="#7C5CFF"></div><div><label>{{Name|Название}}</label><input id="name" value="Primary"></div></div>
+<div class="row"><input id="code" value="#7C5CFF" spellcheck="false"></div>
+<label class="check"><input id="variables" type="checkbox">{{Make variables, too|Создать и переменные}}</label>
+<button id="go">{{Make shades|Создать оттенки}}</button>
+<script>
+  const $ = id => document.getElementById(id)
+  $('color').oninput = () => { $('code').value = $('color').value.toUpperCase() }
+  $('code').oninput = () => { if (/^#[0-9a-f]{6}$/i.test($('code').value)) $('color').value = $('code').value.toLowerCase() }
+  window.onmessage = e => { const c = e.data.pluginMessage; if (!c) return; const h = '#' + [c.r, c.g, c.b].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join(''); $('color').value = h; $('code').value = h.toUpperCase() }
+  $('go').onclick = () => { const h = $('color').value, v = i => parseInt(h.substr(i, 2), 16) / 255; parent.postMessage({ pluginMessage: { color: { r: v(1), g: v(3), b: v(5) }, name: $('name').value || 'Color', variables: $('variables').checked } }, '*') }
+</script>

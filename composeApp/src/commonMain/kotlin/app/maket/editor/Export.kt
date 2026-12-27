@@ -230,7 +230,7 @@ private fun gradientRef(n: Node, f: app.maket.model.Fill): String? {
 
 private fun paintAttrs(n: Node, open: Boolean): String {
     val fill = if (open) null else n.fills.lastOrNull { it.visible }
-    val stroke = n.strokes.lastOrNull { it.visible && it.width > 0f }
+    val stroke = n.strokes.lastOrNull { it.visible && it.width > 0f }?.takeIf { it.sides.size != 4 }
     val sb = StringBuilder()
     val grad = fill?.let { gradientRef(n, it) }
     if (grad != null) {
@@ -256,6 +256,13 @@ private fun paintAttrs(n: Node, open: Boolean): String {
     if (n.opacity < 1f) sb.append(" opacity=\"${n.opacity.s()}\"")
     if (n.allEffects().any { it.visible && it.type == app.maket.model.EffectType.DROP_SHADOW }) sb.append(" filter=\"url(#sh-${n.id})\"")
     return sb.toString()
+}
+
+/** Strokes with a width for each side: SVG has none, so they go as shapes. */
+private fun sidesSvg(n: Node, t: String): String = n.strokes.filter { it.visible && it.width > 0f && it.sides.size == 4 }.joinToString("") { s ->
+    val d = pathData(n.copy(type = NodeType.PATH, segs = n.sidesBand(s).toSegs(androidx.compose.ui.geometry.Offset(n.x, n.y)), points = emptyList(), cornerRadius = 0f, cornerRadii = emptyList(), closed = true))
+    val g = s.paint?.let { gradientRef(n, it) }
+    "<path d=\"$d\" fill-rule=\"evenodd\" fill=\"${g ?: s.color.svgColor()}\"${if (g == null && s.color.svgAlpha() < 1f) " fill-opacity=\"${s.color.svgAlpha().s()}\"" else ""}$t/>"
 }
 
 private fun transformAttr(n: Node): String {
@@ -288,9 +295,10 @@ private fun StringBuilder.svgNode(n: Node, tree: Map<String?, List<Node>>, doc: 
                 tree[n.id]?.forEach { svgNode(it, tree, doc, defs) }
                 append("</g>")
             } else tree[n.id]?.forEach { svgNode(it, tree, doc, defs) }
+            append(sidesSvg(n, t))
             append("</g>")
         }
-        NodeType.RECT -> if (n.cornerRadii.any { it >= 0f } || (n.cornerSmoothing > 0f && n.cornerRadius > 0f)) append("<path d=\"${pathData(n)}\"$t${paintAttrs(n, false)}/>") else append("<rect x=\"${n.x.s()}\" y=\"${n.y.s()}\" width=\"${n.w.s()}\" height=\"${n.h.s()}\"${rx(min(n.cornerRadius, min(n.w, n.h) / 2f))}$t${paintAttrs(n, false)}/>")
+        NodeType.RECT -> { if (n.cornerRadii.any { it >= 0f } || (n.cornerSmoothing > 0f && n.cornerRadius > 0f)) append("<path d=\"${pathData(n)}\"$t${paintAttrs(n, false)}/>") else append("<rect x=\"${n.x.s()}\" y=\"${n.y.s()}\" width=\"${n.w.s()}\" height=\"${n.h.s()}\"${rx(min(n.cornerRadius, min(n.w, n.h) / 2f))}$t${paintAttrs(n, false)}/>"); append(sidesSvg(n, t)) }
         NodeType.ELLIPSE -> if (n.arcSweep < 359.99f || n.arcRatio > 0f) append("<path d=\"${pathData(n)}\" fill-rule=\"evenodd\"$t${paintAttrs(n, false)}/>") else append("<ellipse cx=\"${(n.x + n.w / 2).s()}\" cy=\"${(n.y + n.h / 2).s()}\" rx=\"${(n.w / 2).s()}\" ry=\"${(n.h / 2).s()}\"$t${paintAttrs(n, false)}/>")
         NodeType.POLYGON, NodeType.STAR -> append("<path d=\"${pathData(n)}\"$t${paintAttrs(n, false)}/>")
         NodeType.LINE, NodeType.PATH -> {

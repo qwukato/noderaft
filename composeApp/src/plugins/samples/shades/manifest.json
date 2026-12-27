@@ -1,0 +1,9 @@
+{
+  "name": "{{Shades of a colour|Оттенки цвета}}",
+  "description": "{{Ten shades with their codes, light to dark|Десять оттенков с кодами, от светлого к тёмному}}",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "networkAccess": { "allowedDomains": ["none"] }
+}

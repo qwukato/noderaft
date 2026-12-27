@@ -129,6 +129,7 @@ import app.maket.ui.components.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FindReplace
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Redo
@@ -193,6 +194,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.maket.data.AppLifecycle
@@ -341,6 +344,13 @@ fun EditorScreen(
             val films = files.filter { ext(it) in setOf("mp4", "mov", "m4v", "webm", "mkv", "avi") }
             val svgs = files.filter { ext(it) == "svg" }
             val ours = files.filter { ext(it) == "noderaft" || ext(it) == "fig" }
+            // Plugins: their code, a .zip, a folder, an AI's answer saved as text
+            val plugin = files.filter { ext(it) in setOf("zip", "js", "ts", "mjs", "json", "html", "htm", "txt", "md") || it.folder != null }
+            if (plugin.isNotEmpty()) state.plugins.take(tr("Reading the plugin…", "Читаем плагин…")) {
+                val dir = plugin.singleOrNull()?.folder
+                if (dir != null) app.maket.plugins.PluginReader.read(app.maket.plugins.readPluginFolder(dir).orEmpty(), dir, dir)
+                else app.maket.plugins.PluginReader.read(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { plugin.flatMap { f -> f.folder?.let { app.maket.plugins.readPluginFolder(it)?.map { (n, b) -> "${f.name}/$n" to b } } ?: listOfNotNull(f.read()?.let { f.name to it }) } }, plugin.first().name)
+            }
             scope.launch {
                 state.selection = emptySet()
                 if (pics.isNotEmpty()) {
@@ -356,7 +366,7 @@ fun EditorScreen(
                     else { state.insertVideo(name, info, f.name.substringBeforeLast('.'), null); state.centerSelectionAt(world) }
                 }
                 ours.forEach { f -> f.read()?.let { app.maket.ui.home.IncomingFiles.offer(it) } }
-                if (pics.isEmpty() && films.isEmpty() && svgs.isEmpty() && ours.isEmpty()) state.toast(tr("This kind of file can’t be placed", "Такие файлы вставить нельзя"))
+                if (pics.isEmpty() && films.isEmpty() && svgs.isEmpty() && ours.isEmpty() && plugin.isEmpty()) state.toast(tr("This kind of file can’t be placed", "Такие файлы вставить нельзя"))
             }
         }
     }
@@ -464,7 +474,7 @@ fun EditorScreen(
                         onReset = { layersW = 272f; onSettingsChange(settings.copy(layersWidth = 272f)) },
                     )
                 }
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                Box(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { state.plugins.canvas = it.boundsInWindow() }) {
                     EditorCanvas(state, Modifier.fillMaxSize(), onCanvasFocus = onCanvasFocus, contextMenu = menu)
                     // Eyedropper: a loupe over the canvas; lifting the finger takes the colour
                     state.eyedropper?.let { pick -> EyedropperOverlay(state, pick = pick) }
@@ -494,6 +504,7 @@ fun EditorScreen(
                         ) {
                             // Variations of this page: a quiet switcher, only when there are some
                             VariationSwitcher(state)
+                            PluginRunning(state)
                             AnimatedVisibility(
                                 settings.showHints && !state.prototypeMode,
                                 enter = fadeIn(Motion.effects()) + expandVertically(Motion.intSizeSmooth, clip = false),
@@ -547,6 +558,7 @@ fun EditorScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         SwipeableSnackbarHost(snackbar, Modifier.align(Alignment.CenterHorizontally).then(if (expressiveUi) Modifier else Modifier.padding(horizontal = 16.dp)))
+                        PluginNotes(state, Modifier.align(Alignment.CenterHorizontally))
 
                         // A tap on ⊕: the frames to connect to, in a strip
                         AnimatedVisibility(
@@ -683,6 +695,7 @@ fun EditorScreen(
                 content = content,
             )
         }
+        PluginLayer(state)
     }
 
     state.renamingId?.let { id ->
@@ -942,6 +955,7 @@ private fun EditorOverflowPages(
             }
             part(first = false, last = true) {
                 val c = MaterialTheme.colorScheme
+                ShapedMenuRow(Icons.Outlined.Extension, tr("Plugins", "Плагины"), tr("Run, add, make your own", "Запустить, добавить, создать"), app.maket.ui.components.UiShapes.Cookie4, c.primaryContainer, c.onPrimaryContainer) { close(); state.plugins.show() }
                 ShapedMenuRow(Icons.Outlined.Description, tr("File", "Файл"), tr("Name, versions, variations", "Имя, версии, вариации"), app.maket.ui.components.UiShapes.Cookie9, c.secondaryContainer, c.onSecondaryContainer) { page = 2 }
                 ShapedMenuRow(Icons.Outlined.Settings, tr("Canvas settings", "Настройки холста"), tr("Snapping, bottom bar, tips", "Магнит, нижняя панель"), app.maket.ui.components.UiShapes.Flower, c.tertiaryContainer, c.onTertiaryContainer) { page = 3 }
             }
@@ -968,6 +982,7 @@ private fun EditorOverflowPages(
                     SubmenuRow(Icons.Outlined.ZoomIn, tr("Zoom", "Масштаб"), "${(state.scale * 100).roundToInt()}%") { page = 1 }
                 }
                 part(first = false, last = true) {
+                    MenuRow(Icons.Outlined.Extension, tr("Plugins…", "Плагины…"), onClick = act { state.plugins.show() }) { Shortcut("Ctrl+Alt+P") }
                     SubmenuRow(Icons.Outlined.Description, tr("File", "Файл")) { page = 2 }
                     SubmenuRow(Icons.Outlined.Settings, tr("Canvas settings", "Настройки холста")) { page = 3 }
                 }
@@ -1555,6 +1570,7 @@ private fun ShortcutsDialog(onDismiss: () -> Unit) {
         "V" to tr("Move", "Выделение"), "H" to tr("Hand", "Рука"), "F / A" to tr("Frame", "Фрейм"),
         "Ctrl+Y / F4" to tr("Repeat the last action on another layer", "Повторить действие на другом слое"),
         "Ctrl+F" to tr("Find and replace", "Найти и заменить"),
+        "Ctrl+Alt+P" to tr("The last plugin again (with Shift: all plugins)", "Последний плагин ещё раз (с Shift — все плагины)"),
         "R" to tr("Rectangle", "Прямоугольник"), "O" to tr("Ellipse", "Эллипс"), "L" to tr("Line", "Линия"),
         "Shift+L" to tr("Arrow", "Стрелка"), "T" to tr("Text", "Текст"), "P" to tr("Pen", "Перо"), "Shift+P" to tr("Pencil", "Карандаш"),
         "Ctrl+Z / Ctrl+Shift+Z" to tr("Undo / redo", "Отменить / повторить"),
@@ -1680,6 +1696,8 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
     val alt = e.altHeld
     val step = if (shift) 10f else 1f
     if (key == Key.F1) { state.shortcutsOpen = true; return true }
+    // The last plugin once more, as in Figma; with Shift, all of them
+    if (key == Key.P && ctrl && alt) { if (shift) state.plugins.show() else state.plugins.again(); return true }
     if (key == Key.F4 && !alt) { state.repeatLast(); return true }
     if (key == Key.F2 && state.selection.size == 1) {
         state.renamingId = state.selection.first()

@@ -107,7 +107,12 @@ data class StrokeStyle(
     val join: Int = -1,
     /** -1 = from [round]; 0 none, 1 round, 2 square. */
     val cap: Int = -1,
-)
+    /** Frames and rectangles: a width for each side (top, right, bottom, left) where they differ; [width] is the widest. Empty: the same all around. */
+    val sides: List<Float> = emptyList(),
+) {
+    /** The same line, [k] times as thick. */
+    fun scaled(k: Float): StrokeStyle = copy(width = width * k, dash = dash * k, gap = gap * k, sides = sides.map { it * k })
+}
 
 @Serializable
 enum class EffectType {
@@ -639,6 +644,8 @@ data class Document(
      * colour ("#FF6750A4") or an attribute ("?android:attr/colorAccent" — the device accent, "?attr/colorSecondary"…).
      */
     val roleValues: Map<String, String> = emptyMap(),
+    /** What plugins have written down: a layer's (or page's, or the file's) id → JSON; "vars" and "styles" — what of those this app has no words for. */
+    val pluginData: Map<String, String> = emptyMap(),
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
     val version: Int = 1,

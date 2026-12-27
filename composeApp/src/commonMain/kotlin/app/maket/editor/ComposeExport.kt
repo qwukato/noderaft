@@ -96,7 +96,12 @@ fun EditorState.composeFor(rootId: String): String {
                 if (fl.type == FillType.SOLID) m.append(".background(${color(fl.color)})")
                 else if (fl.stops.size >= 2) m.append(".background(Brush.linearGradient(listOf(${fl.stops.joinToString { color(it.color) }})))")
             }
-            n.strokes.firstOrNull { it.visible && it.width > 0f }?.let { s -> m.append(".border(${dp(s.width)}, ${color(s.color)}${shape?.let { sh -> ", $sh" } ?: ""})") }
+            n.strokes.firstOrNull { it.visible && it.width > 0f }?.let { s ->
+                if (s.sides.size == 4) {
+                    val (t, r, b, l) = s.sides
+                    fun line(w: Float, x0: String, y0: String, x1: String, y1: String) = if (w > 0f) "drawLine(${color(s.color)}, Offset($x0, $y0), Offset($x1, $y1), ${dp(w)}.toPx()); " else ""
+                    m.append(".drawBehind { " + line(t, "0f", "0f", "size.width", "0f") + line(r, "size.width", "0f", "size.width", "size.height") + line(b, "0f", "size.height", "size.width", "size.height") + line(l, "0f", "0f", "0f", "size.height") + "}")
+                } else m.append(".border(${dp(s.width)}, ${color(s.color)}${shape?.let { sh -> ", $sh" } ?: ""})") }
         }
         n.tapReaction()?.let { r ->
             when (r.action) {

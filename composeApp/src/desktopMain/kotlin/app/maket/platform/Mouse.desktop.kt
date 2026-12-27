@@ -105,11 +105,11 @@ actual fun Modifier.onFilesDropped(action: (List<DroppedFile>, Offset) -> Unit):
     val target = remember(density) {
         object : DragAndDropTarget {
             override fun onDrop(event: DragAndDropEvent): Boolean = runCatching {
-                val files = (event.awtTransferable.getTransferData(DataFlavor.javaFileListFlavor) as List<*>).filterIsInstance<File>().filter { it.isFile }
+                val files = (event.awtTransferable.getTransferData(DataFlavor.javaFileListFlavor) as List<*>).filterIsInstance<File>().filter { it.exists() }
                 val at = (event.nativeEvent as? java.awt.dnd.DropTargetDropEvent)?.location
                 if (files.isEmpty()) return false
                 latest.value(
-                    files.map { f -> DroppedFile(f.name, { runCatching { f.readBytes() }.getOrNull() }, { to -> runCatching { File(to).parentFile?.mkdirs(); f.copyTo(File(to), true) }.isSuccess }) },
+                    files.map { f -> DroppedFile(f.name, { runCatching { f.readBytes() }.getOrNull() }, { to -> runCatching { File(to).parentFile?.mkdirs(); f.copyTo(File(to), true) }.isSuccess }, f.path.takeIf { f.isDirectory }) },
                     if (at == null) Offset.Unspecified else Offset(at.x * density, at.y * density) - origin.value,
                 )
                 true

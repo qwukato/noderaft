@@ -1,0 +1,7 @@
+<style>/*style.css*/</style>
+<label>{{Select texts and choose what to put in them|Выделите тексты и выберите, что в них вписать}}</label>
+<div class="list" id="list"></div>
+<script>
+  const kinds = [['name', '{{Names|Имена}}'], ['message', '{{Messages|Сообщения}}'], ['city', '{{Cities|Города}}'], ['price', '{{Prices|Цены}}'], ['phone', '{{Phones|Телефоны}}'], ['email', '{{E-mail|Почта}}'], ['date', '{{Dates|Даты}}'], ['time', '{{Time|Время}}']]
+  for (const [id, title] of kinds) { const b = document.createElement('div'); b.className = 'item'; b.textContent = title; b.style.padding = '8px 14px'; b.onclick = () => parent.postMessage({ pluginMessage: id }, '*'); document.getElementById('list').append(b) }
+</script>

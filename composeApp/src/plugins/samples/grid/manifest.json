@@ -1,0 +1,9 @@
+{
+  "name": "{{Repeat in a grid|Повтор сеткой}}",
+  "description": "{{Copies of a layer in rows and columns|Копии слоя рядами и столбцами}}",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "networkAccess": { "allowedDomains": ["none"] }
+}

@@ -38,8 +38,10 @@ private fun Node.ownTransform(): Matrix? {
 }
 
 /** Real glyph outlines of a text layer, laid out exactly like on the canvas (lines, alignment, case, spacing). */
-fun EditorState.textOutline(n: Node): Path? {
-    val m = measurer ?: return null
+fun EditorState.textOutline(n: Node): Path? = measurer?.let { textShape(n, it) }
+
+/** The letters of a text as one shape, on the page. */
+internal fun textShape(n: Node, m: androidx.compose.ui.text.TextMeasurer): Path? {
     val layout = m.layoutNode(n)
     val text = n.displayText()
     val family = FontRegistry.family(n.fontFamily, n.fontSize) ?: n.font.family()

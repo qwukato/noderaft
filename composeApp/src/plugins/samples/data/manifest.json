@@ -1,0 +1,9 @@
+{
+  "name": "{{Fill with data|Заполнить данными}}",
+  "description": "{{Names, prices, dates in the selected texts|Имена, цены, даты в выделенных текстах}}",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "networkAccess": { "allowedDomains": ["none"] }
+}

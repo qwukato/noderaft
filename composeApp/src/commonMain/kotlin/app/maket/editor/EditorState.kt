@@ -199,6 +199,8 @@ class EditorState(initial: Document) {
     var altDown by mutableStateOf(false)
     /** Command palette (Ctrl+/) */
     var quickActionsOpen by mutableStateOf(false)
+    /** Plugins: which runs, which are here. */
+    val plugins = app.maket.plugins.PluginDesk(this)
     /** The file colours sheet, opened from anywhere (the command palette). */
     var fileColorsOpen by mutableStateOf(false)
     /** Bumped to show the layers and pages (panel or drawer). */
@@ -346,6 +348,10 @@ class EditorState(initial: Document) {
     fun toast(text: String) {
         messages.tryEmit(text)
     }
+
+    /** Nobody holds this one: it works on a copy of a design (for a plugin), so nothing is felt. */
+    var quiet = false
+    fun felt(kind: Haptic) { if (!quiet) Haptics.play(kind) }
 
     /** A tip: shown only while tips are on in settings. */
     fun tip(text: String) {

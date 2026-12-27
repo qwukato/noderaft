@@ -183,7 +183,23 @@ internal fun quickCommands(state: EditorState, insertImage: () -> Unit, showShor
         cmd("Move out of frame", "Вынести из фрейма", "", sel) { state.moveOutOfParent() },
         cmd("Select several (multi-select)", "Выбрать несколько", "", true) { state.multiSelect = !state.multiSelect },
         cmd("Developer mode (code)", "Режим разработчика (код)", "", true) { state.devMode = !state.devMode },
-    ) + settingsCommands()
+    ) + pluginCommands(state) + settingsCommands()
+}
+
+/** Plugins by their names, each command of one that has several. */
+private fun pluginCommands(state: EditorState): List<QuickCommand> {
+    val desk = state.plugins; val say = tr("Plugin", "Плагин")
+    app.maket.plugins.PluginStore.ensure()
+    val words = "plugin плагин"
+    return listOf(
+        QuickCommand(tr("Plugins…", "Плагины…"), "Ctrl+Alt+Shift+P", true, words) { desk.show() },
+        QuickCommand(tr("Run the last plugin again", "Запустить последний плагин ещё раз"), "Ctrl+Alt+P", app.maket.plugins.PluginStore.last != null, words) { desk.again() },
+        QuickCommand(tr("Add a plugin", "Добавить плагин"), "", true, words) { desk.show(1) },
+        QuickCommand(tr("Make a plugin", "Создать плагин"), "", true, words) { desk.show(2) },
+    ) + (app.maket.plugins.PluginStore.all + app.maket.plugins.PluginSamples.ready.map(app.maket.plugins.PluginSamples::of)).flatMap { p ->
+        val c = desk.commandsOf(p)
+        if (c.size < 2) listOf(QuickCommand(p.name, "", true, words, say) { desk.start(p, c.firstOrNull()) }) else c.map { k -> QuickCommand("${p.name}: ${k.name}", "", true, words, say) { desk.start(p, k) } }
+    }
 }
 
 /** Canvas settings as commands, when the screen hands them over. */

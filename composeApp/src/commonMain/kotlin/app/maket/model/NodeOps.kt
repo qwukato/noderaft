@@ -796,7 +796,7 @@ fun Node.scaledContent(old: Rect, new: Rect): Node {
         cornerRadius = cornerRadius * k,
         cornerRadii = cornerRadii.map { if (it >= 0f) it * k else it },
         innerCorner = if (innerCorner >= 0f) innerCorner * k else innerCorner,
-        strokes = strokes.map { it.copy(width = it.width * k, dash = it.dash * k, gap = it.gap * k) },
+        strokes = strokes.map { it.scaled(k) },
         effects = effects.map { it.copy(x = it.x * k, y = it.y * k, blur = it.blur * k, spread = it.spread * k, size = it.size * k) },
         shadow = shadow?.let { it.copy(x = it.x * k, y = it.y * k, blur = it.blur * k) },
     )

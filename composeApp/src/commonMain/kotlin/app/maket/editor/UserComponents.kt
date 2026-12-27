@@ -340,7 +340,7 @@ fun EditorState.combineAsVariants(ids: Collection<String> = selection) {
     list.add(topIdx + 1, set)
     commit(list.map { if (it.id in roots) it.copy(parentId = set.id, name = named.getValue(it.id), constraintH = 0, constraintV = 0) else it })
     selection = setOf(set.id)
-    Haptics.play(Haptic.CONFIRM)
+    felt(Haptic.CONFIRM)
 }
 
 /** Figma's Add variant: a copy of the last variant below it (a lone main component becomes a set first). */
@@ -416,7 +416,7 @@ fun EditorState.detachInstance(id: String) {
             else -> it
         }
     })
-    Haptics.play(Haptic.CONFIRM)
+    felt(Haptic.CONFIRM)
 }
 
 /** Figma's Reset all changes: the instance as its main makes it (keeping its place and size). */
@@ -432,7 +432,7 @@ fun EditorState.resetInstance(id: String) {
     val rest = nodes.filter { it.id !in ids }.toMutableList()
     rest.addAll(nodes.take(idx).count { it.id !in ids }, fresh)
     commit(rest)
-    Haptics.play(Haptic.CONFIRM)
+    felt(Haptic.CONFIRM)
 }
 
 /** Figma's Go to main component: its page, selected and in view. */
@@ -458,7 +458,7 @@ fun EditorState.setVariant(id: String, prop: String, value: String) {
     val target = pickVariant(pageNodes.variantsOf(set.id), want, prop to value) ?: return
     if (target.id == main.id) return
     commit(nodes.rebuildInstance(id, pageNodes.subtreeOf(main.id), pageNodes.subtreeOf(target.id), ::fitTexts))
-    Haptics.play(Haptic.TICK)
+    felt(Haptic.TICK)
 }
 
 /** Renames a property of a set, or one of its values, in every variant's name. */

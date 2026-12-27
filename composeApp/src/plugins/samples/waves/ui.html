@@ -1,0 +1,11 @@
+<style>/*style.css*/ .row{align-items:center}</style>
+<label>{{Height|Высота}}</label><div class="row"><input id="height" type="range" min="40" max="600" value="220"></div>
+<label>{{Waves across|Волн по ширине}}</label><div class="row"><input id="count" type="range" min="1" max="8" value="3"></div>
+<label>{{Layers and colour|Слои и цвет}}</label><div class="row"><input id="layers" type="number" min="1" max="6" value="3"><input id="color" type="color" value="#7C5CFF"></div>
+<button id="go">{{Draw|Нарисовать}}</button>
+<script>
+  const $ = id => document.getElementById(id)
+  const send = () => { const h = $('color').value, v = i => parseInt(h.substr(i, 2), 16) / 255; parent.postMessage({ pluginMessage: { height: +$('height').value, count: +$('count').value, layers: Math.min(6, Math.max(1, +$('layers').value || 1)), color: { r: v(1), g: v(3), b: v(5) } } }, '*') }
+  $('go').onclick = send
+  for (const id of ['height', 'count', 'layers', 'color']) $(id).onchange = send
+</script>

@@ -1,0 +1,9 @@
+<style>/*style.css*/ .check{display:flex;align-items:center;gap:10px;margin-bottom:16px;font-size:14px;color:inherit}.check input{width:20px;height:20px;accent-color:var(--figma-color-bg-brand)}</style>
+<div class="row"><div><label>{{Columns|Столбцы}}</label><input id="columns" type="number" value="4" min="1" max="100"></div><div><label>{{Rows|Ряды}}</label><input id="rows" type="number" value="3" min="1" max="100"></div></div>
+<div class="row"><div><label>{{Across, px|По ширине, px}}</label><input id="gapX" type="number" value="16"></div><div><label>{{Down, px|По высоте, px}}</label><input id="gapY" type="number" value="16"></div></div>
+<label class="check"><input id="together" type="checkbox" checked>{{Put them into a group|Сложить в группу}}</label>
+<button id="go">{{Repeat|Повторить}}</button>
+<script>
+  const n = id => Number(document.getElementById(id).value) || 0
+  document.getElementById('go').onclick = () => parent.postMessage({ pluginMessage: { rows: Math.max(1, n('rows')), columns: Math.max(1, n('columns')), gapX: n('gapX'), gapY: n('gapY'), together: document.getElementById('together').checked } }, '*')
+</script>

@@ -179,14 +179,50 @@ private fun AnnotatedString.Builder.css(text: String, r: IntRange, p: CodePalett
     paint(RE_CSS_COMMENT, text, r, SpanStyle(color = p.comment, fontStyle = FontStyle.Italic))
 }
 
-/** Colours code for the editor: HTML (with the CSS inside it) or plain CSS. */
-fun highlightCode(text: String, html: Boolean, p: CodePalette): AnnotatedString = AnnotatedString.Builder(text).apply {
+private val JS_WORDS = setOf(
+    "async", "await", "break", "case", "catch", "class", "const", "continue", "default", "delete", "do", "else", "export", "extends", "false", "finally", "for", "from", "function", "get", "if", "import", "in",
+    "instanceof", "let", "new", "null", "of", "return", "set", "static", "super", "switch", "this", "throw", "true", "try", "typeof", "undefined", "var", "void", "while", "yield",
+)
+
+/** JavaScript, read once from start to end: remarks, strings, numbers, words of the language, names that are called. */
+private fun AnnotatedString.Builder.js(text: String, r: IntRange, p: CodePalette) {
+    val end = r.last + 1; var i = r.first; var before = ' ' // the last sign that isn't a space
+    val remark = SpanStyle(color = p.comment, fontStyle = FontStyle.Italic); val word = SpanStyle(color = p.tag, fontWeight = FontWeight.Medium)
+    val str = SpanStyle(color = p.str); val num = SpanStyle(color = p.num); val call = SpanStyle(color = p.attr)
+    while (i < end) {
+        val c = text[i]; val from = i
+        when {
+            c == '/' && i + 1 < end && text[i + 1] == '/' -> { i = text.indexOf('\n', i).let { if (it < 0 || it > end) end else it }; addStyle(remark, from, i) }
+            c == '/' && i + 1 < end && text[i + 1] == '*' -> { i = text.indexOf("*/", i + 2).let { if (it < 0 || it + 2 > end) end else it + 2 }; addStyle(remark, from, i) }
+            c == '"' || c == '\'' || c == '`' || c == '/' && before in "(,=:[!&|?{};\n " && i + 1 < end && text[i + 1] != ' ' -> {
+                // (a slash where a value may begin opens a regular expression)
+                i++; var set = false
+                while (i < end && (text[i] != c || set) && (text[i] != '\n' || c == '`')) { if (text[i] == '\\') i++ else if (c == '/') { if (text[i] == '[') set = true else if (text[i] == ']') set = false }; i++ }
+                i = (i + 1).coerceAtMost(end); addStyle(str, from, i); before = '"'
+            }
+            c.isDigit() -> { while (i < end && (text[i].isLetterOrDigit() || text[i] == '.')) i++; addStyle(num, from, i); before = '0' }
+            c.isLetter() || c == '_' || c == '$' -> {
+                while (i < end && (text[i].isLetterOrDigit() || text[i] == '_' || text[i] == '$')) i++
+                if (before != '.' && text.substring(from, i) in JS_WORDS) { addStyle(word, from, i); before = '(' }
+                else { if (i < end && text[i] == '(') addStyle(call, from, i); before = 'a' }
+            }
+            else -> { if (!c.isWhitespace()) before = c; i++ }
+        }
+    }
+}
+private val RE_SCRIPT_BLOCK = Regex("<script[^>]*>([\\s\\S]*?)</script>", RegexOption.IGNORE_CASE)
+
+/** Colours code for the editor: HTML (with the CSS and the scripts inside it), plain CSS or JavaScript. */
+fun highlightCode(text: String, html: Boolean, p: CodePalette, script: Boolean = false): AnnotatedString = AnnotatedString.Builder(text).apply {
     if (text.length > 400_000) return@apply
+    if (script) { js(text, text.indices, p); return@apply }
     if (!html) { css(text, text.indices, p); return@apply }
     val all = text.indices
+    val scripts = RE_SCRIPT_BLOCK.findAll(text).mapNotNull { it.groups[1]?.range }.toList()
     // Only inside tags: tag names, attributes, strings
     RE_TAG_BODY.findAll(text).forEach { t ->
         val r = t.range
+        if (scripts.any { r.first in it }) return@forEach
         paint(RE_TAG, text, r, SpanStyle(color = p.tag, fontWeight = FontWeight.Medium))
         paint(RE_ATTR, text, r, SpanStyle(color = p.attr), 1)
         paint(RE_STR, text, r, SpanStyle(color = p.str))
@@ -195,19 +231,20 @@ fun highlightCode(text: String, html: Boolean, p: CodePalette): AnnotatedString 
         }
     }
     RE_STYLE_BLOCK.findAll(text).forEach { m -> m.groups[2]?.range?.let { css(text, it, p) } }
+    scripts.forEach { js(text, it, p) }
     paint(RE_HTML_COMMENT, text, all, SpanStyle(color = p.comment, fontStyle = FontStyle.Italic))
 }.toAnnotatedString()
 
-private class Highlight(val html: Boolean, val p: CodePalette) : VisualTransformation {
+private class Highlight(val html: Boolean, val p: CodePalette, val script: Boolean) : VisualTransformation {
     private var lastIn: String? = null
     private var lastOut: AnnotatedString? = null
     override fun filter(text: AnnotatedString): TransformedText {
         // Re-colour only when the text changed (moving the cursor calls this too)
-        val out = if (text.text == lastIn) lastOut!! else highlightCode(text.text, html, p).also { lastIn = text.text; lastOut = it }
+        val out = if (text.text == lastIn) lastOut!! else highlightCode(text.text, html, p, script).also { lastIn = text.text; lastOut = it }
         return TransformedText(out, OffsetMapping.Identity)
     }
-    override fun equals(other: Any?) = other is Highlight && other.html == html && other.p === p
-    override fun hashCode() = html.hashCode() * 31 + p.hashCode()
+    override fun equals(other: Any?) = other is Highlight && other.html == html && other.script == script && other.p === p
+    override fun hashCode() = (html.hashCode() * 31 + script.hashCode()) * 31 + p.hashCode()
 }
 
 /* ---------- Undo for the editor ---------- */
@@ -254,10 +291,12 @@ fun CodeArea(
     history: CodeHistory,
     focus: FocusRequester,
     modifier: Modifier = Modifier,
+    /** JavaScript. */
+    script: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val palette = rememberCodePalette()
-    val tf = remember(html, palette) { Highlight(html, palette) }
+    val tf = remember(html, palette, script) { Highlight(html, palette, script) }
     val style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp, color = colors.onSurface)
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val vScroll = rememberScrollState()
@@ -594,9 +633,8 @@ private fun PreviewPane(html: String, device: Int, onDevice: (Int) -> Unit) {
 }
 
 @Composable
-private fun CodeKeys(onKey: (String) -> Unit, onIndent: (Boolean) -> Unit, onSnippets: () -> Unit) {
+internal fun CodeKeys(onKey: (String) -> Unit, onIndent: (Boolean) -> Unit, onSnippets: () -> Unit, keys: List<String> = listOf("<", ">", "/", "=", "\"", "{", "}", ":", ";", "#", "(", ")", "-", "px", "%", ".", "'")) {
     val colors = MaterialTheme.colorScheme
-    val keys = listOf("<", ">", "/", "=", "\"", "{", "}", ":", ";", "#", "(", ")", "-", "px", "%", ".", "'")
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Surface(
             onClick = { Haptics.play(Haptic.TICK); onSnippets() }, shape = CircleShape, color = colors.primaryContainer,

@@ -135,7 +135,10 @@ fun Node.cssLook(): List<Pair<String, String>> {
     }
     strokes.lastOrNull { it.visible && it.width > 0f }?.takeIf { type != NodeType.TEXT }?.let { s ->
         val style = if (s.dash > 0f) "dashed" else "solid"
-        when (s.align) {
+        if (s.sides.size == 4) {
+            for ((i, side) in listOf("top", "right", "bottom", "left").withIndex()) if (s.sides[i] > 0f) out += "border-$side" to "${px(s.sides[i])} $style ${cssColor(s.color)}"
+            out += "box-sizing" to "border-box"
+        } else when (s.align) {
             1 -> { out += "box-shadow" to "inset 0 0 0 ${px(s.width)} ${cssColor(s.color)}" }
             2 -> { out += "outline" to "${px(s.width)} $style ${cssColor(s.color)}" }
             else -> { out += "border" to "${px(s.width)} $style ${cssColor(s.color)}"; out += "box-sizing" to "border-box" }

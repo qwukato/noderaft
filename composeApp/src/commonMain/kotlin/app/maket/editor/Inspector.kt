@@ -1252,7 +1252,7 @@ private fun StrokeBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit)
             onUp = { state.updateSelected { nn -> nn.copy(strokes = nn.strokes.swapped(i, i + 1)) }; state.gradientIndex = i + 1 },
             onRemove = { removeStroke() },
         )
-        SliderRow(tr("Weight", "Толщина"), s.width, 0f..48f, fieldRange = 0f..2000f) { v -> updS("stroke-width$i") { it.copy(width = v) } }
+        SliderRow(tr("Weight", "Толщина"), s.width, 0f..48f, fieldRange = 0f..2000f) { v -> updS("stroke-width$i") { it.copy(width = v, sides = emptyList()) } }
         app.maket.ui.components.ConnectedToggle(
             opts.map { it.second }, opts.indexOfFirst { it.first == paintType }.coerceAtLeast(0),
             { k ->

@@ -1,0 +1,13 @@
+<style>/*style.css*/ body{padding-bottom:72px}.item{display:flex;align-items:center;gap:12px}.item b{font-weight:600;min-width:44px;color:var(--figma-color-text-danger)}.item span{overflow-wrap:anywhere}#bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px;background:var(--figma-color-bg)}</style>
+<label id="title"></label>
+<div class="list" id="list"></div>
+<div id="bar"><button class="soft" id="again">{{Check again|Проверить ещё раз}}</button></div>
+<script>
+  const say = m => parent.postMessage({ pluginMessage: m }, '*')
+  document.getElementById('again').onclick = () => say({ type: 'check' })
+  window.onmessage = e => {
+    const all = e.data.pluginMessage, list = document.getElementById('list')
+    document.getElementById('title').textContent = all.length ? '{{Hard to read — tap one to see it|Трудно прочитать — нажмите, чтобы показать}}: ' + all.length : '{{All texts are easy to read|Все тексты хорошо читаются}}'
+    list.replaceChildren(...all.map(t => { const d = document.createElement('div'); d.className = 'item'; const b = document.createElement('b'), s = document.createElement('span'); b.textContent = t.ratio + ':1'; s.textContent = t.text; d.append(b, s); d.onclick = () => say({ type: 'show', id: t.id }); return d }))
+  }
+</script>

@@ -1219,9 +1219,32 @@ fun app.maket.model.StrokeStyle.brush(node: Node?): Brush? {
     return p.brush(node)
 }
 
+/** What a stroke with a width of its own for each side covers: the room between two rounded boxes (Figma's strokes per side). */
+fun Node.sidesBand(s: app.maket.model.StrokeStyle): Path {
+    val out = when (s.align) { 1 -> 0f; 2 -> 1f; else -> 0.5f }
+    val c = List(4) { i -> (cornerRadii.getOrNull(i)?.takeIf { it >= 0f } ?: cornerRadius).coerceIn(0f, min(w, h) / 2f) }
+    val (t, r, b, l) = s.sides
+    fun box(k: Float): androidx.compose.ui.geometry.RoundRect { // [k] times the widths out of the layer's edge
+        val rect = Rect(x - l * k, y - t * k, max(x - l * k, x + w + r * k), max(y - t * k, y + h + b * k))
+        fun corner(v: Float, a: Float, z: Float) = if (v <= 0f) androidx.compose.ui.geometry.CornerRadius.Zero else androidx.compose.ui.geometry.CornerRadius(max(0f, v + a * k), max(0f, v + z * k))
+        return androidx.compose.ui.geometry.RoundRect(rect, corner(c[0], l, t), corner(c[1], r, t), corner(c[2], r, b), corner(c[3], l, b))
+    }
+    return Path().apply {
+        fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+        // (smoothed corners: the layer's own outline stays the layer's own)
+        if (s.align == 1) addPath(outline()) else addRoundRect(box(out))
+        if (s.align == 2) addPath(outline()) else addRoundRect(box(out - 1f))
+    }
+}
+
 /** Strokes with alignment (inside / center / outside), dashes, caps, joins and gradients. */
 fun DrawScope.drawStrokeStyled(path: Path, s: app.maket.model.StrokeStyle, alpha: Float, open: Boolean, node: Node? = null) {
     if (!s.visible || s.width <= 0f) return
+    if (s.sides.size == 4 && node != null) {
+        val band = node.sidesBand(s)
+        s.brush(node)?.let { drawPath(band, it, alpha = alpha) } ?: drawPath(band, s.color.toColor(), alpha = alpha)
+        return
+    }
     val effect = if (s.dash > 0f) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(s.dash, max(0.5f, if (s.gap > 0f) s.gap else s.dash))) else null
     val inside = !open && s.align == 1
     val outside = !open && s.align == 2

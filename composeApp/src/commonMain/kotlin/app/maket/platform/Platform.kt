@@ -255,7 +255,7 @@ expect fun latinKey(e: androidx.compose.ui.input.key.KeyEvent): androidx.compose
 expect fun clipboardPictures(): List<ByteArray>
 
 /** A file dragged onto the window from outside. */
-class DroppedFile(val name: String, val read: () -> ByteArray?, val copyTo: (String) -> Boolean)
+class DroppedFile(val name: String, val read: () -> ByteArray?, val copyTo: (String) -> Boolean, /** Where it lies, if it is a whole folder. */ val folder: String? = null)
 
 /** Files dragged from outside and dropped here; the place is within this element, in pixels. */
 expect fun androidx.compose.ui.Modifier.onFilesDropped(action: (List<DroppedFile>, androidx.compose.ui.geometry.Offset) -> Unit): androidx.compose.ui.Modifier

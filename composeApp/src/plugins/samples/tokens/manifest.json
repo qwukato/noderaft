@@ -1,0 +1,9 @@
+{
+  "name": "{{Colours to JSON|Цвета в JSON}}",
+  "description": "{{Colours, texts and variables of the file as code|Цвета, тексты и переменные файла в виде кода}}",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "networkAccess": { "allowedDomains": ["none"] }
+}

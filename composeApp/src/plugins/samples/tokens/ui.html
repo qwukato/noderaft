@@ -1,0 +1,9 @@
+<style>/*style.css*/ html,body{height:100%}body{display:flex;flex-direction:column;gap:12px}textarea{flex:1;resize:none;font:12px/1.5 "Roboto Mono",ui-monospace,monospace}.row{margin:0}</style>
+<textarea id="code" readonly spellcheck="false"></textarea>
+<div class="row"><button class="soft" id="copy">{{Copy|Копировать}}</button><button id="save">{{Save|Сохранить}}</button></div>
+<script>
+  const $ = id => document.getElementById(id)
+  window.onmessage = e => { $('code').value = e.data.pluginMessage }
+  $('copy').onclick = () => { $('code').select(); document.execCommand('copy') }
+  $('save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('code').value], { type: 'application/json' })); a.download = 'tokens.json'; a.click() }
+</script>

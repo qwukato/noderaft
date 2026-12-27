@@ -517,20 +517,13 @@ class FigmaRead(private val file: FigmaFile) {
         return n.copy(fillW = if (row) along else across, fillH = if (row) across else along)
     }
 
-    /** A frame with a line only on some of its sides: this app draws a stroke all around, so the lines become thin layers. */
+    /** A line with a width of its own on each side. */
     private fun sides(n: Node, f: Fields, out: MutableList<Node>, at: Int) {
         if (n.strokes.isEmpty() || f.flag("borderStrokeWeightsIndependent") != true) return
         val all = f.num("strokeWeight") ?: 1f
-        val t = f.num("borderTopWeight") ?: all; val r = f.num("borderRightWeight") ?: all; val b = f.num("borderBottomWeight") ?: all; val l = f.num("borderLeftWeight") ?: all
-        if (t == r && r == b && b == l) { out[at] = out[at].copy(strokes = n.strokes.map { it.copy(width = t) }); return }
-        val s = n.strokes.first()
-        val paint = s.paint ?: Fill(s.color, varId = s.varId)
-        if (out[at].type == NodeType.RECT) out[at] = out[at].copy(type = NodeType.FRAME)
-        out[at] = out[at].copy(strokes = emptyList())
-        if (n.rotation != 0f) return
-        fun bar(name: String, x: Float, y: Float, w: Float, h: Float, ch: Int, cv: Int) { if (w > 0f && h > 0f) out += Node(newId(), NodeType.RECT, name, n.id, x, y, w, h, fills = listOf(paint), absolute = true, constraintH = ch, constraintV = cv) }
-        bar("Border top", n.x, n.y, n.w, t, 2, 0); bar("Border right", n.x + n.w - r, n.y, r, n.h, 1, 2)
-        bar("Border bottom", n.x, n.y + n.h - b, n.w, b, 2, 1); bar("Border left", n.x, n.y, l, n.h, 0, 2)
+        val w = listOf("borderTopWeight", "borderRightWeight", "borderBottomWeight", "borderLeftWeight").map { (f.num(it) ?: all).coerceAtLeast(0f) }
+        val most = w.max()
+        out[at] = out[at].copy(strokes = if (most <= 0f) emptyList() else n.strokes.map { it.copy(width = most, sides = if (w.all { v -> v == w[0] }) emptyList() else w) })
     }
 
     /** What a layer says of its looks. */
@@ -543,7 +536,7 @@ class FigmaRead(private val file: FigmaFile) {
 
         val strokes: List<StrokeStyle> = run {
             val paints = strokeStyle?.list("fillPaints")?.ifEmpty { null } ?: f.list("strokePaints")
-            val width = f.tied("STROKE_WEIGHT", mode) ?: f.tied("BORDER_TOP_WEIGHT", mode)?.takeIf { f.flag("borderStrokeWeightsIndependent") != true } ?: f.num("strokeWeight") ?: 1f
+            val width = f.tied("STROKE_WEIGHT", mode) ?: f.tied("BORDER_TOP_WEIGHT", mode)?.takeIf { f.flag("borderStrokeWeightsIndependent") != true } ?: (if (f.flag("borderStrokeWeightsIndependent") == true) listOf("Top", "Right", "Bottom", "Left").maxOf { f.num("border${it}Weight") ?: 0f }.takeIf { it > 0f } else null) ?: f.num("strokeWeight") ?: 1f
             if (width <= 0f) return@run emptyList()
             val dash = f.values("dashPattern").mapNotNull { (it as? Number)?.toFloat() }
             paints.mapNotNull { paint(it, w, h, mode) }.map { p ->
@@ -609,7 +602,7 @@ class FigmaRead(private val file: FigmaFile) {
 
     // ------------------------------------------------------------------ paints and effects
 
-    private fun paint(p: Fields, w: Float, h: Float, mode: String?): Fill? {
+    internal fun paint(p: Fields, w: Float, h: Float, mode: String?): Fill? {
         val on = p.flag("visible") != false
         val o = (p.num("opacity") ?: 1f).coerceIn(0f, 1f)
         when (val type = p.str("type") ?: "SOLID") {
@@ -706,7 +699,7 @@ class FigmaRead(private val file: FigmaFile) {
         return out
     }
 
-    private fun effect(e: Fields, h: Float, mode: String?): Effect? {
+    internal fun effect(e: Fields, h: Float, mode: String?): Effect? {
         fun v(name: String) = e.rec("${name}Var")?.rec("value")?.rec("alias")?.target()?.let { value(it, mode) }
         val on = e.flag("visible") != false
         val r = (v("radius") as? Float ?: e.num("radius") ?: 0f).coerceAtLeast(0f)
@@ -890,24 +883,6 @@ class FigmaRead(private val file: FigmaFile) {
 
     private fun weightOf(style: String): Pair<Int, Boolean> = (app.maket.editor.FontFile.weightOf(style) ?: 400) to app.maket.editor.FontFile.italicOf(style)
 
-    /** A family as this app knows it: Apple's and Samsung's go by their one name, a built-in face has none. */
-    private fun family(name: String?): String? = when {
-        name.isNullOrBlank() -> null
-        name.startsWith("SF Pro") -> if ("Rounded" in name) "SF Pro Rounded" else "SF Pro"
-        name.startsWith("SF Compact") -> "SF Compact"
-        name == "Google Sans" || name == "Google Sans Text" || name == "Google Sans Flex" || name == "Product Sans" -> null
-        name == "SamsungOneUI" || name.startsWith("One UI Sans") -> app.maket.editor.ONE_FONT
-        else -> name
-    }
-
-    /** The face that stands in for a family nobody has: of the same sort. */
-    private fun kind(name: String?): FontKind = when {
-        name == null || name.startsWith("Google Sans") || name == "Product Sans" -> FontKind.SANS
-        Regex("mono|code|courier|consol|menlo", RegexOption.IGNORE_CASE).containsMatchIn(name) -> FontKind.MONO
-        Regex("serif|times|georgia|garamond|playfair|merriweather|new york|baskerville|lora|bodoni|didot|caslon", RegexOption.IGNORE_CASE).containsMatchIn(name) && !Regex("sans", RegexOption.IGNORE_CASE).containsMatchIn(name) -> FontKind.SERIF
-        else -> if (app.maket.platform.isDesktopPlatform) FontKind.SANS else FontKind.ROBOTO
-    }
-
     private fun spacing(v: Fields?, size: Float): Float = v?.let { n -> val x = n.num("value") ?: 0f; if (n.str("units") == "PIXELS") x else if (n.str("units") == "PERCENT") x / 100f * size else x * size } ?: 0f
 
     private fun text(n: Node, f: Fields, say: Say, flipX: Boolean, flipY: Boolean): Node {
@@ -917,7 +892,7 @@ class FigmaRead(private val file: FigmaFile) {
         val size = (t.tied("FONT_SIZE", say.mode) ?: t.num("fontSize") ?: 14f).coerceIn(1f, 5000f)
         val name = t.rec("fontName")
         val (weight, italic) = weightOf(name?.str("style").orEmpty())
-        val fam = family((t.rec("variableConsumptionMap")?.list("entries")?.firstOrNull { it.str("variableField") == "FONT_FAMILY" }?.rec("variableData")?.rec("value")?.rec("alias")?.target()?.let { value(it, say.mode) as? String }) ?: name?.str("family"))
+        val fam = knownFamily((t.rec("variableConsumptionMap")?.list("entries")?.firstOrNull { it.str("variableField") == "FONT_FAMILY" }?.rec("variableData")?.rec("value")?.rec("alias")?.target()?.let { value(it, say.mode) as? String }) ?: name?.str("family"))
         fam?.let { families += it }
         val said = f.rec("textData")
         val derived = f.rec("derivedTextData")
@@ -938,7 +913,7 @@ class FigmaRead(private val file: FigmaFile) {
         val lines = if (each > 0f && (line <= 0f && each < size * 2.2f && each > size * 0.8f || line > 0f && abs(each - line) < 1.05f)) each else line
         val (text, spans) = runs(raw, said, t, n, say, size, weight, italic, fam)
         var out = n.copy(
-            type = NodeType.TEXT, text = text, spans = spans, paragraphGap = apart, maxLines = if (f.str("textTruncation") == "ENDING" && auto != "WIDTH_AND_HEIGHT") (f.int("maxLines") ?: rows).coerceAtLeast(1) else 0, fontSize = size, fontWeight = weight, italic = italic, fontFamily = fam, font = kind(name?.str("family")),
+            type = NodeType.TEXT, text = text, spans = spans, paragraphGap = apart, maxLines = if (f.str("textTruncation") == "ENDING" && auto != "WIDTH_AND_HEIGHT") (f.int("maxLines") ?: rows).coerceAtLeast(1) else 0, fontSize = size, fontWeight = weight, italic = italic, fontFamily = fam, font = knownKind(name?.str("family")),
             textAlign = when (f.str("textAlignHorizontal")) { "CENTER" -> TextAlignment.CENTER; "RIGHT" -> TextAlignment.RIGHT; else -> TextAlignment.LEFT },
             letterSpacing = t.tied("LETTER_SPACING", say.mode) ?: spacing(t.rec("letterSpacing"), size), lineHeight = lines,
             textDecoration = when (t.str("textDecoration")) { "UNDERLINE" -> 1; "STRIKETHROUGH" -> 2; else -> 0 },
@@ -993,7 +968,7 @@ class FigmaRead(private val file: FigmaFile) {
             val fn = e.rec("fontName")
             val (w, i) = fn?.let { weightOf(it.str("style").orEmpty()) } ?: (null to null)
             val sz = e.num("fontSize")
-            val fa = fn?.str("family")?.let { family(it) }
+            val fa = fn?.str("family")?.let { knownFamily(it) }
             fa?.let { families += it }
             val paints = o.style("styleIdForFill", "inheritFillStyleID")?.list("fillPaints")?.ifEmpty { null } ?: o.list("fillPaints")
             val c = paints.firstOrNull { it.flag("visible") != false }?.let { paint(it, n.w, n.h, say.mode) }?.let { p -> if (p.type == FillType.SOLID) p.color else p.stops.firstOrNull()?.color }
@@ -1140,4 +1115,22 @@ class FigmaRead(private val file: FigmaFile) {
         /** Records that aren't layers. */
         val OUTSIDE = setOf(null, "NONE", "DOCUMENT", "CANVAS", "VARIABLE", "VARIABLE_SET", "VARIABLE_OVERRIDE", "BRUSH", "CODE_LIBRARY", "CODE_FILE", "CODE_COMPONENT", "SLICE", "MANAGED_STRING", "KEYFRAME", "KEYFRAME_TRACK", "MODULE", "SECTION_OVERLAY", "BINARY_FILE", "ANIMATION_PRESET_INSTANCE", "CUSTOM_EFFECT_INSTANCE")
     }
+}
+
+/** A family as this app knows it: Apple's and Samsung's go by their one name, a built-in face has none. */
+internal fun knownFamily(name: String?): String? = when {
+    name.isNullOrBlank() -> null
+    name.startsWith("SF Pro") -> if ("Rounded" in name) "SF Pro Rounded" else "SF Pro"
+    name.startsWith("SF Compact") -> "SF Compact"
+    name == "Google Sans" || name == "Google Sans Text" || name == "Google Sans Flex" || name == "Product Sans" -> null
+    name == "SamsungOneUI" || name.startsWith("One UI Sans") -> app.maket.editor.ONE_FONT
+    else -> name
+}
+
+/** The face that stands in for a family nobody has: of the same sort. */
+internal fun knownKind(name: String?): FontKind = when {
+    name == null || name.startsWith("Google Sans") || name == "Product Sans" -> FontKind.SANS
+    Regex("mono|code|courier|consol|menlo", RegexOption.IGNORE_CASE).containsMatchIn(name) -> FontKind.MONO
+    Regex("serif|times|georgia|garamond|playfair|merriweather|new york|baskerville|lora|bodoni|didot|caslon", RegexOption.IGNORE_CASE).containsMatchIn(name) && !Regex("sans", RegexOption.IGNORE_CASE).containsMatchIn(name) -> FontKind.SERIF
+    else -> if (app.maket.platform.isDesktopPlatform) FontKind.SANS else FontKind.ROBOTO
 }
