@@ -108,11 +108,23 @@ actual fun openLastExport(): Boolean {
     }.getOrDefault(false)
 }
 
+/** Pictures go to Pictures, everything else to Downloads. */
+private fun exportFolder(picture: Boolean): File {
+    val home = File(System.getProperty("user.home"))
+    val into = if (picture) (if (Os.linux) LinuxDesktop.pictures else null) ?: File(home, "Pictures") else (if (Os.linux) LinuxDesktop.downloads else null) ?: File(home, "Downloads")
+    return File(if (into.exists()) into else home, "noderaft").apply { mkdirs() }
+}
+
+actual fun handOverPath(fileName: String): String = File(exportFolder(false), fileName).absolutePath
+
+actual fun handOver(path: String, mime: String): String? {
+    lastExportFile = File(path)
+    return path.replace(System.getProperty("user.home"), "~")
+}
+
 actual fun exportFile(fileName: String, bytes: ByteArray, mime: String): String? = try {
     val home = File(System.getProperty("user.home"))
-    val pictures = (if (Os.linux) LinuxDesktop.pictures else null) ?: File(home, "Pictures")
-    val dir = File(if (pictures.exists()) pictures else home, "noderaft").apply { mkdirs() }
-    val f = File(dir, fileName)
+    val f = File(exportFolder(mime.startsWith("image/")), fileName)
     f.writeBytes(bytes)
     lastExportFile = f
     f.absolutePath.replace(home.absolutePath, "~")
@@ -474,3 +486,18 @@ actual fun putClipboard(html: String, text: String): Boolean = runCatching {
     }, null)
     true
 }.getOrDefault(false)
+
+/** Windows keeps it for its Start menu; on Linux nobody does. */
+actual fun systemTimeInApp(): Long? {
+    if (!Os.windows) return null
+    val p = ProcessBuilder("reg", "query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\UserAssist\\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\\Count").redirectError(ProcessBuilder.Redirect.DISCARD).start()
+    p.outputStream.close()
+    val text = p.inputStream.bufferedReader().readText()
+    if (!p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) { p.destroyForcibly(); return null }
+    // (the app was called Maket and Makeit before)
+    return app.maket.data.userAssistMillis(text) { n -> Regex("(?i)(^|[\\\\/.])(noderaft|makeit|maket)\\.exe$").containsMatchIn(n) }.takeIf { it > 0 }
+}
+
+actual fun askSystemTime(): Boolean = false
+
+actual val countsTime: Boolean = false

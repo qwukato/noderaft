@@ -53,10 +53,20 @@ private typealias Rec = LinkedHashMap<String, Any?>
  * that Figma has nothing like (3D) into a PNG.
  */
 class FigmaWrite(private val doc: Document, private val picture: ((Node, List<Node>) -> ByteArray?)? = null) {
-    private val out = ArrayList<Rec>()
+    // The layers are put into Figma's form one by one as they are met: a design of any size takes little more room than its file
+    private val records = Out(1 shl 16)
+    private var recordCount = 0
+    private fun emit(r: Rec) { FigmaSchema.kiwi.add(records, "NodeChange", r); recordCount++ }
     private val blobs = ArrayList<ByteArray>()
-    private val images = LinkedHashMap<String, ByteArray>()
-    private val hashes = HashMap<String, String>()
+    /** Layers are only being compared: their outlines aren't needed. */
+    private var dry = 0
+
+    /** A picture that goes along: one of the design's (read again when its turn comes to be written), or bytes made here. */
+    private class Pic(val id: String?, val bytes: ByteArray?)
+    private class Known(val hash: ByteArray, val w: Int, val h: Int)
+    private val images = LinkedHashMap<String, Pic>()
+    private val known = HashMap<String, Known?>()
+    private val pasted = HashMap<String, Int>()
     private var next = 10
     private val ids = HashMap<String, Int>()
     private val varIds = HashMap<String, Int>()
@@ -72,60 +82,71 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
     // ------------------------------------------------------------------ the two forms
 
     /** The whole design as a `.fig` file. */
-    fun file(thumbnail: ByteArray?, w: Int = 400, h: Int = 300): ByteArray {
-        out += rec("guid" to document, "phase" to "CREATED", "type" to "DOCUMENT", "name" to "Document", "visible" to true, "opacity" to 1f, "transform" to matrix(Mat.One), "strokeWeight" to 0f, "strokeAlign" to "CENTER", "strokeJoin" to "BEVEL")
-        out += rec("guid" to hidden, "phase" to "CREATED", "parentIndex" to mapOf("guid" to document, "position" to "~"), "type" to "CANVAS", "name" to "Internal Only Canvas", "visible" to false, "opacity" to 1f,
-            "transform" to matrix(Mat.One), "strokeWeight" to 0f, "strokeAlign" to "CENTER", "strokeJoin" to "BEVEL", "internalOnly" to true)
-        variables(); styles()
+    fun file(cover: ByteArray?): ByteArray = ByteStore().also { file(it, cover) }.done()
+
+    /** The same, written into [to] piece by piece. [cover] is the picture Figma shows for the file: it doesn't take a file without one. */
+    fun file(to: ByteSink, cover: ByteArray?, area: androidx.compose.ui.geometry.Rect? = null, alive: () -> Unit = {}) {
+        emit(rec("guid" to document, "phase" to "CREATED", "type" to "DOCUMENT", "name" to "Document", "visible" to true, "opacity" to 1f, "transform" to matrix(Mat.One), "strokeWeight" to 0f, "strokeAlign" to "CENTER", "strokeJoin" to "BEVEL", "documentColorProfile" to "SRGB"))
         for (p in doc.pages) for (n in p.nodes) { byId[n.id] = n; if (n.isComponent) mains += n.id }
         for (p in doc.pages) pageOf[p.id] = p.nodes.groupBy { it.parentId }
         doc.pages.forEachIndexed { i, p ->
             val id = guidOf(p.id)
             val bg = p.background.takeIf { it != 0L } ?: 0xFFF5F5F5L
-            out += rec("guid" to id, "phase" to "CREATED", "parentIndex" to mapOf("guid" to document, "position" to place(i)), "type" to "CANVAS", "name" to p.name, "visible" to true, "opacity" to 1f, "transform" to matrix(Mat.One),
-                "strokeWeight" to 0f, "strokeAlign" to "CENTER", "strokeJoin" to "BEVEL", "backgroundColor" to color(bg), "backgroundOpacity" to 1f, "backgroundEnabled" to true, "pageType" to "DESIGN")
+            emit(rec("guid" to id, "phase" to "CREATED", "parentIndex" to mapOf("guid" to document, "position" to place(i)), "type" to "CANVAS", "name" to p.name, "visible" to true, "opacity" to 1f, "transform" to matrix(Mat.One),
+                "strokeWeight" to 0f, "strokeAlign" to "CENTER", "strokeJoin" to "BEVEL", "backgroundColor" to color(bg), "backgroundOpacity" to 1f, "backgroundEnabled" to true))
+        }
+        emit(rec("guid" to hidden, "phase" to "CREATED", "parentIndex" to mapOf("guid" to document, "position" to "~"), "type" to "CANVAS", "name" to "Internal Only Canvas", "visible" to false, "opacity" to 1f,
+            "transform" to matrix(Mat.One), "strokeWeight" to 0f, "strokeAlign" to "CENTER", "strokeJoin" to "BEVEL", "internalOnly" to true))
+        variables(); styles()
+        for (p in doc.pages) {
+            alive()
+            val id = guidOf(p.id)
             flows = p.flows.withIndex().associate { (k, f) -> f.frameId to mapOf("name" to f.name, "description" to f.description, "position" to place(k)) }
             tree = pageOf.getValue(p.id)
-            tree[null].orEmpty().forEachIndexed { k, n -> layer(n, id, k, Mat.One) }
+            tree[null].orEmpty().forEachIndexed { k, n -> alive(); layer(n, id, k, Mat.One) }
         }
-        val meta = "{\"client_meta\":{\"background_color\":{\"r\":0.96,\"g\":0.96,\"b\":0.96,\"a\":1},\"thumbnail_size\":{\"width\":$w,\"height\":$h},\"render_coordinates\":{\"x\":0,\"y\":0,\"width\":$w,\"height\":$h}},\"file_name\":${json(doc.name)},\"developer_related_links\":[]}"
-        return zipOf(listOfNotNull("canvas.fig" to canvas(rec()), thumbnail?.let { "thumbnail.png" to it }, "meta.json" to meta.encodeToByteArray()) + images.map { "images/${it.key}" to it.value })
+        val head = cover?.let(PictureHead::of)?.takeIf { it.kind == "png" && it.w > 0 && it.h > 0 }
+        val face = if (head != null) cover else plainPng(400, 300, 0xE6E0E9)
+        val w = head?.w ?: 400; val h = head?.h ?: 300
+        val meta = "{\"client_meta\":{\"background_color\":{\"r\":0.9607843160629272,\"g\":0.9607843160629272,\"b\":0.9607843160629272,\"a\":1},\"thumbnail_size\":{\"width\":$w,\"height\":$h}," +
+            "\"render_coordinates\":{\"x\":${area?.left ?: 0f},\"y\":${area?.top ?: 0f},\"width\":${area?.width ?: w},\"height\":${area?.height ?: h}}},\"file_name\":${json(doc.name)},\"developer_related_links\":[]}"
+        val zip = ZipWriter(to)
+        zip.put("canvas.fig", canvas(rec()))
+        zip.put("thumbnail.png", face)
+        zip.put("meta.json", meta.encodeToByteArray())
+        zip.put("images/", ByteArray(0))
+        for ((hash, p) in images) { alive(); (p.bytes ?: p.id?.let(::read))?.let { zip.put("images/$hash", it) } }
+        zip.end()
     }
 
     /** The layers [roots] of a page, as the web page Figma takes from the clipboard. */
     fun clipboard(roots: List<Node>, page: List<Node>): String {
-        out += rec("guid" to document, "phase" to "CREATED", "type" to "DOCUMENT", "name" to "Document", "visible" to true, "opacity" to 1f, "transform" to matrix(Mat.One))
+        emit(rec("guid" to document, "phase" to "CREATED", "type" to "DOCUMENT", "name" to "Document", "visible" to true, "opacity" to 1f, "transform" to matrix(Mat.One), "documentColorProfile" to "SRGB"))
         val canvas = mapOf("sessionID" to 0, "localID" to 1)
-        out += rec("guid" to canvas, "phase" to "CREATED", "parentIndex" to mapOf("guid" to document, "position" to "!"), "type" to "CANVAS", "name" to "Page 1", "visible" to true, "opacity" to 1f, "transform" to matrix(Mat.One), "backgroundOpacity" to 1f, "pageType" to "DESIGN")
+        emit(rec("guid" to canvas, "phase" to "CREATED", "parentIndex" to mapOf("guid" to document, "position" to "!"), "type" to "CANVAS", "name" to "Page 1", "visible" to true, "opacity" to 1f, "transform" to matrix(Mat.One), "backgroundOpacity" to 1f))
         loose = true
         tree = page.groupBy { it.parentId }
         fun walk(n: Node) { byId[n.id] = n; if (n.isComponent) mains += n.id; tree[n.id]?.forEach(::walk) }
         roots.forEach(::walk)
         roots.forEachIndexed { k, n -> layer(n, canvas, k, Mat.One) }
-        // Pictures can't be looked up anywhere: they go along
-        val at = images.keys.withIndex().associate { (i, h) -> h to blobs.size + i }
-        blobs += images.values
-        out.forEach { embed(it, at) }
         val paste = (abs(doc.id.hashCode().toLong() * 31 + next * 7919L + app.maket.platform.nowMillis()) % 1_000_000_000L).toInt()
         val bytes = canvas(rec("pasteID" to paste, "pasteFileKey" to "noderaft", "pasteAssetType" to "UNKNOWN"))
         val meta = Base64.Default.encode("{\"fileKey\":\"noderaft\",\"pasteID\":$paste,\"dataType\":\"scene\"}".encodeToByteArray())
         return "<meta charset='utf-8'><span data-metadata=\"<!--(figmeta)$meta(/figmeta)-->\"></span><span data-buffer=\"<!--(figma)${Base64.Default.encode(bytes)}(/figma)-->\"></span>"
     }
 
+    /** Layers go through the clipboard: nothing can be looked up in a file beside them, so their pictures lie among them. */
     private var loose = false
 
-    @Suppress("UNCHECKED_CAST")
-    private fun embed(v: Any?, at: Map<String, Int>) {
-        when (v) {
-            is LinkedHashMap<*, *> -> { (v["hash"] as? ByteArray)?.let { h -> at[h.hex()]?.let { (v as Rec)["dataBlob"] = it } }; v.values.forEach { embed(it, at) } }
-            is Map<*, *> -> v.values.forEach { embed(it, at) }
-            is List<*> -> v.forEach { embed(it, at) }
-        }
-    }
-
     private fun canvas(more: Rec): ByteArray {
-        val m = rec("type" to "NODE_CHANGES", "sessionID" to 0, "ackID" to 0).apply { putAll(more); put("nodeChanges", out); put("blobs", blobs.map { mapOf("bytes" to it) }) }
-        val data = Deflate.deflate(FigmaSchema.kiwi.write(m, "Message"))
+        val kiwi = FigmaSchema.kiwi
+        val all = Out(records.size + blobs.sumOf { it.size + 8 } + 256)
+        kiwi.add(all, "Message", rec("type" to "NODE_CHANGES", "sessionID" to 0, "ackID" to 0).apply { putAll(more) }); all.back(1)
+        kiwi.list(all, "Message", "nodeChanges", recordCount); all.bytes(records.data, 0, records.size)
+        records.empty()
+        if (blobs.isNotEmpty()) { kiwi.list(all, "Message", "blobs", blobs.size); for (b in blobs) kiwi.add(all, "Blob", mapOf("bytes" to b)); blobs.clear() }
+        all.byte(0)
+        val data = app.maket.platform.deflateBytes(all.done())
         val o = Out(data.size + FigmaSchema.packed.size + 32)
         o.bytes("fig-kiwi".encodeToByteArray()); o.u32(101)
         o.u32(FigmaSchema.packed.size); o.bytes(FigmaSchema.packed)
@@ -165,7 +186,7 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
     private fun layer(n: Node, parent: Any, at: Int, around: Mat) {
         val instance = if (isInstance(n, tree)) instance(n, n.mainId!!, around) else null
         val r = instance ?: fields(n, around)
-        out += rec("guid" to guidOf(n.id), "phase" to "CREATED", "parentIndex" to mapOf("guid" to parent, "position" to place(at))).apply { putAll(r) }
+        emit(rec("guid" to guidOf(n.id), "phase" to "CREATED", "parentIndex" to mapOf("guid" to parent, "position" to place(at))).apply { putAll(r) })
         if (instance != null || flat(n)) return
         val m = n.world(); val g = guidOf(n.id)
         tree[n.id].orEmpty().forEachIndexed { k, c -> layer(c, g, k, m) }
@@ -189,7 +210,7 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
             r["type"] = "ROUNDED_RECTANGLE"
             if (b != null) { r["size"] = mapOf("x" to b.width, "y" to b.height); r["transform"] = matrix((around.inverse() ?: Mat.One) * Mat(1.0, 0.0, b.left.toDouble(), 0.0, 1.0, b.top.toDouble())) }
             r["opacity"] = 1f
-            r["fillPaints"] = listOf(rec("type" to "IMAGE", "opacity" to 1f, "visible" to true, "blendMode" to "NORMAL", "image" to image(png, n.name), "imageScaleMode" to "STRETCH"))
+            r["fillPaints"] = listOf(rec("type" to "IMAGE", "opacity" to 1f, "visible" to true, "blendMode" to "NORMAL", "image" to image(png, n.name), "originalImageWidth" to PictureHead.of(png).w, "originalImageHeight" to PictureHead.of(png).h, "imageScaleMode" to "STRETCH"))
             return r
         }
         strokes(n, r); corners(n, r); inLayout(n, r)
@@ -294,8 +315,8 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
 
     private fun paint(f: Fill, n: Node): Rec? = when (f.type) {
         FillType.SOLID -> solid(f.color, f.varId, f.visible)
-        FillType.IMAGE -> f.imageId?.let(::bytesOf)?.let { b ->
-            rec("type" to "IMAGE", "opacity" to f.opacity, "visible" to f.visible, "blendMode" to "NORMAL", "image" to image(b, n.name), "rotation" to f.turn * 90f, "scale" to f.tile,
+        FillType.IMAGE -> f.imageId?.let(::pictureOf)?.let { b ->
+            rec("type" to "IMAGE", "opacity" to f.opacity, "visible" to f.visible, "blendMode" to "NORMAL", "image" to image(b, n.name), "originalImageWidth" to b.w, "originalImageHeight" to b.h, "rotation" to f.turn * 90f, "scale" to f.tile,
                 "imageScaleMode" to when (f.imageMode) { 1 -> "FIT"; 2 -> "STRETCH"; 3 -> "TILE"; else -> "FILL" },
                 "transform" to matrix(f.place.takeIf { it.size == 6 }?.map { it.toDouble() }?.let { Mat(it[0], it[1], it[2], it[3], it[4], it[5]).inverse() } ?: Mat.One), "paintFilter" to filter(f.adjust)).apply { if (f.place.size == 6) put("imageScaleMode", "STRETCH") }
         }
@@ -327,21 +348,41 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
         if (first.dash > 0f) r["dashPattern"] = listOf(first.dash, first.gap)
     }
 
-    private val decoded = HashMap<String, ByteArray?>()
-    private fun bytesOf(id: String): ByteArray? = decoded.getOrPut(id) { doc.images[id]?.let { runCatching { Base64.Default.decode(it) }.getOrNull() } }
+    /** A picture of the design, the way Figma takes them: PNG, JPEG or GIF, no more than 4096 px a side. Others are drawn anew. */
+    private fun read(id: String): ByteArray? {
+        val raw = doc.images[id]?.let { runCatching { Base64.Default.decode(it) }.getOrNull() } ?: return null
+        val h = PictureHead.of(raw)
+        if (h.kind.isNotEmpty() && max(h.w, h.h) <= MOST) return raw
+        val all = app.maket.platform.decodeImage(raw) ?: return raw.takeIf { h.kind.isNotEmpty() }
+        val k = minOf(1f, MOST.toFloat() / max(all.width, all.height))
+        val fit = if (k == 1f) all else androidx.compose.ui.graphics.ImageBitmap((all.width * k).toInt().coerceAtLeast(1), (all.height * k).toInt().coerceAtLeast(1)).also { to ->
+            androidx.compose.ui.graphics.Canvas(to).drawImageRect(all, androidx.compose.ui.unit.IntOffset.Zero, androidx.compose.ui.unit.IntSize(all.width, all.height), androidx.compose.ui.unit.IntOffset.Zero,
+                androidx.compose.ui.unit.IntSize(to.width, to.height), androidx.compose.ui.graphics.Paint().apply { filterQuality = androidx.compose.ui.graphics.FilterQuality.High })
+        }
+        return if (h.kind == "jpeg") app.maket.platform.encodeJpeg(fit, 92) else app.maket.platform.encodePng(fit)
+    }
 
-    private fun image(b: ByteArray, name: String): Rec { val h = sha1(b); images[h.hex()] = b; return rec("hash" to h, "name" to name) }
+    private fun pictureOf(id: String): Known? = known.getOrPut(id) {
+        val b = read(id) ?: return@getOrPut null
+        val h = PictureHead.of(b); val hash = sha1(b)
+        keep(hash, Pic(id, null), b)
+        Known(hash, h.w, h.h)
+    }
+
+    private fun keep(hash: ByteArray, p: Pic, b: ByteArray) { val name = hash.hex(); if (loose) pasted.getOrPut(name) { blobs += b; blobs.size - 1 } else images.getOrPut(name) { p } }
+    private fun image(k: Known, name: String): Rec = rec("hash" to k.hash, "name" to name, "dataBlob" to pasted[k.hash.hex()])
+    private fun image(b: ByteArray, name: String): Rec { val h = sha1(b); keep(h, Pic(null, b), b); return image(Known(h, 0, 0), name) }
 
     private fun filter(a: ImageAdjust?): Map<String, Any?>? = a?.takeIf { !it.isZero }?.let {
         mapOf("tint" to it.tint / 100f, "shadows" to it.shadows / 100f, "highlights" to it.highlights / 100f, "exposure" to it.exposure / 100f, "temperature" to it.temperature / 100f, "vibrance" to it.saturation / 100f, "contrast" to it.contrast / 333f)
     }
 
     private fun photo(n: Node): Rec {
-        val b = n.imageId?.let(::bytesOf) ?: return solid(0xFFE6E0E9L, null, true)
+        val b = n.imageId?.let(::pictureOf) ?: return solid(0xFFE6E0E9L, null, true)
         val crop = n.imageScale == ImageScale.CROP && n.imgW > 0f && n.imgH > 0f && n.w > 0f && n.h > 0f
         val m = if (crop) Mat((n.imgW / n.w).toDouble(), 0.0, (n.imgX / n.w).toDouble(), 0.0, (n.imgH / n.h).toDouble(), (n.imgY / n.h).toDouble()).inverse() ?: Mat.One else Mat.One
         val a = (n.adjust ?: ImageAdjust()).copy(exposure = n.exposure, contrast = n.contrast, saturation = n.saturation, temperature = n.temperature)
-        return rec("type" to "IMAGE", "opacity" to n.imageOpacity, "visible" to true, "blendMode" to "NORMAL", "image" to image(b, n.name), "rotation" to n.imageTurn * 90f, "scale" to n.imageTile, "transform" to matrix(m), "paintFilter" to filter(a),
+        return rec("type" to "IMAGE", "opacity" to n.imageOpacity, "visible" to true, "blendMode" to "NORMAL", "image" to image(b, n.name), "originalImageWidth" to b.w, "originalImageHeight" to b.h, "rotation" to n.imageTurn * 90f, "scale" to n.imageTile, "transform" to matrix(m), "paintFilter" to filter(a),
             "imageScaleMode" to when (n.imageScale) { ImageScale.FILL -> "FILL"; ImageScale.FIT -> "FIT"; ImageScale.TILE -> "TILE"; else -> "STRETCH" })
     }
 
@@ -427,6 +468,7 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
 
     private fun vector(n: Node, r: Rec) {
         r["type"] = "VECTOR"
+        if (dry > 0) { if (n.segs.isEmpty() || n.cornerRadius > 0f) r.remove("cornerRadius"); return }
         val shape by lazy { n.outline().toSegs(androidx.compose.ui.geometry.Offset(n.x, n.y)) }
         val plain = n.segs.isEmpty() && n.points.isNotEmpty() && !n.smooth && n.points.none { it.r >= 0f }
         val net = if (plain) net(n.points, n.closed && n.type == NodeType.PATH) else net(if (n.segs.isNotEmpty() && n.cornerRadius <= 0f) n.segs else { r.remove("cornerRadius"); shape })
@@ -471,7 +513,7 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
         deco(n.textDecoration)?.let { r["textDecoration"] = it }
         if (n.paragraphGap > 0f) r["paragraphSpacing"] = n.paragraphGap
         if (n.maxLines > 0) { r["textTruncation"] = "ENDING"; r["maxLines"] = n.maxLines }
-        r["textUserLayoutVersion"] = 4; r["textExplicitLayoutVersion"] = 1; r["textBidiVersion"] = 1; r["fontVersion"] = ""; r["fontVariantCommonLigatures"] = true; r["fontVariantContextualLigatures"] = true
+        r["textUserLayoutVersion"] = 4; r["textExplicitLayoutVersion"] = 1; r["textBidiVersion"] = 1; r["fontVersion"] = ""; r["fontVariations"] = emptyList<Any?>(); r["fontVariantCommonLigatures"] = true; r["fontVariantContextualLigatures"] = true
         r["autoRename"] = n.name == n.text.lineSequence().firstOrNull()?.trim()?.take(48)
         r["textData"] = letters(n, fam)
     }
@@ -535,14 +577,13 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
 
     /** Whether a layer (in [t]) goes as an instance: it is one, and like enough to its main component. */
     private fun isInstance(n: Node, t: Map<String?, List<Node>>): Boolean {
-        val main = n.mainId?.takeIf { it in mains && it != n.id } ?: return false
+        val main = n.mainId?.takeIf { it in mains && it != n.id && !n.has3d() } ?: return false
         instances[n.id]?.let { return it }
         instances[n.id] = false // (a component in itself can't be)
-        val was = tree; val had = blobs.size
+        val was = tree
         tree = t
         val ok = instance(n, main, Mat.One) != null
         tree = was
-        while (blobs.size > had) blobs.removeAt(blobs.size - 1)
         instances[n.id] = ok
         return ok
     }
@@ -551,10 +592,11 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
      * An instance: the number of its main component and what is different in it. Null when it has grown too far from its main one
      * (other layers inside): then it goes as a frame of its own.
      */
-    private fun instance(n: Node, mainId: String, around: Mat): Rec? {
+    private fun instance(n: Node, mainId: String, around: Mat): Rec? { dry++; try { return compared(n, mainId, around) } finally { dry-- } }
+
+    private fun compared(n: Node, mainId: String, around: Mat): Rec? {
         val main = byId[mainId] ?: return null
         val overrides = ArrayList<Any?>(); val derived = ArrayList<Any?>()
-        val before = blobs.size
         fun same(a: Any?, b: Any?): Boolean = when {
             a is Float && b is Float -> abs(a - b) < 0.01f || a.isNaN() && b.isNaN()
             a is Map<*, *> && b is Map<*, *> -> (a.keys + b.keys).all { same(a[it], b[it]) }
@@ -565,7 +607,9 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
         fun differs(mine: Rec, theirs: Rec): Rec {
             val d = rec()
             // (what the component has and the instance hasn't is said to be nothing)
-            for (k in changeable) if (!same(mine[k], theirs[k])) (mine[k] ?: NOTHING[k])?.let { d[k] = it }
+            // (every reaction has a number of its own: they are alike by what they do)
+            fun what(k: String, v: Any?): Any? = if (k != "prototypeInteractions") v else (v as? List<*>)?.map { r -> (r as? Map<*, *>)?.minus("id") }
+            for (k in changeable) if (!same(what(k, mine[k]), what(k, theirs[k]))) (mine[k] ?: NOTHING[k])?.let { d[k] = it }
             return d
         }
         val path = ArrayList<Any?>()
@@ -602,7 +646,6 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
         val tm = treeCache.getOrPut(mainId) { treeWith(mainId) }
         val r = fields(n, around)
         val ok = compare(n, main, tm, 0)
-        while (blobs.size > before && !ok) blobs.removeAt(blobs.size - 1)
         if (!ok) return null
         r["type"] = "INSTANCE"
         r.remove("isSymbolPublishable"); r.remove("componentPropDefs"); r.remove("variantPropSpecs")
@@ -665,13 +708,13 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
     private fun variables() {
         if (doc.colorVars.isEmpty() || doc.varModes.isEmpty()) return
         val set = guidOf("colours")
-        out += rec("guid" to set, "phase" to "CREATED", "parentIndex" to mapOf("guid" to hidden, "position" to place(0)), "type" to "VARIABLE_SET", "name" to "Colors", "isPublishable" to true, "visible" to false, "opacity" to 0f, "strokeWeight" to 0f, "strokeAlign" to "CENTER", "strokeJoin" to "BEVEL",
-            "variableSetModes" to doc.varModes.mapIndexed { i, m -> mapOf("id" to guidOf("mode:${m.id}"), "name" to m.name, "sortPosition" to place(i)) })
+        emit(rec("guid" to set, "phase" to "CREATED", "parentIndex" to mapOf("guid" to hidden, "position" to place(0)), "type" to "VARIABLE_SET", "name" to "Colors", "isPublishable" to true, "visible" to false, "opacity" to 0f, "strokeWeight" to 0f, "strokeAlign" to "CENTER", "strokeJoin" to "BEVEL",
+            "variableSetModes" to doc.varModes.mapIndexed { i, m -> mapOf("id" to guidOf("mode:${m.id}"), "name" to m.name, "sortPosition" to place(i)) }))
         doc.colorVars.forEachIndexed { i, v ->
             varIds[v.id] = ids.getOrPut("var:${v.id}") { next++ }
-            out += rec("guid" to guidOf("var:${v.id}"), "phase" to "CREATED", "parentIndex" to mapOf("guid" to hidden, "position" to place(1 + i)), "type" to "VARIABLE", "name" to v.name, "isPublishable" to true, "sortPosition" to place(i), "visible" to false, "opacity" to 0f,
+            emit(rec("guid" to guidOf("var:${v.id}"), "phase" to "CREATED", "parentIndex" to mapOf("guid" to hidden, "position" to place(1 + i)), "type" to "VARIABLE", "name" to v.name, "isPublishable" to true, "sortPosition" to place(i), "visible" to false, "opacity" to 0f,
                 "strokeWeight" to 0f, "strokeAlign" to "CENTER", "strokeJoin" to "BEVEL", "variableSetID" to mapOf("guid" to set), "variableResolvedType" to "COLOR", "variableScopes" to listOf("ALL_SCOPES"),
-                "variableDataValues" to mapOf("entries" to doc.varModes.mapNotNull { m -> (v.values[m.id] ?: v.values.values.firstOrNull())?.let { mapOf("modeID" to guidOf("mode:${m.id}"), "variableData" to mapOf("value" to mapOf("colorValue" to color(it)), "dataType" to "COLOR", "resolvedDataType" to "COLOR")) } }))
+                "variableDataValues" to mapOf("entries" to doc.varModes.mapNotNull { m -> (v.values[m.id] ?: v.values.values.firstOrNull())?.let { mapOf("modeID" to guidOf("mode:${m.id}"), "variableData" to mapOf("value" to mapOf("colorValue" to color(it)), "dataType" to "COLOR", "resolvedDataType" to "COLOR")) } })))
         }
     }
 
@@ -680,8 +723,8 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
         for (s in doc.styles) {
             val n = s.look
             fun put(kind: String, type: String, r: Rec) {
-                out += rec("guid" to guid(next++), "phase" to "CREATED", "parentIndex" to mapOf("guid" to hidden, "position" to place(at)), "type" to type, "name" to s.name, "isPublishable" to true, "styleType" to kind, "sortPosition" to place(at++), "visible" to true, "opacity" to 1f,
-                    "size" to mapOf("x" to 100f, "y" to 100f), "transform" to matrix(Mat.One), "strokeWeight" to 1f, "strokeAlign" to "INSIDE", "strokeJoin" to "MITER").apply { putAll(r) }
+                emit(rec("guid" to guid(next++), "phase" to "CREATED", "parentIndex" to mapOf("guid" to hidden, "position" to place(at)), "type" to type, "name" to s.name, "isPublishable" to true, "styleType" to kind, "sortPosition" to place(at++), "visible" to true, "opacity" to 1f,
+                    "size" to mapOf("x" to 100f, "y" to 100f), "transform" to matrix(Mat.One), "strokeWeight" to 1f, "strokeAlign" to "INSIDE", "strokeJoin" to "MITER").apply { putAll(r) })
             }
             if (n.type == NodeType.TEXT) { put("TEXT", "TEXT", rec().also { text(n.copy(text = "Ag", spans = emptyList(), name = s.name), it); it.remove("type"); it["autoRename"] = false }) ; continue }
             n.fills.mapNotNull { paint(it, n) }.takeIf { it.isNotEmpty() }?.let { put("FILL", "ROUNDED_RECTANGLE", rec("fillPaints" to it)) }
@@ -731,6 +774,8 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
 
     private companion object {
         const val RAD = (PI / 180.0).toFloat()
+        /** The longest side of a picture Figma takes. */
+        const val MOST = 4096
         val NOTHING: Map<String, Any> = listOf("fillPaints", "strokePaints", "effects", "dashPattern", "prototypeInteractions").associateWith { emptyList<Any?>() } +
             listOf("cornerRadius", "rectangleTopLeftCornerRadius", "rectangleTopRightCornerRadius", "rectangleBottomRightCornerRadius", "rectangleBottomLeftCornerRadius", "cornerSmoothing", "stackChildPrimaryGrow", "paragraphSpacing", "stackSpacing").associateWith { 0f } +
             mapOf("textCase" to "ORIGINAL", "textDecoration" to "NONE", "blendMode" to "PASS_THROUGH", "stackChildAlignSelf" to "AUTO", "strokeCap" to "NONE", "stackMode" to "NONE", "rectangleCornerRadiiIndependent" to false)

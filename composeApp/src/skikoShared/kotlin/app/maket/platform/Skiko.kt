@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.platform
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asComposeCanvas
@@ -73,7 +74,9 @@ actual fun drawNativeShadow(
 private class Recorded(val key: Any, val r: org.jetbrains.skia.Rect, val picture: org.jetbrains.skia.Picture) {
     /** The finished lens over [picture], kept as long as the glass looks the same. */
     var lens: Lens? = null
-    fun close() { lens?.close(); lens = null; picture.close() }
+    /** The same blurred, for a background blur. */
+    var frost: Lens? = null
+    fun close() { lens?.close(); lens = null; frost?.close(); frost = null; picture.close() }
 }
 
 /**
@@ -91,7 +94,7 @@ private fun GlassSpec.numbers(): FloatArray = floatArrayOf(
 ) + (rrect ?: FloatArray(0)) + (plane ?: FloatArray(0))
 
 private val PLANE_ROWS = listOf("toA", "toB", "toC", "backA", "backB", "backC")
-private const val KEPT = 400
+private const val KEPT = 1500
 
 /** How many backdrops were painted anew since the start (the tests watch it: still glass must not add to it). */
 internal var backdropsPainted = 0
@@ -135,6 +138,26 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlurredLayer(
     val sigma = (radius / 2f).coerceAtLeast(0.01f)
     val pad = if (clampEdges) 0f else radius * 1.5f + 2f
     val r = org.jetbrains.skia.Rect.makeLTRB(bounds.left - pad, bounds.top - pad, bounds.right + pad, bounds.bottom + pad)
+    // Still from one frame to the next: its blurred pixels are kept, the way those behind glass are, instead of being blurred for every frame
+    if (slot != null && clampEdges && sigma * pixelScale > 1.2f && r.width * pixelScale < 4000f && r.height * pixelScale < 4000f) {
+        val (raw, kept) = behindPicture(slot, "blur:", r, content)
+        val home = recordings["blur:" + slot.id]
+        val had = home?.frost?.takeIf { it.look[0] == sigma }
+        val frost = had ?: run {
+            val recorder = org.jetbrains.skia.PictureRecorder()
+            val rc = recorder.beginRecording(r)
+            org.jetbrains.skia.Paint().let { p -> p.imageFilter = org.jetbrains.skia.ImageFilter.makeBlur(sigma, sigma, org.jetbrains.skia.FilterTileMode.CLAMP); rc.saveLayer(r, p); p.close() }
+            rc.drawPicture(raw)
+            rc.restore()
+            val picture = recorder.finishRecordingAsPicture()
+            Lens(floatArrayOf(sigma), null, picture.makeShader(org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.FilterMode.LINEAR, org.jetbrains.skia.Matrix33.makeTranslate(r.left, r.top), null), listOf(picture))
+                .also { if (home != null) { home.frost?.close(); home.frost = it } }
+        }
+        drawIntoCanvas { c -> val p = org.jetbrains.skia.Paint(); p.shader = frost.shader; c.nativeCanvas.drawRect(r, p); p.close() }
+        if (home == null) frost.close()
+        if (!kept) raw.close()
+        return true
+    }
     drawIntoCanvas { c ->
         val sk = c.nativeCanvas
         val paint = org.jetbrains.skia.Paint().apply {
@@ -349,4 +372,16 @@ actual class MeshPicture actual constructor(bitmap: ImageBitmap) {
     internal val shader = image.makeShader(org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.FilterTileMode.CLAMP, org.jetbrains.skia.SamplingMode.LINEAR)
     /** Its pixels aren't seen by the garbage collector: a video would fill the memory long before it came round. */
     actual fun close() { shader.close(); image.close() }
+}
+
+actual fun encodeJpeg(bitmap: ImageBitmap, quality: Int): ByteArray =
+    Image.makeFromBitmap(bitmap.asSkiaBitmap()).encodeToData(EncodedImageFormat.JPEG, quality)?.bytes ?: ByteArray(0)
+
+actual fun freshFontResolver(): androidx.compose.ui.text.font.FontFamily.Resolver = androidx.compose.ui.text.font.createFontFamilyResolver()
+
+/** Skia paints a layer's drawing list anew for every frame, with letters, outlines and what is behind glass kept from the last one: there is nothing to gain by a picture of it. */
+actual fun androidx.compose.ui.Modifier.stillPicture(margin: Float, heavy: () -> Boolean, at: () -> Moved): androidx.compose.ui.Modifier = graphicsLayer {
+    val m = at()
+    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+    scaleX = m.k; scaleY = m.k; translationX = m.x; translationY = m.y
 }

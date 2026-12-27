@@ -63,6 +63,7 @@ fun AboutScreen(onBack: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val uri = LocalUriHandler.current
     fun open(url: String) { runCatching { uri.openUri(url) } }
+    var timeOpen by remember { mutableStateOf(false) }
     val repo = "https://github.com/${AppInfo.REPO}"
     val link: @Composable () -> Unit = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = colors.onSurfaceVariant) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -210,10 +211,13 @@ fun AboutScreen(onBack: () -> Unit) {
                 }
                 // A compact footer: name, version, what it is
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 40.dp)) {
+                    val spent = (if (app.maket.data.TimeSpent.guessed) "≈ " else "") + app.maket.data.TimeSpent.hours(app.maket.data.TimeSpent.total)
                     Text(
-                        tr("You have spent ${app.maket.data.TimeSpent.hours(app.maket.data.TimeSpent.total)} in ${AppInfo.NAME}", "Вы провели в ${AppInfo.NAME} ${app.maket.data.TimeSpent.hours(app.maket.data.TimeSpent.total)}"),
-                        style = MaterialTheme.typography.titleSmall, color = colors.primary, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 12.dp),
+                        tr("You have spent $spent in ${AppInfo.NAME}", "Вы провели в ${AppInfo.NAME} $spent"),
+                        style = MaterialTheme.typography.titleSmall, color = colors.primary, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(bottom = 6.dp).clip(app.maket.ui.theme.rounded(16.dp)).clickable { timeOpen = true }.padding(horizontal = 14.dp, vertical = 8.dp),
                     )
+                    if (timeOpen) TimeDialog { timeOpen = false }
                     Text("${AppInfo.NAME} ${AppInfo.VERSION}", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                     // (what draws the window: the first thing to know when it is slow)
                     if (app.maket.platform.graphicsUsed.isNotEmpty()) Text(tr("Graphics: ", "Графика: ") + app.maket.platform.graphicsUsed, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)

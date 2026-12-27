@@ -78,6 +78,20 @@ fun exportBounds(targets: List<Node>, all: List<Node>): Rect? {
     return Rect(kotlin.math.floor(out.left), kotlin.math.floor(out.top), kotlin.math.ceil(out.right), kotlin.math.ceil(out.bottom))
 }
 
+/**
+ * Layers to be drawn away from the screen. They keep what was drawn of them last beside them, and two threads at the same
+ * drawing close the whole app: so whoever draws in the background takes layers of its own, and [measurerApart] for their texts.
+ */
+fun List<Node>.apart(): List<Node> = map { it.copy() }
+
+fun measurerApart(): TextMeasurer = TextMeasurer(app.maket.platform.freshFontResolver(), UnitDensity, LayoutDirection.Ltr, 0)
+
+/** [renderPng] beside the screen, which goes on moving meanwhile. */
+suspend fun renderPngApart(targets: List<Node>, doc: Document, pageNodes: List<Node>, scale: Float): ByteArray? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+    val mine = pageNodes.apart(); val ids = targets.mapTo(HashSet()) { it.id }
+    renderPng(mine.filter { it.id in ids }.sortedBy { n -> targets.indexOfFirst { it.id == n.id } }, if (mine.none { it.liveOf != null }) doc else doc.copy(pages = doc.pages.map { it.copy(nodes = it.nodes.apart()) }), mine, measurerApart(), ImageCache(), scale)
+}
+
 /** Renders [targets] (with their subtrees) to a PNG. */
 fun renderPng(targets: List<Node>, doc: Document, pageNodes: List<Node>, measurer: TextMeasurer, cache: ImageCache, scale: Float): ByteArray? {
     val b = exportBounds(targets, pageNodes) ?: return null

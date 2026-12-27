@@ -142,21 +142,43 @@ fun FigmaSheet(onDismiss: () -> Unit) {
     }
 }
 
-/** Sends a design as a `.fig` file for Figma (share sheet on the phone; saved to the exports folder on a computer). */
-internal fun sendFig(id: String, measurer: androidx.compose.ui.text.TextMeasurer) {
+/** Sends a saved design as a `.fig` file for Figma. */
+internal fun sendFig(id: String) {
     kotlinx.coroutines.MainScope().launch {
-        val doc = app.maket.data.Repository.load(id) ?: return@launch
         IncomingFiles.busy = true; IncomingFiles.saying = tr("Making a file for Figma…", "Готовим файл для Figma…")
-        val job = launch { if (!shareFig(doc, measurer)) IncomingFiles.failed = tr("Couldn’t make the file: there may be too little free space.", "Не удалось сделать файл: возможно, мало свободного места.") }
+        val doc = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { app.maket.data.Repository.load(id) }.getOrNull() }
+        if (doc == null) { IncomingFiles.busy = false; IncomingFiles.saying = null; return@launch }
+        sendFig(doc)
+    }
+}
+
+/**
+ * Makes a `.fig` file of a design ([only]: of these layers of page [on]) and gives it away: the share sheet on a phone, the Downloads
+ * folder on a computer. The screen says how it goes and the work can be given up.
+ */
+internal fun sendFig(doc: app.maket.model.Document, on: String? = null, only: Set<String> = emptySet(), name: String = doc.name) {
+    kotlinx.coroutines.MainScope().launch {
+        IncomingFiles.busy = true; IncomingFiles.saying = tr("Making a file for Figma…", "Готовим файл для Figma…")
+        val job = launch {
+            try {
+                val where = figFile(doc, on, only, name)
+                if (where == null) IncomingFiles.unmade = true else if (where.isNotEmpty()) IncomingFiles.made = where
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { IncomingFiles.unmade = true }
+        }
         IncomingFiles.stop = { job.cancel() }
         job.join()
         IncomingFiles.busy = false; IncomingFiles.saying = null; IncomingFiles.stop = null
     }
 }
 
-internal suspend fun shareFig(doc: app.maket.model.Document, measurer: androidx.compose.ui.text.TextMeasurer?): Boolean = try {
-    val bytes = app.maket.figma.FigmaBridge.fig(doc, measurer)
-    val name = app.maket.figma.FigmaBridge.fileName(doc)
-    if (app.maket.platform.shareFile(name, bytes, "application/octet-stream")) true
-    else (app.maket.platform.exportFile(name, bytes, "application/octet-stream") != null).also { if (it) app.maket.platform.openLastExport() }
-} catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { false }
+/** Writes the file and hands it over: where it is, "" when it was shared, null when it didn't work. */
+private suspend fun figFile(doc: app.maket.model.Document, on: String?, only: Set<String>, name: String): String? {
+    val path = app.maket.platform.handOverPath(app.maket.figma.FigmaBridge.fileName(name))
+    var whole = false
+    try {
+        val out = kotlinx.coroutines.withContext(app.maket.platform.ioDispatcher) { app.maket.platform.fileSink(path) }
+        try { app.maket.figma.FigmaBridge.fig(doc, out, on, only) } finally { kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + app.maket.platform.ioDispatcher) { out.close() } }
+        whole = true
+    } finally { if (!whole) runCatching { app.maket.platform.deleteFile(path) } }
+    return app.maket.platform.handOver(path, "application/octet-stream")
+}

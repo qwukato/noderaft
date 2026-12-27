@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.platform
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -240,6 +241,12 @@ actual fun shareFile(fileName: String, bytes: ByteArray, mime: String): Boolean 
     val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
     val f = File(dir, fileName)
     f.writeBytes(bytes)
+    shareFrom(f, mime)
+    true
+}.getOrDefault(false)
+
+private fun shareFrom(f: File, mime: String) {
+    val ctx = AndroidBridge.appContext
     val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
     val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
         type = mime
@@ -247,8 +254,7 @@ actual fun shareFile(fileName: String, bytes: ByteArray, mime: String): Boolean 
         addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     ctx.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
-    true
-}.getOrDefault(false)
+}
 
 actual fun openLastExport(): Boolean {
     val (uri, mime) = lastExport ?: return false
@@ -954,3 +960,67 @@ actual fun putClipboard(html: String, text: String): Boolean = runCatching {
     clipboard().setPrimaryClip(android.content.ClipData.newHtmlText("Noderaft", text, html))
     true
 }.getOrDefault(false)
+
+actual fun encodeJpeg(bitmap: ImageBitmap, quality: Int): ByteArray =
+    ByteArrayOutputStream().also { bitmap.asAndroidBitmap().compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
+
+actual fun freshFontResolver(): androidx.compose.ui.text.font.FontFamily.Resolver = androidx.compose.ui.text.font.createFontFamilyResolver(AndroidBridge.appContext)
+
+actual fun handOverPath(fileName: String): String {
+    val dir = File(AndroidBridge.appContext.cacheDir, "shared").apply { mkdirs() }
+    // (what was shared before has been taken long ago)
+    dir.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 3_600_000L }?.forEach { it.delete() }
+    return File(dir, fileName).absolutePath
+}
+
+actual fun handOver(path: String, mime: String): String? = runCatching { shareFrom(File(path), mime); "" }.getOrNull()
+
+private fun usageAllowed(ctx: android.content.Context): Boolean = runCatching {
+    val ops = ctx.getSystemService(android.content.Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+    @Suppress("DEPRECATION")
+    ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), ctx.packageName) == android.app.AppOpsManager.MODE_ALLOWED
+}.getOrDefault(false)
+
+/** Android counts it for every app, and tells once the person has allowed it (Settings → Usage access). */
+actual fun systemTimeInApp(): Long? {
+    val ctx = AndroidBridge.appContext
+    if (!usageAllowed(ctx)) return null
+    val m = ctx.getSystemService(android.content.Context.USAGE_STATS_SERVICE) as? android.app.usage.UsageStatsManager ?: return null
+    val now = System.currentTimeMillis()
+    // The same hours lie in days, weeks, months and years, each kept for another while: the fullest of them
+    return listOf(android.app.usage.UsageStatsManager.INTERVAL_YEARLY, android.app.usage.UsageStatsManager.INTERVAL_MONTHLY, android.app.usage.UsageStatsManager.INTERVAL_WEEKLY, android.app.usage.UsageStatsManager.INTERVAL_DAILY).maxOf { kind ->
+        m.queryUsageStats(kind, now - 2L * 365 * 24 * 3_600_000L, now).orEmpty().filter { it.packageName == ctx.packageName }.sumOf { it.totalTimeInForeground }
+    }.takeIf { it > 0 }
+}
+
+actual fun askSystemTime(): Boolean {
+    val ctx = AndroidBridge.appContext
+    if (usageAllowed(ctx)) return false
+    fun open(i: android.content.Intent) = runCatching { ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)
+    return open(android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName))) || open(android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS))
+}
+
+actual val countsTime: Boolean = true
+
+/** Android keeps a layer as pixels on the graphics card when asked to: moving and scaling it then costs the same however much is in it. */
+actual fun androidx.compose.ui.Modifier.stillPicture(margin: Float, heavy: () -> Boolean, at: () -> Moved): androidx.compose.ui.Modifier {
+    val box = IntArray(4)
+    return this.layout { measurable, c ->
+        // The layer has to be as big as all that is painted: the box and what is around it
+        val w = c.maxWidth; val h = c.maxHeight; val mx = (w * margin).toInt(); val my = (h * margin).toInt()
+        box[0] = w; box[1] = h; box[2] = mx; box[3] = my
+        val p = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w + 2 * mx, h + 2 * my))
+        layout(w, h) {
+            p.placeWithLayer(-mx, -my) {
+                val m = at()
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(mx / (w + 2f * mx).coerceAtLeast(1f), my / (h + 2f * my).coerceAtLeast(1f))
+                scaleX = m.k; scaleY = m.k; translationX = m.x; translationY = m.y
+                compositingStrategy = if (heavy()) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto
+            }
+        }
+    }.layout { measurable, c ->
+        // …and inside it everything stands where it stood
+        val p = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(box[0], box[1]))
+        layout(c.maxWidth, c.maxHeight) { p.place(box[2], box[3]) }
+    }
+}

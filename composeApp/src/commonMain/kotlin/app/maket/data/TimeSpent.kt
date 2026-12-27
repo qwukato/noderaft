@@ -21,7 +21,15 @@ import kotlinx.serialization.Serializable
  */
 object TimeSpent {
     @Serializable
-    private data class Book(val total: Long = 0, val designs: Map<String, Long> = emptyMap())
+    private data class Book(
+        val total: Long = 0, val designs: Map<String, Long> = emptyMap(),
+        /** When the counting began, and what there was before it: in all and for each design (see [PastTime]). */
+        val from: Long = 0, val before: Long = 0, val designsBefore: Map<String, Long> = emptyMap(),
+        /** The hours before, as the person said them themselves (-1 = they didn't). */
+        val said: Long = -1,
+        /** What the system itself counts for the app (Android, Windows), counted here meanwhile included; 0 = it doesn't tell. */
+        val system: Long = 0, val systemAt: Long = 0,
+    )
 
     private const val TICK = 5_000L
     private const val IDLE = 180_000L
@@ -38,9 +46,34 @@ object TimeSpent {
     /** A hand on the app: a touch, the mouse, a key. */
     fun touch() { touched = nowMillis() }
 
-    /** In milliseconds. */
-    val total: Long get() = book.total
-    fun of(id: String): Long = book.designs[id] ?: 0
+    /** All the time in the app since it was first opened, in milliseconds. */
+    val total: Long get() = book.total + before
+    /** The part of it from before the counting began. */
+    val before: Long get() = when { book.said >= 0 -> book.said; book.system > 0 -> (book.system - book.systemAt).coerceAtLeast(0); else -> book.before }
+    /** Whether [before] is an estimate rather than something counted or said. */
+    val guessed: Boolean get() = book.said < 0 && book.system <= 0 && book.before > 60_000
+    val fromSystem: Boolean get() = book.said < 0 && book.system > 0
+    val counted: Long get() = book.total
+
+    fun of(id: String): Long = (book.designs[id] ?: 0) + (book.designsBefore[id] ?: 0)
+    fun guessed(id: String): Boolean = (book.designsBefore[id] ?: 0) > 60_000
+
+    /** The person knows better how long it was before; null — as it was worked out. */
+    fun say(before: Long?) { book = book.copy(said = before ?: -1); unsaved = true }
+
+    /** Looks back once: what the designs' histories tell of the time before the counting, and what the system has counted itself. */
+    suspend fun lookBack() {
+        if (book.from == 0L) {
+            val from = nowMillis() - book.total
+            val traces = withContext(ioDispatcher) { runCatching { Repository.traces() }.getOrDefault(emptyList()) }
+            val each = traces.associate { it.id to PastTime.of(it, from) }.filterValues { it > 0 }
+            book = book.copy(from = from, before = PastTime.all(traces, from), designsBefore = each)
+            unsaved = true
+        }
+        val s = withContext(ioDispatcher) { runCatching { app.maket.platform.systemTimeInApp() }.getOrNull() } ?: 0L
+        if (s > book.system) { book = book.copy(system = s, systemAt = book.total); unsaved = true }
+        save()
+    }
 
     /** Counts as long as it runs; [design] is the one open now. */
     suspend fun run(design: () -> String?) {
@@ -61,7 +94,7 @@ object TimeSpent {
     internal fun count(d: Long, now: Long, design: String?) {
         if (away || d !in 1..TICK * 3 || now - touched > IDLE) return
         val b = book
-        book = b.copy(total = b.total + d, designs = if (design == null) b.designs else b.designs + (design to of(design) + d))
+        book = b.copy(total = b.total + d, designs = if (design == null) b.designs else b.designs + (design to (b.designs[design] ?: 0) + d))
         unsaved = true
     }
 

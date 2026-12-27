@@ -184,6 +184,21 @@ actual fun shareFile(fileName: String, bytes: ByteArray, mime: String): Boolean 
     return true
 }
 
+actual fun handOverPath(fileName: String): String = folder(NSTemporaryDirectory().trimEnd('/') + "/shared") + "/" + fileName.replace('/', '-')
+
+actual fun handOver(path: String, mime: String): String? { onMain { share(path) }; return "" }
+
+actual fun fileSink(path: String): app.maket.figma.ByteSink {
+    folder(path.substringBeforeLast('/'))
+    val f = platform.posix.fopen(path, "wb") ?: throw app.maket.figma.PackError("no place for the file")
+    return object : app.maket.figma.ByteSink {
+        override fun write(b: ByteArray, from: Int, len: Int) {
+            if (len > 0) b.usePinned { if (platform.posix.fwrite(it.addressOf(from), 1.convert(), len.convert(), f).toLong() != len.toLong()) throw app.maket.figma.PackError("no room for the file") }
+        }
+        override fun close() { platform.posix.fclose(f) }
+    }
+}
+
 private fun share(path: String) {
     val top = topController() ?: return
     val sheet = UIActivityViewController(activityItems = listOf(NSURL.fileURLWithPath(path)), applicationActivities = null)
@@ -378,3 +393,11 @@ actual fun putClipboard(html: String, text: String): Boolean = runCatching {
     platform.UIKit.UIPasteboard.generalPasteboard.setItems(listOf(mapOf<Any?, Any?>("public.html" to html, "public.utf8-plain-text" to text)))
     true
 }.getOrDefault(false)
+
+actual fun fileEnd(path: String, n: Int): String? = readBinaryFile(path)?.let { b -> b.decodeToString(maxOf(0, b.size - n), b.size) }
+
+actual fun systemTimeInApp(): Long? = null
+
+actual fun askSystemTime(): Boolean = false
+
+actual val countsTime: Boolean = false

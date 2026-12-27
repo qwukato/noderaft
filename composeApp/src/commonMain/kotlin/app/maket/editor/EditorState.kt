@@ -48,6 +48,7 @@ import app.maket.model.scaledContent
 import app.maket.model.scaleKeepingFixed
 import app.maket.model.resizeComponent
 import app.maket.model.normalized
+import app.maket.model.normalizedSince
 import app.maket.model.withVariables
 import app.maket.model.withVariationsSynced
 import app.maket.model.withoutPage
@@ -630,7 +631,7 @@ class EditorState(initial: Document) {
 
     fun commit(list: List<Node>, record: Boolean = true) {
         if (record) checkpoint()
-        setNodes(fitTexts(list).normalized())
+        setNodes(fitTexts(list).normalizedSince(nodes))
         rememberTextStyle()
     }
 
@@ -671,7 +672,7 @@ class EditorState(initial: Document) {
         if (record) checkpoint()
         coalesceKey = key
         coalesceTime = now
-        setNodes(fitTexts(list).normalized())
+        setNodes(fitTexts(list).normalizedSince(nodes))
         rememberTextStyle()
     }
 
@@ -2308,7 +2309,7 @@ class EditorState(initial: Document) {
         if (take != null && Clipboard.nodes.size <= 4000 && Clipboard.images.values.sumOf { it.length.toLong() } < 24_000_000L) {
             val page = nodes; val doc = document; val said = systemClipAtCopy
             work {
-                val html = runCatching { app.maket.figma.FigmaBridge.clip(doc, page, roots.toSet(), measurer) }.getOrNull() ?: return@work
+                val html = runCatching { app.maket.figma.FigmaBridge.clip(doc, page, roots.toSet()) }.getOrNull() ?: return@work
                 // (nothing else was copied meanwhile)
                 if (said != null && runCatching { systemClipText?.invoke() }.getOrNull() == said) app.maket.platform.putClipboard(html, said)
             }
@@ -2324,7 +2325,7 @@ class EditorState(initial: Document) {
         if (roots.isEmpty()) { toast(tr("Nothing to copy", "Нечего копировать")); return }
         val page = nodes; val doc = document
         work {
-            val html = runCatching { app.maket.figma.FigmaBridge.clip(doc, page, roots.toSet(), measurer) }.getOrNull()
+            val html = runCatching { app.maket.figma.FigmaBridge.clip(doc, page, roots.toSet()) }.getOrNull()
             val names = roots.mapNotNull { nodeMap[it]?.name }.joinToString("\n")
             if (html != null && app.maket.platform.putClipboard(html, names)) {
                 pieceAtCopy = figmaPiece()?.hashCode()

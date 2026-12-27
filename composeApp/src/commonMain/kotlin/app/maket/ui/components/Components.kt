@@ -962,6 +962,11 @@ fun AnimatedCount(text: String, style: androidx.compose.ui.text.TextStyle, color
     var last by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(text) }
     val up = (text.filter { it.isDigit() }.toLongOrNull() ?: 0L) >= (last.filter { it.isDigit() }.toLongOrNull() ?: 0L)
     androidx.compose.runtime.SideEffect { last = text }
+    // A number that runs (a zoom under the fingers) is simply written: rolling digits for every frame of it would cost more than all the rest
+    val clock = androidx.compose.runtime.remember { longArrayOf(0L, 0L) }
+    val now = app.maket.platform.nowMillis()
+    if (clock[1] == 0L || text != last) { val running = now - clock[1] < 180; clock[0] = if (running) now + 220 else 0; clock[1] = now }
+    if (clock[0] > now) { androidx.compose.material3.Text(text, style = style, color = color, maxLines = 1, softWrap = false, modifier = modifier); return }
     androidx.compose.foundation.layout.Row(modifier) {
         // Align from the end so units digits stay put when the number gains a digit
         val padded = text.padStart(maxOf(text.length, last.length))

@@ -7,6 +7,8 @@ import app.maket.editor.FontRegistry
 import app.maket.editor.ImageCache
 import app.maket.editor.IosFonts
 import app.maket.editor.ONE_FONT
+import app.maket.editor.apart
+import app.maket.editor.measurerApart
 import app.maket.editor.layoutNode
 import app.maket.editor.renderPng
 import app.maket.editor.withLiveUnrolled
@@ -19,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -88,29 +91,54 @@ object FigmaBridge {
         }
     }
 
-    /** [doc] as a `.fig` file, its first page on the cover. */
-    suspend fun fig(doc: Document, measurer: TextMeasurer?): ByteArray = withContext(Dispatchers.Default) {
-        val whole = doc.withLiveUnrolled()
-        val page = whole.pages.first()
-        val cache = ImageCache()
-        val top = page.nodes.filter { it.parentId == null && it.visible }.take(60)
-        val cover = measurer?.let { m ->
-            val w = (top.maxOfOrNull { it.x + it.w } ?: 1f) - (top.minOfOrNull { it.x } ?: 0f); val h = (top.maxOfOrNull { it.y + it.h } ?: 1f) - (top.minOfOrNull { it.y } ?: 0f)
-            runCatching { renderPng(top, whole, page.nodes, m, cache, (400f / maxOf(w, h, 1f)).coerceAtMost(1f)) }.getOrNull()
-        }
-        FigmaWrite(whole, picture(whole, measurer, cache)).file(cover)
+    /** [doc] as a `.fig` file, written into [to]; its first page with something on it on the cover. [only]: just these layers of page [on]. */
+    suspend fun fig(doc: Document, to: ByteSink, on: String? = null, only: Set<String> = emptySet()) = withContext(Dispatchers.Default) {
+        val whole = doc.withLiveUnrolled().let { d ->
+            if (only.isEmpty()) d else {
+                val page = d.pages.firstOrNull { it.id == on } ?: d.pages.first()
+                val keep = LinkedHashSet<String>(); val byParent = page.nodes.groupBy { it.parentId }
+                fun take(id: String) { if (keep.add(id)) byParent[id]?.forEach { take(it.id) } }
+                only.forEach(::take)
+                // The main components of the copies among them come along on a page of their own, as they do in Figma's libraries
+                val chosen = page.nodes.filter { it.id in keep }.map { if (it.id in only) it.copy(parentId = null, absolute = false, fillW = false, fillH = false) else it }
+                val rest = LinkedHashMap<String, Node>(); val all = d.pages.flatMap { it.nodes }; val byId = all.associateBy { it.id }; val kids = all.groupBy { it.parentId }
+                fun main(id: String) {
+                    if (id in keep || id in rest) return
+                    val m = byId[id] ?: return
+                    fun walk(n: Node, top: Boolean) { rest[n.id] = if (top) n.copy(parentId = null, absolute = false, fillW = false, fillH = false) else n; kids[n.id]?.forEach { walk(it, false) }; n.mainId?.let(::main) }
+                    walk(byId[m.parentId]?.takeIf { it.isComponentSet } ?: m, true)
+                }
+                chosen.forEach { n -> n.mainId?.let(::main) }
+                val pages = listOf(page.copy(nodes = chosen, flows = page.flows.filter { it.frameId in keep })) + (if (rest.isEmpty()) emptyList() else listOf(app.maket.model.Page(app.maket.model.newId(), tr("Components", "Компоненты"), rest.values.toList())))
+                d.copy(pages = pages)
+            }
+        }.let { d -> d.copy(pages = d.pages.map { it.copy(nodes = it.nodes.apart()) }) }
+        val m = measurerApart()
+        val page = whole.pages.firstOrNull { p -> p.nodes.any { it.parentId == null && it.visible } }
+        val top = page?.nodes.orEmpty().filter { it.parentId == null && it.visible }.take(60)
+        val area = if (top.isEmpty()) null else androidx.compose.ui.geometry.Rect(top.minOf { it.x }, top.minOf { it.y }, top.maxOf { it.x + it.w }, top.maxOf { it.y + it.h })
+        val cover = area?.let { a -> runCatching { renderPng(top, whole, page!!.nodes, m, ImageCache(), (400f / maxOf(a.width, a.height, 1f)).coerceAtMost(1f)) }.getOrNull() }
+        FigmaWrite(whole, picture(whole) { m }).file(to, cover, area) { ensureActive() }
     }
 
     /** The layers [roots] of page [nodes] as what Figma pastes. */
-    suspend fun clip(doc: Document, nodes: List<Node>, roots: Set<String>, measurer: TextMeasurer?): String = withContext(Dispatchers.Default) {
-        val list = nodes.withLiveUnrolled(doc.pages)
-        FigmaWrite(doc, picture(doc.copy(pages = listOf(doc.pages.first().copy(nodes = list))), measurer, ImageCache())).clipboard(list.filter { it.id in roots }, list)
+    suspend fun clip(doc: Document, nodes: List<Node>, roots: Set<String>): String = withContext(Dispatchers.Default) {
+        val list = nodes.withLiveUnrolled(doc.pages).apart()
+        FigmaWrite(doc, picture(doc.copy(pages = listOf(doc.pages.first().copy(nodes = list)))) { measurerApart() }).clipboard(list.filter { it.id in roots }, list)
     }
 
-    private fun picture(doc: Document, measurer: TextMeasurer?, cache: ImageCache): ((Node, List<Node>) -> ByteArray?)? =
-        measurer?.let { m -> { n, all -> runCatching { renderPng(listOf(n), doc, all, m, cache, 2f) }.getOrNull() } }
+    /** Draws a layer Figma has nothing like: twice its size, but no bigger than a picture there may be. */
+    private fun picture(doc: Document, texts: () -> TextMeasurer): (Node, List<Node>) -> ByteArray? {
+        val m by lazy(texts)
+        val cache = ImageCache()
+        return { n, all ->
+            val b = app.maket.editor.exportBounds(listOf(n), all)
+            val side = maxOf(b?.width ?: 1f, b?.height ?: 1f, 1f)
+            runCatching { renderPng(listOf(n), doc, all, m, cache, minOf(2f, 2048f / side)) }.getOrNull()
+        }
+    }
 
-    fun fileName(doc: Document) = doc.name.replace(Regex("[^\\p{L}\\p{N} _.-]"), "").trim(' ', '.').take(80).ifEmpty { "design" } + ".fig"
+    fun fileName(name: String) = name.replace(Regex("[^\\p{L}\\p{N} _.-]"), "").trim(' ', '.').take(80).ifEmpty { "design" } + ".fig"
 
     /** Pictures as a design keeps them. */
     fun Map<String, ByteArray>.kept(): Map<String, String> = entries.associate { (h, b) -> "fig-$h" to Base64.Default.encode(b) }

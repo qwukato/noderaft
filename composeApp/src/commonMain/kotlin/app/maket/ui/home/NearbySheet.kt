@@ -89,6 +89,10 @@ object IncomingFiles {
     var stop: (() -> Unit)? = null
     /** It is open, but there is something to say about it. */
     var note by mutableStateOf<String?>(null)
+    /** A file for Figma is ready: where it lies. */
+    var made by mutableStateOf<String?>(null)
+    /** …or it couldn't be made. */
+    var unmade by mutableStateOf(false)
     /** A file is being fetched or read just now. */
     var busy by mutableStateOf(false)
     /** The last one couldn't be opened: why, for the person. */
@@ -131,6 +135,25 @@ internal fun IncomingNotes() {
             confirmButton = { androidx.compose.material3.TextButton(onClick = { IncomingFiles.note = null }) { Text(tr("Got it", "Понятно")) } },
         )
     }
+    IncomingFiles.made?.let { where ->
+        app.maket.ui.components.ModalMark { IncomingFiles.made = null }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { IncomingFiles.made = null },
+            title = { Text(tr("File for Figma is ready", "Файл для Figma готов")) },
+            text = {
+                Text(tr("$where\n\nIn Figma go to the home page, press Import and pick this file, or drop it there. An open design doesn’t take files: for that copy the layers here and paste them with Ctrl+V.",
+                    "$where\n\nВ Figma откройте главную страницу, нажмите Import и выберите этот файл или перетащите его туда же. В открытый дизайн Figma файлы не принимает: туда скопируйте слои здесь и вставьте через Ctrl+V."))
+            },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { IncomingFiles.made = null }) { Text(tr("Got it", "Понятно")) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { IncomingFiles.made = null; kotlinx.coroutines.MainScope().launch(app.maket.platform.ioDispatcher) { app.maket.platform.openLastExport() } }) { Text(tr("Show in folder", "Показать в папке")) } },
+        )
+    }
+    if (IncomingFiles.unmade) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { IncomingFiles.unmade = false },
+        title = { Text(tr("Couldn’t make the file", "Не удалось сделать файл")) },
+        text = { Text(tr("There may be too little free space or memory. Try a part of the design: select screens and press Export → .fig file.", "Возможно, мало свободного места или памяти. Попробуйте часть дизайна: выделите экраны и нажмите «Экспорт» → «Файл .fig».")) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { IncomingFiles.unmade = false }) { Text(tr("Got it", "Понятно")) } },
+    )
     IncomingFiles.failed?.let { why ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { IncomingFiles.failed = null },

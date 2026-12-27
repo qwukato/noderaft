@@ -132,6 +132,13 @@ internal class Kiwi(private val defs: Array<KiwiDef>) {
         return out.done()
     }
 
+    /** One [kind] record after those already in [out]. */
+    fun add(out: Out, kind: String, v: Map<String, Any?>) = put(out, numbers.getOrPut(kind) { defs.indexOf(def(kind)) }, v)
+    private val numbers = HashMap<String, Int>()
+
+    /** The head of a list named [field] in a [kind] record that goes on with [n] things of its own. */
+    fun list(out: Out, kind: String, field: String, n: Int) { out.uint(def(kind).fields.first { it.name == field }.id); out.uint(n) }
+
     private fun put(out: Out, type: Int, v: Any?) {
         when (type) {
             -1 -> out.byte(if (v == true) 1 else 0)

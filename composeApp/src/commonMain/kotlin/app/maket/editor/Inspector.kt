@@ -574,8 +574,10 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp)) {
             PrototypePanel(state, compact = false)
         }
-    } else
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+    } else {
+    val scrolled = rememberScrollState()
+    val panelHeight = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    Column(Modifier.weight(1f).onSizeChanged { panelHeight.intValue = it.height }.verticalScroll(scrolled).padding(bottom = 24.dp)) {
         if (n == null) {
             PageSection(state) { colorTarget = it }
         } else {
@@ -606,6 +608,19 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
                 tr("Prototype", "Прототип") to listOf(Section.PROTOTYPE),
                 tr("Export & more", "Экспорт и другое") to listOf(Section.EXPORT, Section.DISTORT),
             )
+            // What is in sight of the panel comes at once, the sections below it a frame later each: picking a layer doesn't stop for them
+            val shown = groups.flatMap { (_, members) -> secs.filter { it in members }.sortedBy { members.indexOf(it) } }
+            val room = panelHeight.intValue
+            val ready = remember { androidx.compose.runtime.mutableStateOf<Set<Section>>(emptySet()) }
+            val atOnce = remember(shown) {
+                var left = if (scrolled.value > 0) Int.MAX_VALUE else if (room > 0) room else 1200
+                shown.takeWhile { sec -> (left > 0).also { left -= if (sec in state.foldedSections) 60 else sectionHeights[sec] ?: 260 } }.toSet()
+            }
+            LaunchedEffect(shown) {
+                val there = ready.value.filterTo(HashSet()) { it in shown }
+                for (sec in shown) if (sec !in atOnce && sec !in there) { androidx.compose.runtime.withFrameNanos { }; there += sec; ready.value = there.toSet() }
+                ready.value = shown.toSet()
+            }
             groups.forEach { (label, members) ->
                 val list = secs.filter { it in members }.sortedBy { members.indexOf(it) }
                 if (list.isEmpty()) return@forEach
@@ -642,9 +657,9 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
                             }
                             if (open) {
                                 // Already inside a section of the panel: its groups are parted by dividers in both designs
-                                app.maket.ui.components.PropColumn(cards = false, modifier = Modifier.padding(bottom = 14.dp)) {
+                                if (sec in atOnce || sec in ready.value) app.maket.ui.components.PropColumn(cards = false, modifier = Modifier.onSizeChanged { sectionHeights[sec] = it.height }.padding(bottom = 14.dp)) {
                                     SectionBody(sec, state, compact = compact) { colorTarget = it }
-                                }
+                                } else Spacer(Modifier.fillMaxWidth().height(with(androidx.compose.ui.platform.LocalDensity.current) { (sectionHeights[sec] ?: 260).toDp() }))
                             }
                         }
                     }
@@ -653,8 +668,12 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
         }
     }
     }
+    }
     ColorPickerFor(state, colorTarget, compact) { colorTarget = null }
 }
+
+/** How tall each section was last: its place is kept until it is there. */
+private val sectionHeights = HashMap<Section, Int>()
 
 // ======================================================================= shared section bodies
 
@@ -3414,7 +3433,7 @@ private fun ExportBody(state: EditorState) {
                     var lastName = ""
                     groups.forEach { group ->
                         val bytes = when (format) {
-                            ExportFormat.PNG -> renderPng(group, doc, pageNodes, measurer, state.imageCache, scale)
+                            ExportFormat.PNG -> renderPngApart(group, doc, pageNodes, scale)
                             ExportFormat.SVG -> renderSvg(group, doc, pageNodes)
                         } ?: return@forEach
                         val base = (if (group.size == 1) group[0].name else doc.name).replace(Regex("[^\\p{L}\\p{N} _.-]"), "").trim().ifEmpty { "noderaft" }
@@ -3437,25 +3456,19 @@ private fun ExportBody(state: EditorState) {
             Text(if (exporting) tr("Exporting…", "Экспортирую…") else tr("Export ", "Экспорт: ") + what, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
-    // Figma: layers through the clipboard, or the whole design as its file
+    // Figma: through the clipboard into an open design, or as a file for its home page
     GroupLabel("Figma")
-    var making by remember { mutableStateOf(false) }
     Row(Modifier.padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton(onClick = { Haptics.play(Haptic.CLICK); state.copyForFigma() }, enabled = targets.isNotEmpty(), modifier = Modifier.weight(1f)) { Text(tr("Copy layers", "Копировать"), maxLines = 1) }
         FilledTonalButton(
             onClick = {
-                Haptics.play(Haptic.CLICK); making = true
-                scope.launch {
-                    val ok = app.maket.ui.home.shareFig(state.document, state.measurer)
-                    making = false
-                    if (ok) Haptics.play(Haptic.CONFIRM) else state.toast(tr("Couldn’t make the file", "Не удалось сделать файл"))
-                }
-            }, enabled = !making, modifier = Modifier.weight(1f),
-        ) {
-            if (making) { app.maket.ui.components.Busy(Modifier, 18.dp); Spacer(Modifier.width(8.dp)) }
-            Text(tr(".fig file", "Файл .fig"), maxLines = 1)
-        }
+                Haptics.play(Haptic.CLICK)
+                if (sel.isEmpty()) app.maket.ui.home.sendFig(state.document)
+                else app.maket.ui.home.sendFig(state.document, state.pageId, targets.map { it.id }.toSet(), targets.singleOrNull()?.name ?: state.document.name)
+            }, enabled = targets.isNotEmpty(), modifier = Modifier.weight(1f),
+        ) { Text(tr(".fig file", "Файл .fig"), maxLines = 1) }
     }
+    if (sel.isNotEmpty()) TextButton(onClick = { Haptics.play(Haptic.CLICK); app.maket.ui.home.sendFig(state.document) }, modifier = Modifier.padding(horizontal = H - 8.dp)) { Text(tr("Whole design as a .fig file", "Весь дизайн файлом .fig")) }
     // As code: a Jetpack Compose screen (real M3 components) or a web page
     val one = targets.singleOrNull()
     if (one != null) {

@@ -53,6 +53,10 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import app.maket.platform.stillPicture
+import app.maket.model.descendantIds
+import app.maket.model.has3d
+import app.maket.model.seesBackdrop
 import app.maket.platform.onFilesDropped
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.isPrimaryPressed
@@ -287,9 +291,18 @@ fun EditorCanvas(
 /** Where the document was last painted from: moving and zooming the view only moves what is painted, see [DocumentLayers]. */
 private class PaintedFrom(val scale: Float, val offset: Offset, val view: Rect, var tick: Int, val size: Size)
 
+/** How a sheaf was last painted: at what size, and which part of the page (null = all of it). */
+private class PaintedSheaf(val scale: Float, val part: Rect?)
+
 /** Some neighbouring screens (or loose layers) of the page, with everything in them: painted together, kept while none of it changes. */
 @androidx.compose.runtime.Immutable
-private class Sheaf(val roots: List<Node>, val all: List<Node>, val tree: Map<String?, List<Node>>, /** What its live copies show from other pages. */ val pages: List<app.maket.model.Page> = emptyList()) {
+private class Sheaf(
+    val roots: List<Node>, val all: List<Node>, val tree: Map<String?, List<Node>>, /** What its live copies show from other pages. */ val pages: List<app.maket.model.Page> = emptyList(),
+    /** Something in it shows what is behind it (glass, background blur). */ val glass: Boolean = false,
+) {
+    /** All it paints, effects and what sticks out of open frames included. */
+    val extent: Rect by lazy(LazyThreadSafetyMode.NONE) { roots.map { reach(it, tree) }.reduceOrNull(::joined) ?: Rect.Zero }
+
     fun same(o: Sheaf): Boolean {
         if (all.size != o.all.size || roots.size != o.roots.size) return false
         for (i in all.indices) if (all[i] !== o.all[i]) return false
@@ -297,16 +310,80 @@ private class Sheaf(val roots: List<Node>, val all: List<Node>, val tree: Map<St
     }
 }
 
+private fun joined(a: Rect, b: Rect) = Rect(min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom))
+
+/** Everything a layer and what is inside it can paint. */
+private fun reach(n: Node, tree: Map<String?, List<Node>>): Rect {
+    if (n.has3d()) return n.solidBounds(tree[n.id].orEmpty().filter { it.visible }.map { reach(it, tree) }.fold(n.flatFace().paintBounds(), ::joined).inflate(8f)).inflate(n.effectReach())
+    var r = n.paintBounds()
+    if (n.type == NodeType.GROUP || n.type == NodeType.FRAME && !n.clip) tree[n.id]?.forEach { if (it.visible) r = joined(r, reach(it, tree)) }
+    return r
+}
+
+/** How far around a glass or a blur what is behind it shows in it. */
+private fun Node.looksAround(): Float = effects.filter { it.visible && it.seesBackdrop() }.maxOfOrNull { it.blur * 3f + it.depth + 60f } ?: 0f
+
+/**
+ * Splits the page into sheaves. Screens stay apart, so that a change in one doesn't repaint the others — but a glass has to
+ * know all that lies below it: a screen whose glass reaches over earlier ones is painted together with them.
+ */
+private fun sheavesOf(tree: Map<String?, List<Node>>, gather: (List<Node>) -> Sheaf): List<Sheaf> {
+    val roots = tree[null].orEmpty()
+    // (a mask at the top level clips all that follows: nothing to take apart)
+    if (roots.size <= 1 || roots.any { it.isMask }) return listOf(gather(roots))
+    val reaches = arrayOfNulls<Rect>(roots.size)
+    fun of(i: Int) = reaches[i] ?: reach(roots[i], tree).also { reaches[i] = it }
+    // For each root the first one it has to be painted with
+    val first = IntArray(roots.size) { it }
+    var glassy = 0
+    val hasGlass = BooleanArray(roots.size)
+    for (i in roots.indices) {
+        var area: Rect? = null
+        fun look(n: Node) {
+            if (!n.visible) return
+            val by = n.looksAround()
+            if (by > 0f) { hasGlass[i] = true; val r = n.paintBounds().inflate(by); area = area?.let { joined(it, r) } ?: r }
+            // (tilted screens and live copies bring glass of their own: what is under them counts whole)
+            if (n.has3d() || !n.liveOf.isNullOrEmpty()) { val r = reach(n, tree).inflate(60f); area = area?.let { joined(it, r) } ?: r }
+            tree[n.id]?.forEach(::look)
+        }
+        look(roots[i])
+        val a = area ?: continue
+        if (hasGlass[i]) glassy++
+        for (j in 0 until i) if (roots[j].visible && of(j).overlaps(a)) { first[i] = j; break }
+    }
+    if (glassy == 0) return roots.chunked(((roots.size + 39) / 40).coerceAtLeast(1)).map(gather)
+    // What must be together stays in its order: from the first of them to the last
+    val groups = ArrayList<IntRange>()
+    for (i in roots.indices) {
+        var from = first[i]
+        while (groups.isNotEmpty() && groups.last().last >= from) from = min(from, groups.removeAt(groups.size - 1).first)
+        groups += from..i
+    }
+    // Not too many layers of the system's: small plain neighbours go together
+    val out = ArrayList<List<Node>>(); val most = ((roots.size + 39) / 40).coerceAtLeast(1)
+    var loose = ArrayList<Node>()
+    fun flush() { if (loose.isNotEmpty()) { out += loose; loose = ArrayList() } }
+    for (g in groups) {
+        if (g.first == g.last && !hasGlass[g.first]) { loose += roots[g.first]; if (loose.size >= most) flush() } else { flush(); out += roots.subList(g.first, g.last + 1) }
+    }
+    flush()
+    return out.map(gather)
+}
+
 @androidx.compose.runtime.Immutable
 private class Pictures(val map: Map<String, String>)
 
 private const val MANY = 1200
 
+/** So much in view that painting it all again for every step of a move is work: it is moved as a picture instead. */
+private const val HEAVY = 260
+
 /**
  * The page. Its layers are painted once and kept as the system's own drawing lists: moving the view or pinching only
  * moves and scales those, which costs next to nothing however much is on the page (and stays sharp, they aren't pixels).
  * They are painted anew when the view leaves what was painted, and when a zoom comes to rest. A change repaints only the
- * screens it is in — unless something on the page is glass, which has to know all that lies below it.
+ * screens it is in — and those whose glass shows them.
  */
 @Composable
 private fun DocumentLayers(state: EditorState, measurer: androidx.compose.ui.text.TextMeasurer, bg: Color) {
@@ -316,82 +393,106 @@ private fun DocumentLayers(state: EditorState, measurer: androidx.compose.ui.tex
         androidx.compose.runtime.snapshotFlow { state.scale }.drop(1).collectLatest { kotlinx.coroutines.delay(140); rest.intValue++ }
     }
     val tree = state.tree
-    val glass = state.hasBackdropBlur
     val held = remember { arrayOf(emptyList<Sheaf>()) }
     // Live copies of screens on other pages (rare: only then do those pages count)
     val away = remember(tree) { tree.values.any { l -> l.any { n -> !n.liveOf.isNullOrEmpty() && state.nodeMap[n.liveOf] == null } } }
     val others = if (away) state.document.pages else emptyList()
-    val sheaves = remember(tree, glass, others) {
-        val roots = tree[null].orEmpty()
+    val sheaves = remember(tree, others) {
         fun gather(some: List<Node>): Sheaf {
             val all = ArrayList<Node>()
             fun add(n: Node) { all += n; tree[n.id]?.forEach(::add) }
             some.forEach(::add)
             // A live copy is painted anew with what it shows
             val shown = all.mapNotNull { it.liveOf?.ifEmpty { null } }
-            shown.distinct().forEach { id -> (state.nodeMap[id] ?: others.firstNotNullOfOrNull { p -> p.nodes.firstOrNull { it.id == id } })?.let { src -> if (state.nodeMap[id] != null) add(src) else others.first { p -> p.nodes.any { it.id == id } }.nodes.let { all += it } } }
-            return Sheaf(some, all, tree, if (shown.isEmpty()) emptyList() else others)
+            shown.distinct().forEach { id -> (state.nodeMap[id] ?: others.firstNotNullOfOrNull { p -> p.nodes.firstOrNull { it.id == id } })?.let { src -> if (state.nodeMap[id] != null) add(src) else others.firstOrNull { p -> src in p.nodes }?.let { p -> all += src; val inside = p.nodes.descendantIds(id); p.nodes.filterTo(all) { it.id in inside } } } }
+            return Sheaf(some, all, tree, if (shown.isEmpty()) emptyList() else others, all.any { n -> n.effects.any { it.seesBackdrop() } })
         }
-        // (a mask at the top level clips all that follows: nothing to take apart)
-        val made = if (glass || roots.size <= 1 || roots.any { it.isMask }) listOf(gather(roots))
-            else roots.chunked(((roots.size + 39) / 40).coerceAtLeast(1)).map(::gather)
+        val made = sheavesOf(tree, ::gather)
         val old = held[0]
-        made.mapIndexed { i, m -> old.getOrNull(i)?.takeIf { it.same(m) } ?: m }.also { held[0] = it }
+        val byFirst = old.associateBy { it.roots.firstOrNull()?.id }
+        made.map { m -> byFirst[m.roots.firstOrNull()?.id]?.takeIf { it.same(m) } ?: m }.also { held[0] = it }
     }
     val images = state.document.images
     val pictures = remember { arrayOf(Pictures(images)) }.let { h -> if (h[0].map !== images) h[0] = Pictures(images); h[0] }
-    // Small pages are painted whole; from large ones, and under glass, only what is near the view
-    val whole = !glass && state.nodes.size <= MANY
     val last = remember { arrayOfNulls<PaintedFrom>(1) }
-    val from = remember(state, whole) {
+    val from = remember(state) {
         last[0] = null
         androidx.compose.runtime.derivedStateOf(androidx.compose.runtime.referentialEqualityPolicy()) {
             val s = state.scale; val o = state.offset; val size = state.canvasSize; val tick = rest.intValue
             val was = last[0]
             val view = Rect(-o.x / s, -o.y / s, (size.width - o.x) / s, (size.height - o.y) / s)
             val fits = was != null && was.size == size && s / was.scale in 0.55f..1.8f && (was.tick == tick || was.scale == s) &&
-                (whole || (was.view.left <= view.left && was.view.top <= view.top && was.view.right >= view.right && was.view.bottom >= view.bottom))
+                was.view.left <= view.left && was.view.top <= view.top && was.view.right >= view.right && was.view.bottom >= view.bottom
             if (fits) was!!.also { it.tick = tick } else {
-                val mx = view.width * 0.4f; val my = view.height * 0.4f
+                val mx = view.width * MARGIN; val my = view.height * MARGIN
                 PaintedFrom(s, o, Rect(view.left - mx, view.top - my, view.right + mx, view.bottom + my), tick, size).also { last[0] = it }
             }
         }
     }
-    val moved = Modifier.fillMaxSize().graphicsLayer {
-        val f = from.value
-        val k = state.scale / f.scale
-        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-        scaleX = k; scaleY = k
-        translationX = state.offset.x - f.offset.x * k
-        translationY = state.offset.y - f.offset.y * k
+    // How much there is around the view: a lot of it is moved as a picture
+    val heavy = remember(sheaves) {
+        androidx.compose.runtime.derivedStateOf {
+            val v = from.value.view
+            var n = 0
+            for (sh in sheaves) { if (!sh.extent.overlaps(v)) continue; n += if (sh.glass) HEAVY else sh.all.size; if (n >= HEAVY) break }
+            n >= HEAVY
+        }
     }
-    Box(moved) {
+    val films = remember(sheaves) { sheaves.any { sh -> sh.all.any { it.video != null } } }
+    // While layers change every frame there is no picture of them worth keeping
+    val calm = remember { mutableStateOf(false) }
+    LaunchedEffect(sheaves, pictures, state.editingTextId) { calm.value = false; kotlinx.coroutines.delay(300); calm.value = true }
+    Box(
+        Modifier.fillMaxSize().stillPicture(MARGIN, { heavy.value && calm.value && !films }) {
+            val f = from.value
+            val k = state.scale / f.scale
+            app.maket.platform.Moved(k, state.offset.x - f.offset.x * k, state.offset.y - f.offset.y * k)
+        }
+    ) {
         val hidden = state.editingTextId
-        sheaves.forEachIndexed { i, sheaf ->
-            androidx.compose.runtime.key(i) {
-                SheafLayer(sheaf, pictures, state.imageCache, measurer, bg, hidden?.takeIf { id -> sheaf.all.any { it.id == id } }, glass, whole, state.eyedropperRaw, state.videos, from)
+        sheaves.forEach { sheaf ->
+            androidx.compose.runtime.key(sheaf.roots.firstOrNull()?.id) {
+                SheafLayer(sheaf, pictures, state.imageCache, measurer, bg, hidden?.takeIf { id -> sheaf.all.any { it.id == id } }, state.eyedropperRaw, state.videos?.takeIf { sheaf.all.any { n -> n.video != null } }, from)
             }
         }
     }
 }
 
+/** How much of the page around the view is painted ahead, in shares of the view. */
+private const val MARGIN = 0.4f
+
 @Composable
 private fun SheafLayer(
     sheaf: Sheaf, pictures: Pictures, cache: ImageCache, measurer: androidx.compose.ui.text.TextMeasurer, bg: Color, hiddenText: String?,
-    glass: Boolean, whole: Boolean, rawPhotos: Boolean, videos: VideoStage?, from: androidx.compose.runtime.State<PaintedFrom>,
+    rawPhotos: Boolean, videos: VideoStage?, from: androidx.compose.runtime.State<PaintedFrom>,
 ) {
-    Canvas(Modifier.fillMaxSize().graphicsLayer()) {
-        val f = from.value
-        val env = RenderEnv(
-            measurer, pictures.map, cache, hiddenTextId = hiddenText, background = bg, pixelScale = f.scale,
-            view = if (whole) null else f.view, trackBackdrop = glass, rawPhotos = rawPhotos, videos = videos, pages = sheaf.pages,
-        )
-        withTransform({
-            translate(f.offset.x, f.offset.y)
-            scale(f.scale, f.scale, Offset.Zero)
-        }) {
-            drawNodes(sheaf.roots, sheaf.tree, env)
+    // A small one is painted whole, of a large one only what is near the view. Either way it stays as it is while the view moves over what was painted
+    val whole = sheaf.all.size <= MANY / 4 || !sheaf.glass && sheaf.all.size <= MANY
+    val last = remember { arrayOfNulls<PaintedSheaf>(1) }
+    val painted = remember(sheaf) {
+        last[0] = null
+        androidx.compose.runtime.derivedStateOf(androidx.compose.runtime.referentialEqualityPolicy()) {
+            val f = from.value
+            val seen = sheaf.extent.overlaps(f.view)
+            val was = last[0]
+            val fits = was != null && (!seen || was.scale == f.scale && (was.part == null || was.part.let { p -> val e = sheaf.extent; p.left <= max(f.view.left, e.left) && p.top <= max(f.view.top, e.top) && p.right >= min(f.view.right, e.right) && p.bottom >= min(f.view.bottom, e.bottom) }))
+            if (fits) was!! else PaintedSheaf(f.scale, if (whole && seen) null else f.view).also { last[0] = it }
         }
+    }
+    Canvas(
+        Modifier.fillMaxSize().graphicsLayer {
+            val f = from.value; val k = f.scale / painted.value.scale
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+            scaleX = k; scaleY = k
+            translationX = f.offset.x; translationY = f.offset.y
+        }
+    ) {
+        val p = painted.value
+        val env = RenderEnv(
+            measurer, pictures.map, cache, hiddenTextId = hiddenText, background = bg, pixelScale = p.scale,
+            view = p.part, trackBackdrop = sheaf.glass, rawPhotos = rawPhotos, videos = videos, pages = sheaf.pages,
+        )
+        withTransform({ scale(p.scale, p.scale, Offset.Zero) }) { drawNodes(sheaf.roots, sheaf.tree, env) }
     }
 }
 

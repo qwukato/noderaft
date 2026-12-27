@@ -145,6 +145,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import app.maket.data.Repository
@@ -217,7 +218,7 @@ fun HomeScreen(
     fun endSelect() { selecting = false; picked.clear() }
     app.maket.platform.PlatformBackHandler(selecting) { endSelect() }
     LaunchedEffect(docs) { picked.retainAll(docs.map { it.id }.toSet()) }
-    val thumbs = remember { mutableStateMapOf<String, Document?>() }
+    LaunchedEffect(loaded, docs) { if (loaded) { kotlinx.coroutines.delay(5000); Covers.sweep(docs.mapTo(HashSet()) { it.id } + Repository.listTrash().map { it.id }) } }
     val grid = rememberLazyGridState()
     val sorted = when (sort) {
         SortMode.RECENT -> docs.sortedByDescending { it.updatedAt }
@@ -419,16 +420,9 @@ fun HomeScreen(
                     item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { EmptyRecents(onExample = onOpenExample) }
                 }
                 itemsIndexed(sorted, key = { _, m -> m.id }) { idx, meta ->
-                    LaunchedEffect(meta.id, meta.updatedAt) {
-                        val d = Repository.load(meta.id)
-                        if (d != null) ThumbPhotos.fill(d)
-                        // (its photos are in the thumbnail already, small: whole ones for every file would fill the memory)
-                        thumbs[meta.id] = d?.copy(images = emptyMap())
-                    }
                     Box(Modifier.animateItem()) {
                         DocCard(
                             meta = meta,
-                            doc = thumbs[meta.id],
                             loading = opening == meta.id,
                             // Expressive: the most recent file is the hero, in primary container
                             hero = idx == 0 && app.maket.ui.theme.isExpressive && sort == SortMode.RECENT,
@@ -511,7 +505,7 @@ fun HomeScreen(
             )
         }
         // M3 full screen search view
-        SearchOverlay(searching, docs, thumbs, outer.calculateBottomPadding(), onClose = { searching = false }, onOpen = { searching = false; onOpen(it) })
+        SearchOverlay(searching, docs, outer.calculateBottomPadding(), onClose = { searching = false }, onOpen = { searching = false; onOpen(it) })
     }
     }
     }
@@ -619,7 +613,7 @@ private fun TemplateCarousel(onPick: (DocTemplate) -> Unit) {
 private object SearchHistory { val items = androidx.compose.runtime.mutableStateListOf<String>() }
 
 @Composable
-private fun SearchView(docs: List<DocumentMeta>, thumbs: Map<String, Document?>, bottom: androidx.compose.ui.unit.Dp, onClose: () -> Unit, onOpen: (String) -> Unit) {
+private fun SearchView(docs: List<DocumentMeta>, bottom: androidx.compose.ui.unit.Dp, onClose: () -> Unit, onOpen: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var byName by remember { mutableStateOf(false) }
     PlatformBackHandler(true, onClose)
@@ -711,8 +705,7 @@ private fun SearchView(docs: List<DocumentMeta>, thumbs: Map<String, Document?>,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-                            val d = thumbs[m.id]
-                            if (d != null) Thumbnail(d, pad = 4.dp) else MaketMark(20.dp, colors.outlineVariant)
+                            CoverPicture(m.id, m.updatedAt, 4.dp) { Repository.load(m.id) }
                         }
                         Column(Modifier.weight(1f).padding(start = 16.dp)) {
                             Text(highlight(m.name, q, colors.primary), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -874,13 +867,12 @@ private fun TemplatePreview(kind: TemplateKind) {
 /** File card with concentric corners: outer 24dp, 8dp inset, inner 16dp. */
 @Composable
 private fun DocCard(
-    meta: DocumentMeta, doc: Document?, onOpen: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit,
+    meta: DocumentMeta, onOpen: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit,
     selecting: Boolean = false, picked: Boolean = false, onToggle: () -> Unit = {}, onStartSelect: () -> Unit = {},
     loading: Boolean = false,
     hero: Boolean = false,
 ) {
     var menu by remember { mutableStateOf(false) }
-    val figMeasurer = rememberTextMeasurer(cacheSize = 0)
     val interaction = remember { MutableInteractionSource() }
     val colors = MaterialTheme.colorScheme
     // Picked: the preview shrinks a little inside a tinted card, like the system gallery
@@ -901,14 +893,17 @@ private fun DocCard(
             )
             .padding(8.dp),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.1f)) {
+        var full by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+        Box(Modifier.fillMaxWidth().aspectRatio(1.1f).onSizeChanged { full = it }) {
             Box(
                 // Until its preview is ready the preview area is a skeleton
                 Modifier.fillMaxSize().padding(inset).clip(app.maket.ui.theme.rounded(16.dp, 8.dp)).background(colors.surfaceContainerHighest)
-                    .then(Modifier.shimmer(doc == null)),
+                    .then(Modifier.shimmer(!hasCover(meta.id))),
                 contentAlignment = Alignment.Center,
             ) {
-                if (doc != null) Thumbnail(doc) else MaketMark(28.dp, colors.outlineVariant)
+                // (picked, the card draws it in a little: the same picture, only smaller)
+                CoverPicture(meta.id, meta.updatedAt, full = full) { Repository.load(meta.id) }
+                if (!hasCover(meta.id)) MaketMark(28.dp, colors.outlineVariant)
             }
             androidx.compose.animation.AnimatedVisibility(
                 selecting, Modifier.align(Alignment.TopStart).padding(6.dp),
@@ -947,7 +942,7 @@ private fun DocCard(
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(tr("Time on this design", "Время в работе"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(app.maket.data.TimeSpent.words(app.maket.data.TimeSpent.of(meta.id)), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                            Text((if (app.maket.data.TimeSpent.guessed(meta.id)) "≈ " else "") + app.maket.data.TimeSpent.words(app.maket.data.TimeSpent.of(meta.id)), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                     androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
@@ -956,110 +951,13 @@ private fun DocCard(
                     item(Icons.Outlined.ContentCopy, tr("Duplicate", "Дублировать"), go = onDuplicate)
                     androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     item(Icons.Outlined.Share, tr("Share file", "Поделиться файлом")) { shareDocFile(meta.id) }
-                    item(Icons.Outlined.UploadFile, tr("For Figma (.fig)", "Для Figma (.fig)")) { sendFig(meta.id, figMeasurer) }
+                    item(Icons.Outlined.UploadFile, tr("For Figma (.fig)", "Для Figma (.fig)")) { sendFig(meta.id) }
                     item(Icons.Outlined.Checklist, tr("Select", "Выбрать"), go = onStartSelect)
                     androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     item(Icons.Outlined.Delete, tr("Delete", "Удалить"), danger = true, go = onDelete)
                 }
             } else Spacer(Modifier.size(40.dp))
         }
-    }
-}
-
-@Composable
-internal fun Thumbnail(doc: Document, pad: androidx.compose.ui.unit.Dp = 12.dp) {
-    val page = doc.pages.firstOrNull() ?: return
-    val measurer = rememberTextMeasurer(cacheSize = 8)
-    val bounds = remember(page) { unionBounds(page.nodes.filter { it.parentId == null && it.visible }) }
-    val bg = if (page.background != 0L) page.background.toColor() else MaterialTheme.colorScheme.surfaceContainerHighest
-    if (bounds == null) {
-        MaketMark(28.dp, MaterialTheme.colorScheme.outlineVariant)
-        return
-    }
-    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
-    Canvas(Modifier.fillMaxSize().background(bg)) {
-        val w = size.width.toInt()
-        val h = size.height.toInt()
-        if (w <= 0 || h <= 0) return@Canvas
-        // Painted once into a small picture of exactly this size, then reused: lists of designs scroll
-        // and animate without redrawing whole documents, and full-size photos aren't kept decoded
-        val key = ThumbKey(doc.id, doc.updatedAt, w, h, bg.value, pad.value)
-        val bmp = ThumbCache.get(key) {
-            app.maket.platform.sketch(w, h) { canvas ->
-                androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection, canvas, size) {
-                    val padPx = pad.toPx()
-                    val s = min((size.width - padPx * 2) / maxOf(bounds.width, 1f), (size.height - padPx * 2) / maxOf(bounds.height, 1f))
-                    val ox = (size.width - bounds.width * s) / 2f
-                    val oy = (size.height - bounds.height * s) / 2f
-                    val tree = buildTree(page.nodes)
-                    val env = RenderEnv(measurer, doc.images, ThumbPhotos.of(doc) ?: ImageCache(), pages = doc.pages, background = bg, pixelScale = s,
-                        trackBackdrop = page.nodes.any { n -> n.effects.any { it.seesBackdrop() } }, cacheBackdrops = false)
-                    withTransform({
-                        translate(ox, oy)
-                        scale(s, s, Offset.Zero)
-                        translate(-bounds.left, -bounds.top)
-                    }) {
-                        drawNodes(tree[null].orEmpty(), tree, env)
-                    }
-                }
-            }
-        }
-        if (bmp != null) drawImage(bmp, dstSize = androidx.compose.ui.unit.IntSize(w, h))
-    }
-}
-
-private data class ThumbKey(val id: String, val updated: Long, val w: Int, val h: Int, val bg: ULong, val pad: Float)
-
-/** The photos on thumbnails, small, decoded in the background before the thumbnail is drawn. */
-private object ThumbPhotos {
-    private val all = kotlinx.coroutines.flow.MutableStateFlow<Map<String, ImageCache>>(emptyMap())
-    private fun key(d: Document) = d.id + "|" + d.updatedAt
-    suspend fun fill(d: Document) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-        if (key(d) in all.value) return@withContext
-        val c = ImageCache().apply { fillSmall(d) }
-        all.update { m -> m.filterKeys { !it.startsWith(d.id + "|") } + (key(d) to c) }
-    }
-    fun of(d: Document): ImageCache? = all.value[key(d)]
-}
-
-/** The last few dozen thumbnails, as small pictures. They are made beside the main thread: the list scrolls meanwhile. */
-private object ThumbCache {
-    private val map = LinkedHashMap<ThumbKey, androidx.compose.ui.graphics.ImageBitmap>()
-    private val making = HashSet<ThumbKey>()
-    /** Done in the background, not put away yet (and a counter whoever draws listens to). */
-    private val done = kotlinx.coroutines.flow.MutableStateFlow<List<Pair<ThumbKey, androidx.compose.ui.graphics.ImageBitmap?>>>(emptyList())
-    private val ready = androidx.compose.runtime.mutableStateOf(Any(), androidx.compose.runtime.neverEqualPolicy())
-    private val work = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
-
-    /** The picture for [k]; while it is being made, an older one of the same design (or none). */
-    fun get(k: ThumbKey, sketch: () -> (() -> androidx.compose.ui.graphics.ImageBitmap)): androidx.compose.ui.graphics.ImageBitmap? {
-        ready.value
-        done.getAndUpdate { emptyList() }.forEach { (key, img) ->
-            making -= key
-            if (img != null) {
-                map.keys.filter { it.id == key.id && it.updated != key.updated }.forEach { map.remove(it) } // older versions of this design
-                map[key] = img
-            }
-        }
-        while (map.size > 48) map.remove(map.keys.first())
-        map.remove(k)?.let { map[k] = it; return it }
-        // (one at a time for each design: a card that is changing its size asks again when this one is done)
-        if (making.none { it.id == k.id }) {
-            making += k
-            val paint = sketch()
-            work.launch {
-                val img = runCatching { paint() }.getOrNull()
-                done.update { it + (k to img) }
-                // Told on the main thread, and once more a little later: a picture ready before the frame that asked for
-                // it was finished went unnoticed, and the card stayed grey until something else moved
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    ready.value = Any()
-                    kotlinx.coroutines.delay(150)
-                    ready.value = Any()
-                }
-            }
-        }
-        return map.entries.lastOrNull { it.key.id == k.id }?.value
     }
 }
 
@@ -1411,13 +1309,13 @@ private fun FabMenu(open: Boolean, onPick: (DocTemplate) -> Unit, onMore: () -> 
 }
 
 @Composable
-private fun SearchOverlay(visible: Boolean, docs: List<DocumentMeta>, thumbs: Map<String, Document?>, bottom: androidx.compose.ui.unit.Dp, onClose: () -> Unit, onOpen: (String) -> Unit) {
+private fun SearchOverlay(visible: Boolean, docs: List<DocumentMeta>, bottom: androidx.compose.ui.unit.Dp, onClose: () -> Unit, onOpen: (String) -> Unit) {
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(Motion.effects()) + slideInVertically(Motion.intOffsetSmooth) { -it / 12 },
         exit = fadeOut(Motion.effects()) + slideOutVertically(Motion.intOffsetSmooth) { -it / 12 },
     ) {
-        SearchView(docs, thumbs, bottom, onClose = onClose, onOpen = onOpen)
+        SearchView(docs, bottom, onClose = onClose, onOpen = onOpen)
     }
 }
 

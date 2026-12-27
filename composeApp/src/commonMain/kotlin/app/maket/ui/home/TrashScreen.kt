@@ -56,12 +56,10 @@ fun TrashScreen(onBack: () -> Unit, onChanged: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     var items by remember { mutableStateOf<List<TrashedMeta>?>(null) }
-    var thumbs by remember { mutableStateOf<Map<String, app.maket.model.Document?>>(emptyMap()) }
     var emptying by remember { mutableStateOf(false) }
     suspend fun reload() {
         val l = Repository.listTrash()
         items = l
-        thumbs = l.associate { it.id to Repository.loadTrashed(it.id) }
     }
     LaunchedEffect(Unit) { reload() }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -100,7 +98,7 @@ fun TrashScreen(onBack: () -> Unit, onChanged: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-                        thumbs[m.id]?.let { Thumbnail(it, pad = 4.dp) }
+                        CoverPicture(m.id, m.updatedAt, 4.dp) { Repository.loadTrashed(m.id) }
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                         Text(m.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

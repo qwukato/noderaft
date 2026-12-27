@@ -137,6 +137,7 @@ private fun AppBody() {
             }
 
             // The hours in the app and in each design
+            LaunchedEffect(Unit) { kotlinx.coroutines.delay(1500); app.maket.data.TimeSpent.lookBack() }
             LaunchedEffect(Unit) { app.maket.data.TimeSpent.run { (screen as? Screen.Editor)?.doc?.id } }
 
             // A .noderaft file opened from outside: save it and open it right away

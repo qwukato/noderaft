@@ -289,5 +289,38 @@ expect suspend fun httpAsk(url: String, headers: Map<String, String>): Pair<Int,
 /** The page (HTML) waiting in the system clipboard, if there is one: Figma keeps what was copied in it that way. */
 expect fun clipboardHtml(): String?
 
+/** The last [n] bytes of a file as text. */
+expect fun fileEnd(path: String, n: Int): String?
+
+/** How long this app has been in front since it was first installed, if the system counts it and tells (ms). */
+expect fun systemTimeInApp(): Long?
+
+/** Android tells it only once the person allows it: opens the place where they do. False where there is nothing to ask. */
+expect fun askSystemTime(): Boolean
+
+/** The system counts the time in front of each app, and may be asked for it. */
+expect val countsTime: Boolean
+
+/** Opens a file to be written piece by piece (its folder is made). */
+expect fun fileSink(path: String): app.maket.figma.ByteSink
+
+/** Where a file to be given to the user is written first, and [handOver]: gives it to them — the share sheet on a phone, a folder on a computer. Returns where it is ("" when it was shared), or null. */
+expect fun handOverPath(fileName: String): String
+expect fun handOver(path: String, mime: String): String?
+
+expect fun encodeJpeg(bitmap: ImageBitmap, quality: Int): ByteArray
+
+/** Lays texts out by itself, away from the screen: the screen's own fonts can't serve two threads at once (the app closes). */
+expect fun freshFontResolver(): androidx.compose.ui.text.font.FontFamily.Resolver
+
 /** Puts a page and, for programs that don't take one, a plain text into the system clipboard. False when it doesn't take them. */
 expect fun putClipboard(html: String, text: String): Boolean
+
+/** Where something painted before stands now: [k] times its size, moved by [x] and [y] pixels. */
+class Moved(val k: Float, val x: Float, val y: Float)
+
+/**
+ * Shows its content moved as [at] says. While [heavy] says there is much in it, the content is kept as one picture that is only
+ * moved and scaled, instead of being painted for every frame. [margin]: how far beyond its box the content is painted, in shares of it.
+ */
+expect fun androidx.compose.ui.Modifier.stillPicture(margin: Float, heavy: () -> Boolean, at: () -> Moved): androidx.compose.ui.Modifier

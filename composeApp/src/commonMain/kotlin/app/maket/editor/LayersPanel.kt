@@ -418,6 +418,8 @@ private fun LayersList(
     LaunchedEffect(state.selection) {
         val id = state.selection.firstOrNull() ?: return@LaunchedEffect
         if (dragId != null) return@LaunchedEffect
+        // (not in the middle of the frame that picked it: a list can't be scrolled while it is being put together)
+        androidx.compose.runtime.withFrameNanos { }
         // The rows have to include it first (its frames just opened)
         // Its frames open in the same frame as this runs, so wait (briefly) for the rows to include it
         val idx = kotlinx.coroutines.withTimeoutOrNull(600) {

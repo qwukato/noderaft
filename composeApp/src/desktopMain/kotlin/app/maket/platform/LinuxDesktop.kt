@@ -101,6 +101,8 @@ internal object LinuxDesktop {
     /** The user's Pictures folder, whatever it is called in their language. */
     val pictures: File? by lazy { ask("xdg-user-dir", "PICTURES")?.let { File(it) }?.takeIf { it.isDirectory && it.absolutePath != System.getProperty("user.home") } }
 
+    val downloads: File? by lazy { ask("xdg-user-dir", "DOWNLOAD")?.let { File(it) }?.takeIf { it.isDirectory && it.absolutePath != System.getProperty("user.home") } }
+
     /** How this copy was installed: the ending of the release file that replaces it (null = unpacked by hand). */
     val packageEnding: String? by lazy {
         val home = runCatching { File(ProcessHandle.current().info().command().orElse("")).canonicalPath }.getOrDefault("")

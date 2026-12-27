@@ -962,6 +962,39 @@ fun List<Node>.autoLayoutReorder(childId: String): List<Node> {
 
 fun List<Node>.normalized(): List<Node> = applyAutoLayout().normalizeGroups()
 
+/**
+ * [normalized], when the page was [before] a moment ago and was in order then: a change in one screen lays out that screen
+ * only. (Layers added, taken away or put in another order: the whole page, as ever.)
+ */
+fun List<Node>.normalizedSince(before: List<Node>): List<Node> {
+    if (size < 200 || size != before.size) return normalized()
+    var changed = 0
+    for (i in indices) { val a = this[i]; val b = before[i]; if (a !== b) { if (a.id != b.id || a.parentId != b.parentId) return normalized(); changed++ } }
+    if (changed == 0) return this
+    val at = HashMap<String, Int>(size * 2)
+    for (i in indices) at[this[i].id] = i
+    val root = IntArray(size) { -1 }
+    fun rootOf(i: Int): Int {
+        if (root[i] >= 0) return root[i]
+        var r = i; var guard = 0
+        while (guard++ < 400) { if (root[r] >= 0) { r = root[r]; break }; r = this[r].parentId?.let { at[it] } ?: break }
+        // (all on the way up share it: the next one asks once)
+        var k = i; guard = 0
+        while (guard++ < 400 && root[k] < 0) { root[k] = r; k = this[k].parentId?.let { at[it] } ?: break }
+        return r
+    }
+    val touched = HashSet<Int>()
+    for (i in indices) if (this[i] !== before[i]) touched += rootOf(i)
+    val mine = ArrayList<Int>()
+    for (i in indices) if (rootOf(i) in touched) mine += i
+    if (mine.size > size * 3 / 4) return normalized()
+    val part = mine.map { this[it] }.normalized()
+    if (part.size != mine.size) return normalized()
+    val out = ArrayList(this)
+    for (k in mine.indices) { if (part[k].id != this[mine[k]].id) return normalized(); out[mine[k]] = part[k] }
+    return out
+}
+
 
 /** Even-odd point-in-polygon over several rings. */
 fun List<List<Offset>>.pointInside(p: Offset): Boolean {

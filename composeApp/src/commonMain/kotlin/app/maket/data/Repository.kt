@@ -112,6 +112,19 @@ object Repository {
         listFileNames(versionsDir(id)).mapNotNull { it.removeSuffix(".json").takeIf { n -> n != it }?.toLongOrNull() }.sortedDescending()
     }
 
+    /** When each design was made, changed and copied into its history (those in the trash too). */
+    internal fun traces(): List<PastTime.Trace> {
+        fun of(meta: String, doc: String): PastTime.Trace? {
+            val m = readTextFile(meta)?.let { runCatching { json.decodeFromString(DocumentMeta.serializer(), it) }.getOrNull() } ?: return null
+            val stamps = listFileNames(versionsDir(m.id)).mapNotNull { it.removeSuffix(".json").toLongOrNull() }
+            // (the design itself isn't read: it says when it was made near its end, and may be big)
+            val made = app.maket.platform.fileEnd(doc, 400)?.let { Regex("\"createdAt\":(\\d{10,})").find(it)?.groupValues?.get(1)?.toLongOrNull() } ?: 0L
+            return PastTime.Trace(m.id, made, m.updatedAt, stamps, stamps.size >= 15)
+        }
+        return listFileNames(docsDir).filter { it.endsWith(".meta") }.mapNotNull { of("$docsDir/$it", "$docsDir/" + it.removeSuffix(".meta") + ".json") } +
+            listFileNames(trashDir).filter { it.endsWith(".meta") }.mapNotNull { of("$trashDir/$it", "$trashDir/" + it.removeSuffix(".meta") + ".json") }
+    }
+
     suspend fun loadVersion(id: String, stamp: Long): Document? = withContext(ioDispatcher) {
         readTextFile("${versionsDir(id)}/$stamp.json")?.let { runCatching { json.decodeFromString(Document.serializer(), it) }.getOrNull() }
     }

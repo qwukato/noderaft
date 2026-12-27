@@ -28,6 +28,9 @@ internal class Out(start: Int = 1024) {
         size += len
     }
     fun done(): ByteArray = data.copyOf(size)
+    /** Takes the last [n] bytes back. */
+    fun back(n: Int) { size -= n }
+    fun empty() { data = ByteArray(16); size = 0 }
 }
 
 // ------------------------------------------------------------------ deflate
@@ -397,20 +400,78 @@ internal object Crc {
     fun of(b: ByteArray): Int { var c = -1; for (x in b) c = table[(c xor x.toInt()) and 0xFF] xor (c ushr 8); return c.inv() }
 }
 
-/** A ZIP of [files], stored as they are (what goes into a .fig is packed already). */
-internal fun zipOf(files: List<Pair<String, ByteArray>>): ByteArray {
-    val out = Out(files.sumOf { it.second.size } + files.size * 128 + 64)
-    val dir = Out()
-    for ((name, data) in files) {
-        val n = name.encodeToByteArray(); val at = out.size; val crc = Crc.of(data)
-        fun head(o: Out) { o.u16(20); o.u16(0x0800); o.u16(0); o.u16(0); o.u16(0x5421); o.u32(crc); o.u32(data.size); o.u32(data.size); o.u16(n.size); o.u16(0) }
-        out.u32(0x04034B50); head(out); out.bytes(n); out.bytes(data)
-        dir.u32(0x02014B50); dir.u16(20); head(dir); dir.u16(0); dir.u16(0); dir.u16(0); dir.u32(0); dir.u32(at); dir.bytes(n)
+/** Where a file goes piece by piece, so that a big one never lies in memory whole. */
+interface ByteSink { fun write(b: ByteArray, from: Int = 0, len: Int = b.size - from); fun close() }
+
+/** A sink that keeps what it gets. */
+internal class ByteStore : ByteSink {
+    private val out = Out()
+    override fun write(b: ByteArray, from: Int, len: Int) = out.bytes(b, from, len)
+    override fun close() = Unit
+    fun done() = out.done()
+}
+
+/** Writes a ZIP into [to] one file after another, stored as they are (what goes into a .fig is packed already). */
+internal class ZipWriter(private val to: ByteSink) {
+    private val dir = Out(); private var at = 0; private var count = 0
+    fun put(name: String, data: ByteArray) {
+        val n = name.encodeToByteArray(); val crc = Crc.of(data)
+        fun head(o: Out) { o.u16(20); o.u16(0x0800); o.u16(0); o.u16(0); o.u16(0x5D9B); o.u32(crc); o.u32(data.size); o.u32(data.size); o.u16(n.size); o.u16(0) }
+        val h = Out(64 + n.size); h.u32(0x04034B50); head(h); h.bytes(n)
+        to.write(h.data, 0, h.size); to.write(data)
+        dir.u32(0x02014B50); dir.u16(20); head(dir); dir.u16(0); dir.u16(0); dir.u16(0); dir.u32(if (name.endsWith("/")) 0x10 else 0); dir.u32(at); dir.bytes(n)
+        at += h.size + data.size; count++
     }
-    val start = out.size
-    out.bytes(dir.data, 0, dir.size)
-    out.u32(0x06054B50); out.u16(0); out.u16(0); out.u16(files.size); out.u16(files.size); out.u32(dir.size); out.u32(start); out.u16(0)
+    fun end() {
+        val start = at; val size = dir.size
+        dir.u32(0x06054B50); dir.u16(0); dir.u16(0); dir.u16(count); dir.u16(count); dir.u32(size); dir.u32(start); dir.u16(0)
+        to.write(dir.data, 0, dir.size)
+    }
+}
+
+/** A picture of one colour, [w] by [h]: a cover for a design there is nothing to draw of. */
+internal fun plainPng(w: Int, h: Int, rgb: Int): ByteArray {
+    val raw = Out((w * 3 + 1) * h)
+    repeat(h) { raw.byte(0); repeat(w) { raw.byte(rgb shr 16); raw.byte(rgb shr 8); raw.byte(rgb) } }
+    var a = 1; var b = 0
+    for (i in 0 until raw.size) { a = (a + (raw.data[i].toInt() and 0xFF)) % 65521; b = (b + a) % 65521 }
+    val packed = Deflate.deflate(raw.done())
+    val out = Out(packed.size + 80)
+    fun be(o: Out, v: Int) { o.byte(v ushr 24); o.byte(v ushr 16); o.byte(v ushr 8); o.byte(v) }
+    out.bytes(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+    fun chunk(kind: String, fill: Out.() -> Unit) { val c = Out(); c.bytes(kind.encodeToByteArray()); c.fill(); val d = c.done(); be(out, d.size - 4); out.bytes(d); be(out, Crc.of(d)) }
+    chunk("IHDR") { be(this, w); be(this, h); byte(8); byte(2); byte(0); byte(0); byte(0) }
+    chunk("IDAT") { byte(0x78); byte(0x9C); bytes(packed); be(this, (b shl 16) or a) }
+    chunk("IEND") { }
     return out.done()
+}
+
+/** What a picture is, by its first bytes: its kind and size (0 when they aren't told). */
+internal class PictureHead(val kind: String, val w: Int, val h: Int) {
+    companion object {
+        fun of(b: ByteArray): PictureHead {
+            fun u(i: Int) = if (i < b.size) b[i].toInt() and 0xFF else 0
+            fun be2(i: Int) = (u(i) shl 8) or u(i + 1)
+            fun be4(i: Int) = (be2(i) shl 16) or be2(i + 2)
+            fun le2(i: Int) = u(i) or (u(i + 1) shl 8)
+            return when {
+                u(0) == 0x89 && u(1) == 0x50 && u(2) == 0x4E -> PictureHead("png", be4(16), be4(20))
+                u(0) == 0x47 && u(1) == 0x49 && u(2) == 0x46 -> PictureHead("gif", le2(6), le2(8))
+                u(0) == 0xFF && u(1) == 0xD8 -> {
+                    var p = 2
+                    while (p + 9 < b.size) {
+                        if (u(p) != 0xFF) { p++; continue }
+                        val m = u(p + 1)
+                        if (m == 0xFF) { p++; continue }
+                        if (m in 0xC0..0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC) return PictureHead("jpeg", be2(p + 7), be2(p + 5))
+                        p += if (m == 0x01 || m in 0xD0..0xD8) 2 else 2 + be2(p + 2)
+                    }
+                    PictureHead("jpeg", 0, 0)
+                }
+                else -> PictureHead("", 0, 0)
+            }
+        }
+    }
 }
 
 /** The files of a ZIP by name. (The system's own unzip is quicker with big ones; this one needs nothing of it.) */
@@ -436,16 +497,12 @@ internal fun unzipAll(b: ByteArray): Map<String, ByteArray> {
 }
 
 internal fun sha1(b: ByteArray): ByteArray {
-    val len = b.size.toLong() * 8
-    val m = b.copyOf(((b.size + 8) / 64 + 1) * 64)
-    m[b.size] = 0x80.toByte()
-    for (i in 0 until 8) m[m.size - 1 - i] = (len ushr (8 * i)).toByte()
-    var h0 = 0x67452301; var h1 = 0xEFCDAB89.toInt(); var h2 = 0x98BADCFE.toInt(); var h3 = 0x10325476; var h4 = 0xC3D2E1F0.toInt()
+    val h = intArrayOf(0x67452301, 0xEFCDAB89.toInt(), 0x98BADCFE.toInt(), 0x10325476, 0xC3D2E1F0.toInt())
     val w = IntArray(80)
-    for (o in m.indices step 64) {
+    fun block(m: ByteArray, o: Int) {
         for (i in 0 until 16) w[i] = ((m[o + i * 4].toInt() and 0xFF) shl 24) or ((m[o + i * 4 + 1].toInt() and 0xFF) shl 16) or ((m[o + i * 4 + 2].toInt() and 0xFF) shl 8) or (m[o + i * 4 + 3].toInt() and 0xFF)
         for (i in 16 until 80) w[i] = (w[i - 3] xor w[i - 8] xor w[i - 14] xor w[i - 16]).rotateLeft(1)
-        var a = h0; var c1 = h1; var c = h2; var d = h3; var e = h4
+        var a = h[0]; var c1 = h[1]; var c = h[2]; var d = h[3]; var e = h[4]
         for (i in 0 until 80) {
             val f: Int; val k: Int
             when { i < 20 -> { f = (c1 and c) or (c1.inv() and d); k = 0x5A827999 }; i < 40 -> { f = c1 xor c xor d; k = 0x6ED9EBA1 }
@@ -453,9 +510,18 @@ internal fun sha1(b: ByteArray): ByteArray {
             val t = a.rotateLeft(5) + f + e + k + w[i]
             e = d; d = c; c = c1.rotateLeft(30); c1 = a; a = t
         }
-        h0 += a; h1 += c1; h2 += c; h3 += d; h4 += e
+        h[0] += a; h[1] += c1; h[2] += c; h[3] += d; h[4] += e
     }
-    return intArrayOf(h0, h1, h2, h3, h4).let { h -> ByteArray(20) { i -> (h[i / 4] ushr (24 - 8 * (i % 4))).toByte() } }
+    // The whole blocks where they lie, the rest with its length in a small one: a photo isn't copied to be counted
+    val whole = b.size / 64 * 64
+    for (o in 0 until whole step 64) block(b, o)
+    val rest = b.size - whole
+    val tail = ByteArray(if (rest < 56) 64 else 128)
+    b.copyInto(tail, 0, whole, b.size); tail[rest] = 0x80.toByte()
+    val len = b.size.toLong() * 8
+    for (i in 0 until 8) tail[tail.size - 1 - i] = (len ushr (8 * i)).toByte()
+    for (o in tail.indices step 64) block(tail, o)
+    return ByteArray(20) { i -> (h[i / 4] ushr (24 - 8 * (i % 4))).toByte() }
 }
 
 internal fun ByteArray.hex(): String = buildString(size * 2) { for (x in this@hex) { val v = x.toInt() and 0xFF; append("0123456789abcdef"[v shr 4]); append("0123456789abcdef"[v and 15]) } }

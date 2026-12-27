@@ -31,3 +31,16 @@ actual fun writeWhole(path: String, bytes: ByteArray) {
         tmp.delete()
     }
 }
+
+actual fun fileSink(path: String): app.maket.figma.ByteSink {
+    val f = File(path); f.parentFile?.mkdirs()
+    val out = java.io.BufferedOutputStream(java.io.FileOutputStream(f), 1 shl 16)
+    return object : app.maket.figma.ByteSink {
+        override fun write(b: ByteArray, from: Int, len: Int) = out.write(b, from, len)
+        override fun close() = out.close()
+    }
+}
+
+actual fun fileEnd(path: String, n: Int): String? = runCatching {
+    java.io.RandomAccessFile(path, "r").use { f -> val l = f.length(); val b = ByteArray(minOf(l, n.toLong()).toInt()); f.seek(l - b.size); f.readFully(b); b.decodeToString() }
+}.getOrNull()
