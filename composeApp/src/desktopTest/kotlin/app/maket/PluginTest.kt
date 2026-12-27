@@ -371,4 +371,26 @@ class PluginTest {
         val e = app.maket.plugins.scriptError("TypeError: null is not an object (evaluating 'null.x')\n" + app.maket.plugins.appleStack("global code@file:///code.js:3:5"))
         assertTrue("code.js:3:5" in e.where && "null" in e.message!!, "${e.message} / ${e.where}")
     }
+
+    /** The screen's states are written by the screen's thread alone: a plugin comes to them through the door it is given. */
+    @Test
+    fun aPluginKeepsToItsThread() {
+        val inside = ThreadLocal.withInitial { false }; val strays = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val watch = androidx.compose.runtime.snapshots.Snapshot.registerGlobalWriteObserver { if (Thread.currentThread().name.startsWith("plugin") && !inside.get()) strays += Thread.currentThread().stackTrace.filter { it.className.startsWith("app.maket") }.take(4).joinToString(" < ") { "${it.fileName}:${it.lineNumber}" } }
+        try {
+            val state = EditorState(Document("d", "File", listOf(Page("p1", "Page 1")))); state.measurer = measurerApart(); state.canvasSize = androidx.compose.ui.geometry.Size(1000f, 800f)
+            val run = PluginRun(plugin("""
+                const make = n => { const c = figma.createComponent(); c.name = 'State=' + n; c.layoutMode = 'HORIZONTAL'; const r = figma.createRectangle(); c.appendChild(r); return c }
+                const set = figma.combineAsVariants([make('A'), make('B')], figma.currentPage); set.name = 'Set'
+                const i = set.defaultVariant.createInstance(); i.children[0].opacity = .5; i.resetOverrides()
+                const j = i.clone(); j.detachInstance()
+                const u = figma.union([figma.createEllipse(), figma.createRectangle()], figma.currentPage); figma.flatten([u])
+                figma.createPage().name = 'Two'; figma.currentPage.selection = [i]
+                console.log(set.children.length + ' ' + i.children[0].opacity); figma.closePlugin('ok')
+            """), state, null, null, PluginAround(onScreen = { inside.set(true); try { it() } finally { inside.set(false) } }, fonts = { false }))
+            run.start(); val end = System.nanoTime() + 60_000_000_000L; while (!run.over && System.nanoTime() < end) Thread.sleep(2)
+            assertEquals(null, run.failed); assertEquals("2 1", run.console.single().text)
+            assertEquals(emptyList<String>(), strays.distinct())
+        } finally { watch.dispose() }
+    }
 }

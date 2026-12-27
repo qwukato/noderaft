@@ -58,8 +58,11 @@ class LiveCopyTest {
         fun shot(name: String) = scene.render(t * 1_000_000L).let { i -> File("build/screenshots").mkdirs(); File("build/screenshots/$name.png").writeBytes(i.encodeToData(EncodedImageFormat.PNG)!!.bytes); i.close() }
     }
 
+    /** On the thread windows live on, as in the app: Compose tells of changes from there, and two threads would get in each other's way. */
+    private fun onScreen(body: () -> Unit) = try { javax.swing.SwingUtilities.invokeAndWait(body) } catch (e: java.lang.reflect.InvocationTargetException) { throw e.targetException }
+
     @Test
-    fun aCopyFollows() {
+    fun aCopyFollows() = onScreen {
         val e = Eye(doc()); e.frames(30)
         val s = e.state
         s.selection = setOf("s"); s.addLiveCopy()
@@ -87,7 +90,7 @@ class LiveCopyTest {
     }
 
     @Test
-    fun aDeviceIsAnObject() {
+    fun aDeviceIsAnObject() = onScreen {
         val e = Eye(doc()); e.frames(30)
         val s = e.state
         val d = Devices.first { it.w == 402f }

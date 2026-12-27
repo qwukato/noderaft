@@ -602,9 +602,12 @@ internal class Stage(design: Document, private val measurer: TextMeasurer) {
 
     /** One of the editor's own actions, on this copy of the design. */
     private fun <T> editor(page: String, news: News, f: EditorState.() -> T): T {
-        val e = EditorState(snapshot()); e.measurer = measurer; e.quiet = true; e.pageId = page
-        val r = e.f()
-        val d = e.document
+        // (in a snapshot of its own, never applied: the editor's states belong to the main thread, and what is written into any of them
+        // from here at the same moment could leave the screen with an old value)
+        val apart = androidx.compose.runtime.snapshots.Snapshot.takeMutableSnapshot()
+        val (r, d) = try {
+            apart.enter { val e = EditorState(snapshot()); e.measurer = measurer; e.quiet = true; e.pageId = page; val r = e.f(); r to e.document }
+        } finally { apart.dispose() }
         val more = d.pages.map { it.id } != sheets.map { it.page.id }
         val old = sheets.associateBy { it.page.id }
         sheets = d.pages.map { p -> val s = old[p.id] ?: Sheet(p); if (s.page.nodes !== p.nodes) { open(s); adopt(s, p.nodes, news, false) }; s.page = p.copy(nodes = s.page.nodes); s }
