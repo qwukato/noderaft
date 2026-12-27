@@ -160,7 +160,8 @@ class PhonePartsTest {
         e.invoke("lost", ""); assertTrue(said.any { it.startsWith("rejected") && "nobody heard" in it }, "$said")
         var stopped = false
         app.maket.plugins.scriptThread("t") { val c = engine(); kotlin.runCatching { app.maket.plugins.scriptThread("stop") { platform.posix.usleep(400_000u); c.stop() }; c.run("while (true) {}", "circle.js") }; stopped = true }
-        repeat(100) { if (!stopped) platform.posix.usleep(100_000u) }; assertTrue(stopped, "it runs in circles")
+        repeat(100) { if (!stopped) platform.posix.usleep(100_000u) }
+        println("plugin stops: $stopped, asked ${app.maket.plugins.askedToGoOn.value} times"); assertTrue(stopped, "it runs in circles, asked ${app.maket.plugins.askedToGoOn.value} times")
         e.close()
     }
 

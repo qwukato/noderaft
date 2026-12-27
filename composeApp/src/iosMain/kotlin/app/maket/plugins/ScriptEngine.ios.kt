@@ -101,6 +101,8 @@ private fun hostCall(ctx: JSContextRef?, @Suppress("UNUSED_PARAMETER") f: JSObje
         }
     } else null
     return try {
+        // (stopped: whatever it asks for now is refused)
+        if (e.stopped.value != 0) throw Exception("interrupted")
         when (val r = e.host.call(op, arg, bytes)) {
             is String -> { val s = jsString(r); JSValueMakeString(ctx, s).also { JSStringRelease(s) } }
             is ByteArray -> {
@@ -128,12 +130,30 @@ private fun lostPromise(ctx: JSContextRef?, @Suppress("UNUSED_PARAMETER") f: JSO
     return JSValueMakeUndefined(ctx)
 }
 
-private fun shouldStop(ctx: JSContextRef?, @Suppress("UNUSED_PARAMETER") more: COpaquePointer?): Boolean = (Running.of(JSContextGetGlobalContext(ctx).toLong())?.stopped?.value ?: 1) != 0
+/** How many times the engine has asked whether to go on (for tests). */
+internal val askedToGoOn = AtomicInt(0)
+
+private fun shouldStop(ctx: JSContextRef?, @Suppress("UNUSED_PARAMETER") more: COpaquePointer?): Boolean {
+    askedToGoOn.incrementAndGet()
+    val e = Running.of(JSContextGetGlobalContext(ctx).toLong())
+    if (e == null || e.stopped.value != 0) return true
+    // (asked once, it asks no more unless it is told to again)
+    timeLimit(ctx); return false
+}
 
 private typealias ShouldStop = CFunction<(JSContextRef?, COpaquePointer?) -> Boolean>
 
+/** The engine asks after a quarter of a second of work whether to go on. Apple keeps this function to itself, so it is looked up by name; without it everything else works. */
+private fun timeLimit(ctx: JSContextRef?) {
+    dlsym(RTLD_DEFAULT, "JSContextGroupSetExecutionTimeLimit")?.reinterpret<CFunction<(JSContextGroupRef?, Double, CPointer<ShouldStop>?, COpaquePointer?) -> Unit>>()
+        ?.invoke(JSContextGetGroup(ctx), 0.25, staticCFunction(::shouldStop), null)
+}
+
+/** Before the first engine: loops look for the question themselves, they aren't waited for to be interrupted from outside (which a debugger or another handler of signals may keep from happening). */
+private val loopsLook: Int by lazy { platform.posix.setenv("JSC_usePollingTraps", "1", 1) }
+
 actual class ScriptEngine actual constructor(internal val host: ScriptHost) {
-    private val ctx = JSGlobalContextCreate(null) ?: throw ScriptError("No memory for the engine", "")
+    private val ctx = run { loopsLook; JSGlobalContextCreate(null) } ?: throw ScriptError("No memory for the engine", "")
     private val at = ctx.toLong()
     internal val stopped = AtomicInt(0)
     private var closed = false
@@ -144,9 +164,7 @@ actual class ScriptEngine actual constructor(internal val host: ScriptHost) {
         val f = JSObjectMakeFunctionWithCallback(ctx, name, staticCFunction(::hostCall))
         JSObjectSetProperty(ctx, JSContextGetGlobalObject(ctx), name, f, 0u, null)
         JSStringRelease(name)
-        // The engine asks every now and then whether to go on. (Apple keeps these two to itself, so they are looked up by name; without them everything else works)
-        dlsym(RTLD_DEFAULT, "JSContextGroupSetExecutionTimeLimit")?.reinterpret<CFunction<(JSContextGroupRef?, Double, CPointer<ShouldStop>?, COpaquePointer?) -> Unit>>()
-            ?.invoke(JSContextGetGroup(ctx), 0.25, staticCFunction(::shouldStop), null)
+        timeLimit(ctx)
         val lost = jsString("__rejected")
         val g = JSObjectMakeFunctionWithCallback(ctx, lost, staticCFunction(::lostPromise))
         dlsym(RTLD_DEFAULT, "JSGlobalContextSetUnhandledRejectionCallback")?.reinterpret<CFunction<(platform.JavaScriptCore.JSGlobalContextRef?, JSObjectRef?, CPointer<JSValueRefVar>?) -> Unit>>()?.invoke(ctx, g, null)
