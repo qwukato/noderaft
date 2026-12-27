@@ -28,6 +28,7 @@ import app.maket.model.ProtoEasing
 import app.maket.model.ProtoTrigger
 import app.maket.model.Pt
 import app.maket.model.Reaction
+import app.maket.model.withOwnIds
 import app.maket.model.Seg
 import app.maket.model.StrokeStyle
 import app.maket.model.TextAlignment
@@ -52,7 +53,8 @@ private typealias Rec = LinkedHashMap<String, Any?>
  * Writes a design as Figma does: as a `.fig` file, or as what lies on the clipboard after copying in it. [picture] draws a layer
  * that Figma has nothing like (3D) into a PNG.
  */
-class FigmaWrite(private val doc: Document, private val picture: ((Node, List<Node>) -> ByteArray?)? = null) {
+class FigmaWrite(design: Document, private val picture: ((Node, List<Node>) -> ByteArray?)? = null) {
+    private val doc = design.withOwnIds()
     // The layers are put into Figma's form one by one as they are met: a design of any size takes little more room than its file
     private val records = Out(1 shl 16)
     private var recordCount = 0

@@ -181,7 +181,9 @@ fun EditorState.outlineStroke() {
     }
     var list = nodes
     val result = mutableSetOf<String>()
-    for (n in targets) {
+    for (n0 in targets) {
+        // (the layer it stands in may have changed places since)
+        val n = list.firstOrNull { it.id == n0.id } ?: continue
         val s = n.strokes.last { it.visible && it.width > 0f }
         val open = n.type == NodeType.LINE || (n.type == NodeType.PATH && !n.closed && n.segs.isEmpty())
         val shape = shapeOf(n) ?: continue
@@ -195,7 +197,8 @@ fun EditorState.outlineStroke() {
         }
         val paint = s.paint?.takeIf { it.type != app.maket.model.FillType.SOLID } ?: app.maket.model.Fill(s.color)
         val strokeNode = vectorNode(outline, n.copy(fills = listOf(paint), strokes = emptyList(), effects = emptyList()), tr("Stroke", "Обводка"), n.parentId) ?: continue
-        val keepsFill = !open && n.fills.any { it.visible }
+        // (a frame with layers in it stays, too: they need it)
+        val keepsFill = !open && n.fills.any { it.visible } || list.any { it.parentId == n.id }
         val idx = list.indexOfFirst { it.id == n.id }
         val mutable = list.toMutableList()
         if (keepsFill) {

@@ -20,7 +20,7 @@ import app.maket.model.descendantIds
  */
 fun EditorState.composeFor(rootId: String): String {
     // (code has no word for a live copy: what it shows is written out)
-    val nodes = this.nodes.withLiveUnrolled(document.pages)
+    val nodes = this.nodes.withLiveUnrolled(document.pages).placedByHand(shared = false)
     val map = if (nodes === this.nodes) nodeMap else nodes.associateBy { it.id }
     val root = map[rootId] ?: return ""
     val kids = if (nodes === this.nodes) tree else buildTree(nodes)
@@ -29,7 +29,7 @@ fun EditorState.composeFor(rootId: String): String {
     val fn = composeName(root.name)
     val targetsTurned = (setOf(rootId) + nodes.descendantIds(rootId)).any { id -> map[id]?.let { it.tiltX != 0f || it.tiltY != 0f } == true }
     val out = StringBuilder()
-    out.appendLine("// Made in Noderaft — ${root.name}")
+    out.appendLine("// Made in Noderaft — ${root.name.replace('\n', ' ')}")
     out.appendLine("import androidx.compose.foundation.background")
     out.appendLine("import androidx.compose.foundation.border")
     out.appendLine("import androidx.compose.foundation.clickable")
@@ -45,6 +45,7 @@ fun EditorState.composeFor(rootId: String): String {
     out.appendLine("import androidx.compose.ui.draw.alpha")
     out.appendLine("import androidx.compose.ui.draw.clip")
     out.appendLine("import androidx.compose.ui.draw.rotate")
+    if (nodes.any { n -> n.strokes.any { it.visible && it.sides.size == 4 } }) { out.appendLine("import androidx.compose.ui.draw.drawBehind"); out.appendLine("import androidx.compose.ui.geometry.Offset") }
     out.appendLine("import androidx.compose.ui.draw.shadow")
     out.appendLine("import androidx.compose.ui.graphics.Brush")
     out.appendLine("import androidx.compose.ui.graphics.Color")
@@ -80,7 +81,10 @@ fun EditorState.composeFor(rootId: String): String {
         }
         if (size && !(n.type == NodeType.TEXT && n.autoWidth)) {
             if (n.type == NodeType.TEXT) m.append(".width(${dp(n.w)})")
-            else if (!(n.layout?.let { it.direction != LayoutDirection.NONE && it.hug } ?: false)) m.append(".size(${dp(n.w)}, ${dp(n.h)})")
+            else {
+                val own = n.layout?.takeIf { it.direction != LayoutDirection.NONE }; val hw = own?.hugsW == true; val hh = own?.hugsH == true
+                if (!hw && !hh) m.append(".size(${dp(n.w)}, ${dp(n.h)})") else if (!hw) m.append(".width(${dp(n.w)})") else if (!hh) m.append(".height(${dp(n.h)})")
+            }
         }
         if (n.tiltX != 0f || n.tiltY != 0f) {
             val cam = if (n.camera > 0f) n.camera / 72f else 100f
@@ -114,6 +118,8 @@ fun EditorState.composeFor(rootId: String): String {
         if (l != null && l.direction != LayoutDirection.NONE && (l.paddingH > 0f || l.paddingV > 0f)) m.append(if (l.paddingR == null && l.paddingB == null) ".padding(horizontal = ${dp(l.paddingH)}, vertical = ${dp(l.paddingV)})" else ".padding(start = ${dp(l.paddingH)}, top = ${dp(l.paddingV)}, end = ${dp(l.padX - l.paddingH)}, bottom = ${dp(l.padY - l.paddingV)})")
         return m.toString()
     }
+
+    fun arranged(l: app.maket.model.AutoLayout, start: String, center: String, end: String) = if (l.spaceBetween) "Arrangement.SpaceBetween" else "Arrangement.spacedBy(${dp(l.gap)}${when (l.justify) { LayoutAlign.CENTER -> ", Alignment.$center"; LayoutAlign.END -> ", Alignment.$end"; else -> "" }})"
 
     fun textOf(n: Node): String = esc(n.libProps["label"] ?: n.text)
 
@@ -207,8 +213,8 @@ fun EditorState.composeFor(rootId: String): String {
                 val l = n.layout
                 val m = modifierFor(n, parent, base)
                 val head = when (l?.direction) {
-                    LayoutDirection.HORIZONTAL -> "Row($m, horizontalArrangement = Arrangement.spacedBy(${dp(l.gap)}), verticalAlignment = Alignment.${when (l.align) { LayoutAlign.CENTER -> "CenterVertically"; LayoutAlign.END -> "Bottom"; else -> "Top" }})"
-                    LayoutDirection.VERTICAL -> "Column($m, verticalArrangement = Arrangement.spacedBy(${dp(l.gap)}), horizontalAlignment = Alignment.${when (l.align) { LayoutAlign.CENTER -> "CenterHorizontally"; LayoutAlign.END -> "End"; else -> "Start" }})"
+                    LayoutDirection.HORIZONTAL -> "Row($m, horizontalArrangement = ${arranged(l, "Start", "CenterHorizontally", "End")}, verticalAlignment = Alignment.${when (l.align) { LayoutAlign.CENTER -> "CenterVertically"; LayoutAlign.END -> "Bottom"; else -> "Top" }})"
+                    LayoutDirection.VERTICAL -> "Column($m, verticalArrangement = ${arranged(l, "Top", "CenterVertically", "Bottom")}, horizontalAlignment = Alignment.${when (l.align) { LayoutAlign.CENTER -> "CenterHorizontally"; LayoutAlign.END -> "End"; else -> "Start" }})"
                     else -> "Box($m)"
                 }
                 if (children.isEmpty()) out.appendLine("${ind(d)}$head") else {

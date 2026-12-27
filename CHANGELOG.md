@@ -7,6 +7,7 @@ A short list of what changed in each version. The newest version is at the top.
 - **Plugins:** those written for Figma run here as they are, with their windows, menus and parameters. Add one from files, a folder, a GitHub link or straight from an AI's answer; six are ready to use
 - **Make your own plugin:** describe it to any AI with the request the app gives you, or write it in the app: an editor, a console, templates
 - **Figma, both ways:** open `.fig` files and links with pages, auto layout, components, colour modes, styles and prototypes; paste layers copied in Figma and copy layers from here into it; save any design as a `.fig` file
+- **Export:** JPG and PDF, several layers each in a file of its own; SVG and web pages look like the canvas: line breaks, fonts, 3D, star gradients, masks, strokes inside
 - **Text in several styles** in one layer, space between paragraphs, "…" after a number of lines
 - **Auto layout:** wrapping rows, padding for each side, the least and the most width and height
 - **Live copies:** a layer that shows another one as it changes

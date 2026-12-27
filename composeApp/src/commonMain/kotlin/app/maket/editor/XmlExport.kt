@@ -17,7 +17,7 @@ import app.maket.model.TextAlignment
  */
 fun EditorState.xmlLayoutFor(rootId: String): String {
     // (code has no word for a live copy: what it shows is written out)
-    val nodes = this.nodes.withLiveUnrolled(document.pages)
+    val nodes = this.nodes.withLiveUnrolled(document.pages).placedByHand(shared = true)
     val map = if (nodes === this.nodes) nodeMap else nodes.associateBy { it.id }
     val root = map[rootId] ?: return ""
     val kids = if (nodes === this.nodes) tree else buildTree(nodes)

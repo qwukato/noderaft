@@ -1038,3 +1038,26 @@ fun Node.pathExtents(): FloatArray {
     }
     return floatArrayOf(minX, minY, maxX, maxY)
 }
+
+/**
+ * Every layer of the file has a number of its own. The first designs of the app had pages that counted from one each: to Figma, to plugins
+ * and to a layer on its way to another page two layers with one number are one. The later page's get new ones, always the same.
+ */
+fun Document.withOwnIds(): Document {
+    val seen = HashSet<String>()
+    if (pages.all { p -> p.nodes.all { seen.add(it.id) } }) return this
+    seen.clear()
+    return copy(pages = pages.map { p ->
+        val new = HashMap<String, String>()
+        for (n in p.nodes) if (!seen.add(n.id)) { var id = "${n.id}-${p.id}"; while (!seen.add(id)) id += "x"; new[n.id] = id }
+        if (new.isEmpty()) return@map p
+        fun at(id: String?) = id?.let { new[it] ?: it }
+        p.copy(
+            flows = p.flows.map { it.copy(frameId = at(it.frameId)!!) },
+            nodes = p.nodes.map { n ->
+                n.copy(id = at(n.id)!!, parentId = at(n.parentId), mainId = at(n.mainId), mockOf = at(n.mockOf), liveOf = at(n.liveOf),
+                    reaction = n.reaction?.let { r -> r.copy(target = at(r.target)) }, interactions = n.interactions.map { r -> r.copy(target = at(r.target)) })
+            },
+        )
+    })
+}

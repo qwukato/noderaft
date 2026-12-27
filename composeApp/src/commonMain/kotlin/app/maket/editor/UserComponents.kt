@@ -344,7 +344,8 @@ fun EditorState.combineAsVariants(ids: Collection<String> = selection) {
 }
 
 /** Figma's Add variant: a copy of the last variant below it (a lone main component becomes a set first). */
-fun EditorState.addVariant(id: String) {
+fun EditorState.addVariant(id: String): Unit = oneStep { oneMore(id) }
+private fun EditorState.oneMore(id: String) {
     var n = nodeMap[id] ?: return
     if (n.isComponent && nodeMap[n.parentId ?: ""]?.isComponentSet != true) {
         combineAsVariants(listOf(id))
@@ -670,4 +671,26 @@ fun List<Node>.currentPropValue(inst: Node, p: app.maket.model.CompProp): String
         app.maket.model.CompPropType.BOOLEAN -> n.visible.toString()
         app.maket.model.CompPropType.SWAP -> n.mainId
     }
+}
+
+/**
+ * A component can't hold a likeness of itself, not through another one either: it would have no end (Figma refuses such a drop).
+ * A likeness that has come into its own component stays there as plain layers.
+ */
+fun List<Node>.withoutLoops(elsewhere: List<Node> = emptyList()): List<Node> {
+    if (none { it.isComponent } || none { it.mainId != null }) return this
+    val at = HashMap<String, Node>(size * 2); for (n in elsewhere) at[n.id] = n; for (n in this) at[n.id] = n
+    fun around(n: Node): List<String> { val o = ArrayList<String>(); var p = n.parentId?.let { at[it] }; var k = 0; while (p != null && k++ < 500) { if (p.isComponent) o += p.id; p = p.parentId?.let { at[it] } }; return o }
+    val holds = HashMap<String, HashSet<String>>()
+    for (n in at.values) if (n.mainId != null) for (c in around(n)) holds.getOrPut(c) { HashSet() } += n.mainId
+    if (holds.isEmpty()) return this
+    fun leads(from: String, to: String): Boolean { val seen = hashSetOf(from); val todo = arrayListOf(from); while (todo.isNotEmpty()) { val c = todo.removeAt(todo.lastIndex); if (c == to) return true; holds[c]?.forEach { if (seen.add(it)) todo += it } }; return false }
+    var out = this
+    for (n in this) {
+        if (n.mainId == null || around(n).none { leads(n.mainId, it) }) continue
+        val inside = out.descendantIds(n.id)
+        val nested = out.filter { it.id in inside && it.mainId != null }.flatMap { out.descendantIds(it.id) }.toSet()
+        out = out.map { if (it.id == n.id) it.copy(mainId = null) else if (it.id in inside && it.id !in nested) it.copy(part = null) else it }
+    }
+    return out
 }

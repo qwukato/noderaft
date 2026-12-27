@@ -61,6 +61,7 @@ import app.maket.model.isEffectivelyVisible
 import app.maket.model.newId
 import app.maket.model.normalizeAngle
 import app.maket.model.normalizeGroups
+import app.maket.model.withOwnIds
 import app.maket.model.normalizedPath
 import app.maket.model.removeWithDescendants
 import app.maket.model.reorder
@@ -161,7 +162,7 @@ const val MAX_SCALE = 64f
 class Notice(val title: String, val detail: String = "", val openable: Boolean = false)
 
 class EditorState(initial: Document) {
-    var document by mutableStateOf(initial)
+    var document by mutableStateOf(initial.withOwnIds())
     var pageId by mutableStateOf(initial.pages.first().id)
     var selection by mutableStateOf<Set<String>>(emptySet())
     private var toolState by mutableStateOf(Tool.SELECT)
@@ -495,6 +496,19 @@ class EditorState(initial: Document) {
         updateFlags()
     }
 
+    /** What [f] does with several changes is one step to undo; none at all if nothing came of it. */
+    fun <T> oneStep(f: () -> T): T {
+        val was = document
+        val out = f()
+        val at = undoStack.indexOfLast { it === was }
+        if (at >= 0) {
+            while (undoStack.size > at + 1) undoStack.removeLast()
+            if (document.pages == was.pages && document.copy(updatedAt = was.updatedAt) == was) undoStack.removeLast()
+        }
+        updateFlags()
+        return out
+    }
+
     fun undo() {
         finishTextEditing()
         val prev = undoStack.removeLastOrNull() ?: return
@@ -639,7 +653,11 @@ class EditorState(initial: Document) {
 
     fun commit(list: List<Node>, record: Boolean = true) {
         if (record) checkpoint()
-        setNodes(fitTexts(list).normalizedSince(nodes))
+        val whole = list.withoutLoops(document.pages.flatMap { if (it.id == pageId) emptyList() else it.nodes })
+        val laid = fitTexts(whole).normalizedSince(nodes)
+        // No layer is ever left in a frame that is no more, where nobody would see it again
+        val ids = HashSet<String>(laid.size * 2); for (n in laid) ids += n.id
+        setNodes(if (laid.any { it.parentId != null && it.parentId !in ids }) laid.map { if (it.parentId != null && it.parentId !in ids) it.copy(parentId = null) else it } else laid)
         rememberTextStyle()
     }
 
@@ -1536,8 +1554,10 @@ class EditorState(initial: Document) {
     /** Restores the state from before the current drag (e.g. second finger landed). */
     fun cancelGesture() {
         if (gestureActive) {
-            setNodes(dragStartNodes)
-            undoStack.removeLastOrNull()
+            // (the very design from before: a copy dragged with Alt goes with it)
+            val was = undoStack.removeLastOrNull()
+            if (was != null) document = was else setNodes(dragStartNodes)
+            fixState()
             updateFlags()
         }
         gestureActive = false
@@ -2046,15 +2066,16 @@ class EditorState(initial: Document) {
         commit(nodes + n)
         selection = setOf(n.id)
         tool = Tool.SELECT
+        textUntouched = false
         editingTextId = n.id
     }
 
     /** A finished text layer in the middle of the view. */
-    fun addText(text: String) {
+    fun addText(text: String) = oneStep {
         createText(toWorld(canvasCenter()))
         updateEditingText(text)
         finishTextEditing()
-        selectedNodes.singleOrNull()?.let { centerSelectionAt(toWorld(canvasCenter())) }
+        if (selectedNodes.size == 1) centerSelectionAt(toWorld(canvasCenter()))
     }
 
     /** Moves the selected layers so that their middle lies at [world]. */
@@ -2075,16 +2096,20 @@ class EditorState(initial: Document) {
         updateSelected { it.copy(x = l, y = t, w = r - l, h = b - t) }
     }
 
+    private var textUntouched = false
+
     fun startTextEditing(id: String) {
         val n = nodeMap[id] ?: return
         if (n.type != NodeType.TEXT) return
-        checkpoint()
+        // (looking into a text without changing it isn't a step)
+        textUntouched = true
         selection = setOf(id)
         editingTextId = id
     }
 
     fun updateEditingText(text: String) {
         val id = editingTextId ?: return
+        if (textUntouched) { if (nodeMap[id]?.text == text) return; textUntouched = false; checkpoint() }
         // Like Figma, a text layer is named after what it says — until it is renamed by hand
         val follows = nodeMap[id]?.let { n -> n.part == null && mainAround(id) == null && (n.name == textLayerName(n.text) || DefaultTextName.matches(n.name)) } == true
         setNodes(fitTexts(nodes.map { if (it.id == id) it.copy(text = text, spans = it.spans.after(it.text, text), name = if (follows) textLayerName(text).ifEmpty { it.name } else it.name) else it }).normalized())
@@ -2100,9 +2125,13 @@ class EditorState(initial: Document) {
         editingTextId = null
         val n = nodeMap[id]
         if (n != null && n.text.isBlank()) {
+            if (textUntouched) checkpoint()
             setNodes(nodes.removeWithDescendants(listOf(id)).normalized())
             selection = selection - id
+            // (a new text left empty was nothing at all)
+            if (undoStack.lastOrNull()?.pages == document.pages) { undoStack.removeLast(); updateFlags() }
         }
+        textUntouched = false
     }
 
     // ------------------------------------------------------------------ pen & pencil
@@ -2227,22 +2256,29 @@ class EditorState(initial: Document) {
     }
 
     /** Right click → Paste here: the pasted layers land at the cursor. */
-    fun pasteAt(screen: Offset) {
+    fun pasteAt(screen: Offset): Unit = oneStep {
+        val was = document
         paste()
-        val b = selectionBounds ?: return
+        val b = selectionBounds
         val w = toWorld(screen)
         val roots = nodeMap.topLevelOf(selection)
-        if (roots.isEmpty()) return
+        // (with nothing to paste the picked layers stay where they are)
+        if (b != null && roots.isNotEmpty() && document !== was)
         commitCoalesced("paste-here", nodes.translateSubtrees(roots, w.x - b.left, w.y - b.top))
     }
 
     /** Figma's "Paste to replace" (Ctrl+Shift+R): the clipboard takes the place of the selection. */
-    fun pasteReplace() {
+    fun pasteReplace(): Unit = oneStep { replaceByPaste() }
+    private fun replaceByPaste() {
         val old = nodeMap.topLevelOf(selection)
         val b = selectionBounds
         if (old.isEmpty() || b == null || Clipboard.nodes.isEmpty()) { paste(); return }
         val parent = nodeMap[old.first()]?.parentId
+        // (beside what it replaces, not into it: that goes away)
+        selection = emptySet()
+        val was = document
         paste()
+        if (document === was) { selection = old.toSet(); return }
         val roots = nodeMap.topLevelOf(selection)
         val nb = selectionBounds ?: return
         var list = nodes.removeWithDescendants(old.toSet()).translateSubtrees(roots, b.left - nb.left, b.top - nb.top)
@@ -2599,7 +2635,10 @@ class EditorState(initial: Document) {
         if (groups.isEmpty()) return
         val newSel = mutableSetOf<String>()
         var list = nodes
-        groups.forEach { g ->
+        groups.forEach { g0 ->
+            // (a group in a group that has just been taken apart stands elsewhere now)
+            val g = list.firstOrNull { it.id == g0.id } ?: return@forEach
+            newSel -= g.id
             val kids = list.filter { it.parentId == g.id }
             newSel += kids.map { it.id }
             // children take the group's place in z-order
@@ -2656,7 +2695,8 @@ class EditorState(initial: Document) {
     }
 
     /** What is picked, in a window that scrolls (a frame around it unless it is one layer that can be the window itself). */
-    fun makeScrollable() {
+    fun makeScrollable(): Unit = oneStep { scrolls() }
+    private fun scrolls() {
         val one = selection.singleOrNull()?.let { nodeMap[it] }?.takeIf { (it.type == NodeType.FRAME || it.type == NodeType.GROUP) && it.libKey == null }
         if (one == null) { if (selection.isEmpty()) return; wrapInFrame() }
         val id = selection.singleOrNull() ?: return
@@ -2882,7 +2922,8 @@ class EditorState(initial: Document) {
     }
 
     /** Adds auto layout: wraps non-frames into a new frame first. */
-    fun addAutoLayout() {
+    fun addAutoLayout(): Unit = oneStep { layOut() }
+    private fun layOut() {
         val sel = selectedNodes
         if (sel.size == 1 && sel[0].type == NodeType.FRAME) {
             setAutoLayout(true)
@@ -3491,11 +3532,15 @@ class EditorState(initial: Document) {
         while (grew) { grew = false; for (n in nodes) if (n.parentId != null && n.parentId in gone && gone.add(n.id)) grew = true }
         val moving = nodes.filter { it.id in gone }.map { if (it.id in roots) it.copy(parentId = null) else it }
         val from = pageId
+        // (a variation of this page has these very layers already: there they come as new ones)
+        val there = target.nodes.mapTo(HashSet()) { it.id }
+        val new = if (moving.any { it.id in there }) moving.associate { it.id to newId() } else emptyMap()
+        val coming = if (new.isEmpty()) moving else moving.map { n -> n.copy(id = new.getValue(n.id), parentId = n.parentId?.let { new[it] ?: it }, mockOf = n.mockOf?.let { new[it] ?: it }, liveOf = n.liveOf?.let { new[it] ?: it }) }
         document = document.copy(
             pages = document.pages.map { p ->
                 when (p.id) {
                     from -> p.copy(nodes = p.nodes.filter { it.id !in gone })
-                    id -> p.copy(nodes = p.nodes + moving)
+                    id -> p.copy(nodes = p.nodes + coming)
                     else -> p
                 }
             },

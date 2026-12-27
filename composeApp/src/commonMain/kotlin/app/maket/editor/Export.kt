@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -35,7 +36,9 @@ import kotlin.math.sin
 
 enum class ExportFormat(val ext: String, val mime: String, val label: String) {
     PNG("png", "image/png", "PNG"),
+    JPG("jpg", "image/jpeg", "JPG"),
     SVG("svg", "image/svg+xml", "SVG"),
+    PDF("pdf", "application/pdf", "PDF"),
 }
 
 /** How far this layer itself paints past its box: drop shadows, layer blur and strokes that reach outside. */
@@ -168,7 +171,7 @@ private fun Long.svgColor(): String {
 private fun Long.svgAlpha(): Float = ((this shr 24) and 0xFF) / 255f
 
 /** Shortest exact form: 0.5 → .5, -0.25 → -.25, 12 → 12. */
-private fun Float.s(): String = fmt(this).let { t ->
+private fun Float.s(): String = (if (isFinite()) fmt(this) else "0").let { t ->
     when {
         t.startsWith("0.") -> t.substring(1)
         t.startsWith("-0.") -> "-" + t.substring(2)
@@ -179,7 +182,9 @@ private fun Float.s(): String = fmt(this).let { t ->
 
 private fun esc(t: String) = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
-private fun pathData(n: Node): String {
+private fun pathData(n: Node): String = pathWords(n.outline())
+
+private fun pathWords(p: Path): String {
     // Compact path syntax: no spaces around commands, none before a minus sign
     val sb = StringBuilder()
     var lastCmd = ' '
@@ -192,7 +197,7 @@ private fun pathData(n: Node): String {
             sb.append(t)
         }
     }
-    val it = n.outline().pieces()
+    val it = p.pieces()
     while (it.hasNext()) {
         val seg = it.next()
         val q = seg.points
@@ -213,13 +218,55 @@ private fun rx(v: Float) = if (v <= 0f) "" else " rx=\"${v.s()}\""
 
 private var gradientDefs: StringBuilder? = null
 
+/** What the SVG being written may need besides its words: the design, and what draws the parts SVG has nothing for. */
+private class SvgHelp(val doc: Document, val nodes: List<Node>) { val texts by lazy { measurerApart() }; val cache by lazy { ImageCache() } }
+private var svgHelp: SvgHelp? = null
+private val svgTurn = kotlinx.coroutines.sync.Mutex()
+
+@OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+private fun asPicture(n: Node, all: List<Node>, most: Float = 3f): Pair<String, Rect>? {
+    val h = svgHelp ?: return null
+    val b = exportBounds(listOf(n), all) ?: return null
+    val mine = all.apart()
+    val png = renderPng(listOf(mine.firstOrNull { it.id == n.id } ?: return null), h.doc, mine, h.texts, h.cache, min(most, 2400f / max(1f, max(b.width, b.height)))) ?: return null
+    return kotlin.io.encoding.Base64.Default.encode(png) to b
+}
+
+/** Paints SVG has no word for (a star, a sweep, a photo, several one over another): a picture of just them. */
+internal fun Node.paintsAreAPicture(): Boolean = fills.filter { it.visible }.let { l -> l.size > 1 || l.any { it.type == app.maket.model.FillType.STAR || it.type == app.maket.model.FillType.ANGULAR || it.type == app.maket.model.FillType.IMAGE } }
+/** The paints of a layer on a plain box of its size, as a PNG in base64. */
+internal fun paintPicture(n: Node, doc: Document): String? {
+    val box = Node(n.id + "-paint", NodeType.RECT, "", null, n.x, n.y, n.w, n.h, fills = n.fills)
+    val png = renderPng(listOf(box), doc, listOf(box), measurerApart(), ImageCache(), min(2f, 2400f / max(1f, max(n.w, n.h)))) ?: return null
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    return kotlin.io.encoding.Base64.Default.encode(png)
+}
+private fun paintPattern(n: Node, defs: StringBuilder): String? {
+    val data = paintPicture(n, svgHelp?.doc ?: return null) ?: return null
+    // (the picture is on whole pixels, as large as the layer rounded up)
+    val x = kotlin.math.floor(n.x); val y = kotlin.math.floor(n.y); val w = ceil(n.x + n.w) - x; val h = ceil(n.y + n.h) - y
+    val id = "p-${n.id}-${defs.length}"
+    defs.append("<pattern id=\"$id\" patternUnits=\"userSpaceOnUse\" x=\"${x.s()}\" y=\"${y.s()}\" width=\"${w.s()}\" height=\"${h.s()}\"><image width=\"${w.s()}\" height=\"${h.s()}\" preserveAspectRatio=\"none\" href=\"data:image/png;base64,$data\"/></pattern>")
+    return "url(#$id)"
+}
+
+/** Layers no words of SVG describe: solids, masks, noise and the like. They go as pictures of what is seen. */
+internal fun Node.onlyAPicture(kids: List<Node>): Boolean = has3d() || kids.any { it.isMask && it.visible } || type == NodeType.IMAGE && imageId != null && !plainPhoto() || type != NodeType.FRAME && odd()
+private fun Node.odd() = allEffects().any { e -> e.visible && e.type != app.maket.model.EffectType.DROP_SHADOW && e.type != app.maket.model.EffectType.GLASS && e.type != app.maket.model.EffectType.BACKGROUND_BLUR }
+private fun Node.plainPhoto() = imageScale == app.maket.model.ImageScale.FILL && cornerRadius <= 0f && cornerRadii.none { it > 0f } && exposure == 0f && contrast == 0f && saturation == 0f && temperature == 0f && adjust == null && imageTurn == 0 && imageOpacity >= 1f && strokes.none { it.visible && it.width > 0f } && allEffects().none { it.visible } && !flipX && !flipY
+
+private fun StringBuilder.svgPicture(pic: Pair<String, Rect>, name: String, more: String = "") {
+    val (data, b) = pic
+    append("<image id=\"${esc(name)}\" x=\"${b.left.s()}\" y=\"${b.top.s()}\" width=\"${b.width.s()}\" height=\"${b.height.s()}\" preserveAspectRatio=\"none\" href=\"data:image/png;base64,$data\"$more/>")
+}
+
 private fun gradientRef(n: Node, f: app.maket.model.Fill): String? {
     if (f.type == app.maket.model.FillType.SOLID) return null
     val defs = gradientDefs ?: return null
     val id = "g-${n.id}-${defs.length}"
     val (a, b) = f.handles(n)
     val stops = (if (f.stops.size >= 2) f.stops else listOf(app.maket.model.GradientStop(0f, f.color), app.maket.model.GradientStop(1f, f.color))).sortedBy { it.pos }
-        .joinToString("") { "<stop offset=\"${it.pos.s()}\" stop-color=\"${it.color.svgColor()}\" stop-opacity=\"${it.color.svgAlpha().s()}\"/>" }
+        .joinToString("") { "<stop offset=\"${it.pos.s()}\" stop-color=\"${it.color.svgColor()}\" stop-opacity=\"${(it.color.svgAlpha() * f.opacity).s()}\"/>" }
     if (f.type == app.maket.model.FillType.RADIAL) {
         defs.append("<radialGradient id=\"$id\" gradientUnits=\"userSpaceOnUse\" cx=\"${a.x.s()}\" cy=\"${a.y.s()}\" r=\"${(b - a).getDistance().s()}\">$stops</radialGradient>")
     } else {
@@ -230,9 +277,9 @@ private fun gradientRef(n: Node, f: app.maket.model.Fill): String? {
 
 private fun paintAttrs(n: Node, open: Boolean): String {
     val fill = if (open) null else n.fills.lastOrNull { it.visible }
-    val stroke = n.strokes.lastOrNull { it.visible && it.width > 0f }?.takeIf { it.sides.size != 4 }
+    val stroke = n.strokes.lastOrNull { it.visible && it.width > 0f }?.takeIf { it.sides.size != 4 && (open || it.align == 0) }
     val sb = StringBuilder()
-    val grad = fill?.let { gradientRef(n, it) }
+    val grad = fill?.let { if (n.paintsAreAPicture()) gradientDefs?.let { d -> paintPattern(n, d) } else gradientRef(n, it) }
     if (grad != null) {
         sb.append(" fill=\"$grad\"")
     } else if (fill != null) {
@@ -258,6 +305,25 @@ private fun paintAttrs(n: Node, open: Boolean): String {
     return sb.toString()
 }
 
+/** Strokes inside or outside of a shape: SVG has them on its edge only, so they go along an edge of their own. */
+private fun edgeSvg(n: Node, t: String): String = n.strokes.filter { it.visible && it.width > 0f && it.sides.size != 4 && it.align != 0 }.joinToString("") { s ->
+    val d = if (s.align == 1) s.width / 2f else -s.width / 2f
+    val dash = if (s.dash > 0f) " stroke-dasharray=\"${s.dash.s()} ${(if (s.gap > 0f) s.gap else s.dash).s()}\"" else ""
+    val g = s.paint?.let { gradientRef(n, it) }
+    val look = " fill=\"none\" stroke=\"${g ?: s.color.svgColor()}\" stroke-width=\"${s.width.s()}\"${if (g == null && s.color.svgAlpha() < 1f) " stroke-opacity=\"${s.color.svgAlpha().s()}\"" else ""}$dash${if (n.opacity < 1f && n.type != NodeType.FRAME) " opacity=\"${n.opacity.s()}\"" else ""}$t"
+    val plain = (n.type == NodeType.RECT || n.type == NodeType.FRAME) && n.cornerRadii.none { it >= 0f } && n.cornerSmoothing <= 0f
+    when {
+        plain && n.w > s.width && n.h > s.width -> { val r = min(n.cornerRadius, min(n.w, n.h) / 2f); "<rect x=\"${(n.x + d).s()}\" y=\"${(n.y + d).s()}\" width=\"${(n.w - 2 * d).s()}\" height=\"${(n.h - 2 * d).s()}\"${rx(if (r > 0f) max(0f, r - d) else 0f)}$look/>" }
+        n.type == NodeType.ELLIPSE && n.arcSweep >= 359.99f && n.arcRatio <= 0f && n.w > s.width && n.h > s.width -> "<ellipse cx=\"${(n.x + n.w / 2).s()}\" cy=\"${(n.y + n.h / 2).s()}\" rx=\"${(n.w / 2 - d).s()}\" ry=\"${(n.h / 2 - d).s()}\"$look/>"
+        else -> {
+            val shape = n.copy(rotation = 0f, flipX = false, flipY = false).outline()
+            val ring = app.maket.platform.strokeOutline(shape, s.width * 2f, s.effectiveCap(false), s.effectiveJoin(false)) ?: return@joinToString ""
+            val out = Path().also { it.op(ring, shape, if (s.align == 1) androidx.compose.ui.graphics.PathOperation.Intersect else androidx.compose.ui.graphics.PathOperation.Difference) }
+            "<path d=\"${pathWords(out)}\" fill-rule=\"evenodd\" fill=\"${g ?: s.color.svgColor()}\"${if (g == null && s.color.svgAlpha() < 1f) " fill-opacity=\"${s.color.svgAlpha().s()}\"" else ""}${if (n.opacity < 1f && n.type != NodeType.FRAME) " opacity=\"${n.opacity.s()}\"" else ""}$t/>"
+        }
+    }
+}
+
 /** Strokes with a width for each side: SVG has none, so they go as shapes. */
 private fun sidesSvg(n: Node, t: String): String = n.strokes.filter { it.visible && it.width > 0f && it.sides.size == 4 }.joinToString("") { s ->
     val d = pathData(n.copy(type = NodeType.PATH, segs = n.sidesBand(s).toSegs(androidx.compose.ui.geometry.Offset(n.x, n.y)), points = emptyList(), cornerRadius = 0f, cornerRadii = emptyList(), closed = true))
@@ -277,33 +343,37 @@ private fun StringBuilder.svgNode(n: Node, tree: Map<String?, List<Node>>, doc: 
     n.allEffects().firstOrNull { it.visible && it.type == app.maket.model.EffectType.DROP_SHADOW }?.let { s ->
         defs.append("<filter id=\"sh-${n.id}\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feDropShadow dx=\"${s.x.s()}\" dy=\"${s.y.s()}\" stdDeviation=\"${(s.blur / 2f).s()}\" flood-color=\"${s.color.svgColor()}\" flood-opacity=\"${s.color.svgAlpha().s()}\"/></filter>")
     }
-    val t = transformAttr(n)
+    val blend = if (n.blend == app.maket.model.LayerBlend.NORMAL) "" else " style=\"mix-blend-mode:${n.blend.name.lowercase().replace('_', '-')}\""
+    if (n.onlyAPicture(tree[n.id].orEmpty())) { val h = svgHelp; if (h != null) { asPicture(n.copy(blend = app.maket.model.LayerBlend.NORMAL), h.nodes)?.let { svgPicture(it, n.name, blend); return } } }
+    val t = transformAttr(n) + if (n.type == NodeType.GROUP || n.type == NodeType.FRAME) "" else blend
     when (n.type) {
         NodeType.GROUP -> {
-            append("<g id=\"${esc(n.name)}\"${if (n.opacity < 1f) " opacity=\"${n.opacity.s()}\"" else ""}>")
+            append("<g id=\"${esc(n.name)}\"$blend${if (n.opacity < 1f) " opacity=\"${n.opacity.s()}\"" else ""}>")
             tree[n.id]?.forEach { svgNode(it, tree, doc, defs) }
             append("</g>")
         }
         NodeType.FRAME -> {
-            append("<g id=\"${esc(n.name)}\"${if (n.opacity < 1f) " opacity=\"${n.opacity.s()}\"" else ""}>")
+            append("<g id=\"${esc(n.name)}\"$blend${if (n.opacity < 1f) " opacity=\"${n.opacity.s()}\"" else ""}>")
             // Uneven or smoothed corners need a path; plain ones stay a rectangle
             val path = n.cornerRadii.any { it >= 0f } || (n.cornerSmoothing > 0f && n.cornerRadius > 0f)
-            append(if (path) "<path d=\"${pathData(n)}\"$t${paintAttrs(n.copy(opacity = 1f), false)}/>" else "<rect x=\"${n.x.s()}\" y=\"${n.y.s()}\" width=\"${n.w.s()}\" height=\"${n.h.s()}\"${rx(n.cornerRadius)}$t${paintAttrs(n.copy(opacity = 1f), false)}/>")
+            val box = if (n.odd()) asPicture(n.copy(opacity = 1f, blend = app.maket.model.LayerBlend.NORMAL), listOf(n.copy(opacity = 1f, parentId = null))) else null
+            if (box != null) svgPicture(box, n.name) else append(if (path) "<path d=\"${pathData(n)}\"$t${paintAttrs(n.copy(opacity = 1f), false)}/>" else "<rect x=\"${n.x.s()}\" y=\"${n.y.s()}\" width=\"${n.w.s()}\" height=\"${n.h.s()}\"${rx(n.cornerRadius)}$t${paintAttrs(n.copy(opacity = 1f), false)}/>")
             if (n.clip) {
                 defs.append("<clipPath id=\"clip-${n.id}\">" + (if (path) "<path d=\"${pathData(n)}\"$t/>" else "<rect x=\"${n.x.s()}\" y=\"${n.y.s()}\" width=\"${n.w.s()}\" height=\"${n.h.s()}\"${rx(n.cornerRadius)}$t/>") + "</clipPath>")
                 append("<g clip-path=\"url(#clip-${n.id})\">")
                 tree[n.id]?.forEach { svgNode(it, tree, doc, defs) }
                 append("</g>")
             } else tree[n.id]?.forEach { svgNode(it, tree, doc, defs) }
-            append(sidesSvg(n, t))
+            if (box == null) { append(sidesSvg(n, t)); append(edgeSvg(n, t)) }
             append("</g>")
         }
-        NodeType.RECT -> { if (n.cornerRadii.any { it >= 0f } || (n.cornerSmoothing > 0f && n.cornerRadius > 0f)) append("<path d=\"${pathData(n)}\"$t${paintAttrs(n, false)}/>") else append("<rect x=\"${n.x.s()}\" y=\"${n.y.s()}\" width=\"${n.w.s()}\" height=\"${n.h.s()}\"${rx(min(n.cornerRadius, min(n.w, n.h) / 2f))}$t${paintAttrs(n, false)}/>"); append(sidesSvg(n, t)) }
-        NodeType.ELLIPSE -> if (n.arcSweep < 359.99f || n.arcRatio > 0f) append("<path d=\"${pathData(n)}\" fill-rule=\"evenodd\"$t${paintAttrs(n, false)}/>") else append("<ellipse cx=\"${(n.x + n.w / 2).s()}\" cy=\"${(n.y + n.h / 2).s()}\" rx=\"${(n.w / 2).s()}\" ry=\"${(n.h / 2).s()}\"$t${paintAttrs(n, false)}/>")
-        NodeType.POLYGON, NodeType.STAR -> append("<path d=\"${pathData(n)}\"$t${paintAttrs(n, false)}/>")
+        NodeType.RECT -> { if (n.cornerRadii.any { it >= 0f } || (n.cornerSmoothing > 0f && n.cornerRadius > 0f)) append("<path d=\"${pathData(n)}\"$t${paintAttrs(n, false)}/>") else append("<rect x=\"${n.x.s()}\" y=\"${n.y.s()}\" width=\"${n.w.s()}\" height=\"${n.h.s()}\"${rx(min(n.cornerRadius, min(n.w, n.h) / 2f))}$t${paintAttrs(n, false)}/>"); append(sidesSvg(n, t)); append(edgeSvg(n, t)) }
+        NodeType.ELLIPSE -> { if (n.arcSweep < 359.99f || n.arcRatio > 0f) append("<path d=\"${pathData(n)}\" fill-rule=\"evenodd\"$t${paintAttrs(n, false)}/>") else append("<ellipse cx=\"${(n.x + n.w / 2).s()}\" cy=\"${(n.y + n.h / 2).s()}\" rx=\"${(n.w / 2).s()}\" ry=\"${(n.h / 2).s()}\"$t${paintAttrs(n, false)}/>"); append(edgeSvg(n, t)) }
+        NodeType.POLYGON, NodeType.STAR -> { append("<path d=\"${pathData(n)}\"$t${paintAttrs(n, false)}/>"); append(edgeSvg(n, t)) }
         NodeType.LINE, NodeType.PATH -> {
             val open = n.type == NodeType.LINE || !n.closed
             append("<path d=\"${pathData(n)}\"${if (n.evenOdd) " fill-rule=\"evenodd\"" else ""}$t${paintAttrs(n, open)}/>")
+            if (!open) append(edgeSvg(n, t))
             if (n.type == NodeType.LINE && n.arrowEnd && n.points.size >= 2) {
                 val a = n.points[n.points.size - 2]
                 val b = n.points.last()
@@ -321,39 +391,7 @@ private fun StringBuilder.svgNode(n: Node, tree: Map<String?, List<Node>>, doc: 
                 }
             }
         }
-        NodeType.TEXT -> {
-            val fill = n.fills.firstOrNull { it.visible }?.color ?: 0xFF000000
-            val family = when (n.font) {
-                FontKind.SANS -> "Google Sans, Roboto, Arial, sans-serif"
-                FontKind.ROBOTO -> "Roboto, Arial, sans-serif"
-                FontKind.SERIF -> "Georgia, serif"
-                FontKind.MONO -> "Roboto Mono, monospace"
-                FontKind.CURSIVE -> "cursive"
-            }
-            val anchor = when (n.textAlign) {
-                TextAlignment.LEFT -> "start"
-                TextAlignment.CENTER -> "middle"
-                TextAlignment.RIGHT -> "end"
-            }
-            val ax = when (n.textAlign) {
-                TextAlignment.LEFT -> n.x
-                TextAlignment.CENTER -> n.x + n.w / 2
-                TextAlignment.RIGHT -> n.x + n.w
-            }
-            val lh = if (n.lineHeight > 0f) n.lineHeight else n.fontSize * 1.17f
-            append("<text font-family=\"$family\" font-size=\"${n.fontSize.s()}\" font-weight=\"${n.fontWeight}\"")
-            if (n.italic) append(" font-style=\"italic\"")
-            if (n.letterSpacing != 0f) append(" letter-spacing=\"${n.letterSpacing.s()}\"")
-            append(" text-anchor=\"$anchor\" fill=\"${fill.svgColor()}\"")
-            if (fill.svgAlpha() < 1f) append(" fill-opacity=\"${fill.svgAlpha().s()}\"")
-            if (n.opacity < 1f) append(" opacity=\"${n.opacity.s()}\"")
-            append("$t>")
-            n.text.split('\n').forEachIndexed { i, line ->
-                val y = n.y + n.fontSize * 0.93f + lh * i
-                append("<tspan x=\"${ax.s()}\" y=\"${y.s()}\">${esc(line)}</tspan>")
-            }
-            append("</text>")
-        }
+        NodeType.TEXT -> svgText(n, t, defs)
         NodeType.IMAGE -> {
             val data = n.imageId?.let { doc.images[it] }
             if (data != null) {
@@ -362,6 +400,65 @@ private fun StringBuilder.svgNode(n: Node, tree: Map<String?, List<Node>>, doc: 
             }
         }
     }
+}
+
+private fun fontWords(kind: FontKind, family: String?): String {
+    val rest = when (kind) {
+        FontKind.SANS -> "Google Sans, Roboto, Arial, sans-serif"
+        FontKind.ROBOTO -> "Roboto, Arial, sans-serif"
+        FontKind.SERIF -> "Georgia, serif"
+        FontKind.MONO -> "Roboto Mono, monospace"
+        FontKind.CURSIVE -> "cursive"
+    }
+    return if (family != null) esc("$family, $rest") else rest
+}
+
+/** A text as it stands on the canvas: the same lines, each at its place, stretches of it with looks of their own. */
+private fun StringBuilder.svgText(n: Node, t: String, defs: StringBuilder) {
+    if (n.text.isEmpty()) return
+    val lay = svgHelp!!.texts.layoutNode(n)
+    val words = lay.layoutInput.text.text
+    val fill = n.fills.lastOrNull { it.visible }
+    val grad = fill?.let { if (n.paintsAreAPicture()) paintPattern(n, defs) else gradientRef(n, it) }
+    val color = fill?.color ?: 0L
+    val lines = n.textDecoration
+    fun deco(d: Int) = listOfNotNull("underline".takeIf { d and 1 != 0 }, "line-through".takeIf { d and 2 != 0 }).joinToString(" ").ifEmpty { "none" }
+    append("<text xml:space=\"preserve\" font-family=\"${fontWords(n.font, n.fontFamily)}\" font-size=\"${n.fontSize.s()}\" font-weight=\"${n.fontWeight}\"")
+    if (n.italic) append(" font-style=\"italic\"")
+    if (n.letterSpacing != 0f) append(" letter-spacing=\"${n.letterSpacing.s()}\"")
+    if (lines != 0) append(" text-decoration=\"${deco(lines)}\"")
+    append(" text-anchor=\"${when (n.textAlign) { TextAlignment.LEFT -> "start"; TextAlignment.CENTER -> "middle"; TextAlignment.RIGHT -> "end" }}\"")
+    append(if (fill == null) " fill=\"none\"" else " fill=\"${grad ?: color.svgColor()}\"")
+    if (grad == null && fill != null && color.svgAlpha() < 1f) append(" fill-opacity=\"${color.svgAlpha().s()}\"")
+    n.strokes.lastOrNull { it.visible && it.width > 0f }?.let { s -> append(" stroke=\"${s.paint?.let { gradientRef(n, it) } ?: s.color.svgColor()}\" stroke-width=\"${(s.width * 2f).s()}\" stroke-linejoin=\"round\" paint-order=\"stroke\"") }
+    if (n.opacity < 1f) append(" opacity=\"${n.opacity.s()}\"")
+    if (n.allEffects().any { it.visible && it.type == app.maket.model.EffectType.DROP_SHADOW }) append(" filter=\"url(#sh-${n.id})\"")
+    append("$t>")
+    val top = n.y - lay.slack(n)
+    val styled = if (words.length == n.text.length) n.spans else emptyList()
+    for (i in 0 until lay.lineCount) {
+        val a = lay.getLineStart(i); val cut = lay.isLineEllipsized(i); val b = lay.getLineEnd(i, visibleEnd = true)
+        if (words.substring(a, b).all { it.isWhitespace() || it == '\u200B' }) continue
+        val x = n.x + when (n.textAlign) { TextAlignment.LEFT -> lay.getLineLeft(i); TextAlignment.CENTER -> (lay.getLineLeft(i) + lay.getLineRight(i)) / 2f; TextAlignment.RIGHT -> lay.getLineRight(i) }
+        append("<tspan x=\"${x.s()}\" y=\"${(top + lay.getLineBaseline(i)).s()}\">")
+        val cuts = (styled.flatMap { listOf(it.start, it.end) } + a + b).filter { it in a..b }.distinct().sorted()
+        for ((p, q) in cuts.zipWithNext()) {
+            val on = styled.filter { it.start <= p && it.end >= q }; val part = esc(words.substring(p, q).replace("\u200B", "").replace("\n", ""))
+            if (on.isEmpty()) { append(part); continue }
+            append("<tspan")
+            on.lastOrNull { it.weight != null }?.let { append(" font-weight=\"${it.weight}\"") }
+            on.lastOrNull { it.italic != null }?.let { append(" font-style=\"${if (it.italic == true) "italic" else "normal"}\"") }
+            on.lastOrNull { it.size != null }?.let { append(" font-size=\"${it.size!!.s()}\"") }
+            on.lastOrNull { it.spacing != null }?.let { append(" letter-spacing=\"${it.spacing!!.s()}\"") }
+            on.lastOrNull { it.color != null }?.let { append(" fill=\"${it.color!!.svgColor()}\"${if (it.color.svgAlpha() < 1f) " fill-opacity=\"${it.color.svgAlpha().s()}\"" else ""}") }
+            on.lastOrNull { it.decoration != null }?.let { append(" text-decoration=\"${deco(it.decoration!!)}\"") }
+            on.lastOrNull { it.family != null || it.font != null }?.let { append(" font-family=\"${fontWords(it.font ?: n.font, it.family)}\"") }
+            append(">$part</tspan>")
+        }
+        if (cut) append("…")
+        append("</tspan>")
+    }
+    append("</text>")
 }
 
 fun renderSvg(targets: List<Node>, doc: Document, pageNodes: List<Node>): ByteArray? {
@@ -374,9 +471,10 @@ fun renderSvg(targets: List<Node>, doc: Document, pageNodes: List<Node>): ByteAr
     val tree = buildTree(pageNodes)
     val body = StringBuilder()
     val defs = StringBuilder()
-    gradientDefs = defs
-    targets.forEach { body.svgNode(it, tree, doc, defs) }
-    gradientDefs = null
+    // (one SVG at a time: a plugin may ask for one while the editor makes another)
+    while (!svgTurn.tryLock()) {}
+    gradientDefs = defs; svgHelp = SvgHelp(doc, pageNodes)
+    try { targets.forEach { body.svgNode(it, tree, doc, defs) } } finally { gradientDefs = null; svgHelp = null; svgTurn.unlock() }
     val svg = buildString {
         append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${b.width.s()}\" height=\"${b.height.s()}\" viewBox=\"${b.left.s()} ${b.top.s()} ${b.width.s()} ${b.height.s()}\">")
         if (defs.isNotEmpty()) append("<defs>").append(defs).append("</defs>")
@@ -384,4 +482,33 @@ fun renderSvg(targets: List<Node>, doc: Document, pageNodes: List<Node>): ByteAr
         append("</svg>")
     }
     return svg.encodeToByteArray()
+}
+
+/** For code that has rows and columns but no layer that stands freely in one, nor (XML) space shared out: such a frame places its layers itself. */
+internal fun List<Node>.placedByHand(shared: Boolean): List<Node> {
+    val free = filter { it.absolute && it.visible }.mapNotNullTo(HashSet()) { it.parentId }
+    if (free.isEmpty() && (!shared || none { it.layout?.spaceBetween == true })) return this
+    return map { if (it.layout != null && (it.id in free || shared && it.layout.spaceBetween)) it.copy(layout = null) else it }
+}
+
+/** A PNG with white under it, as a JPEG or as a page of a PDF [area] large. */
+internal fun flatPicture(png: ByteArray, pdf: Boolean, area: Rect): ByteArray? {
+    val picture = app.maket.platform.decodeImage(png) ?: return null
+    val flat = ImageBitmap(picture.width, picture.height)
+    Canvas(flat).apply {
+        drawRect(0f, 0f, picture.width.toFloat(), picture.height.toFloat(), androidx.compose.ui.graphics.Paint().apply { color = androidx.compose.ui.graphics.Color.White })
+        drawImage(picture, Offset.Zero, androidx.compose.ui.graphics.Paint())
+    }
+    val jpeg = app.maket.platform.encodeJpeg(flat, 92)
+    return if (pdf) app.maket.plugins.pdfOf(jpeg, flat.width, flat.height, area.width, area.height) else jpeg
+}
+
+/** [targets] as a file of [format], made beside the screen. */
+suspend fun exportApart(format: ExportFormat, targets: List<Node>, doc: Document, pageNodes: List<Node>, scale: Float): ByteArray? = when (format) {
+    ExportFormat.PNG -> renderPngApart(targets, doc, pageNodes, scale)
+    ExportFormat.SVG -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { val mine = pageNodes.apart().associateBy { it.id }; renderSvg(targets.map { mine[it.id] ?: it }, doc, mine.values.toList()) }
+    // (a page is for printing: always at a good size)
+    ExportFormat.JPG, ExportFormat.PDF -> renderPngApart(targets, doc, pageNodes, if (format == ExportFormat.PDF) 3f else scale)?.let { png ->
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { exportBounds(targets, pageNodes)?.let { flatPicture(png, format == ExportFormat.PDF, it) } }
+    }
 }

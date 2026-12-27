@@ -169,6 +169,9 @@ fun Node.cssLook(): List<Pair<String, String>> {
     return out.filter { it.first != "box-shadow" } + if (shadowsAll.isNotEmpty()) listOf("box-shadow" to shadowsAll) else emptyList()
 }
 
+/** Where the children stand along the way they go (nothing said: at its beginning). */
+private fun app.maket.model.AutoLayout.cssJustify(): String? = if (spaceBetween) "space-between" else when (justify) { LayoutAlign.START -> null; LayoutAlign.CENTER -> "center"; LayoutAlign.END -> "flex-end" }
+
 /** "16px 24px", or all four when they differ. */
 private fun app.maket.model.AutoLayout.cssPadding(): String =
     if (paddingR == null && paddingB == null) "${px(paddingV)} ${px(paddingH)}" else "${px(paddingV)} ${px(padX - paddingH)} ${px(padY - paddingV)} ${px(paddingH)}"
@@ -204,6 +207,7 @@ fun Node.cssSnippet(): String {
             add("gap" to if (l.wraps && l.crossGap != null) "${px(l.crossGap)} ${px(l.gap)}" else px(l.gap))
             add("padding" to l.cssPadding())
             add("align-items" to when (l.align) { LayoutAlign.START -> "flex-start"; LayoutAlign.CENTER -> "center"; LayoutAlign.END -> "flex-end" })
+            l.cssJustify()?.let { add("justify-content" to it) }
         }
     }
     return (sz + cssLook()).joinToString("\n") { "${it.first}: ${it.second};" }
@@ -222,12 +226,16 @@ fun EditorState.htmlFor(rootId: String, adaptive: Boolean, viewportWidth: Int? =
     val css = StringBuilder()
     val body = StringBuilder()
     val used = mutableMapOf<String, Int>()
+    val taken = HashSet<String>()
     // Readable class names from the layer names: "Sign in button" → .sign-in-button
     fun cls(n: Node): String {
         val base = cssClassName(n.name).ifEmpty { n.type.name.lowercase() }
-        val k = used.getOrElse(base) { 0 }
-        used[base] = k + 1
-        return if (k == 0) base else "$base-${k + 1}"
+        // (a second "Title" isn't given the name of a layer called "Title 2")
+        var k = used.getOrElse(base) { 0 }
+        var name: String
+        do { k++; name = if (k == 1) base else "$base-$k" } while (!taken.add(name))
+        used[base] = k
+        return name
     }
     val fonts = linkedMapOf<String, MutableSet<Int>>()
 
@@ -236,9 +244,10 @@ fun EditorState.htmlFor(rootId: String, adaptive: Boolean, viewportWidth: Int? =
         val c = cls(n)
         if (n.type == NodeType.TEXT) (n.fontFamily ?: if (n.font == FontKind.ROBOTO) "Roboto" else if (n.font == FontKind.MONO) "Roboto Mono" else null)?.let { fonts.getOrPut(it) { mutableSetOf() } += n.fontWeight.coerceIn(100, 900) / 100 * 100 }
         val props = mutableListOf<Pair<String, String>>()
-        val parentFlex = parent?.layout?.takeIf { it.direction != LayoutDirection.NONE }
+        // (a layer that keeps out of its frame's row stands where it stands)
+        val parentFlex = parent?.layout?.takeIf { it.direction != LayoutDirection.NONE && !n.absolute }
         val vectorish = n.type in setOf(NodeType.PATH, NodeType.LINE, NodeType.POLYGON, NodeType.STAR) ||
-            (n.type == NodeType.ELLIPSE && (n.arcSweep < 359.9f || n.arcRatio > 0f))
+            (n.type == NodeType.ELLIPSE && (n.arcSweep < 359.9f || n.arcRatio > 0f)) || n.type != NodeType.IMAGE && n.onlyAPicture(tree[n.id].orEmpty())
         val box = if (vectorish) (exportBounds(listOf(n), nodes) ?: n.bounds()) else androidx.compose.ui.geometry.Rect(n.x, n.y, n.x + n.w, n.y + n.h)
         if (parent == null) {
             props += "position" to "relative"
@@ -248,7 +257,10 @@ fun EditorState.htmlFor(rootId: String, adaptive: Boolean, viewportWidth: Int? =
             props += "margin" to "0 auto"
         } else if (parentFlex != null) {
             props += "flex" to "none"
-            props += "width" to px(box.width)
+            // (as wide as Figma's "Fill": it takes what is left when the page is wider)
+            val row = parentFlex.direction == LayoutDirection.HORIZONTAL
+            if (adaptive && n.fillW && row) { props[props.lastIndex] = "flex" to "1 1 0"; props += "min-width" to "0" } else if (adaptive && n.fillW) props += "align-self" to "stretch"
+            else if (!(n.type == NodeType.TEXT && n.autoWidth)) props += "width" to px(box.width)
             if (!(n.type == NodeType.TEXT && n.autoWidth)) props += "height" to px(box.height)
         } else {
             props += "position" to "absolute"
@@ -283,9 +295,17 @@ fun EditorState.htmlFor(rootId: String, adaptive: Boolean, viewportWidth: Int? =
             props += "padding" to l.cssPadding()
             props += "box-sizing" to "border-box"
             props += "align-items" to when (l.align) { LayoutAlign.START -> "flex-start"; LayoutAlign.CENTER -> "center"; LayoutAlign.END -> "flex-end" }
+            l.cssJustify()?.let { props += "justify-content" to it }
             if (parent != null) props += "position" to (if (parentFlex != null) "relative" else "absolute")
         }
-        if (!vectorish && n.type != NodeType.GROUP) props += n.cssLook()
+        // A group in a row is one thing in it, a see-through one fades as one: such a group has a box
+        if (n.type == NodeType.GROUP && !vectorish) { if (parentFlex != null) props += "position" to "relative"; if (n.opacity < 0.999f) props += "opacity" to fmt(n.opacity) }
+        if (!vectorish && n.type != NodeType.GROUP) {
+            val look = n.cssLook()
+            // A star of colours, a photo as a paint: CSS has no word for them, a picture of them goes along
+            val paint = if (n.type != NodeType.IMAGE && n.fills.any { it.visible && (it.type == FillType.STAR || it.type == FillType.IMAGE) }) app.maket.editor.paintPicture(n, document) else null
+            props += if (paint == null) look else look.map { if (it.first == "background") "background" to "center / 100% 100% no-repeat url(data:image/png;base64,$paint)" else it }
+        }
         css.append(".$c { ").append(props.joinToString(" ") { "${it.first}: ${it.second};" }).append(" }\n")
         val kids = tree[n.id].orEmpty()
         when {
@@ -320,7 +340,7 @@ fun EditorState.htmlFor(rootId: String, adaptive: Boolean, viewportWidth: Int? =
                 val tag = if (parent == null) "main" else "div"
                 sb.append(indent).append("<$tag class=\"$c\">\n")
                 // Groups have no box in HTML: their children (at any depth) belong to the nearest real parent
-                fun flat(k: Node): List<Node> = if (k.type == NodeType.GROUP && k.visible) tree[k.id].orEmpty().flatMap { flat(it) } else listOf(k)
+                fun flat(k: Node): List<Node> = if (k.type == NodeType.GROUP && k.visible && k.opacity > 0.999f && !k.onlyAPicture(tree[k.id].orEmpty()) && (k.absolute || n.layout == null || n.layout.direction == LayoutDirection.NONE)) tree[k.id].orEmpty().flatMap { flat(it) } else listOf(k)
                 kids.flatMap { flat(it) }.forEach { k -> emit(k, n, sb, "$indent  ") }
                 sb.append(indent).append("</$tag>\n")
             }

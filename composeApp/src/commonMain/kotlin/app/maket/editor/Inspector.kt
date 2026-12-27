@@ -633,6 +633,10 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
                 state.foldedSections -= sec
                 repeat(40) { if (ready.value.containsAll(shown) && it > 2) return@repeat; androidx.compose.runtime.withFrameNanos { } }
                 places[sec]?.let { scrolled.animateScrollTo((it - 8).coerceIn(0, scrolled.maxValue), Motion.smooth()) }
+                // (opened only now it has grown, and there is more to scroll than there was)
+                var most = -1; var k = 0
+                while (k++ < 40 && most != scrolled.maxValue) { most = scrolled.maxValue; repeat(4) { androidx.compose.runtime.withFrameNanos { } } }
+                places[sec]?.let { val to = (it - 8).coerceIn(0, scrolled.maxValue); if (kotlin.math.abs(to - scrolled.value) > 4) scrolled.animateScrollTo(to, Motion.smooth()) }
                 state.sectionAsk = null
             }
             groups.forEach { (label, members) ->
@@ -3417,7 +3421,8 @@ private fun ExportBody(state: EditorState) {
         sel.filter { n -> map.ancestors(n).none { it.id in state.selection } }
     } else state.topFrames().ifEmpty { state.nodes.filter { it.parentId == null && it.visible } }
     app.maket.ui.components.ConnectedToggle(ExportFormat.entries.map { it.label }, ExportFormat.entries.indexOf(format), { format = ExportFormat.entries[it] }, Modifier.padding(horizontal = H), height = 40.dp)
-    if (format == ExportFormat.PNG) {
+    val sized = format == ExportFormat.PNG || format == ExportFormat.JPG
+    if (sized) {
         val scales = listOf(1f, 2f, 3f, 4f)
         app.maket.ui.components.ConnectedToggle(scales.map { "${it.toInt()}×" }, scales.indexOf(scale), { scale = scales[it] }, Modifier.padding(horizontal = H), height = 40.dp)
     }
@@ -3428,6 +3433,8 @@ private fun ExportBody(state: EditorState) {
         else -> tr("Selection (${targets.size})", "Выделение (${targets.size})")
     }
     var exporting by remember { mutableStateOf(false) }
+    var apart by remember { mutableStateOf(false) }
+    if (sel.isNotEmpty() && targets.size > 1) app.maket.ui.components.ConnectedToggle(listOf(tr("In one file", "В одном файле"), tr("Each apart", "Каждый отдельно")), if (apart) 1 else 0, { apart = it == 1 }, Modifier.padding(horizontal = H), height = 40.dp)
     Row(Modifier.padding(horizontal = H)) {
         FilledTonalButton(
             enabled = targets.isNotEmpty() && !exporting,
@@ -3440,18 +3447,19 @@ private fun ExportBody(state: EditorState) {
                 scope.launch {
                   exporting = true
                   try {
-                    val single = sel.isNotEmpty() || targets.size == 1
+                    val single = sel.isNotEmpty() && !apart || targets.size == 1
                     val groups = if (single) listOf(targets) else targets.map { listOf(it) }
                     var saved = 0
                     var where: String? = null
                     var lastName = ""
+                    val names = HashSet<String>()
                     groups.forEach { group ->
-                        val bytes = when (format) {
-                            ExportFormat.PNG -> renderPngApart(group, doc, pageNodes, scale)
-                            ExportFormat.SVG -> renderSvg(group, doc, pageNodes)
-                        } ?: return@forEach
-                        val base = (if (group.size == 1) group[0].name else doc.name).replace(Regex("[^\\p{L}\\p{N} _.-]"), "").trim().ifEmpty { "noderaft" }
-                        val suffix = if (format == ExportFormat.PNG && scale != 1f) " @${scale.toInt()}x" else ""
+                        val bytes = exportApart(format, group, doc, pageNodes, scale) ?: return@forEach
+                        val plain = (if (group.size == 1) group[0].name else doc.name).replace(Regex("[^\\p{L}\\p{N} _.-]"), "").trim().ifEmpty { "noderaft" }
+                        // (several layers of one name are several files)
+                        var base = plain; var k = 2
+                        while (!names.add(base.lowercase())) base = "$plain ${k++}"
+                        val suffix = if (sized && scale != 1f) " @${scale.toInt()}x" else ""
                         val loc = withContext(ioDispatcher) { exportFile("$base$suffix.${format.ext}", bytes, format.mime) }
                         if (loc != null) { saved++; where = loc; lastName = "$base$suffix.${format.ext}" }
                     }

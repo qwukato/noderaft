@@ -163,7 +163,8 @@ class CssApplyResult(val applied: List<String>, val ignored: List<String>)
  * Applies a hand-edited CSS snippet back to the layer: only declarations that differ from what the layer
  * already generates are applied, so untouched lines never disturb it. Unknown ones are reported, not guessed.
  */
-fun EditorState.applyCss(id: String, css: String): CssApplyResult {
+fun EditorState.applyCss(id: String, css: String): CssApplyResult = oneStep { cssOnto(id, css) }
+private fun EditorState.cssOnto(id: String, css: String): CssApplyResult {
     val n0 = nodeMap[id] ?: return CssApplyResult(emptyList(), emptyList())
     val before = parseCssDecls(n0.cssSnippet()).toMap()
     val text = n0.type == app.maket.model.NodeType.TEXT

@@ -14,6 +14,7 @@ import app.maket.editor.renderPng
 import app.maket.editor.withLiveUnrolled
 import app.maket.model.Document
 import app.maket.model.Node
+import app.maket.model.withOwnIds
 import app.maket.model.NodeType
 import app.maket.platform.nowMillis
 import app.maket.ui.tr
@@ -93,7 +94,7 @@ object FigmaBridge {
 
     /** [doc] as a `.fig` file, written into [to]; its first page with something on it on the cover. [only]: just these layers of page [on]. */
     suspend fun fig(doc: Document, to: ByteSink, on: String? = null, only: Set<String> = emptySet()) = withContext(Dispatchers.Default) {
-        val whole = doc.withLiveUnrolled().let { d ->
+        val whole = doc.withOwnIds().withLiveUnrolled().let { d ->
             if (only.isEmpty()) d else {
                 val page = d.pages.firstOrNull { it.id == on } ?: d.pages.first()
                 val keep = LinkedHashSet<String>(); val byParent = page.nodes.groupBy { it.parentId }
