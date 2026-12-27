@@ -6,6 +6,7 @@ package app.maket.platform
 
 import androidx.compose.ui.input.key.key
 import androidx.compose.material3.ColorScheme
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.font.FontFamily
@@ -352,14 +353,26 @@ private class PageDelegate : NSObject(), WKNavigationDelegateProtocol {
     }
 }
 
+/**
+ * For views of the system's own among ours. The app draws itself a little smaller than its points (see App.kt), and Compose counts
+ * such a view's place by that measure: here it is told the screen's own, or the view would stand beside its place and be larger than it.
+ */
+@Composable
+internal fun InOwnPoints(modifier: androidx.compose.ui.Modifier, content: @Composable () -> Unit) {
+    val own = androidx.compose.ui.unit.Density(platform.UIKit.UIScreen.mainScreen.scale.toFloat(), androidx.compose.ui.platform.LocalDensity.current.fontScale)
+    androidx.compose.foundation.layout.Box(modifier) { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides own) { content() } }
+}
+
 @Composable
 actual fun HtmlPreview(html: String, modifier: androidx.compose.ui.Modifier) {
     val pages = remember { PageDelegate() }
-    androidx.compose.ui.viewinterop.UIKitView(
-        factory = { WKWebView(frame = CGRectZero.readValue(), configuration = WKWebViewConfiguration()).apply { navigationDelegate = pages } },
-        update = { pages.show(it, html) },
-        modifier = modifier,
-    )
+    InOwnPoints(modifier) {
+        androidx.compose.ui.viewinterop.UIKitView(
+            factory = { WKWebView(frame = CGRectZero.readValue(), configuration = WKWebViewConfiguration()).apply { navigationDelegate = pages } },
+            update = { pages.show(it, html) },
+            modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+        )
+    }
 }
 
 actual fun mousePointer(kind: MousePointer): androidx.compose.ui.input.pointer.PointerIcon = androidx.compose.ui.input.pointer.PointerIcon.Default
