@@ -121,12 +121,21 @@ private fun hostCall(ctx: JSContextRef?, @Suppress("UNUSED_PARAMETER") f: JSObje
     }
 }
 
+/** A promise that failed with nobody to hear of it: (the promise, the reason). */
+private fun lostPromise(ctx: JSContextRef?, @Suppress("UNUSED_PARAMETER") f: JSObjectRef?, @Suppress("UNUSED_PARAMETER") self: JSObjectRef?, count: platform.posix.size_t, args: CPointer<JSValueRefVar>?, @Suppress("UNUSED_PARAMETER") exception: CPointer<JSValueRefVar>?): JSValueRef? {
+    val e = Running.of(JSContextGetGlobalContext(ctx).toLong())
+    if (e != null && count.toInt() > 1) try { e.host.call("rejected", e.mistake(args!![1]), null) } catch (_: Throwable) {}
+    return JSValueMakeUndefined(ctx)
+}
+
+private fun shouldStop(ctx: JSContextRef?, @Suppress("UNUSED_PARAMETER") more: COpaquePointer?): Boolean = (Running.of(JSContextGetGlobalContext(ctx).toLong())?.stopped?.value ?: 1) != 0
+
 private typealias ShouldStop = CFunction<(JSContextRef?, COpaquePointer?) -> Boolean>
 
 actual class ScriptEngine actual constructor(internal val host: ScriptHost) {
     private val ctx = JSGlobalContextCreate(null) ?: throw ScriptError("No memory for the engine", "")
     private val at = ctx.toLong()
-    private val stopped = AtomicInt(0)
+    internal val stopped = AtomicInt(0)
     private var closed = false
 
     init {
@@ -137,18 +146,14 @@ actual class ScriptEngine actual constructor(internal val host: ScriptHost) {
         JSStringRelease(name)
         // The engine asks every now and then whether to go on. (Apple keeps these two to itself, so they are looked up by name; without them everything else works)
         dlsym(RTLD_DEFAULT, "JSContextGroupSetExecutionTimeLimit")?.reinterpret<CFunction<(JSContextGroupRef?, Double, CPointer<ShouldStop>?, COpaquePointer?) -> Unit>>()
-            ?.invoke(JSContextGetGroup(ctx), 0.25, staticCFunction { c, _ -> (Running.of(JSContextGetGlobalContext(c).toLong())?.stopped?.value ?: 1) != 0 }, null)
+            ?.invoke(JSContextGetGroup(ctx), 0.25, staticCFunction(::shouldStop), null)
         val lost = jsString("__rejected")
-        val g = JSObjectMakeFunctionWithCallback(ctx, lost, staticCFunction { c, _, _, n, a, _ ->
-            // (the promise, the reason)
-            if (n > 1u) Running.of(JSContextGetGlobalContext(c).toLong())?.let { e -> runCatching { e.host.call("rejected", e.mistake(a!![1]), null) } }
-            JSValueMakeUndefined(c)
-        })
+        val g = JSObjectMakeFunctionWithCallback(ctx, lost, staticCFunction(::lostPromise))
         dlsym(RTLD_DEFAULT, "JSGlobalContextSetUnhandledRejectionCallback")?.reinterpret<CFunction<(platform.JavaScriptCore.JSGlobalContextRef?, JSObjectRef?, CPointer<JSValueRefVar>?) -> Unit>>()?.invoke(ctx, g, null)
         JSStringRelease(lost)
     }
 
-    private fun mistake(v: JSValueRef?): String {
+    internal fun mistake(v: JSValueRef?): String {
         val say = textOf(ctx, v)
         if (!JSValueIsObject(ctx, v)) return say
         fun part(k: String): String { val s = jsString(k); val p = JSObjectGetProperty(ctx, v, s, null); JSStringRelease(s); return if (p != null && !platform.JavaScriptCore.JSValueIsUndefined(ctx, p)) textOf(ctx, p) else "" }
