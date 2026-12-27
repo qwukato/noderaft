@@ -40,11 +40,14 @@ class LiveCopyTest {
     /** The colour at a place of the canvas, as the editor draws it. */
     private class Eye(doc: Document) {
         val state = EditorState(doc)
-        val scene = ImageComposeScene(1400, 900, Density(1f)) {
+        // What the canvas does after a while it does between two frames, on this thread, as in the app: not beside the test
+        private val later = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()
+        private val here = object : kotlinx.coroutines.CoroutineDispatcher() { override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { later += block } }
+        val scene = ImageComposeScene(1400, 900, Density(1f), coroutineContext = here) {
             MaketTheme(mode = ThemeMode.LIGHT) { EditorCanvas(state, Modifier.fillMaxSize(), onCanvasFocus = {}, contextMenu = {}) }
         }
         var t = 0L
-        fun frames(n: Int) = repeat(n) { scene.render(t * 1_000_000L).close(); t += 16 }
+        fun frames(n: Int) = repeat(n) { while (true) (later.poll() ?: break).run(); scene.render(t * 1_000_000L).close(); t += 16 }
         fun at(x: Float, y: Float): Int {
             frames(20)
             val img = scene.render(t * 1_000_000L)

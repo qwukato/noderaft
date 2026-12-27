@@ -61,7 +61,8 @@ object FontRegistry {
     fun source(name: String): FontSource = origins[name]?.first ?: FontSource.FILE
 
     private fun setOrigin(fam: String, source: FontSource) {
-        val at = app.maket.platform.nowMillis()
+        // (two added in the same moment still have an order)
+        val at = maxOf(app.maket.platform.nowMillis(), (origins.values.maxOfOrNull { it.second } ?: 0L) + 1)
         origins[fam] = source to at
         runCatching { app.maket.platform.writeTextFile("$dir/$fam/origin.txt", "${source.name} $at") }
     }
