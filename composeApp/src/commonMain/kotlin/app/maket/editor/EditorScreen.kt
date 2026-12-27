@@ -79,6 +79,7 @@ import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.togetherWith
 import androidx.compose.material.icons.outlined.MoreHoriz
@@ -1003,6 +1004,7 @@ private fun EditorOverflowPages(
                 part(first = false, last = true) {
                     MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { onRename() })
                     MenuRow(Icons.Outlined.Share, tr("Share file", "Поделиться файлом"), onClick = act { state.finishTextEditing(); kotlinx.coroutines.MainScope().launch { app.maket.ui.home.shareDesign(state.document) } })
+                    MenuRow(Icons.Outlined.UploadFile, tr("For Figma (.fig)", "Для Figma (.fig)"), onClick = act { state.finishTextEditing(); app.maket.ui.home.sendFig(state.document) })
                     MenuRow(MaketIcons.Image, tr("Place image", "Картинка"), onClick = act { onInsertImage() })
                     MenuRow(Icons.Outlined.Movie, tr("Place video", "Видео"), onClick = act { state.pickVideo?.invoke(null) })
                     MenuRow(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() })
@@ -1774,7 +1776,7 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
             Key.V -> if (alt) state.pasteStyle() else if (shift) state.pasteInPlace() else state.paste()
             Key.D -> state.duplicate()
             Key.T -> if (alt && state.selectedNodes.any { it.type == NodeType.TEXT }) setTextAlign(state, TextAlignment.CENTER) else if (alt) state.tidyUp() else return false
-            Key.E -> if (shift) { if (state.selection.isNotEmpty()) state.openDock(Section.EXPORT) } else state.flatten()
+            Key.E -> if (shift) state.openDock(Section.EXPORT) else state.flatten()
             Key.O -> if (shift) state.outlineStroke() else return false
             Key.M -> if (alt) state.useAsMask() else return false
             Key.A -> if (shift) state.selectInverse() else state.selectAll()

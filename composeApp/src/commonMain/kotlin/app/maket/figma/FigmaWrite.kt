@@ -108,8 +108,9 @@ class FigmaWrite(private val doc: Document, private val picture: ((Node, List<No
         val head = cover?.let(PictureHead::of)?.takeIf { it.kind == "png" && it.w > 0 && it.h > 0 }
         val face = if (head != null) cover else plainPng(400, 300, 0xE6E0E9)
         val w = head?.w ?: 400; val h = head?.h ?: 300
+        fun whole(v: Float) = kotlin.math.round(v).let { if (it.isFinite()) it.toInt() else 0 }
         val meta = "{\"client_meta\":{\"background_color\":{\"r\":0.9607843160629272,\"g\":0.9607843160629272,\"b\":0.9607843160629272,\"a\":1},\"thumbnail_size\":{\"width\":$w,\"height\":$h}," +
-            "\"render_coordinates\":{\"x\":${area?.left ?: 0f},\"y\":${area?.top ?: 0f},\"width\":${area?.width ?: w},\"height\":${area?.height ?: h}}},\"file_name\":${json(doc.name)},\"developer_related_links\":[]}"
+            "\"render_coordinates\":{\"x\":${whole(area?.left ?: 0f)},\"y\":${whole(area?.top ?: 0f)},\"width\":${area?.width?.let(::whole) ?: w},\"height\":${area?.height?.let(::whole) ?: h}}},\"file_name\":${json(doc.name)},\"developer_related_links\":[]}"
         val zip = ZipWriter(to)
         zip.put("canvas.fig", canvas(rec()))
         zip.put("thumbnail.png", face)

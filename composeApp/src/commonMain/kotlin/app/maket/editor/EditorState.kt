@@ -2158,8 +2158,13 @@ class EditorState(initial: Document) {
     }
 
     fun openDock(section: Section? = null) {
+        if (selection.isEmpty()) {
+            // (a command that does nothing looks broken: it says what it waits for)
+            if (section == Section.EXPORT) toast(tr("Select what to export first", "Сначала выделите, что экспортировать"))
+            else libraryOpen = false
+            return
+        }
         libraryOpen = false
-        if (selection.isEmpty()) return
         if (section != null) { dockSection = section; sectionAsk = section to (sectionAsk?.second ?: 0) + 1 }
         dockOpen = true
         Haptics.play(Haptic.CLICK)
