@@ -25,6 +25,7 @@
   // A page made for a wider window than there is room for is shown whole, smaller
   var want = WIDTH
   function fit() { var k = want && innerWidth && innerWidth < want ? innerWidth / want : 1; frame.style.transformOrigin = '0 0'; frame.style.transform = k < 1 ? 'scale(' + k + ')' : ''; frame.style.width = frame.style.height = 100 / k + '%' }
+  window.__mouse = function (x, y, sx, sy) { frame.contentWindow.postMessage({ __mouse: [x, y, sx, sy] }, '*') }
   window.__want = function (w) { want = w; fit() }
   window.addEventListener('resize', fit)
   frame.srcdoc = PAGE

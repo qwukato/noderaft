@@ -4,6 +4,20 @@
   function app(o) { up.postMessage({ __noderaft: o }, '*') }
   // Pages that speak to https://www.figma.com and nobody else are heard here, too
   try { window.parent = { postMessage: function (m, o, t) { up.postMessage(m, '*', o && typeof o === 'object' && !Array.isArray(o) ? o.transfer : t) } } } catch (e) {}
+  // JavaFX's web view doesn't say where a thing dragged out of the window was let go: the app is asked, and the page hears of it with the place
+  if (/JavaFX/.test(navigator.userAgent)) {
+    var held = null
+    window.addEventListener('message', function (e) {
+      var m = e.data && e.data.__mouse
+      if (!m) return
+      e.stopImmediatePropagation()
+      var t = held; held = null; if (!t) return
+      var inside = m[0] >= 0 && m[1] >= 0 && m[0] < innerWidth && m[1] < innerHeight, o = { bubbles: true, cancelable: true, clientX: m[0], clientY: m[1], screenX: m[2], screenY: m[3], view: window }, n
+      if (!inside) try { o.view = up; n = new MouseEvent('dragend', o) } catch (x) { o.view = window }
+      n = n || new MouseEvent('dragend', o); n.__placed = true; t.dispatchEvent(n)
+    }, true)
+    window.addEventListener('dragend', function (e) { if (e.__placed || e.clientX || e.clientY) return; e.stopImmediatePropagation(); held = e.target; app({ t: 'mouse' }) }, true)
+  }
   function to64(b) { var s = ''; for (var i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return btoa(s) }
   function save(a) {
     var h = a.href || ''

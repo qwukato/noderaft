@@ -17,6 +17,7 @@ import app.maket.editor.measurerApart
 import app.maket.editor.renderPng
 import app.maket.editor.renderSvg
 import app.maket.model.Document
+import app.maket.model.bounds
 import app.maket.platform.nowMillis
 import app.maket.ui.tr
 import kotlinx.coroutines.CoroutineScope
@@ -461,7 +462,15 @@ class PluginRun(val plugin: Plugin, private val state: EditorState, private val 
     private fun heard(message: String) {
         val o = runCatching { Json.parseToJsonElement(message) as JsonObject }.getOrNull() ?: return
         when (o.s("t")) {
-            "ui", "drop" -> events.trySend(message)
+            "ui" -> events.trySend(message)
+            "drop" -> onScreen {
+                // (where the system doesn't tell how the two windows lie, the middle of the canvas)
+                val at = window?.let { w -> w.onCanvas?.invoke(o.f("x") ?: 0f, o.f("y") ?: 0f) ?: state.canvasCenter() } ?: return@onScreen
+                // (dropped back onto the window or past the canvas: nothing)
+                if (at.x < 0f || at.y < 0f || at.x > state.canvasSize.width || at.y > state.canvasSize.height) return@onScreen
+                val w = state.toWorld(at); val under = state.nodes.lastOrNull { it.visible && it.bounds().contains(w) }
+                events.trySend(JsonObject(o + mapOf("x" to JsonPrimitive(w.x), "y" to JsonPrimitive(w.y)) + if (under != null) mapOf("node" to JsonPrimitive(under.id)) else emptyMap()).toString())
+            }
             "log" -> say(o.s("level") ?: "log", o.s("text").orEmpty())
             "open" -> o.s("url")?.let { u -> onScreen { around.openLink(u) } }
             "copy" -> o.s("text")?.let { t -> onScreen { around.copy(t); note = PluginNote(0, tr("Copied", "Скопировано"), false, null, 1500) } }

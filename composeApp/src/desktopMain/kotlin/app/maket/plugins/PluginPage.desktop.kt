@@ -43,6 +43,7 @@ import java.awt.image.BufferedImage
 import java.awt.image.DataBufferInt
 import javax.swing.JComponent
 import javax.swing.JDialog
+import javax.swing.JOptionPane
 import javax.swing.JPanel
 import javax.swing.SwingUtilities
 
@@ -51,41 +52,61 @@ actual val pluginWindowsApart: Boolean = true
 /** How a plugin's page is shown: in the window itself or, where that can't be, in the browser. */
 internal interface PageView { val view: JComponent; fun open(); fun close() }
 
-/** The web view (JavaFX) of one plugin's window. It has a thread of its own, everything about it happens there. */
-internal class FxPage(private val window: PluginWindow, private val back: Color) : PageView {
-    override val view = javafx.embed.swing.JFXPanel()
+/** The web view itself (JavaFX) with the page in it. Made and spoken to on JavaFX's own thread. */
+internal class FxWeb(private val html: String, private val back: Color, private val got: (String) -> Unit) {
     private var web: javafx.scene.web.WebView? = null
     private val door = Door()
+    /** How the page's alert(), confirm() and prompt() look. */
+    var alert: (String) -> Unit = {}
+    var confirm: (String) -> Boolean = { true }
+    var prompt: (String, String) -> String? = { _, d -> d }
 
     /** What the page calls: `__out(text)`. */
-    inner class Door { @Suppress("unused") fun out(s: String) { window.fromPage(s, ::run) } }
+    inner class Door { @Suppress("unused") fun out(s: String) = got(s) }
 
-    private fun run(js: String) = javafx.application.Platform.runLater { runCatching { web?.engine?.executeScript(js) } }
+    fun run(js: String) = javafx.application.Platform.runLater { runCatching { web?.engine?.executeScript(js) } }
 
-    override fun open() = javafx.application.Platform.runLater {
+    fun scene(): javafx.scene.Scene {
         val v = javafx.scene.web.WebView(); web = v
         val e = v.engine
         v.isContextMenuEnabled = false
         val c = javafx.scene.paint.Color.rgb(back.red, back.green, back.blue)
         v.setPageFill(c)
-        e.setOnAlert { m -> javax.swing.JOptionPane.showMessageDialog(view, m.data, window.title, javax.swing.JOptionPane.PLAIN_MESSAGE) }
-        e.setConfirmHandler { m -> javax.swing.JOptionPane.showConfirmDialog(view, m, window.title, javax.swing.JOptionPane.OK_CANCEL_OPTION, javax.swing.JOptionPane.PLAIN_MESSAGE) == javax.swing.JOptionPane.OK_OPTION }
-        e.setPromptHandler { p -> javax.swing.JOptionPane.showInputDialog(view, p.message, p.defaultValue) }
+        e.setOnAlert { m -> alert(m.data.orEmpty()) }
+        e.setConfirmHandler { m -> confirm(m.orEmpty()) }
+        e.setPromptHandler { p -> prompt(p.message.orEmpty(), p.defaultValue.orEmpty()) }
         e.setCreatePopupHandler { null }
         // (what the page says before the door is there waits for it)
         e.loadWorker.stateProperty().addListener { _, _, s ->
             if (s == javafx.concurrent.Worker.State.RUNNING || s == javafx.concurrent.Worker.State.SCHEDULED) return@addListener
             runCatching { (e.executeScript("window") as netscape.javascript.JSObject).setMember("__door", door); e.executeScript("window.__out=function(s){__door.out(s)};(window.__early||[]).splice(0).forEach(window.__out)") }
         }
-        e.loadContent(window.shell().replaceFirst("<script>", "<script>window.__early=[];window.__out=function(s){__early.push(s)};"), "text/html")
-        view.scene = javafx.scene.Scene(v, c)
+        e.loadContent(html.replaceFirst("<script>", "<script>window.__early=[];window.__out=function(s){__early.push(s)};"), "text/html")
+        return javafx.scene.Scene(v, c)
     }
+    fun close() { runCatching { web?.engine?.load("about:blank") }; web = null }
+}
+/** The page asks where the pointer is (see page.js). */
+internal const val ASKS_MOUSE = "{\"t\":\"mouse\"}"
 
-    override fun close() { window.gone(); javafx.application.Platform.runLater { runCatching { web?.engine?.load("about:blank") }; web = null; view.scene = null } }
+/** A plugin's page inside the window beside the app's. */
+internal class FxPage(private val window: PluginWindow, back: Color) : PageView {
+    override val view = javafx.embed.swing.JFXPanel()
+    private val web: FxWeb = FxWeb(window.shell(), back) { s -> if (s == ASKS_MOUSE) SwingUtilities.invokeLater { mouse() } else heard(s) }.apply {
+        alert = { m -> JOptionPane.showMessageDialog(view, m, window.title, JOptionPane.PLAIN_MESSAGE) }
+        confirm = { m -> JOptionPane.showConfirmDialog(view, m, window.title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION }
+        prompt = { m, d -> JOptionPane.showInputDialog(view, m, d) }
+    }
+    private fun heard(s: String) = window.fromPage(s, web::run)
+    /** Where the pointer is, counted from the page's corner. */
+    private fun mouse() { val m = MouseInfo.getPointerInfo()?.location ?: return; val at = runCatching { view.locationOnScreen }.getOrNull() ?: return; web.run("window.__mouse(${m.x - at.x},${m.y - at.y},${m.x},${m.y})") }
+
+    override fun open() = javafx.application.Platform.runLater { view.scene = web.scene() }
+    override fun close() { window.gone(); javafx.application.Platform.runLater { web.close(); view.scene = null } }
 
     companion object {
-        /** Whether the web view works on this computer: tried once. */
-        val works: Boolean by lazy { runCatching { javafx.embed.swing.JFXPanel(); javafx.application.Platform.setImplicitExit(false) }.onFailure { println("Web view: $it") }.isSuccess }
+        /** Whether the web view works on this computer: tried once. (Inside a window of Wayland's own it doesn't: see [HelperPage].) */
+        val works: Boolean by lazy { !LinuxScreen.wayland && runCatching { javafx.embed.swing.JFXPanel(); javafx.application.Platform.setImplicitExit(false) }.onFailure { println("Web view: $it") }.isSuccess }
     }
 }
 
@@ -181,8 +202,10 @@ private class Head(private val content: @Composable () -> Unit) : JPanel() {
 /** A window of the system's beside the app's: it can be dragged anywhere, over another screen too. */
 @Composable
 actual fun PluginApart(window: PluginWindow, canvas: androidx.compose.ui.geometry.Rect, onClose: () -> Unit, header: @Composable (drag: Modifier) -> Unit) {
+    if (HelperPage.wanted) { HelperApart(window, onClose); return }
     val scheme = rememberUpdatedState(MaterialTheme.colorScheme); val type = MaterialTheme.typography; val shapes = MaterialTheme.shapes
     val owner = remember { Window.getWindows().firstOrNull { it.isShowing && it is java.awt.Frame } }
+    val place = rememberUpdatedState(canvas)
     val latest = rememberUpdatedState(header); val end = rememberUpdatedState(onClose)
     var frame by remember { mutableStateOf<JDialog?>(null) }
     // Points of the screen, whatever size the interface has been given
@@ -211,6 +234,10 @@ actual fun PluginApart(window: PluginWindow, canvas: androidx.compose.ui.geometr
         d.contentPane = body
         d.defaultCloseOperation = javax.swing.WindowConstants.DO_NOTHING_ON_CLOSE
         d.addWindowListener(object : java.awt.event.WindowAdapter() { override fun windowClosing(e: java.awt.event.WindowEvent) = end.value() })
+        window.onCanvas = { x, y ->
+            val v = runCatching { page.view.locationOnScreen }.getOrDefault(Point()); val o = runCatching { (owner as javax.swing.RootPaneContainer).contentPane.locationOnScreen }.getOrDefault(Point())
+            Offset((v.x + x - o.x) * zoom - place.value.left, (v.y + y - o.y) * zoom - place.value.top)
+        }
         runCatching { page.open() }
         frame = d
         onDispose {
@@ -257,4 +284,4 @@ private class Edge(private val color: Color) : javax.swing.border.AbstractBorder
     }
 }
 
-actual fun warmPluginPages() { FxPage.works }
+actual fun warmPluginPages() { if (!HelperPage.wanted) FxPage.works }

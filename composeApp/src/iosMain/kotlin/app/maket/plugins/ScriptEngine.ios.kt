@@ -15,7 +15,6 @@ import kotlinx.cinterop.cstr
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.nativeHeap
-import kotlinx.cinterop.plus
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.readBytes
@@ -97,7 +96,7 @@ private fun hostCall(ctx: JSContextRef?, @Suppress("UNUSED_PARAMETER") f: JSObje
         if (len == 0) ByteArray(0) else {
             val base = JSObjectGetTypedArrayBytesPtr(ctx, o, null)
             val off = JSObjectGetTypedArrayByteOffset(ctx, o, null).toInt()
-            (base!!.reinterpret<ByteVar>() + off.toLong())!!.readBytes(len)
+            base!!.reinterpret<ByteVar>().readBytes(off + len).let { if (off == 0) it else it.copyOfRange(off, off + len) }
         }
     } else null
     return try {

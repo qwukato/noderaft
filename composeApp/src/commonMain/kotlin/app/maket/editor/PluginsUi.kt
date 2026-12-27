@@ -115,6 +115,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -262,7 +264,8 @@ private fun ApartWindow(desk: PluginDesk, r: PluginRun, w: PluginWindow) = Plugi
 private fun BoxScope.FloatingPlugin(state: EditorState, desk: PluginDesk, r: PluginRun, w: PluginWindow) {
     val density = LocalDensity.current
     val c = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.matchParentSize()) {
+    var whole by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    BoxWithConstraints(Modifier.matchParentSize().onGloballyPositioned { whole = it.boundsInWindow() }) {
         val top = WindowInsets.statusBars.getTop(density); val ime = WindowInsets.ime.getBottom(density); val nav = WindowInsets.navigationBars.getBottom(density)
         val full = constraints.maxWidth to constraints.maxHeight
         val gap = with(density) { 8.dp.toPx() }
@@ -294,6 +297,7 @@ private fun BoxScope.FloatingPlugin(state: EditorState, desk: PluginDesk, r: Plu
         ) {
             Column {
                 val here = rememberUpdatedState(kept(at ?: home))
+                SideEffect { w.onCanvas = { x, y -> with(density) { here.value + Offset((x * k).dp.toPx(), (y * k).dp.toPx() + 48.dp.toPx()) - (desk.canvas.topLeft - whole.topLeft) } } }
                 WindowHead(desk, r, w, Modifier.pointerInput(w) { detectDragGestures(onDragStart = { at = here.value }) { ch, d -> ch.consume(); at = kept((at ?: here.value) + d) } }, folded) { folded = !folded }
                 Box(Modifier.fillMaxWidth().height(bodyH).clipToBounds().background(c.surface), contentAlignment = Alignment.TopStart) { PluginPage(w, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(tall)) }
             }

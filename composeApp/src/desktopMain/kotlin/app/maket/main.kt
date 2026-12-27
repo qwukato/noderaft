@@ -73,6 +73,7 @@ private object SingleInstance {
 private var focusWindow: (() -> Unit)? = null
 
 fun main(args: Array<String>) {
+    if (System.getenv("NODERAFT_PAGE") != null) { app.maket.plugins.pluginPageProgram(); return }
     System.getenv("NODERAFT_START")?.let { StartAt.words = it.split(' ', ',').filter(String::isNotEmpty).toSet() }
     if (SingleInstance.handOver(args)) return
     app.maket.platform.LinuxScreen.prepare()

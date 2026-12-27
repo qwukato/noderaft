@@ -136,4 +136,20 @@ class PluginAddTest {
             assertNull(run.failed, said); assertEquals(48f, state.nodes.single().w); assertEquals(0xFF0000FF, state.nodes.single().fills.single().color)
         }
     }
+
+    @Test
+    fun thingsDraggedOutOfTheWindow() {
+        val p = Plugin("x", mapOf("manifest.json" to """{"name":"Drop","api":"1.0.0","main":"code.js","ui":"ui.html"}""", "ui.html" to "<b>x</b>", "code.js" to """
+            figma.showUI(__html__)
+            figma.on('drop', e => { const n = figma.createNodeFromSvg(e.items[0].data); if ('appendChild' in e.node) e.node.appendChild(n); n.x = e.x; n.y = e.y; console.log(e.node.name, e.x, e.y, e.absoluteX, e.absoluteY); return false })
+        """))
+        val frame = Node("f", NodeType.FRAME, "Screen", null, 100f, 50f, 400f, 800f, fills = listOf(Fill(0xFFFFFFFF)))
+        begin(p, listOf(frame)).run {
+            page(); synchronized(screen) { state.offset = androidx.compose.ui.geometry.Offset(0f, 0f); state.scale = 1f }
+            run.window!!.onCanvas = { x, y -> androidx.compose.ui.geometry.Offset(300f + x, 200f + y) }
+            run.window!!.heard("""{"t":"drop","x":-20,"y":30,"items":[{"type":"image/svg+xml","data":"<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><rect width='24' height='24' fill='red'/></svg>"}]}""")
+            wait { "Screen" in said || run.failed != null }; assertNull(run.failed, said); assertTrue("Screen 180 180 280 230" in said, said)
+            wait { state.nodes.any { it.parentId == "f" && it.x == 280f && it.y == 230f } }; run.close(); wait { run.over }
+        }
+    }
 }

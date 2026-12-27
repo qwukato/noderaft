@@ -14,6 +14,8 @@ class PluginWindow(val title: String, val html: String, width: Float, height: Fl
     /** Moved there by the plugin, counted from the top left of the canvas; null: where the app likes. */
     var at by mutableStateOf<Pair<Float, Float>?>(null)
     var closed by mutableStateOf(false)
+    /** Where a point of the page is on the canvas, in the canvas's pixels: something was dragged out of the window. */
+    var onCanvas: ((Float, Float) -> androidx.compose.ui.geometry.Offset)? = null
 
     // What the plugin says before the page is there to listen waits for it
     private val lock = kotlinx.coroutines.sync.Mutex()

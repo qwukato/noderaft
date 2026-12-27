@@ -983,7 +983,7 @@ private fun EditorOverflowPages(
                     SubmenuRow(Icons.Outlined.ZoomIn, tr("Zoom", "Масштаб"), "${(state.scale * 100).roundToInt()}%") { page = 1 }
                 }
                 part(first = false, last = true) {
-                    MenuRow(Icons.Outlined.Extension, tr("Plugins…", "Плагины…"), onClick = act { state.plugins.show() }) { Shortcut("Ctrl+Alt+P") }
+                    MenuRow(Icons.Outlined.Extension, tr("Plugins…", "Плагины…"), onClick = act { state.plugins.show() })
                     SubmenuRow(Icons.Outlined.Description, tr("File", "Файл")) { page = 2 }
                     SubmenuRow(Icons.Outlined.Settings, tr("Canvas settings", "Настройки холста")) { page = 3 }
                 }

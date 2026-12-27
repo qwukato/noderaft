@@ -53,7 +53,7 @@ grep -q '"shell": "xdg_shell"' "$OUT/wayland.txt" || bad "no Wayland window on a
 wtype -k F1 2>/dev/null; sleep 2; grim "$OUT/wayland_keys.png"
 grep -q "Graphics: Wayland" "$OUT/wayland.log" || bad "the graphics card isn't used on Wayland"
 stop; sleep 2
-export NODERAFT_START=editor,plugin; way wayland_plugin ""; grep -q "Web view:" "$OUT/wayland_plugin.log" && bad "no web view for plugins on Wayland"; unset NODERAFT_START; stop; sleep 2
+export NODERAFT_START=editor,plugin; way wayland_plugin ""; grep -qE "Plugin page:|fatal error" "$OUT/wayland_plugin.log" && bad "no plugin window on Wayland"; unset NODERAFT_START; stop; sleep 2
 # How many pictures a second, drawing without a pause (no graphics card here: Mesa does it on the processor)
 export NODERAFT_FPS=1; way wayland_fps ""; stop; sleep 1; way x11_fps x11; stop; unset NODERAFT_FPS; sleep 1
 way wayland_as_x11 x11; stop; pkill sway; unset WAYLAND_DISPLAY; sleep 1

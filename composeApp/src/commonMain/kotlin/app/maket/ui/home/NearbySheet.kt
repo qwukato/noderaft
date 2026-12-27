@@ -143,7 +143,7 @@ internal fun IncomingNotes() {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { IncomingFiles.plugins = emptyList() },
             title = { Text(if (l.size == 1) tr("Plugin added", "Плагин добавлен") else tr("Plugins added: ${l.size}", "Добавлено плагинов: ${l.size}")) },
-            text = { Text(tr("$names — run it in any design: ⋮ → Plugins.", "$ru — запускается в любом дизайне: ⋮ → «Плагины».")) },
+            text = { Text(tr("$names — in any design: ⋮ → Plugins.", "$ru — в любом дизайне: ⋮ → «Плагины».")) },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { IncomingFiles.plugins = emptyList() }) { Text(tr("Got it", "Понятно")) } },
         )
     }
