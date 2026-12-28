@@ -333,3 +333,12 @@ expect object LocalWeb {
     fun start(port: Int, lan: Boolean, handle: suspend (path: String, origin: String?, body: String) -> String?): Int
     fun stop()
 }
+
+/**
+ * [content] sharp at [from] and blurred by [radius] at [to], made by the system as one effect: each of [levels] (shares of the radius, 0 first,
+ * 1 last) is seen most at its own share of the way. False: not here, it has to be put together from layers.
+ */
+expect fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFadingBlur(
+    bounds: androidx.compose.ui.geometry.Rect, radius: Float, levels: FloatArray, from: androidx.compose.ui.geometry.Offset, to: androidx.compose.ui.geometry.Offset, pixelScale: Float,
+    content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
+): Boolean

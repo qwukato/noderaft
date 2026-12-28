@@ -1028,3 +1028,54 @@ actual fun androidx.compose.ui.Modifier.stillPicture(margin: Float, heavy: () ->
         layout(c.maxWidth, c.maxHeight) { p.place(box[2], box[3]) }
     }
 }
+
+/** Layers of blurs added up on the canvas stop the graphics of Android 14's emulator for good: here it is one effect of one node. */
+actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFadingBlur(
+    bounds: androidx.compose.ui.geometry.Rect, radius: Float, levels: FloatArray, from: androidx.compose.ui.geometry.Offset, to: androidx.compose.ui.geometry.Offset, pixelScale: Float,
+    content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
+): Boolean {
+    if (Build.VERSION.SDK_INT < 31) return false
+    var ok = false
+    val outer = this
+    drawIntoCanvas { c ->
+        val nc = c.nativeCanvas
+        if (!nc.isHardwareAccelerated) return@drawIntoCanvas
+        val pad = radius * 1.5f + 2f
+        val r = androidx.compose.ui.geometry.Rect(bounds.left - pad, bounds.top - pad, bounds.right + pad, bounds.bottom + pad)
+        var s = pixelScale.coerceAtLeast(0.01f)
+        // (several blurs of it at once: not larger than a screen)
+        val maxSide = 2560f
+        if (r.width * s > maxSide) s = maxSide / r.width
+        if (r.height * s > maxSide) s = maxSide / r.height
+        val w = kotlin.math.ceil(r.width * s).toInt().coerceAtLeast(1); val h = kotlin.math.ceil(r.height * s).toInt().coerceAtLeast(1)
+        val node = android.graphics.RenderNode("fading blur")
+        node.setPosition(0, 0, w, h)
+        val rc = node.beginRecording()
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(outer, outer.layoutDirection, androidx.compose.ui.graphics.Canvas(rc), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat())) {
+            scale(s, s, androidx.compose.ui.geometry.Offset.Zero) { translate(-r.left, -r.top) { content() } }
+        }
+        node.endRecording()
+        val ax = (from.x - r.left) * s; val ay = (from.y - r.top) * s; val bx = (to.x - r.left) * s; val by = (to.y - r.top) * s
+        val on = android.graphics.Color.BLACK; val off = android.graphics.Color.TRANSPARENT
+        var all: android.graphics.RenderEffect? = null
+        for (k in levels.indices) {
+            val rad = ((radius * levels[k] / 2f * s - 0.5f) / 0.57735f).coerceAtLeast(0f)
+            val soft = if (rad < 0.3f) android.graphics.RenderEffect.createOffsetEffect(0f, 0f) else android.graphics.RenderEffect.createBlurEffect(rad, rad, android.graphics.Shader.TileMode.DECAL)
+            val stops = ArrayList<Pair<Float, Int>>()
+            if (k > 0) stops += levels[k - 1] to off
+            stops += levels[k] to on
+            if (k < levels.lastIndex) stops += levels[k + 1] to off
+            val share = android.graphics.LinearGradient(ax, ay, bx, by, IntArray(stops.size) { stops[it].second }, FloatArray(stops.size) { stops[it].first }, android.graphics.Shader.TileMode.CLAMP)
+            val part = android.graphics.RenderEffect.createBlendModeEffect(soft, android.graphics.RenderEffect.createShaderEffect(share), android.graphics.BlendMode.DST_IN)
+            all = all?.let { android.graphics.RenderEffect.createBlendModeEffect(it, part, android.graphics.BlendMode.PLUS) } ?: part
+        }
+        node.setRenderEffect(all)
+        nc.save()
+        nc.translate(r.left, r.top)
+        nc.scale(1f / s, 1f / s)
+        nc.drawRenderNode(node)
+        nc.restore()
+        ok = true
+    }
+    return ok
+}

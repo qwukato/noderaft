@@ -59,6 +59,7 @@ import kotlin.math.max
 import kotlin.math.min
 import app.maket.model.withSize
 import app.maket.platform.drawBlurredLayer
+import app.maket.platform.drawFadingBlur
 import app.maket.platform.drawGlassLayer
 import app.maket.model.bounds
 import app.maket.model.has3d
@@ -1032,6 +1033,7 @@ internal fun DrawScope.drawProgressiveLayerBlur(area: Rect, e: app.maket.model.E
     val all = area.inflate(e.blur * 1.5f + 2f)
     val clear = 1f - (e.progStart / 100f).coerceIn(0f, 1f); val full = (1f - (e.progEnd / 100f).coerceIn(0f, 1f)).let { if (abs(it - clear) < 0.001f) clear + 0.001f else it }
     val a = at(clear); val z = at(full)
+    if (drawFadingBlur(area, e.blur, FADES, a, z, pixelScale, content)) return true
     var ok = true
     drawIntoCanvas { c ->
         c.saveLayer(all, Paint())

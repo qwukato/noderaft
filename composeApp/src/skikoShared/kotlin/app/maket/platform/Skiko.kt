@@ -398,3 +398,8 @@ actual fun androidx.compose.ui.Modifier.stillPicture(margin: Float, heavy: () ->
     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
     scaleX = m.k; scaleY = m.k; translationX = m.x; translationY = m.y
 }
+
+actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFadingBlur(
+    bounds: androidx.compose.ui.geometry.Rect, radius: Float, levels: FloatArray, from: androidx.compose.ui.geometry.Offset, to: androidx.compose.ui.geometry.Offset, pixelScale: Float,
+    content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
+): Boolean = false
