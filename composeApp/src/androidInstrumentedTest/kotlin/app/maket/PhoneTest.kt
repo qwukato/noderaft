@@ -218,6 +218,12 @@ class PhoneTest {
             // (old web views don't tell what is in them: there the button is pressed where it stands, at the page's lower edge)
             val pressed = tap("Make shades") || tap("Создать оттенки") || web()?.let { r -> swipe(r.exactCenterX(), r.bottom - r.width() * .14f, r.bottom - r.width() * .14f, 60); true } ?: false
             Thread.sleep(3500); shot("plugin_done")
+            // The window goes over the screen's edge by its head, and comes back
+            val w = web()!!; val head = w.top - w.width() * .08f
+            swipe(w.left + 60f, head, head, 500, side = w.width() * .7f); Thread.sleep(1200); shot("plugin_aside")
+            val out = web()!!; swipe(out.left + 60f, head, head, 500, side = -w.width() * .7f); Thread.sleep(1000)
+            android.util.Log.i("Noderaft", "window: ${w.left} → ${out.left} → ${web()!!.left}")
+            assertTrue("the window is over the edge: ${w.left} → ${out.left}", out.left - w.left > w.width() / 3)
             val folded = tap("Fold") || tap("Свернуть"); Thread.sleep(1200); shot("plugin_folded")
             android.util.Log.i("Noderaft", "plugin: pressed $pressed, folded $folded, layers ${layers().size}, ${layers().map { it.name }.take(12)}")
             assertTrue("the button is there", pressed)
@@ -271,5 +277,24 @@ class PhoneTest {
             if (dark < 60) lost += "$name × ${st!!.scale}"
         }
         assertTrue("texts not seen: $lost", lost.isEmpty())
+    }
+
+    /** A blur that grows along the layer, masks and see-through groups, as a phone paints them. */
+    @Test
+    fun fadesAndMasks() {
+        fun f(c: Long) = listOf(app.maket.model.Fill(c)); val nodes = ArrayList<app.maket.model.Node>()
+        for (i in 0 until 4) {
+            val x = i % 2 * 200f; val y = i / 2 * 220f
+            nodes += app.maket.model.Node("f$i", app.maket.model.NodeType.FRAME, "f$i", null, x, y, 180f, 200f, fills = f(0xFF6750A4), cornerRadius = 24f, effects = listOf(app.maket.model.Effect(app.maket.model.EffectType.LAYER_BLUR, blur = 40f, progressive = true, progDir = i)))
+            for (j in 0 until 4) nodes += app.maket.model.Node("t$i$j", app.maket.model.NodeType.TEXT, "t", "f$i", x + 16f, y + 16f + j * 44f, 150f, 30f, text = "Progressive", fontSize = 24f, fills = f(0xFFFFFFFF))
+        }
+        nodes += app.maket.model.Node("g", app.maket.model.NodeType.GROUP, "g", null, 0f, 450f, 180f, 120f)
+        nodes += app.maket.model.Node("m", app.maket.model.NodeType.TEXT, "m", "g", 0f, 450f, 180f, 120f, text = "Mask", fontSize = 72f, fontWeight = 700, isMask = true, fills = f(0xFF000000))
+        nodes += app.maket.model.Node("r", app.maket.model.NodeType.RECT, "r", "g", 0f, 450f, 180f, 120f, fills = listOf(app.maket.model.Fill(0xFFFF0000, type = app.maket.model.FillType.LINEAR, stops = listOf(app.maket.model.GradientStop(0f, 0xFFFF0000), app.maket.model.GradientStop(1f, 0xFF0000FF)))))
+        nodes += app.maket.model.Node("h", app.maket.model.NodeType.GROUP, "h", null, 200f, 450f, 180f, 120f, opacity = 0.5f)
+        nodes += app.maket.model.Node("h1", app.maket.model.NodeType.RECT, "h1", "h", 200f, 450f, 110f, 80f, fills = f(0xFFFF0000)); nodes += app.maket.model.Node("h2", app.maket.model.NodeType.RECT, "h2", "h", 260f, 490f, 110f, 80f, fills = f(0xFF0000FF))
+        val doc = app.maket.model.Document("fades", "Fades", listOf(app.maket.model.Page("p", "P", nodes = nodes)))
+        scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { EditorScreen(remember { doc }, AppSettings(lesson = 33, showHints = false), {}, {}, {}) } } }
+        Thread.sleep(8000); shot("fades")
     }
 }
