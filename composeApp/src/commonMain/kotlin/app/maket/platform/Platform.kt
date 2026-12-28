@@ -324,3 +324,12 @@ class Moved(val k: Float, val x: Float, val y: Float)
  * moved and scaled, instead of being painted for every frame. [margin]: how far beyond its box the content is painted, in shares of it.
  */
 expect fun androidx.compose.ui.Modifier.stillPicture(margin: Float, heavy: () -> Boolean, at: () -> Moved): androidx.compose.ui.Modifier
+
+/** A small web server for programs of this device (or, with [start]'s `lan`, of the same network): see [app.maket.mcp.Mcp]. */
+expect object LocalWeb {
+    /** There can be one on this device. */
+    val here: Boolean
+    /** [handle] gets a POST's path, its Origin and its body: null — not found, "" — nothing to say. The port it has got; 0 — it couldn't start. */
+    fun start(port: Int, lan: Boolean, handle: suspend (path: String, origin: String?, body: String) -> String?): Int
+    fun stop()
+}

@@ -225,6 +225,8 @@ class EditorState(initial: Document) {
     var libraryKit by mutableStateOf(0)
     /** The icon pack shown in the library: 0 Material, 1 iOS, 2 basic; null = the one that goes with [libraryKit]. */
     var iconKit by mutableStateOf<Int?>(null)
+    /** The library's “Mine” shows icons, not components. */
+    var myIconsShown by mutableStateOf(false)
     /** The look icons are shown and placed in: 0 outlined, 1 rounded, 2 sharp (Material's families), and whether they are filled. */
     var iconFamily by mutableStateOf(0)
     var iconFill by mutableStateOf(false)

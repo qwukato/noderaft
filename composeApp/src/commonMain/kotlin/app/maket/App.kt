@@ -123,6 +123,7 @@ private fun AppBody() {
             // Look for an update once per launch, quietly
             LaunchedEffect(Unit) { runCatching { app.maket.data.Updates.check() } }
             LaunchedEffect(Unit) { runCatching { app.maket.data.VideoStore.sweep() } }
+            LaunchedEffect(settings.mcp, settings.mcpKey) { if (settings.mcp) app.maket.mcp.Mcp.start(settings.mcpKey) else app.maket.mcp.Mcp.stop() }
             LaunchedEffect(Unit) {
                 refresh()
                 if (!settings.seeded) {

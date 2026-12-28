@@ -64,6 +64,9 @@ import app.maket.ui.theme.ThemeMode
 import app.maket.ui.AppLanguage
 import app.maket.ui.tr
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.FormatSize
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.outlined.Vibration
@@ -214,6 +217,21 @@ fun SettingsScreen(
                             onChange(settings.copy(haptics = it))
                         }
                     }
+                    if (app.maket.platform.LocalWeb.here) item {
+                        SwitchRowItem(Icons.Outlined.Memory, tr("Access for AI (MCP)", "Доступ для ИИ (MCP)"), if (app.maket.platform.isDesktopPlatform) tr("Claude, Cursor and others see the open design and change it", "Claude, Cursor и другие видят открытый проект и меняют его") else tr("Claude, Cursor and others on a computer in the same Wi-Fi see the open design and change it", "Claude, Cursor и другие на компьютере в той же сети Wi-Fi видят открытый проект и меняют его"), settings.mcp) { on ->
+                            onChange(settings.copy(mcp = on, mcpKey = settings.mcpKey.ifEmpty { app.maket.mcp.Mcp.newKey() }))
+                        }
+                    }
+                    if (settings.mcp) app.maket.mcp.Mcp.address?.let { at -> item {
+                        val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+                        var copied by remember(at) { mutableStateOf(false) }
+                        SegmentedItem(
+                            if (copied) tr("Copied", "Скопировано") else tr("Copy the address", "Скопировать адрес"),
+                            supporting = tr("Add it to the AI as an HTTP server. Don’t share it: the key is in it. ", "Добавьте его в ИИ как HTTP-сервер. Никому не давайте: в нём ключ. ") + at.substringBefore("/mcp"),
+                            leading = { Icon(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                            onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(at)); copied = true },
+                        )
+                    } }
                 }
                 SegmentedGroup(color = MaterialTheme.colorScheme.surfaceBright, title = tr("About", "О приложении")) {
                     item {

@@ -52,6 +52,9 @@ data class AppSettings(
     /** Library components: the starred ones and the last ones placed (keys, newest first). */
     val favorites: List<String> = emptyList(),
     val recents: List<String> = emptyList(),
+    /** An AI may work in the open design (see [app.maket.mcp.Mcp]); the key is part of the address. */
+    val mcp: Boolean = false,
+    val mcpKey: String = "",
 )
 
 object Repository {

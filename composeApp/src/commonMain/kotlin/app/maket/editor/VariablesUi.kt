@@ -265,7 +265,7 @@ internal fun IconSwapSheet(state: EditorState) {
         }
         if (from != null && query.isEmpty()) SameIconRow(state, name, from)
         app.maket.ui.components.ConnectedToggle(
-            listOf("Material", "iOS", tr("Basic", "Базовые")), pack, { pack = it; app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK) },
+            listOf("Material", "iOS", tr("Basic", "Базовые"), tr("Mine", "Мои")), if (pack == MyIcons.PACK) 3 else pack, { pack = if (it == 3) MyIcons.PACK else it; app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK) },
             Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), height = 40.dp,
         )
         Box(Modifier.weight(1f)) { IconsTab(state, query, compact = true, pack = pack, onClose = close) }

@@ -172,7 +172,7 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
             SearchPill(query, { query = it }, Modifier.padding(horizontal = 16.dp))
             Spacer(Modifier.height(12.dp))
             // Source: components · shapes · icons · this file
-            val mine = state.document.components.size + state.mainComponents().size
+            val mine = state.document.components.size + state.mainComponents().size + MyIcons.list.size
             // M3: primary tabs with a gliding underline. Expressive: label pills on a tonal track
             app.maket.ui.components.SheetTabs(
                 listOf(tr("Components", "Компоненты"), tr("Shapes", "Фигуры"), tr("Icons", "Иконки"), tr("Mine", "Мои")),
@@ -199,7 +199,14 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                     0 -> LibraryGrid(state, query, category, { category = it }, compact, onClose, measurer)
                     1 -> ShapesGrid(state, query, compact, onClose, measurer)
                     2 -> IconsTab(state, query, compact, onClose = onClose)
-                    else -> SavedGrid(state, query, compact, onClose, measurer)
+                    else -> Column {
+                        // What is one's own: components of this file, icons of every file
+                        androidx.compose.runtime.LaunchedEffect(Unit) { MyIcons.load() }
+                        Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
+                            app.maket.ui.components.ConnectedToggle(listOf(tr("Components", "Компоненты"), tr("Icons", "Иконки")), if (state.myIconsShown) 1 else 0, { state.myIconsShown = it == 1; Haptics.play(Haptic.TICK) }, height = 40.dp)
+                        }
+                        if (state.myIconsShown) MyIconsTab(state, query, compact, onClose) else SavedGrid(state, query, compact, onClose, measurer)
+                    }
                 }
             }
     }
@@ -641,12 +648,12 @@ private fun libraryTile(interaction: MutableInteractionSource): Modifier {
 
 /** Just the drawing of a component, fitted into its box (used by compact tiles). */
 @Composable
-internal fun ComponentPreview(nodes: List<Node>, measurer: androidx.compose.ui.text.TextMeasurer, modifier: Modifier = Modifier, maxScale: Float = 1.2f) {
+internal fun ComponentPreview(nodes: List<Node>, measurer: androidx.compose.ui.text.TextMeasurer, modifier: Modifier = Modifier, maxScale: Float = 1.2f, room: androidx.compose.ui.unit.Dp = 10.dp) {
     val cache = remember { ImageCache() }
     Canvas(modifier) {
         val roots = nodes.filter { r -> nodes.none { it.id == r.parentId } }
         val b = unionBounds(roots) ?: return@Canvas
-        val pad = 10.dp.toPx()
+        val pad = room.toPx()
         val s = min(min((size.width - pad * 2) / b.width.coerceAtLeast(1f), (size.height - pad * 2) / b.height.coerceAtLeast(1f)), maxScale * density)
         val tree = buildTree(nodes)
         val env = RenderEnv(measurer, emptyMap(), cache, background = PreviewBg, pixelScale = s)

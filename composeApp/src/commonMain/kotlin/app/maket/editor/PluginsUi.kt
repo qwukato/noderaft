@@ -217,8 +217,8 @@ internal fun BoxScope.PluginLayer(state: EditorState) {
             keepVersion = { app.maket.data.Repository.keepVersion(it) },
         )
     }
-    SideEffect { desk.around = around; desk.scope = scope }
-    DisposableEffect(state) { onDispose { desk.stop(); desk.around = null; desk.scope = null } }
+    SideEffect { desk.around = around; desk.scope = scope; app.maket.mcp.Mcp.state = state }
+    DisposableEffect(state) { onDispose { if (app.maket.mcp.Mcp.state === state) app.maket.mcp.Mcp.state = null; desk.stop(); desk.around = null; desk.scope = null } }
     // A plugin that listens hears of what is done here (many changes in a row are one)
     val live = desk.run?.takeIf { !it.over }
     LaunchedEffect(live) {

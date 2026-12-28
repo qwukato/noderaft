@@ -26,7 +26,7 @@ import app.maket.ui.Haptics
 import app.maket.ui.tr
 
 /** Rotation and mirroring of a layer, as a matrix around its centre (identity when it has neither). */
-private fun Node.ownTransform(): Matrix? {
+internal fun Node.ownTransform(): Matrix? {
     if (rotation == 0f && !flipX && !flipY) return null
     val c = center()
     return Matrix().apply {

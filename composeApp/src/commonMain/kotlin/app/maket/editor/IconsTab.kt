@@ -86,7 +86,7 @@ fun iconNode(path24: Path, name: String, size: Float, color: Long): Node {
     val k = size / 24f
     return Node(
         newId(), NodeType.PATH, "Icon / $name", null, 0f, 0f, size, size,
-        segs = path24.toSegs(Offset.Zero).scaled(k, k), closed = true, fills = listOf(Fill(color)),
+        segs = path24.toSegs(Offset.Zero).scaled(k, k), closed = true, evenOdd = path24.fillType == androidx.compose.ui.graphics.PathFillType.EvenOdd, fills = listOf(Fill(color)),
     )
 }
 
@@ -98,9 +98,10 @@ internal fun iconPackOf(name: String, inUse: Int): Int? {
     fun has(pack: Int) = when (pack) {
         1 -> IosSymbols.has(n.removeSuffix("_fill"))
         2 -> BasicIcons.has(n)
+        MyIcons.PACK -> MyIcons.has(n)
         else -> BundledIcons.any { it.name == n || it.name.toSnake() == n } || n in MaterialSymbols.names
     }
-    return (listOf(inUse) + listOf(0, 2, 1)).firstOrNull { has(it) }
+    return (listOf(inUse) + listOf(0, 2, 1, MyIcons.PACK)).firstOrNull { has(it) }
 }
 
 /**
@@ -109,6 +110,8 @@ internal fun iconPackOf(name: String, inUse: Int): Int? {
  */
 @Composable
 internal fun SameIconRow(state: EditorState, name: String, pack: Int) {
+    // (the user's own have one look)
+    if (pack == MyIcons.PACK) return
     val n = name.removePrefix("Icon / ")
     val colors = MaterialTheme.colorScheme
     @Composable fun tile(label: String, path: Path?, onPick: (Path) -> Unit) {
@@ -173,7 +176,7 @@ fun EditorState.placeIcon(path24: Path, name: String) {
             Triple(moved, nb.width * k, nb.height * k)
         } else Triple(fresh.segs, fresh.w, fresh.h)
         val nn = sel.copy(
-            name = fresh.name, segs = segsN, points = emptyList(), w = wN, h = hN, x = c.x - wN / 2f, y = c.y - hN / 2f,
+            name = fresh.name, segs = segsN, points = emptyList(), evenOdd = fresh.evenOdd, w = wN, h = hN, x = c.x - wN / 2f, y = c.y - hN / 2f,
             fills = if (filled) sel.fills else listOf(app.maket.model.Fill(color)), strokes = if (filled) sel.strokes else emptyList(),
         )
         iconSwapTarget = null
@@ -190,7 +193,10 @@ fun EditorState.placeIcon(path24: Path, name: String) {
 @Composable
 fun IconsTab(state: EditorState, query: String, compact: Boolean, pack: Int = state.iconKit ?: state.libraryKit, onClose: () -> Unit) {
     // The pack follows the style chosen at the top of the library
-    when (pack) { 1 -> IosIconsTab(state, query, compact, onClose); 2 -> BasicIconsTab(state, query, compact, onClose); else -> MaterialIconsTab(state, query, compact, onClose) }
+    when (pack) {
+        1 -> IosIconsTab(state, query, compact, onClose); 2 -> BasicIconsTab(state, query, compact, onClose)
+        MyIcons.PACK -> MyIconsTab(state, query, compact, onClose); else -> MaterialIconsTab(state, query, compact, onClose)
+    }
 }
 
 /** The basic pack: plain icons that fit any design (and the One UI kit), outlined or filled, by category. */
@@ -603,7 +609,7 @@ fun IconPickerSheet(basic: Boolean = false, samsung: Boolean = false, current: S
  * The size steps down until the longest word fits on a line, so a word is never split or cut.
  */
 @Composable
-private fun TileLabel(text: String) {
+internal fun TileLabel(text: String) {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val base = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     val shown = text.replace(".", ".\u200B")
