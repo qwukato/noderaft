@@ -204,7 +204,7 @@ internal fun MyIconsTab(state: EditorState, query: String, compact: Boolean, onC
                     if (state.selection.isNotEmpty() && state.iconSwapTarget == null) OutlinedButton(onClick = {
                         val roots = state.selectedNodes.filter { n -> n.parentId == null || n.parentId !in state.selection }
                         val name = roots.firstOrNull()?.name.orEmpty().removePrefix("Icon / ").replace('/', ' ').replace('.', ' ')
-                        renderSvg(roots, state.document, state.nodes)?.let { take(listOf("$name.svg" to it)) }
+                        renderSvg(roots, state.document, state.nodes, curves = true)?.let { take(listOf("$name.svg" to it)) }
                     }) {
                         Icon(Icons.Outlined.SelectAll, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("From selection", "Из выделенного"))
                     }

@@ -204,15 +204,28 @@ actual fun textRunPath(
         ?: org.jetbrains.skia.FontMgr.default.matchFamilyStyle("Roboto", style)
         ?: org.jetbrains.skia.FontMgr.default.matchFamilyStyle(null, style)
         ?: return@runCatching null
-    val font = org.jetbrains.skia.Font(tf, size)
-    val glyphs = font.getStringGlyphs(text)
-    val widths = font.getWidths(glyphs)
-    val paths = font.getPaths(glyphs)
+    // (a weight the font doesn't reach is made on the canvas by thickening: here as well)
+    val font = org.jetbrains.skia.Font(tf, size).apply { if (weight >= 600 && weight - tf.fontStyle.weight >= 200) isEmboldened = true }
     val out = org.jetbrains.skia.Path()
     var x = 0f
-    glyphs.indices.forEach { i ->
-        paths.getOrNull(i)?.let { out.addPath(it, x, 0f, false) }
-        x += widths[i] + letterSpacing
+    /** A stretch of the words in one font, its letters as close as the font says. */
+    fun run(part: String, f: org.jetbrains.skia.Font) {
+        val line = org.jetbrains.skia.TextLine.make(part, f)
+        val paths = f.getPaths(line.glyphs); val at = line.positions
+        for (i in paths.indices) paths[i]?.let { out.addPath(it, x + at[i * 2] + i * letterSpacing, 0f, false) }
+        x += line.width + line.glyphs.size * letterSpacing
+    }
+    // Letters the font doesn't have come from another one, as on the screen
+    var i = 0
+    while (i < text.length) {
+        fun codeAt(k: Int) = if (text[k].isHighSurrogate() && k + 1 < text.length) 0x10000 + ((text[k].code - 0xD800) shl 10) + (text[k + 1].code - 0xDC00) else text[k].code
+        fun strange(k: Int) = !text[k].isWhitespace() && tf.getUTF32Glyph(codeAt(k)) == 0.toShort()
+        val away = strange(i); var j = i
+        while (j < text.length && strange(j) == away) j += if (codeAt(j) > 0xFFFF) 2 else 1
+        val part = text.substring(i, j.coerceAtMost(text.length))
+        val other = if (away) org.jetbrains.skia.FontMgr.default.matchFamilyStyleCharacter(null, style, null, codeAt(i)) else null
+        run(part, if (other != null) org.jetbrains.skia.Font(other, size) else font)
+        i = j
     }
     out.asComposePath()
 }.getOrNull()

@@ -3432,9 +3432,18 @@ private fun ExportBody(state: EditorState) {
         sel.isEmpty() -> tr("All frames (${targets.size})", "Все фреймы (${targets.size})")
         else -> tr("Selection (${targets.size})", "Выделение (${targets.size})")
     }
+    // Letters as shapes: the text looks the same in any program, whatever fonts it has
+    var curves by remember { mutableStateOf(true) }
+    if (format == ExportFormat.SVG && remember(targets, state.nodes) { targets.any { t -> t.type == NodeType.TEXT || t.isContainer && state.nodes.subtreeOf(t.id).any { it.type == NodeType.TEXT } } })
+        SwitchRow(tr("Text as curves", "Текст кривыми"), curves) { curves = it }
     var exporting by remember { mutableStateOf(false) }
     var apart by remember { mutableStateOf(false) }
-    if (sel.isNotEmpty() && targets.size > 1) app.maket.ui.components.ConnectedToggle(listOf(tr("In one file", "В одном файле"), tr("Each apart", "Каждый отдельно")), if (apart) 1 else 0, { apart = it == 1 }, Modifier.padding(horizontal = H), height = 40.dp)
+    // A PDF of several: a page for each, all on one page, or a file for each
+    var pdf by remember { mutableStateOf(0) }
+    if (format == ExportFormat.PDF && targets.size > 1) {
+        val ways = if (sel.isEmpty()) listOf(0, 2) else listOf(0, 1, 2)
+        app.maket.ui.components.ConnectedToggle(ways.map { when (it) { 0 -> tr("By pages", "Страницами"); 1 -> tr("On one page", "На одной"); else -> tr("Apart", "Отдельно") } }, ways.indexOf(pdf).coerceAtLeast(0), { pdf = ways[it] }, Modifier.padding(horizontal = H), height = 40.dp)
+    } else if (sel.isNotEmpty() && targets.size > 1) app.maket.ui.components.ConnectedToggle(listOf(tr("In one file", "В одном файле"), tr("Each apart", "Каждый отдельно")), if (apart) 1 else 0, { apart = it == 1 }, Modifier.padding(horizontal = H), height = 40.dp)
     Row(Modifier.padding(horizontal = H)) {
         FilledTonalButton(
             enabled = targets.isNotEmpty() && !exporting,
@@ -3447,14 +3456,16 @@ private fun ExportBody(state: EditorState) {
                 scope.launch {
                   exporting = true
                   try {
-                    val single = sel.isNotEmpty() && !apart || targets.size == 1
+                    val several = format == ExportFormat.PDF && targets.size > 1
+                    val pages = several && (pdf == 0 || pdf == 1 && sel.isEmpty())
+                    val single = pages || targets.size == 1 || sel.isNotEmpty() && (if (several) pdf == 1 else !apart)
                     val groups = if (single) listOf(targets) else targets.map { listOf(it) }
                     var saved = 0
                     var where: String? = null
                     var lastName = ""
                     val names = HashSet<String>()
                     groups.forEach { group ->
-                        val bytes = exportApart(format, group, doc, pageNodes, scale) ?: return@forEach
+                        val bytes = (if (pages) pagesApart(group, doc, pageNodes) else exportApart(format, group, doc, pageNodes, scale, curves)) ?: return@forEach
                         val plain = (if (group.size == 1) group[0].name else doc.name).replace(Regex("[^\\p{L}\\p{N} _.-]"), "").trim().ifEmpty { "noderaft" }
                         // (several layers of one name are several files)
                         var base = plain; var k = 2

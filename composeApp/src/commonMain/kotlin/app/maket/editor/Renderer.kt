@@ -1374,6 +1374,22 @@ fun DrawScope.drawNodes(list: List<Node>, tree: Map<String?, List<Node>>, env: R
         val n = list[i]
         if (n.isMask && n.visible) {
             val rest = list.subList(i + 1, list.size)
+            if (rest.isEmpty()) return
+            if (n.masksSoftly(tree)) {
+                // What the mask is made of counts, not only its outline: letters, a fade, a picture, several shapes
+                val box = env.subtreePaint(n, tree).inflate(1f)
+                drawIntoCanvas { cv ->
+                    cv.saveLayer(box, Paint())
+                    clipRect(box.left, box.top, box.right, box.bottom) { drawNodes(rest, tree, env, parentAlpha) }
+                    cv.saveLayer(box, Paint().apply { blendMode = androidx.compose.ui.graphics.BlendMode.DstIn })
+                    val was = env.inBackdrop
+                    env.inBackdrop = true
+                    try { drawNode(n, tree, env) } finally { env.inBackdrop = was }
+                    cv.restore()
+                    cv.restore()
+                }
+                return
+            }
             val c = n.center()
             val clip = if (n.type == NodeType.TEXT || n.type == NodeType.GROUP || n.type == NodeType.FRAME && tree[n.id].orEmpty().isNotEmpty())
                 Path().apply { addRect(subtreeBounds(n, tree)) } else n.outlineCached()
@@ -1389,6 +1405,17 @@ fun DrawScope.drawNodes(list: List<Node>, tree: Map<String?, List<Node>>, env: R
         drawNode(n, tree, env, parentAlpha)
         i++
     }
+}
+
+/** A mask that isn't one plain opaque shape. (One with no paint at all masks by its outline.) */
+internal fun Node.masksSoftly(tree: Map<String?, List<Node>>): Boolean {
+    if (has3d()) return false
+    val paints = fills.filter { it.visible }; val lines = strokes.filter { it.visible && it.width > 0f }
+    if (isContainer) return tree[id].orEmpty().any { it.visible }
+    if (type == NodeType.TEXT || type == NodeType.IMAGE && imageId != null) return true
+    if (paints.isEmpty() && lines.isEmpty()) return false
+    return opacity < 0.999f || lines.isNotEmpty() || effects.any { it.visible } ||
+        paints.none { f -> f.opacity > 0.999f && if (f.type == app.maket.model.FillType.SOLID) f.color ushr 24 == 0xFFL else f.stops.isNotEmpty() && f.stops.all { it.color ushr 24 == 0xFFL } }
 }
 
 /** The layers of a frame; pulled past its end, what scrolls is stretched away from that end and what is fixed isn't. */
@@ -1602,7 +1629,7 @@ private fun DrawScope.drawSilhouetteStrokes(area: Rect, strokes: List<app.maket.
     }
 }
 
-fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEnv, parentAlpha: Float = 1f, scaled: Boolean = false) {
+fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEnv, parentAlpha: Float = 1f, scaled: Boolean = false, faded: Boolean = false) {
     if (!node.visible) return
     if (!scaled) env.scales[node.id]?.takeIf { it != 1f }?.let { k ->
         withTransform({ scale(k, k, node.center()) }) { drawNode(node, tree, env, parentAlpha, scaled = true) }
@@ -1622,8 +1649,17 @@ fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEn
         if (env.trackBackdrop && !env.inBackdrop) env.remember(node, node.backdropFrost(), inside = if (node.isContainer) descendants(node.id, tree) else emptyList())
         return
     }
-    val alpha = (parentAlpha * node.opacity).coerceIn(0f, 1f)
+    val alpha = (if (faded) parentAlpha else parentAlpha * node.opacity).coerceIn(0f, 1f)
     if (alpha <= 0.001f) return
+    // A see-through group or frame fades as a whole: its layers don't show through one another
+    if (!faded && node.opacity < 0.999f && node.isContainer && tree[node.id].orEmpty().let { k -> k.size > 1 || k.size == 1 && (k[0].isContainer || node.fills.any { it.visible }) }) {
+        drawIntoCanvas { cv ->
+            cv.saveLayer(env.subtreePaint(node, tree).inflate(2f), Paint().apply { this.alpha = node.opacity.coerceIn(0f, 1f) })
+            drawNode(node, tree, env, parentAlpha, scaled = true, faded = true)
+            cv.restore()
+        }
+        return
+    }
     val fx = node.allEffects()
     val layerBlur = fx.firstOrNull { it.visible && it.type == app.maket.model.EffectType.LAYER_BLUR && it.blur > 0.3f }
     val body: DrawScope.() -> Unit = {

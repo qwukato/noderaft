@@ -57,21 +57,20 @@ fun looksLikeSvg(text: String): Boolean {
 
 internal class XmlEl(val tag: String, val attrs: Map<String, String>, val children: MutableList<XmlEl> = mutableListOf()) {
     var text: StringBuilder = StringBuilder()
+    /** Where in the text of the element around it this one stands. */
+    var at = 0
     fun find(p: (XmlEl) -> Boolean): XmlEl? {
         if (p(this)) return this
         for (c in children) c.find(p)?.let { return it }
         return null
     }
     fun walk(f: (XmlEl) -> Unit) { f(this); children.forEach { it.walk(f) } }
-    /** Text of this element and its tspans; tspans that start a new line add one. */
-    fun allText(): String = buildString {
-        append(text)
-        children.forEach { c -> if (c.tag == "tspan") { if (isNotEmpty() && (c.attrs["y"] != null || c.attrs["dy"] != null)) append('\n'); append(c.allText()) } }
-    }
 }
 
 internal class XmlParser(private val s: String) {
     private var i = 0
+    /** Words of the file's own (`<!ENTITY name "value">`, as Illustrator writes them). */
+    private val words = HashMap<String, String>()
 
     fun parse(): XmlEl {
         val top = XmlEl("#root", emptyMap())
@@ -91,7 +90,11 @@ internal class XmlParser(private val s: String) {
                     i = end + 3
                 }
                 s.startsWith("<?", i) -> i = s.indexOf("?>", i).let { if (it < 0) s.length else it + 2 }
-                s.startsWith("<!", i) -> i = skipDeclaration()
+                s.startsWith("<!", i) -> {
+                    val end = skipDeclaration()
+                    Regex("<!ENTITY\\s+([\\w.-]+)\\s+(?:\"([^\"]*)\"|'([^']*)')").findAll(s.substring(i, end)).forEach { m -> if (words.size < 500) words[m.groupValues[1]] = m.groupValues[2] + m.groupValues[3] }
+                    i = end
+                }
                 s.startsWith("</", i) -> {
                     val end = s.indexOf('>', i).let { if (it < 0) s.length else it }
                     val tag = s.substring(i + 2, end).trim().substringAfter(':')
@@ -129,6 +132,7 @@ internal class XmlParser(private val s: String) {
                         attrs[if (an == "xlink:href") "href" else an] = decode(v)
                     }
                     val el = XmlEl(tag, attrs)
+                    el.at = stack.last().text.length
                     stack.last().children += el
                     if (i < s.length && s[i] == '/') {
                         i = s.indexOf('>', i).let { if (it < 0) s.length else it + 1 }
@@ -166,13 +170,14 @@ internal class XmlParser(private val s: String) {
 
     private fun decode(t: String): String {
         if ('&' !in t) return t
-        return Regex("&(#x[0-9a-fA-F]+|#\\d+|amp|lt|gt|quot|apos|nbsp);").replace(t) { m ->
+        return Regex("&(#x[0-9a-fA-F]+|#\\d+|[A-Za-z][\\w.-]*);").replace(t) { m ->
             val v = m.groupValues[1]
             when {
                 v.startsWith("#x") -> v.drop(2).toIntOrNull(16)?.let { codePointString(it) } ?: ""
                 v.startsWith("#") -> v.drop(1).toIntOrNull()?.let { codePointString(it) } ?: ""
                 v == "amp" -> "&"; v == "lt" -> "<"; v == "gt" -> ">"; v == "quot" -> "\""; v == "apos" -> "'"
-                else -> " "
+                v == "nbsp" -> " "
+                else -> words[v] ?: m.value
             }
         }
     }
@@ -346,9 +351,9 @@ private fun Long.withAlpha(k: Float): Long {
 private val INHERITED = setOf(
     "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-linejoin",
     "stroke-dasharray", "font-family", "font-size", "font-weight", "font-style", "text-anchor", "visibility", "color",
-    "letter-spacing", "text-decoration",
+    "letter-spacing", "text-decoration", "marker-start", "marker-end",
 )
-private val PRESENTATION = INHERITED + setOf("opacity", "display", "filter", "clip-path", "mask", "stop-color", "stop-opacity", "mix-blend-mode")
+private val PRESENTATION = INHERITED + setOf("opacity", "display", "filter", "clip-path", "mask", "mask-type", "marker", "stop-color", "stop-opacity", "mix-blend-mode")
 
 private class Style(val props: Map<String, String>) {
     operator fun get(k: String) = props[k]
@@ -371,10 +376,8 @@ private class SvgBuilder(val svg: XmlEl, val docName: String, val newId: () -> S
         vw = vb?.get(2) ?: w
         vh = vb?.get(3) ?: h
         // viewBox → the frame's size (preserveAspectRatio xMidYMid meet)
-        val m = if (vb != null) {
-            val k = min(w / vb[2], h / vb[3])
-            Aff.translate((w - vb[2] * k) / 2f, (h - vb[3] * k) / 2f) * Aff.scale(k, k) * Aff.translate(-vb[0], -vb[1])
-        } else Aff()
+        val m = if (vb != null) fit(vb, w, h, svg.attrs["preserveAspectRatio"]) else Aff()
+        css.sortBy { (sel, _) -> weightOf(sel) }
         val rootId = newId()
         out += Node(
             id = rootId, type = NodeType.FRAME, name = docName.ifBlank { "SVG" }, x = 0f, y = 0f, w = w, h = h,
@@ -386,7 +389,23 @@ private class SvgBuilder(val svg: XmlEl, val docName: String, val newId: () -> S
         return SvgImportResult(out.toList(), images, w, h)
     }
 
+    /** A viewBox in its place of [w] × [h], as preserveAspectRatio says. */
+    fun fit(vb: List<Float>, w: Float, h: Float, how: String?): Aff {
+        val t = how?.trim().orEmpty()
+        val to = Aff.translate(-vb[0], -vb[1])
+        if (t.startsWith("none")) return Aff.scale(w / vb[2], h / vb[3]) * to
+        val k = if (t.endsWith("slice")) max(w / vb[2], h / vb[3]) else min(w / vb[2], h / vb[3])
+        val fx = if ("xMin" in t) 0f else if ("xMax" in t) 1f else 0.5f; val fy = if ("YMin" in t) 0f else if ("YMax" in t) 1f else 0.5f
+        return Aff.translate((w - vb[2] * k) * fx, (h - vb[3] * k) * fy) * Aff.scale(k, k) * to
+    }
+
     // ---- styles
+
+    /** The elements around the one being read, for selectors like `g rect`. */
+    val around = ArrayDeque<XmlEl>()
+
+    /** Ids weigh more than classes, classes more than names: the later rule wins only among equals. */
+    fun weightOf(sel: String): Int = sel.count { it == '#' } * 10_000 + sel.count { it == '.' } * 100 + sel.split(Regex("[\\s>]+")).count { it.firstOrNull()?.isLetter() == true }
 
     fun parseCss(text: String) {
         val clean = text.replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
@@ -403,12 +422,24 @@ private class SvgBuilder(val svg: XmlEl, val docName: String, val newId: () -> S
     }.toMap()
 
     fun matches(sel: String, el: XmlEl): Boolean {
-        // Only the last compound of a selector is checked (descendant combinators are rare in exported art)
-        val last = sel.split(Regex("\\s+|>")).last { it.isNotBlank() }
-        val classes = el.attrs["class"]?.split(Regex("\\s+")).orEmpty()
-        val m = Regex("^([a-zA-Z*][\\w-]*)?((?:[.#][\\w-]+)*)$").find(last) ?: return false
+        val parts = sel.replace(">", " > ").trim().split(Regex("\\s+"))
+        if (!isOne(parts.last(), el)) return false
+        var i = parts.size - 2; var up = around.size - 1
+        while (i >= 0) {
+            val direct = parts[i] == ">"; if (direct) i--
+            if (i < 0) return false
+            if (!direct) while (up >= 0 && !isOne(parts[i], around[up])) up--
+            if (up < 0 || !isOne(parts[i], around[up])) return false
+            up--; i--
+        }
+        return true
+    }
+
+    private fun isOne(one: String, el: XmlEl): Boolean {
+        val m = Regex("^([a-zA-Z*][\\w-]*)?((?:[.#][\\w-]+)*)$").find(one) ?: return false
         val tag = m.groupValues[1]
         if (tag.isNotEmpty() && tag != "*" && tag != el.tag) return false
+        val classes = el.attrs["class"]?.split(Regex("\\s+")).orEmpty()
         Regex("([.#])([\\w-]+)").findAll(m.groupValues[2]).forEach { p ->
             if (p.groupValues[1] == "." && p.groupValues[2] !in classes) return false
             if (p.groupValues[1] == "#" && el.attrs["id"] != p.groupValues[2]) return false
@@ -422,6 +453,7 @@ private class SvgBuilder(val svg: XmlEl, val docName: String, val newId: () -> S
         el.attrs.forEach { (k, v) -> if (k in PRESENTATION) p[k] = v }
         css.forEach { (sel, d) -> if (matches(sel, el)) p.putAll(d) }
         el.attrs["style"]?.let { p.putAll(parseDecls(it)) }
+        p.remove("marker")?.let { v -> p["marker-start"] = v; p["marker-end"] = v }
         // "inherit" means the parent's value
         p.entries.toList().forEach { (k, v) -> if (v == "inherit") parent[k]?.let { p[k] = it } ?: p.remove(k) }
         return Style(p)
@@ -432,20 +464,156 @@ private class SvgBuilder(val svg: XmlEl, val docName: String, val newId: () -> S
     fun visit(el: XmlEl, parentM: Aff, parentStyle: Style, parentId: String) {
         if (el.tag in setOf("defs", "style", "title", "desc", "metadata", "clipPath", "mask", "linearGradient", "radialGradient",
                 "pattern", "filter", "symbol", "marker", "script", "foreignObject")) return
+        if (around.size > 200) return
         val st = computeStyle(el, parentStyle)
         if (st["display"] == "none") return
         val m = parentM * parseTransform(el.attrs["transform"])
+        around.addLast(el)
+        try { cut(el, m, st, parentId) } finally { around.removeLast() }
+    }
+
+    private fun draw(el: XmlEl, m: Aff, st: Style, parentId: String) {
         when (el.tag) {
-            "g", "a", "switch" -> group(el, m, st, parentId)
+            "g", "a" -> group(el, m, st, parentId)
+            // (the first one that can be shown)
+            "switch" -> el.children.firstOrNull { it.tag != "foreignObject" && it.attrs["systemLanguage"] == null }?.let { visit(it, m, st, parentId) }
             "svg" -> nestedSvg(el, m, st, parentId)
             "use" -> use(el, m, st, parentId)
             "rect" -> rect(el, m, st, parentId)
             "circle", "ellipse" -> ellipse(el, m, st, parentId)
-            "line", "polyline", "polygon" -> poly(el, m, st, parentId)
-            "path" -> path(el, m, st, parentId)
+            "line", "polyline", "polygon" -> { poly(el, m, st, parentId); markers(el, m, st, parentId) }
+            "path" -> { path(el, m, st, parentId); markers(el, m, st, parentId) }
             "text" -> text(el, m, st, parentId)
             "image" -> image(el, m, st, parentId, null)
         }
+    }
+
+    // ---- masks: a mask layer under what it lets through, in a group of their own
+
+    private fun target(v: String?, tag: String): XmlEl? = v?.trim()?.takeIf { it.startsWith("url(") }?.substringAfter("#")?.substringBefore(")")?.trim('"', '\'')?.let { byId[it] }?.takeIf { it.tag == tag }
+
+    /** Draws [el] cut by its clip path and its mask; without them it is drawn as it is. */
+    private fun cut(el: XmlEl, m: Aff, st: Style, parentId: String) {
+        val clip = target(st["clip-path"], "clipPath")?.takeIf { el.tag !in setOf("g", "a", "svg", "use") || clipRectFor(st["clip-path"], m) == null }
+        val mask = target(st["mask"], "mask")
+        if (clip == null && mask == null) { draw(el, m, st, parentId); return }
+        val id = newId(); val start = out.size
+        out += Node(id = id, type = NodeType.GROUP, name = label(el, "Group"), parentId = parentId)
+        draw(el, m, Style(st.props - (if (clip != null) "clip-path" else "") - "mask"), id)
+        if (out.size == start + 1) { out.removeAt(start); return }
+        val kids = unionOf(out.subList(start + 1, out.size).filter { it.parentId == id })
+        val w = max(kids.width, 0.01f); val h = max(kids.height, 0.01f)
+        val masks = ArrayList<List<Node>>()
+        if (clip != null) clipNode(clip, m, kids, id)?.let { masks += listOf(it) }
+        if (mask != null) maskNodes(mask, m, kids, id).takeIf { it.isNotEmpty() }?.let { masks += it }
+        // (cut by both: the second one stands in the first one's group)
+        if (masks.size == 2) {
+            val inner = newId()
+            for (i in start + 1 until out.size) if (out[i].parentId == id) out[i] = out[i].copy(parentId = inner)
+            val second = masks[1].map { if (it.parentId == id) it.copy(parentId = inner) else it }
+            out.addAll(start + 1, masks[0] + Node(id = inner, type = NodeType.GROUP, name = label(el, "Group"), parentId = id, x = kids.left, y = kids.top, w = w, h = h) + second)
+        } else masks.firstOrNull()?.let { out.addAll(start + 1, it) }
+        out[start] = out[start].copy(x = kids.left, y = kids.top, w = w, h = h)
+    }
+
+    private fun boxed(b: Rect) = Aff.translate(b.left, b.top) * Aff.scale(b.width, b.height)
+
+    /** The outline of a shape of the file, where [m] puts it. */
+    private fun outlineOf(el: XmlEl, m: Aff, deep: Int = 0): Path? {
+        if (deep > 8) return null
+        val mm = m * parseTransform(el.attrs["transform"])
+        fun n(k: String, of: Float = 0f) = length(el.attrs[k], of) ?: 0f
+        val p = when (el.tag) {
+            "rect" -> Path().apply {
+                val x = n("x", vw); val y = n("y", vh); val w = n("width", vw); val h = n("height", vh)
+                val r = length(el.attrs["rx"], vw) ?: length(el.attrs["ry"], vh) ?: 0f; val r2 = length(el.attrs["ry"], vh) ?: r
+                if (r > 0f || r2 > 0f) addRoundRect(RoundRect(x, y, x + w, y + h, CornerRadius(min(r, w / 2f), min(r2, h / 2f)))) else addRect(Rect(x, y, x + w, y + h))
+            }
+            "circle" -> Path().apply { val r = n("r", sqrt((vw * vw + vh * vh) / 2f)); addOval(Rect(n("cx", vw) - r, n("cy", vh) - r, n("cx", vw) + r, n("cy", vh) + r)) }
+            "ellipse" -> Path().apply { addOval(Rect(n("cx", vw) - n("rx", vw), n("cy", vh) - n("ry", vh), n("cx", vw) + n("rx", vw), n("cy", vh) + n("ry", vh))) }
+            "line" -> Path().apply { moveTo(n("x1", vw), n("y1", vh)); lineTo(n("x2", vw), n("y2", vh)) }
+            "polygon", "polyline" -> numbers(el.attrs["points"].orEmpty()).chunked(2).filter { it.size == 2 }.takeIf { it.size > 1 }?.let { l -> Path().apply { l.forEachIndexed { i, q -> if (i == 0) moveTo(q[0], q[1]) else lineTo(q[0], q[1]) }; if (el.tag == "polygon") close() } }
+            "path" -> el.attrs["d"]?.let { d -> runCatching { PathParser().parsePathString(d).toPath() }.getOrNull() }
+            "use" -> return el.attrs["href"]?.removePrefix("#")?.let { byId[it] }?.let { outlineOf(it, mm * Aff.translate(n("x", vw), n("y", vh)), deep + 1) }
+            else -> null
+        } ?: return null
+        if ((el.attrs["clip-rule"] ?: el.attrs["style"]?.let { parseDecls(it)["clip-rule"] }) == "evenodd") p.fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+        return p.apply { transform(mm.toMatrix()) }
+    }
+
+    private fun shape(p: Path, name: String, parentId: String, box: Rect = p.getBounds()): Node? {
+        val segs = p.toSegs(Offset(box.left, box.top))
+        if (segs.size < 2) return null
+        return Node(
+            id = newId(), type = NodeType.PATH, name = name, parentId = parentId, x = box.left, y = box.top, w = max(box.width, 0.01f), h = max(box.height, 0.01f), segs = segs, closed = true,
+            evenOdd = p.fillType == androidx.compose.ui.graphics.PathFillType.EvenOdd, fills = listOf(Fill(0xFF000000)),
+        )
+    }
+
+    private fun clipNode(cp: XmlEl, m: Aff, box: Rect, parentId: String): Node? {
+        val mm = (if (cp.attrs["clipPathUnits"] == "objectBoundingBox") boxed(box) else m) * parseTransform(cp.attrs["transform"])
+        val all = cp.children.mapNotNull { outlineOf(it, mm) }
+        if (all.isEmpty()) return null
+        val p = if (all.size == 1) all[0] else all.reduce { a, b -> Path().also { it.op(a, b, androidx.compose.ui.graphics.PathOperation.Union) } }
+        return shape(p, app.maket.ui.tr("Mask", "Маска"), parentId)?.copy(isMask = true)
+    }
+
+    /** Light parts of an SVG mask let through, dark ones don't; our masks go by what is painted at all: light becomes opacity, black is cut out. */
+    private fun maskNodes(el: XmlEl, m: Aff, box: Rect, parentId: String): List<Node> {
+        if (around.any { it === el }) return emptyList()
+        val group = newId(); val start = out.size
+        val style = computeStyle(el, Style(emptyMap()))
+        val mm = if (el.attrs["maskContentUnits"] == "objectBoundingBox") boxed(box) else m
+        around.addLast(el)
+        try { el.children.forEach { visit(it, mm, style, group) } } finally { around.removeLast() }
+        var made = out.subList(start, out.size).toList()
+        while (out.size > start) out.removeAt(out.size - 1)
+        if (style["mask-type"] != "alpha") {
+            fun Long.lit(): Long { val l = 0.2126f * ((this shr 16) and 0xFF) + 0.7152f * ((this shr 8) and 0xFF) + 0.0722f * (this and 0xFF); return (kotlin.math.round(((this ushr 24) and 0xFF) * l / 255f).toLong().coerceIn(0, 255) shl 24) }
+            fun Fill.lit() = copy(color = color.lit(), stops = stops.map { it.copy(color = it.color.lit()) })
+            fun Node.dark() = type != NodeType.GROUP && fills.any { it.visible } && fills.filter { it.visible }.all { it.type == FillType.SOLID && it.color ushr 24 == 0xFFL && it.color.lit() ushr 24 < 6 } && strokes.isEmpty() && opacity > 0.99f
+            val done = ArrayList<Node>()
+            for (n in made) {
+                if (n.dark() && n.type != NodeType.TEXT && n.type != NodeType.IMAGE) {
+                    val hole = n.outline().also { p -> n.ownTransform()?.let { p.transform(it) } }
+                    for (i in done.indices) {
+                        val d = done[i]
+                        if (d.type == NodeType.GROUP || d.type == NodeType.FRAME || d.type == NodeType.TEXT || d.type == NodeType.IMAGE || d.strokes.isNotEmpty() || d.rotation != 0f) continue
+                        val left = Path().also { it.op(d.outline(), hole, androidx.compose.ui.graphics.PathOperation.Difference) }
+                        shape(left, d.name, d.parentId.orEmpty(), d.bounds())?.let { done[i] = it.copy(id = d.id, fills = d.fills, opacity = d.opacity) }
+                    }
+                } else done += n.copy(fills = n.fills.map { it.lit() }, strokes = n.strokes.map { s -> s.copy(color = s.color.lit(), paint = s.paint?.lit()) })
+            }
+            made = done
+        }
+        val tops = made.filter { it.parentId == group }
+        if (tops.isEmpty()) return emptyList()
+        val name = app.maket.ui.tr("Mask", "Маска")
+        tops.singleOrNull()?.let { t -> return made.map { if (it === t) it.copy(parentId = parentId, isMask = true, name = name) else it } }
+        val b = unionOf(tops)
+        return listOf(Node(id = group, type = NodeType.GROUP, name = name, parentId = parentId, x = b.left, y = b.top, w = max(b.width, 0.01f), h = max(b.height, 0.01f), isMask = true)) + made
+    }
+
+    /** Arrowheads and the like at the ends of a line. */
+    private fun markers(el: XmlEl, m: Aff, st: Style, parentId: String) {
+        val first = target(st["marker-start"], "marker"); val last = target(st["marker-end"], "marker")
+        if (first == null && last == null || around.any { it.tag == "marker" }) return
+        val p = outlineOf(XmlEl(el.tag, el.attrs - "transform"), Aff()) ?: return
+        val way = androidx.compose.ui.graphics.PathMeasure().apply { setPath(p, false) }
+        if (way.length <= 0f) return
+        val sw = length(st["stroke-width"]) ?: 1f
+        fun put(mk: XmlEl, at: Float, start: Boolean) {
+            val o = way.getPosition(at); val t = way.getTangent(at.coerceIn(way.length * 0.001f, way.length * 0.999f))
+            val orient = mk.attrs["orient"].orEmpty()
+            val turn = if (orient.startsWith("auto")) Math.toDegreesF(atan2(t.y, t.x)) + (if (start && "reverse" in orient) 180f else 0f) else numbers(orient).firstOrNull() ?: 0f
+            val vb = mk.attrs["viewBox"]?.let { numbers(it) }?.takeIf { it.size == 4 && it[2] > 0f && it[3] > 0f }
+            val mw = length(mk.attrs["markerWidth"]) ?: 3f; val mh = length(mk.attrs["markerHeight"]) ?: 3f
+            val k = (if (mk.attrs["markerUnits"] == "userSpaceOnUse") 1f else sw) * (if (vb != null) min(mw / vb[2], mh / vb[3]) else 1f)
+            val mm = m * Aff.translate(o.x, o.y) * Aff.rotate(turn) * Aff.scale(k, k) * Aff.translate(-(length(mk.attrs["refX"]) ?: 0f), -(length(mk.attrs["refY"]) ?: 0f))
+            around.addLast(mk)
+            try { val s = computeStyle(mk, Style(emptyMap())); mk.children.forEach { visit(it, mm, s, parentId) } } finally { around.removeLast() }
+        }
+        first?.let { put(it, 0f, true) }; last?.let { put(it, way.length, false) }
     }
 
     fun group(el: XmlEl, m: Aff, st: Style, parentId: String) {
@@ -483,18 +651,21 @@ private class SvgBuilder(val svg: XmlEl, val docName: String, val newId: () -> S
         val vb = el.attrs["viewBox"]?.let { numbers(it) }?.takeIf { it.size == 4 && it[2] > 0f && it[3] > 0f }
         val w = length(el.attrs["width"], vw) ?: vb?.get(2) ?: vw
         val h = length(el.attrs["height"], vh) ?: vb?.get(3) ?: vh
-        val inner = if (vb != null) {
-            val k = min(w / vb[2], h / vb[3])
-            Aff.translate(x + (w - vb[2] * k) / 2f, y + (h - vb[3] * k) / 2f) * Aff.scale(k, k) * Aff.translate(-vb[0], -vb[1])
-        } else Aff.translate(x, y)
+        val inner = Aff.translate(x, y) * if (vb != null) fit(vb, w, h, el.attrs["preserveAspectRatio"]) else Aff()
         group(XmlEl("g", el.attrs - "transform", el.children), m * inner, st, parentId)
     }
 
     fun use(el: XmlEl, m: Aff, st: Style, parentId: String) {
         val ref = el.attrs["href"]?.removePrefix("#")?.let { byId[it] } ?: return
         val mm = m * Aff.translate(length(el.attrs["x"]) ?: 0f, length(el.attrs["y"]) ?: 0f)
+        if (around.count { it === el } > 1) return
         if (ref.tag == "symbol") {
-            group(XmlEl("g", ref.attrs - "viewBox", ref.children), mm, st, parentId)
+            val s = computeStyle(ref, st)
+            if (ref.attrs["viewBox"] == null) group(XmlEl("g", ref.attrs, ref.children), mm, s, parentId)
+            else {
+                val size = listOf("width", "height").associateWith { k -> el.attrs[k] ?: ref.attrs[k] ?: "100%" }
+                nestedSvg(XmlEl("svg", ref.attrs - "x" - "y" + size, ref.children), mm, s, parentId)
+            }
         } else if (ref.tag != "use" || ref !== el) {
             val target = XmlEl(ref.tag, ref.attrs, ref.children).also { it.text = ref.text }
             visit(target, mm, st, parentId)
@@ -609,49 +780,117 @@ private class SvgBuilder(val svg: XmlEl, val docName: String, val newId: () -> S
         ), st, m, localBox, open = false))
     }
 
+    private class Piece(val text: String, val style: Style)
+
+    /** The words of a text in their order, each with the look it has; a line that begins anew begins with a line break. */
+    private fun piecesOf(el: XmlEl, st: Style, out: MutableList<Piece>) {
+        var from = 0
+        fun own(to: Int) { if (to > from) { out += Piece(el.text.substring(from, to).replace('\n', ' '), st); from = to } }
+        for (c in el.children) {
+            own(c.at.coerceIn(0, el.text.length))
+            if (c.tag != "tspan" && c.tag != "textPath" && c.tag != "a") continue
+            val s = computeStyle(c, st)
+            if (s["display"] == "none") continue
+            if (c.tag == "tspan" && out.any { it.text.isNotBlank() } && (c.attrs["y"] != null || c.attrs["x"] != null && c.attrs["dy"] != null)) out += Piece("\n", s)
+            piecesOf(c, s, out)
+        }
+        own(el.text.length)
+    }
+
+    private val measurer by lazy { runCatching { measurerApart() }.getOrNull() }
+
     fun text(el: XmlEl, m: Aff, st: Style, parentId: String) {
-        val content = el.allText().replace(Regex("[ \\t\\r]+"), " ").trim('\n', ' ')
+        val raw = ArrayList<Piece>().also { piecesOf(el, st, it) }
+        // Spaces run together, none at the ends of a line
+        val words = StringBuilder(); val looks = ArrayList<Style>()
+        fun trim() { while (words.isNotEmpty() && words.last() == ' ') { words.setLength(words.length - 1); looks.removeAt(looks.size - 1) } }
+        for (p in raw) for (ch in p.text) {
+            val c = if (ch == '\t' || ch == '\r') ' ' else ch
+            if (c == ' ' && (words.isEmpty() || words.last() == ' ' || words.last() == '\n')) continue
+            if (c == '\n' && p.text.length == 1) trim()
+            words.append(c); looks += p.style
+        }
+        trim()
+        val content = words.toString()
         if (content.isBlank()) return
         // Figma puts the position on the first tspan
-        val first = el.children.firstOrNull { it.tag == "tspan" }
-        val sStyle = first?.let { computeStyle(it, st) } ?: st
-        val x = numbers(first?.attrs?.get("x") ?: el.attrs["x"] ?: "0").firstOrNull() ?: 0f
-        val y = numbers(first?.attrs?.get("y") ?: el.attrs["y"] ?: "0").firstOrNull() ?: 0f
-        val size = length(sStyle["font-size"]) ?: 16f
-        val k = m.scale
-        val fs = size * k
-        val weight = when (val w = sStyle["font-weight"]?.trim()) {
-            null, "normal" -> 400; "bold" -> 700; "bolder" -> 800; "lighter" -> 300
-            else -> w.toIntOrNull() ?: 400
+        val first = el.children.firstOrNull { it.tag == "tspan" || it.tag == "textPath" }?.takeIf { el.text.take(it.at.coerceAtMost(el.text.length)).isBlank() }
+        val base = looks.first()
+        fun size(s: Style) = length(s["font-size"], 16f) ?: 16f
+        fun start(k: String) = numbers(first?.attrs?.get(k) ?: el.attrs[k] ?: "0").firstOrNull() ?: 0f
+        fun shift(k: String) = length(first?.attrs?.get(k) ?: el.attrs[k], fontSize = size(base)) ?: 0f
+        val k = m.scale; val fs = size(base) * k
+        fun weight(s: Style) = when (val w = s["font-weight"]?.trim()) { null, "normal" -> 400; "bold" -> 700; "bolder" -> 800; "lighter" -> 300; else -> w.toIntOrNull() ?: 400 }
+        fun font(s: Style): Pair<FontKind, String?> {
+            val family = s["font-family"]?.split(',')?.map { it.trim().trim('"', '\'') }?.firstOrNull { it.isNotEmpty() }
+            val kind = when (family?.lowercase()) {
+                null -> FontKind.SANS
+                "roboto" -> FontKind.ROBOTO
+                "serif", "georgia", "times new roman", "times" -> FontKind.SERIF
+                "monospace", "courier new", "courier", "menlo", "consolas", "roboto mono" -> FontKind.MONO
+                "cursive" -> FontKind.CURSIVE
+                else -> FontKind.SANS
+            }
+            return kind to family?.takeIf { kind == FontKind.SANS && it.lowercase() !in setOf("sans-serif", "system-ui", "inter", "arial", "helvetica") }
         }
-        val family = sStyle["font-family"]?.split(',')?.map { it.trim().trim('"', '\'') }?.firstOrNull { it.isNotEmpty() }
-        val kind = when (family?.lowercase()) {
-            null -> FontKind.SANS
-            "roboto" -> FontKind.ROBOTO
-            "serif", "georgia", "times new roman", "times" -> FontKind.SERIF
-            "monospace", "courier new", "courier", "menlo", "consolas", "roboto mono" -> FontKind.MONO
-            "cursive" -> FontKind.CURSIVE
-            else -> FontKind.SANS
+        fun colour(s: Style) = parseColor(s["fill"] ?: "#000", parseColor(s["color"]) ?: 0xFF000000)?.withAlpha(fraction(s["fill-opacity"], 1f))
+        fun lines(s: Style) = (if (s["text-decoration"]?.contains("underline") == true) 1 else 0) or (if (s["text-decoration"]?.contains("line-through") == true) 2 else 0)
+        fun italic(s: Style) = s["font-style"] == "italic" || s["font-style"] == "oblique"
+        fun gap(s: Style) = length(s["letter-spacing"], fontSize = size(s))?.times(k) ?: 0f
+        val spans = ArrayList<app.maket.model.TextSpan>()
+        var i = 0
+        while (i < content.length) {
+            val s = looks[i]; var j = i
+            while (j < content.length && looks[j] === s) j++
+            if (s !== base) app.maket.model.TextSpan(
+                i, j, weight = weight(s).takeIf { it != weight(base) }, italic = italic(s).takeIf { it != italic(base) }, color = colour(s).takeIf { it != colour(base) }, size = (size(s) * k).takeIf { abs(it - fs) > 0.05f },
+                decoration = lines(s).takeIf { it != lines(base) }, family = font(s).second.takeIf { it != font(base).second }, font = font(s).first.takeIf { it != font(base).first }, spacing = gap(s).takeIf { abs(it - gap(base)) > 0.01f },
+            ).takeIf { !it.isPlain }?.let { spans += it }
+            i = j
         }
-        val custom = family?.takeIf { kind == FontKind.SANS && it.lowercase() !in setOf("sans-serif", "system-ui", "inter", "arial", "helvetica") }
-        val anchor = sStyle["text-anchor"]
-        val est = content.lines().maxOf { it.length } * fs * 0.55f
-        val base = m.map(x, y)
-        val left = when (anchor) { "middle" -> base.x - est / 2f; "end" -> base.x - est; else -> base.x }
-        val color = parseColor(sStyle["fill"] ?: "#000", parseColor(sStyle["color"]) ?: 0xFF000000)
-        add(Node(
+        val anchor = base["text-anchor"]; val share = when (anchor) { "middle" -> 0.5f; "end" -> 1f; else -> 0f }
+        val square = Node("", NodeType.TEXT, "", x = 0f, y = 0f, w = 1f, h = 1f)
+        val plain = Node(
             id = newId(), type = NodeType.TEXT, name = content.lineSequence().first().take(40), parentId = parentId,
-            x = left, y = base.y - fs * 0.93f, w = max(est, 1f), h = fs * 1.2f * content.lines().size,
-            rotation = m.similarityAngle?.let { app.maket.model.normalizeAngle(it) } ?: 0f,
-            text = content, fontSize = fs, fontWeight = weight, italic = sStyle["font-style"] == "italic",
-            font = kind, fontFamily = custom,
+            text = content, spans = spans, fontSize = fs, fontWeight = weight(base), italic = italic(base), font = font(base).first, fontFamily = font(base).second,
             textAlign = when (anchor) { "middle" -> TextAlignment.CENTER; "end" -> TextAlignment.RIGHT; else -> TextAlignment.LEFT },
-            letterSpacing = length(sStyle["letter-spacing"], fontSize = size)?.times(k) ?: 0f,
-            textDecoration = (if (sStyle["text-decoration"]?.contains("underline") == true) 1 else 0) or (if (sStyle["text-decoration"]?.contains("line-through") == true) 2 else 0),
-            fills = listOfNotNull(color?.withAlpha(fraction(sStyle["fill-opacity"], 1f))?.let { Fill(it) }),
-            opacity = opacity(st), autoWidth = true,
-            effects = effectsFor(st["filter"], m),
-        ))
+            letterSpacing = gap(base), textDecoration = lines(base),
+            // (a fade over the letters: as over their box)
+            fills = listOfNotNull(paint(base["fill"] ?: "#000", fraction(base["fill-opacity"], 1f), parseColor(base["color"]) ?: 0xFF000000, square, Aff(), Rect(0f, 0f, 1f, 1f))),
+            opacity = opacity(st), autoWidth = true, visible = st["visibility"] != "hidden", effects = effectsFor(st["filter"], m), blend = blendOf(st["mix-blend-mode"]),
+        )
+        val measure = measurer
+        /** [n] with the point [part] of the way along its first line at [at], turned by [turn] about it. */
+        fun stand(n: Node, at: Offset, part: Float, turn: Float): Node {
+            val l = measure?.let { runCatching { it.layoutNode(n) }.getOrNull() }
+            val w = l?.size?.width?.toFloat() ?: (n.text.lines().maxOf { it.length } * fs * 0.55f).coerceAtLeast(1f)
+            val h = l?.tall(n) ?: (fs * 1.2f * n.text.lines().size); val bl = l?.let { it.firstBaseline - it.slack(n) } ?: (fs * 0.93f)
+            val dx = w * part - w / 2f; val dy = bl - h / 2f; val r = turn * kotlin.math.PI.toFloat() / 180f
+            val cx = at.x - (dx * cos(r) - dy * sin(r)); val cy = at.y - (dx * sin(r) + dy * cos(r))
+            return n.copy(x = cx - w / 2f, y = cy - h / 2f, w = w, h = h, rotation = app.maket.model.normalizeAngle(turn))
+        }
+        // Along a line: letter by letter
+        val tp = el.children.firstOrNull { it.tag == "textPath" }
+        val road = tp?.attrs?.get("href")?.removePrefix("#")?.let { byId[it] }?.let { outlineOf(it, m) }?.let { androidx.compose.ui.graphics.PathMeasure().apply { setPath(it, false) } }?.takeIf { it.length > 0f }
+        val all = measure?.let { runCatching { it.layoutNode(plain) }.getOrNull() }
+        if (road != null && all != null && all.lineCount == 1 && content.length <= 400) {
+            val gid = newId(); val made = ArrayList<Node>()
+            val from = (tp.attrs["startOffset"]?.let { if (it.trim().endsWith("%")) fraction(it, 0f) * road.length else (length(it) ?: 0f) * k } ?: 0f) - all.size.width * share
+            for (c in content.indices) {
+                if (content[c] == ' ' || content[c].isLowSurrogate()) continue
+                val at = from + all.getBoundingBox(c).center.x
+                if (at < 0f || at > road.length) continue
+                val t = road.getTangent(at); val letter = if (content[c].isHighSurrogate() && c + 1 < content.length) content.substring(c, c + 2) else content[c].toString()
+                val look = spans.firstOrNull { c >= it.start && c < it.end }
+                made += stand(plain.copy(id = newId(), name = letter, text = letter, spans = listOfNotNull(look?.copy(start = 0, end = letter.length)), parentId = gid, opacity = 1f, effects = emptyList(), textAlign = TextAlignment.LEFT), road.getPosition(at), 0.5f, Math.toDegreesF(atan2(t.y, t.x)))
+            }
+            if (made.isNotEmpty()) {
+                val b = unionOf(made)
+                add(Node(id = gid, type = NodeType.GROUP, name = plain.name, parentId = parentId, x = b.left, y = b.top, w = b.width, h = b.height, opacity = plain.opacity, effects = plain.effects)); made.forEach(::add)
+                return
+            }
+        }
+        add(stand(plain, m.map(start("x") + shift("dx"), start("y") + shift("dy")), share, m.similarityAngle ?: 0f))
     }
 
     fun image(el: XmlEl, m: Aff, st: Style, parentId: String, pattern: Pair<String, Rect>?) {
@@ -724,6 +963,7 @@ private class SvgBuilder(val svg: XmlEl, val docName: String, val newId: () -> S
             val id = t.substringAfter("#").substringBefore(")").trim().trim('"', '\'')
             val ref = byId[id]
             val fallback = t.substringAfter(")").trim()
+            if (ref?.tag == "pattern") tiles(ref, opacity, m, localBox)?.let { return it }
             if (ref == null || (ref.tag != "linearGradient" && ref.tag != "radialGradient")) {
                 return parseColor(fallback, current)?.let { Fill(it.withAlpha(opacity)) }
             }
@@ -769,6 +1009,44 @@ private class SvgBuilder(val svg: XmlEl, val docName: String, val newId: () -> S
             Fill(stops.first().color, type = FillType.LINEAR, stops = stops, angle = ang, from = a, to = b)
         }
     }
+
+    /** A pattern of shapes as a picture of one tile of it, laid over the layer (from its corner, so the tile begins where the pattern is there). */
+    private fun tiles(el: XmlEl, opacity: Float, m: Aff, localBox: Rect): Fill? = runCatching {
+        val chain = generateSequence(el) { g -> g.attrs["href"]?.removePrefix("#")?.let { byId[it] }?.takeIf { it !== g && it.tag == "pattern" } }.take(8).toList()
+        fun attr(k: String) = chain.firstNotNullOfOrNull { it.attrs[k] }
+        val inside = chain.firstOrNull { it.children.isNotEmpty() } ?: return null
+        if (around.any { it === inside }) return null
+        val own = attr("patternUnits") == "userSpaceOnUse"
+        val pw = if (own) length(attr("width"), vw) ?: 0f else fraction(attr("width"), 0f) * localBox.width
+        val ph = if (own) length(attr("height"), vh) ?: 0f else fraction(attr("height"), 0f) * localBox.height
+        if (pw <= 0f || ph <= 0f) return null
+        val px = if (own) length(attr("x"), vw) ?: 0f else fraction(attr("x"), 0f) * localBox.width + localBox.left
+        val py = if (own) length(attr("y"), vh) ?: 0f else fraction(attr("y"), 0f) * localBox.height + localBox.top
+        val vb = attr("viewBox")?.let { numbers(it) }?.takeIf { it.size == 4 && it[2] > 0f && it[3] > 0f }
+        val gt = parseTransform(attr("patternTransform")); val grow = gt.scale * m.scale
+        fun phase(a: Float, size: Float) = ((a % size) + size) % size
+        val dx = phase(px + (gt.e - localBox.left) / gt.scale, pw); val dy = phase(py + (gt.f - localBox.top) / gt.scale, ph)
+        val sharp = min(4f, 1024f / max(pw * grow, ph * grow)).coerceAtLeast(0.05f)
+        val root = Node(id = newId(), type = NodeType.FRAME, name = "", x = 0f, y = 0f, w = pw * grow, h = ph * grow, fills = emptyList(), clip = true)
+        val start = out.size
+        around.addLast(inside)
+        try {
+            val s = computeStyle(inside, Style(emptyMap()))
+            // What is in a tile is said in the page's own units, from its zero
+            val to = if (vb != null) fit(vb, pw, ph, attr("preserveAspectRatio")) else if (attr("patternContentUnits") == "objectBoundingBox") Aff.scale(localBox.width, localBox.height) else if (own) Aff.translate(-px, -py) else Aff()
+            for (ix in 0..1) for (iy in 0..1) {
+                if (ix == 1 && dx < 0.001f || iy == 1 && dy < 0.001f) continue
+                inside.children.forEach { visit(it, Aff.scale(grow, grow) * Aff.translate(dx - ix * pw, dy - iy * ph) * to, s, root.id) }
+            }
+        } finally { around.removeLast() }
+        val nodes = listOf(root) + out.subList(start, out.size)
+        while (out.size > start) out.removeAt(out.size - 1)
+        if (nodes.size == 1) return null
+        val png = renderPng(listOf(root), app.maket.model.Document("d", "", listOf(app.maket.model.Page("p", "", nodes = nodes)), images = images.toMap()), nodes, measurer ?: return null, ImageCache(), sharp) ?: return null
+        val made = app.maket.platform.decodeImage(png) ?: return null
+        val id = newId(); images[id] = kotlin.io.encoding.Base64.Default.encode(png)
+        Fill(0xFFFFFFFF, type = FillType.IMAGE, imageId = id, imageMode = 3, tile = pw * grow / made.width, opacity = opacity)
+    }.getOrNull()
 
     /** The embedded picture behind `fill="url(#pattern)"`, as Figma writes image fills. */
     fun patternImage(fill: String?): String? {

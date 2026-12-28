@@ -413,7 +413,7 @@ class PluginRun(val plugin: Plugin, private val state: EditorState, private val 
                 val flat = androidx.compose.ui.graphics.ImageBitmap(bitmap.width, bitmap.height)
                 androidx.compose.ui.graphics.Canvas(flat).apply { drawRect(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat(), androidx.compose.ui.graphics.Paint().apply { color = androidx.compose.ui.graphics.Color.White }); drawImage(bitmap, Offset.Zero, androidx.compose.ui.graphics.Paint()) }
                 val jpeg = app.maket.platform.encodeJpeg(flat, 92)
-                answer(n, null, if (format == "PDF") pdfOf(jpeg, flat.width, flat.height, b.width, b.height) else jpeg)
+                answer(n, null, if (format == "PDF") pdfOf(listOf(PdfPage(jpeg, flat.width, flat.height, b.width, b.height))) else jpeg)
             }
         }
     }
@@ -509,19 +509,24 @@ class PluginRun(val plugin: Plugin, private val state: EditorState, private val 
     }
 }
 
-/** A page with one picture on it. */
-internal fun pdfOf(jpeg: ByteArray, w: Int, h: Int, pw: Float, ph: Float): ByteArray {
-    val o = app.maket.figma.Out(jpeg.size + 1024); val at = ArrayList<Int>()
+/** A picture of [w] × [h] pixels on a page of [pw] × [ph] points. */
+internal class PdfPage(val jpeg: ByteArray, val w: Int, val h: Int, val pw: Float, val ph: Float)
+
+/** Pages with a picture on each. */
+internal fun pdfOf(pages: List<PdfPage>): ByteArray {
+    val o = app.maket.figma.Out(pages.sumOf { it.jpeg.size } + 1024 * pages.size); val at = ArrayList<Int>()
     fun t(s: String) = o.bytes(s.encodeToByteArray())
     fun thing(s: String) { at += o.size; t("${at.size} 0 obj\n$s\nendobj\n") }
     t("%PDF-1.4\n%\u00e2\u00e3\n")
-    val draw = "q $pw 0 0 $ph 0 0 cm /I Do Q"
-    thing("<</Type/Catalog/Pages 2 0 R>>"); thing("<</Type/Pages/Kids[3 0 R]/Count 1>>")
-    thing("<</Type/Page/Parent 2 0 R/MediaBox[0 0 $pw $ph]/Contents 4 0 R/Resources<</XObject<</I 5 0 R>>>>>>")
-    thing("<</Length ${draw.length}>>\nstream\n$draw\nendstream")
-    at += o.size; t("5 0 obj\n<</Type/XObject/Subtype/Image/Width $w/Height $h/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpeg.size}>>\nstream\n"); o.bytes(jpeg); t("\nendstream\nendobj\n")
+    thing("<</Type/Catalog/Pages 2 0 R>>"); thing("<</Type/Pages/Kids[${pages.indices.joinToString(" ") { "${3 + it * 3} 0 R" }}]/Count ${pages.size}>>")
+    for (p in pages) {
+        val n = at.size + 1; val draw = "q ${p.pw} 0 0 ${p.ph} 0 0 cm /I Do Q"
+        thing("<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${p.pw} ${p.ph}]/Contents ${n + 1} 0 R/Resources<</XObject<</I ${n + 2} 0 R>>>>>>")
+        thing("<</Length ${draw.length}>>\nstream\n$draw\nendstream")
+        at += o.size; t("${n + 2} 0 obj\n<</Type/XObject/Subtype/Image/Width ${p.w}/Height ${p.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${p.jpeg.size}>>\nstream\n"); o.bytes(p.jpeg); t("\nendstream\nendobj\n")
+    }
     val x = o.size
-    t("xref\n0 6\n0000000000 65535 f \n"); at.forEach { t("${it.toString().padStart(10, '0')} 00000 n \n") }
-    t("trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n$x\n%%EOF\n")
+    t("xref\n0 ${at.size + 1}\n0000000000 65535 f \n"); at.forEach { t("${it.toString().padStart(10, '0')} 00000 n \n") }
+    t("trailer\n<</Size ${at.size + 1}/Root 1 0 R>>\nstartxref\n$x\n%%EOF\n")
     return o.done()
 }
