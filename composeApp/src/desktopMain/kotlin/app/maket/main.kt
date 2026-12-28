@@ -76,6 +76,8 @@ fun main(args: Array<String>) {
     if (System.getenv("NODERAFT_PAGE") != null) { app.maket.plugins.pluginPageProgram(); return }
     System.getenv("NODERAFT_START")?.let { StartAt.words = it.split(' ', ',').filter(String::isNotEmpty).toSet() }
     if (SingleInstance.handOver(args)) return
+    // (the video library refuses to work once the whole app, designs and photos included, has grown past its own limit)
+    System.setProperty("org.bytedeco.javacpp.maxphysicalbytes", "0")
     app.maket.platform.LinuxScreen.prepare()
     // (started here, the window carries the app's own class name: Linux docks find its icon by it)
     if (app.maket.platform.Os.linux) runCatching { java.awt.Toolkit.getDefaultToolkit() }

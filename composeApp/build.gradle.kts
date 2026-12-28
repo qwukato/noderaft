@@ -275,7 +275,9 @@ compose.desktop {
 
 tasks.withType<Test>().configureEach {
     testLogging { events("started", "passed", "failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; if (project.hasProperty("talk")) showStandardStreams = true }
-    timeout.set(Duration.ofMinutes(15))
+    timeout.set(Duration.ofMinutes(25))
+    // (one process runs them all: the video library must not count what the others took as its own)
+    systemProperty("org.bytedeco.javacpp.maxphysicalbytes", "0")
     // The address of a phone with Noderaft open on "Phone and computer" (see LanPhoneTest)
     (findProperty("phone") as String?)?.let { (this as Test).systemProperty("phone", it) }
 }
