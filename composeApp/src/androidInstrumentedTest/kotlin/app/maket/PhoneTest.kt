@@ -282,7 +282,8 @@ class PhoneTest {
     /** A blur that grows along the layer, masks and see-through groups, as a phone paints them. */
     @Test
     fun fadesAndMasks() {
-        fun f(c: Long) = listOf(app.maket.model.Fill(c)); val nodes = ArrayList<app.maket.model.Node>()
+        fun f(c: Long) = listOf(app.maket.model.Fill(c))
+        val nodes = ArrayList<app.maket.model.Node>()
         for (i in 0 until 4) {
             val x = i % 2 * 200f; val y = i / 2 * 220f
             nodes += app.maket.model.Node("f$i", app.maket.model.NodeType.FRAME, "f$i", null, x, y, 180f, 200f, fills = f(0xFF6750A4), cornerRadius = 24f, effects = listOf(app.maket.model.Effect(app.maket.model.EffectType.LAYER_BLUR, blur = 40f, progressive = true, progDir = i)))
