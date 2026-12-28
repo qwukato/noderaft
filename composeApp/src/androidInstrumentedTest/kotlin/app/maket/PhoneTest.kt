@@ -240,4 +240,36 @@ class PhoneTest {
         assertEquals(null, r.failed); assertEquals(1000, s.page.nodes.size); assertTrue(r.console.any { it.text == "100" })
         val (_, e) = run("while (true) {}", 1500); e.stop(); Thread.sleep(1500); assertTrue("an endless one stops", e.over)
     }
+
+    /** Texts seen from near: in a screen far from the page's corner, in rounded and turned ones, on their own, and letters larger than the screen. */
+    @Test
+    fun textUpClose() {
+        fun f(c: Long) = listOf(app.maket.model.Fill(c))
+        val nodes = ArrayList<app.maket.model.Node>()
+        val frame = app.maket.model.Node("", app.maket.model.NodeType.FRAME, "Screen", w = 360f, h = 780f, fills = f(0xFFFFFFFF))
+        val text = app.maket.model.Node("", app.maket.model.NodeType.TEXT, "T", w = 300f, h = 40f, fills = f(0xFF000000), text = "HHHHHHHHH", fontSize = 24f, autoWidth = false)
+        val spots = LinkedHashMap<String, androidx.compose.ui.geometry.Rect>()
+        fun put(name: String, x: Float, y: Float, inside: app.maket.model.Node?) {
+            if (inside != null) nodes += inside.copy(id = "f$name", x = x, y = y)
+            nodes += text.copy(id = "t$name", parentId = if (inside != null) "f$name" else null, x = x + 24f, y = y + 600f)
+            spots[name] = androidx.compose.ui.geometry.Rect(x + 24f, y + 596f, x + 144f, y + 640f)
+        }
+        put("near", 0f, 0f, frame); put("far", 1300f, 900f, frame); put("round", 1300f, 1900f, frame.copy(cornerRadius = 40f))
+        put("open", 1800f, 900f, frame.copy(clip = false)); put("loose", 2300f, 900f, null); put("before", -900f, -1500f, frame)
+        val doc = app.maket.model.Document("near", "Near", listOf(app.maket.model.Page("p", "P", nodes = nodes)))
+        var st: EditorState? = null
+        scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { EditorScreen(remember { doc }, AppSettings(lesson = 33, showHints = false), {}, {}, {}, onState = { st = it }) } } }
+        Thread.sleep(8000)
+        val lost = ArrayList<String>()
+        for ((name, r) in spots) for (most in listOf(2f, 6f, 24f)) {
+            scene.onActivity { st!!.zoomToRect(if (most > 20f) androidx.compose.ui.geometry.Rect(r.left, r.top, r.left + 24f, r.bottom) else r, most, animate = false) }
+            Thread.sleep(1500)
+            val b = shotOf(); var dark = 0
+            for (y in b.height / 4 until b.height * 3 / 4 step 3) for (x in 0 until b.width step 3) { val c = b.getPixel(x, y); if ((c shr 16 and 255) < 60 && (c shr 8 and 255) < 60 && (c and 255) < 60) dark++ }
+            android.util.Log.i("Noderaft", "up close: $name at ${st!!.scale}: $dark dark")
+            if (name == "far") shot("near_${most.toInt()}")
+            if (dark < 60) lost += "$name × ${st!!.scale}"
+        }
+        assertTrue("texts not seen: $lost", lost.isEmpty())
+    }
 }
