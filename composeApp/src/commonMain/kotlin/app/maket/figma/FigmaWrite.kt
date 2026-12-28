@@ -377,8 +377,7 @@ class FigmaWrite(design: Document, private val picture: ((Node, List<Node>) -> B
     internal fun effect(e: Effect): Rec? = when (e.type) {
         EffectType.DROP_SHADOW, EffectType.INNER_SHADOW -> rec("type" to e.type.name, "color" to color(e.color), "offset" to mapOf("x" to e.x, "y" to e.y), "radius" to e.blur, "spread" to e.spread, "visible" to e.visible, "blendMode" to "NORMAL",
             "showShadowBehindNode" to (if (e.type == EffectType.DROP_SHADOW) !e.cut else null))
-        EffectType.LAYER_BLUR -> rec("type" to "FOREGROUND_BLUR", "radius" to e.blur, "visible" to e.visible)
-        EffectType.BACKGROUND_BLUR -> rec("type" to "BACKGROUND_BLUR", "radius" to e.blur, "visible" to e.visible).apply {
+        EffectType.LAYER_BLUR, EffectType.BACKGROUND_BLUR -> rec("type" to (if (e.type == EffectType.LAYER_BLUR) "FOREGROUND_BLUR" else "BACKGROUND_BLUR"), "radius" to e.blur, "visible" to e.visible).apply {
             if (!e.progressive) return@apply
             // The strong blur stands at the side [progDir] looks to
             fun at(p: Float): Map<String, Any?> { val k = p / 100f; return when (e.progDir) { 0 -> mapOf("x" to 0.5f, "y" to k); 1 -> mapOf("x" to 0.5f, "y" to 1f - k); 2 -> mapOf("x" to k, "y" to 0.5f); else -> mapOf("x" to 1f - k, "y" to 0.5f) } }

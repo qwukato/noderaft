@@ -282,9 +282,11 @@ private fun BoxScope.FloatingPlugin(state: EditorState, desk: PluginDesk, r: Plu
         var at by remember { mutableStateOf<Offset?>(null) }
         val home = Offset((full.first - size.first) / 2f, full.second - low - with(density) { 104.dp.toPx() } - size.second)
         LaunchedEffect(w.at) { w.at?.let { (x, y) -> at = with(density) { Offset(x.dp.toPx(), y.dp.toPx()) } } }
+        // It may be pushed far over the sides and down past the lower edge: a piece of its head stays, to pull it back by. (Over a keyboard it stands whole: one types into it)
         fun kept(o: Offset): Offset {
-            val h = with(density) { bodyH.toPx() + 48.dp.toPx() }
-            return Offset(o.x.coerceIn(minOf(gap, full.first - size.first - gap), maxOf(gap, full.first - size.first - gap)), o.y.coerceIn(top + gap, maxOf(top + gap, full.second - low - gap - h)))
+            val h = with(density) { bodyH.toPx() + 48.dp.toPx() }; val hold = with(density) { 88.dp.toPx() }; val head = with(density) { 48.dp.toPx() }
+            val y1 = if (ime > 0) full.second - low - gap - h else full.second - low - head
+            return Offset(o.x.coerceIn(minOf(gap, hold - size.first), maxOf(gap, full.first - hold)), o.y.coerceIn(top + gap, maxOf(top + gap, y1)))
         }
         val shown by animateFloatAsState(if (w.shown) 1f else 0f, Motion.effects(), label = "shown")
         var come by remember { mutableStateOf(false) }

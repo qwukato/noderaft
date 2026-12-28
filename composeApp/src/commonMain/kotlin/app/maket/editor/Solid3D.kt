@@ -2190,7 +2190,10 @@ internal fun DrawScope.drawNode3d(given: Node, tree: Map<String?, List<Node>>, e
         if (view != null && glass != null && node.depth > 0f) drawGlassLight(view, light, (glass.light / 100f).coerceIn(0f, 1f) * (glass.highlight / 100f).coerceIn(0f, 2f).coerceAtMost(1.4f))
     }
     val blur = fx.firstOrNull { it.type == EffectType.LAYER_BLUR && it.blur > 0.3f }
-    val blurred: DrawScope.() -> Unit = if (blur == null) solid else ({ if (!drawBlurredLayer(area, blur.blur, env.pixelScale, content = solid)) solid() })
+    val blurred: DrawScope.() -> Unit = if (blur == null) solid else ({
+        if (blur.progressive) drawProgressiveLayerBlur(area, blur, env.pixelScale, { f -> when (blur.progDir) { 1 -> Offset(area.left, area.top + area.height * f); 2 -> Offset(area.right - area.width * f, area.top); 3 -> Offset(area.left + area.width * f, area.top); else -> Offset(area.left, area.bottom - area.height * f) } }, solid)
+        else if (!drawBlurredLayer(area, blur.blur, env.pixelScale, content = solid)) solid()
+    })
     val looks = fx.filter { it.type == EffectType.TINT || it.type == EffectType.LIGHT || it.type == EffectType.FILTER }
     val m = (fx.maxOfOrNull { it.blur * 3f + abs(it.x) + abs(it.y) + abs(it.spread) } ?: 0f) + 4f
     val coloured: DrawScope.() -> Unit = if (looks.isEmpty()) blurred else ({ drawRecoloured(node, area.inflate(m), looks, 1f, blurred) })

@@ -990,12 +990,7 @@ internal fun DrawScope.drawProgressiveBlur(node: Node, e: app.maket.model.Effect
     val b = node.bounds()
     val s0 = (e.progStart / 100f).coerceIn(0f, 1f)
     val s1 = (e.progEnd / 100f).coerceIn(0f, 1f)
-    fun at(f: Float): Offset = when (e.progDir) {
-        1 -> Offset(b.left, b.top + b.height * f)
-        2 -> Offset(b.left + b.width * (1f - f), b.top)
-        3 -> Offset(b.left + b.width * f, b.top)
-        else -> Offset(b.left, b.top + b.height * (1f - f))
-    }
+    fun at(f: Float): Offset = node.along(e.progDir, f)
     // Position along the direction, as a fraction of the layer: 0 = the clear end, 1 = the full end
     // (progStart / progEnd are measured from the full end like Figma's handles: 100 % = far side)
     val clear = 1f - s0
@@ -1015,6 +1010,44 @@ internal fun DrawScope.drawProgressiveBlur(node: Node, e: app.maket.model.Effect
             c.restore()
         }
     }
+}
+
+/** The point [f] of the way to the side [dir] of the layer (0 top, 1 bottom, 2 left, 3 right), turned with it. */
+internal fun Node.along(dir: Int, f: Float): Offset {
+    val c = center(); val (x, y) = when (dir) { 1 -> 0f to h * (f - 0.5f); 2 -> w * (0.5f - f) to 0f; 3 -> w * (f - 0.5f) to 0f; else -> 0f to h * (0.5f - f) }
+    if (rotation == 0f) return Offset(c.x + x, c.y + y)
+    val r = rotation * (PI.toFloat() / 180f); val s = sin(r); val k = cos(r)
+    return Offset(c.x + x * k - y * s, c.y + x * s + y * k)
+}
+
+/** Where between the clear and the blurred end each blur of a progressive one stands: every next one is twice as strong. */
+private val FADES = floatArrayOf(0f, 0.125f, 0.25f, 0.5f, 1f)
+
+/**
+ * A layer that is sharp at one side and blurred at the other: the layer itself and four blurs of it, each seen most where
+ * its strength belongs and fading into the next one; at any place their shares make a whole, so nothing gets darker or
+ * thinner. [at]: a point of the way from the clear side to the blurred one. False: no blurs on this device.
+ */
+internal fun DrawScope.drawProgressiveLayerBlur(area: Rect, e: app.maket.model.Effect, pixelScale: Float, at: (Float) -> Offset, content: DrawScope.() -> Unit): Boolean {
+    val all = area.inflate(e.blur * 1.5f + 2f)
+    val clear = 1f - (e.progStart / 100f).coerceIn(0f, 1f); val full = (1f - (e.progEnd / 100f).coerceIn(0f, 1f)).let { if (abs(it - clear) < 0.001f) clear + 0.001f else it }
+    val a = at(clear); val z = at(full)
+    var ok = true
+    drawIntoCanvas { c ->
+        c.saveLayer(all, Paint())
+        for (k in FADES.indices) {
+            val r = e.blur * FADES[k]
+            c.saveLayer(all, Paint().apply { blendMode = androidx.compose.ui.graphics.BlendMode.Plus })
+            if (r < 0.3f) content() else if (!drawBlurredLayer(area, r, pixelScale, content = content)) { ok = false; content() }
+            val stops = listOfNotNull(
+                (if (k == 0) null else FADES[k - 1] to Color.Transparent), FADES[k] to Color.Black, (if (k == FADES.lastIndex) null else FADES[k + 1] to Color.Transparent),
+            ).toTypedArray()
+            drawRect(Brush.linearGradient(*stops, start = a, end = z), all.topLeft, all.size, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            c.restore()
+        }
+        c.restore()
+    }
+    return ok
 }
 
 /** Liquid Glass (Figma's Glass effect): what is behind, frosted, bent through the rim and lit. Fills and strokes go on top. */
@@ -1595,8 +1628,9 @@ fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEn
     val layerBlur = fx.firstOrNull { it.visible && it.type == app.maket.model.EffectType.LAYER_BLUR && it.blur > 0.3f }
     val body: DrawScope.() -> Unit = {
         if (layerBlur != null) {
-            val ok = drawBlurredLayer(subtreeBounds(node, tree), layerBlur.blur, env.pixelScale) { drawNodeBody(node, fx, tree, env, alpha) }
-            if (!ok) drawNodeBody(node, fx, tree, env, alpha)
+            val paint: DrawScope.() -> Unit = { drawNodeBody(node, fx, tree, env, alpha) }
+            if (layerBlur.progressive) drawProgressiveLayerBlur(subtreeBounds(node, tree), layerBlur, env.pixelScale, { node.along(layerBlur.progDir, it) }, paint)
+            else if (!drawBlurredLayer(subtreeBounds(node, tree), layerBlur.blur, env.pixelScale, content = paint)) paint()
         } else drawNodeBody(node, fx, tree, env, alpha)
     }
     val looks = fx.filter { it.visible && (it.type == app.maket.model.EffectType.TINT || it.type == app.maket.model.EffectType.LIGHT || it.type == app.maket.model.EffectType.FILTER) }

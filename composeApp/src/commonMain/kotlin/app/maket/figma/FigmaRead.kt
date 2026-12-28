@@ -707,8 +707,7 @@ class FigmaRead(private val file: FigmaFile) {
         val o = e.rec("offset")
         return when (e.str("type")) {
             "DROP_SHADOW", "INNER_SHADOW" -> Effect(if (e.str("type") == "DROP_SHADOW") EffectType.DROP_SHADOW else EffectType.INNER_SHADOW, on, c, v("x") as? Float ?: o?.num("x") ?: 0f, v("y") as? Float ?: o?.num("y") ?: 0f, r, v("spread") as? Float ?: e.num("spread") ?: 0f)
-            "FOREGROUND_BLUR" -> Effect(EffectType.LAYER_BLUR, on, blur = r)
-            "BACKGROUND_BLUR" -> if (e.str("blurOpType") != "PROGRESSIVE") Effect(EffectType.BACKGROUND_BLUR, on, blur = r) else {
+            "FOREGROUND_BLUR", "BACKGROUND_BLUR" -> { val kind = if (e.str("type") == "FOREGROUND_BLUR") EffectType.LAYER_BLUR else EffectType.BACKGROUND_BLUR; if (e.str("blurOpType") != "PROGRESSIVE") Effect(kind, on, blur = r) else {
                 val a = e.rec("startOffset"); val b = e.rec("endOffset")
                 val ax = a?.num("x") ?: 0.5f; val ay = a?.num("y") ?: 0f; val bx = b?.num("x") ?: 0.5f; val by = b?.num("y") ?: 1f
                 val r0 = e.num("startRadius") ?: 0f
@@ -717,8 +716,8 @@ class FigmaRead(private val file: FigmaFile) {
                 val down = abs(fy - cy) >= abs(fx - cx)
                 val dir = if (down) (if (fy > cy) 1 else 0) else if (fx > cx) 3 else 2
                 fun part(x: Float, y: Float): Float { val p = if (down) y else x; return ((if (dir == 1 || dir == 3) 1f - p else p) * 100f).coerceIn(0f, 100f) }
-                Effect(EffectType.BACKGROUND_BLUR, on, blur = max(r, r0), progressive = true, progStart = part(cx, cy), progEnd = part(fx, fy), progDir = dir)
-            }
+                Effect(kind, on, blur = max(r, r0), progressive = true, progStart = part(cx, cy), progEnd = part(fx, fy), progDir = dir)
+            } }
             "NOISE", "GRAIN" -> Effect(EffectType.NOISE, on, c, 0f, 0f, 0f, size = (e.rec("noiseSize")?.num("x") ?: e.num("radius") ?: 1f).coerceIn(0.5f, 8f), density = (e.num("density") ?: 0.5f).coerceIn(0f, 1f))
             "GLASS" -> Effect(
                 EffectType.GLASS, on, blur = r, angle = (e.num("specularAngle") ?: -45f).let { a -> if (abs(a) <= 6.3f && a != 0f) a * 180f / PI.toFloat() else a }.let { ((it + 540f) % 360f) - 180f },

@@ -160,7 +160,7 @@ data class Effect(
     val rimWidth: Float = 1f,
     val glow: Float = 100f,
     /**
-     * Background blur: progressive (Figma / iOS) — no blur at [progStart] (0..100 % of the layer), full at [progEnd].
+     * Blur of the layer or of what is behind it: progressive (Figma / iOS) — no blur at [progStart] (0..100 % of the layer), full at [progEnd].
      * [progDir]: where the full blur is — 0 top, 1 bottom, 2 left, 3 right.
      */
     val progressive: Boolean = false,

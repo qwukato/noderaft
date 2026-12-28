@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -64,6 +65,7 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextMeasurer
@@ -479,21 +481,36 @@ private fun SheafLayer(
             if (fits) was!! else PaintedSheaf(f.scale, if (whole && seen) null else f.view).also { last[0] = it }
         }
     }
-    Canvas(
-        Modifier.fillMaxSize().graphicsLayer {
-            val f = from.value; val k = f.scale / painted.value.scale
+    // The layer is as large as all that is painted into it, and begins where that begins. Android remembers what is drawn within the
+    // bounds of its layer: a clip beyond them (a screen seen from near, or far from the page's corner) counts as empty there, and
+    // text in an empty clip isn't drawn at all, though shapes are.
+    fun room(): androidx.compose.ui.unit.IntRect {
+        val p = painted.value; val a = p.part ?: sheaf.extent
+        fun at(v: Float) = (v * p.scale).coerceIn(-4_000_000f, 4_000_000f)
+        val l = kotlin.math.floor(at(a.left)).toInt() - 1; val t = kotlin.math.floor(at(a.top)).toInt() - 1
+        return androidx.compose.ui.unit.IntRect(l, t, max(l + 1, ceil(at(a.right)).toInt() + 1), max(t + 1, ceil(at(a.bottom)).toInt() + 1))
+    }
+    androidx.compose.foundation.layout.Spacer(
+        Modifier.layout { measurable, c ->
+            val p = measurable.measure(androidx.compose.ui.unit.Constraints())
+            layout(c.maxWidth, c.maxHeight) { p.place(0, 0) }
+        }.graphicsLayer {
+            val f = from.value; val k = f.scale / painted.value.scale; val r = room()
             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
             scaleX = k; scaleY = k
-            translationX = f.offset.x; translationY = f.offset.y
+            translationX = f.offset.x + r.left * k; translationY = f.offset.y + r.top * k
+        }.drawBehind {
+            val p = painted.value; val r = room()
+            val env = RenderEnv(
+                measurer, pictures.map, cache, hiddenTextId = hiddenText, background = bg, pixelScale = p.scale,
+                view = p.part, trackBackdrop = sheaf.glass, rawPhotos = rawPhotos, videos = videos, pages = sheaf.pages,
+            )
+            withTransform({ translate(-r.left.toFloat(), -r.top.toFloat()); scale(p.scale, p.scale, Offset.Zero) }) { drawNodes(sheaf.roots, sheaf.tree, env) }
+        }.layout { measurable, _ ->
+            val r = room(); val p = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(0, 0))
+            layout(r.width, r.height) { p.place(0, 0) }
         }
-    ) {
-        val p = painted.value
-        val env = RenderEnv(
-            measurer, pictures.map, cache, hiddenTextId = hiddenText, background = bg, pixelScale = p.scale,
-            view = p.part, trackBackdrop = sheaf.glass, rawPhotos = rawPhotos, videos = videos, pages = sheaf.pages,
-        )
-        withTransform({ scale(p.scale, p.scale, Offset.Zero) }) { drawNodes(sheaf.roots, sheaf.tree, env) }
-    }
+    )
 }
 
 @Composable

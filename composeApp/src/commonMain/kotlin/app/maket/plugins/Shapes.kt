@@ -229,8 +229,7 @@ internal class Shapes(doc: Document) {
             put("type", when (e.type) { EffectType.LAYER_BLUR -> "LAYER_BLUR"; else -> e.type.name }); put("visible", e.visible); put("radius", e.blur)
             when (e.type) {
                 EffectType.DROP_SHADOW, EffectType.INNER_SHADOW -> { color("color", e.color, true); obj("offset") { put("x", e.x); put("y", e.y) }; put("spread", e.spread); put("blendMode", "NORMAL"); if (e.type == EffectType.DROP_SHADOW) put("showShadowBehindNode", !e.cut && !e.shape); obj("boundVariables") {} }
-                EffectType.LAYER_BLUR -> { put("blurType", "NORMAL"); obj("boundVariables") {} }
-                EffectType.BACKGROUND_BLUR -> {
+                EffectType.LAYER_BLUR, EffectType.BACKGROUND_BLUR -> {
                     put("blurType", if (e.progressive) "PROGRESSIVE" else "NORMAL")
                     if (e.progressive) {
                         fun at(k: String, p: Float) = obj(k) { val v = p / 100f; when (e.progDir) { 0 -> { put("x", 0.5f); put("y", v) }; 1 -> { put("x", 0.5f); put("y", 1f - v) }; 2 -> { put("x", v); put("y", 0.5f) }; else -> { put("x", 1f - v); put("y", 0.5f) } } }
