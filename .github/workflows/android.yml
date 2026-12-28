@@ -4,6 +4,10 @@ name: Android (emulator)
 # Started by hand: Actions → Android (emulator) → Run workflow.
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: One test (its name); empty = all
+        default: ''
 
 permissions:
   contents: write
@@ -47,7 +51,7 @@ jobs:
           target: google_apis
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash .github/android-test.sh ${{ matrix.api }}
+          script: bash .github/android-test.sh ${{ matrix.api }} ${{ inputs.only }}
 
       - name: Publish pictures
         if: always()

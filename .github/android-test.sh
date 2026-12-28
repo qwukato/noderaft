@@ -7,7 +7,7 @@ TEST=$(find composeApp/build/outputs/apk -name "*androidTest.apk" | head -1)
 adb install -r -g "$APK" && adb install -r -g "$TEST" || exit 1
 adb logcat -c
 adb shell settings put global hide_error_dialogs 1
-adb shell am instrument -w -r app.maket.test/androidx.test.runner.AndroidJUnitRunner | tee $OUT/result.txt
+timeout 1500 adb shell am instrument -w -r ${2:+-e class app.maket.PhoneTest#$2} app.maket.test/androidx.test.runner.AndroidJUnitRunner | tee $OUT/result.txt
 adb logcat -d > $OUT/logcat_all.txt; grep -E "Noderaft|AndroidRuntime|app\\.maket|MediaPlayer" $OUT/logcat_all.txt | tail -400 > $OUT/log.txt; grep -E " Noderaft|chromium|cr_" $OUT/logcat_all.txt | cut -c1-400 > $OUT/notes.txt; rm $OUT/logcat_all.txt
-for n in play_1 play_2 editor feed_0 feed_1 feed_2 shared_editor shared_home shared_junk solid_components plugin_window plugin_done plugin_folded near_2 near_6 near_24 plugin_aside fades; do adb exec-out run-as app.maket cat cache/$n.png > $OUT/$n.png; done
+for n in play_1 play_2 editor feed_0 feed_1 feed_2 shared_editor shared_home shared_junk solid_components plugin_window plugin_done plugin_folded near_2 near_6 near_24 plugin_aside fades blur_0 blur_1 blur_2 blur_3 blur_4; do adb exec-out run-as app.maket cat cache/$n.png > $OUT/$n.png; done
 grep -q "^OK (" $OUT/result.txt

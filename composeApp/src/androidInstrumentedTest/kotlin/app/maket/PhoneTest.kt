@@ -298,4 +298,26 @@ class PhoneTest {
         scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { EditorScreen(remember { doc }, AppSettings(lesson = 33, showHints = false), {}, {}, {}) } } }
         Thread.sleep(8000); shot("fades")
     }
+
+    @Test
+    fun blurSteps() {
+        val red = listOf(app.maket.model.Fill(0xFF6750A4))
+        fun r(id: String, x: Float, prog: Boolean, dir: Int = 0) = app.maket.model.Node(id, app.maket.model.NodeType.RECT, id, null, x, 0f, 180f, 200f, fills = red, effects = listOf(app.maket.model.Effect(app.maket.model.EffectType.LAYER_BLUR, blur = 40f, progressive = prog, progDir = dir)))
+        fun fr(id: String, x: Float) = listOf(r(id, x, true).copy(type = app.maket.model.NodeType.FRAME), app.maket.model.Node(id + "t", app.maket.model.NodeType.TEXT, "t", id, x + 10f, 10f, 150f, 30f, text = "Text", fontSize = 24f, fills = listOf(app.maket.model.Fill(0xFFFFFFFF))))
+        val steps = listOf(listOf(r("a", 0f, false)), listOf(r("a", 0f, true)), fr("a", 0f), listOf(r("a", 0f, true), r("b", 200f, true, 1)), fr("a", 0f) + fr("b", 200f))
+        val main = android.os.Looper.getMainLooper()
+        for ((i, nodes) in steps.withIndex()) {
+            val doc = app.maket.model.Document("b$i", "B", listOf(app.maket.model.Page("p", "P", nodes = nodes)))
+            val t0 = System.nanoTime()
+            scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { androidx.compose.runtime.key(i) { EditorScreen(remember { doc }, AppSettings(lesson = 33, showHints = false), {}, {}, {}) } } } }
+            for (k in 1..5) {
+                Thread.sleep(2500)
+                val l = java.util.concurrent.CountDownLatch(1); android.os.Handler(main).post { l.countDown() }
+                val ok = l.await(20, java.util.concurrent.TimeUnit.SECONDS)
+                android.util.Log.i("Noderaft", "blur $i.$k: main ${if (ok) "answers" else "is stuck"} at ${(System.nanoTime() - t0) / 1_000_000} ms")
+                if (!ok) { main.thread.stackTrace.take(40).forEach { android.util.Log.i("Noderaft", "  at $it") }; break }
+            }
+            shot("blur_$i")
+        }
+    }
 }
