@@ -294,30 +294,14 @@ class PhoneTest {
         nodes += app.maket.model.Node("r", app.maket.model.NodeType.RECT, "r", "g", 0f, 450f, 180f, 120f, fills = listOf(app.maket.model.Fill(0xFFFF0000, type = app.maket.model.FillType.LINEAR, stops = listOf(app.maket.model.GradientStop(0f, 0xFFFF0000), app.maket.model.GradientStop(1f, 0xFF0000FF)))))
         nodes += app.maket.model.Node("h", app.maket.model.NodeType.GROUP, "h", null, 200f, 450f, 180f, 120f, opacity = 0.5f)
         nodes += app.maket.model.Node("h1", app.maket.model.NodeType.RECT, "h1", "h", 200f, 450f, 110f, 80f, fills = f(0xFFFF0000)); nodes += app.maket.model.Node("h2", app.maket.model.NodeType.RECT, "h2", "h", 260f, 490f, 110f, 80f, fills = f(0xFF0000FF))
+        // …a blur inside a see-through group, and frost that grows over what is behind it
+        nodes += app.maket.model.Node("k", app.maket.model.NodeType.GROUP, "k", null, 0f, 600f, 180f, 120f, opacity = 0.6f)
+        nodes += app.maket.model.Node("k1", app.maket.model.NodeType.RECT, "k1", "k", 0f, 600f, 110f, 80f, fills = f(0xFF00796B), effects = listOf(app.maket.model.Effect(app.maket.model.EffectType.LAYER_BLUR, blur = 20f)))
+        nodes += app.maket.model.Node("k2", app.maket.model.NodeType.RECT, "k2", "k", 60f, 640f, 110f, 80f, fills = f(0xFFFFA000), effects = listOf(app.maket.model.Effect(app.maket.model.EffectType.LAYER_BLUR, blur = 20f, progressive = true)))
+        for (j in 0 until 6) nodes += app.maket.model.Node("l$j", app.maket.model.NodeType.RECT, "l", null, 200f, 600f + j * 20f, 180f, 8f, fills = f(0xFF1746C4))
+        nodes += app.maket.model.Node("gl", app.maket.model.NodeType.RECT, "gl", null, 200f, 600f, 180f, 120f, fills = f(0x22FFFFFF), effects = listOf(app.maket.model.Effect(app.maket.model.EffectType.BACKGROUND_BLUR, blur = 24f, progressive = true)))
         val doc = app.maket.model.Document("fades", "Fades", listOf(app.maket.model.Page("p", "P", nodes = nodes)))
         scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { EditorScreen(remember { doc }, AppSettings(lesson = 33, showHints = false), {}, {}, {}) } } }
         Thread.sleep(8000); shot("fades")
-    }
-
-    @Test
-    fun blurSteps() {
-        val red = listOf(app.maket.model.Fill(0xFF6750A4))
-        fun r(id: String, x: Float, prog: Boolean, dir: Int = 0) = app.maket.model.Node(id, app.maket.model.NodeType.RECT, id, null, x, 0f, 180f, 200f, fills = red, effects = listOf(app.maket.model.Effect(app.maket.model.EffectType.LAYER_BLUR, blur = 40f, progressive = prog, progDir = dir)))
-        fun fr(id: String, x: Float) = listOf(r(id, x, true).copy(type = app.maket.model.NodeType.FRAME), app.maket.model.Node(id + "t", app.maket.model.NodeType.TEXT, "t", id, x + 10f, 10f, 150f, 30f, text = "Text", fontSize = 24f, fills = listOf(app.maket.model.Fill(0xFFFFFFFF))))
-        val steps = listOf(listOf(r("a", 0f, false)), listOf(r("a", 0f, true)), fr("a", 0f), listOf(r("a", 0f, true), r("b", 200f, true, 1)), fr("a", 0f) + fr("b", 200f))
-        val main = android.os.Looper.getMainLooper()
-        for ((i, nodes) in steps.withIndex()) {
-            val doc = app.maket.model.Document("b$i", "B", listOf(app.maket.model.Page("p", "P", nodes = nodes)))
-            val t0 = System.nanoTime()
-            scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { androidx.compose.runtime.key(i) { EditorScreen(remember { doc }, AppSettings(lesson = 33, showHints = false), {}, {}, {}) } } } }
-            for (k in 1..5) {
-                Thread.sleep(2500)
-                val l = java.util.concurrent.CountDownLatch(1); android.os.Handler(main).post { l.countDown() }
-                val ok = l.await(20, java.util.concurrent.TimeUnit.SECONDS)
-                android.util.Log.i("Noderaft", "blur $i.$k: main ${if (ok) "answers" else "is stuck"} at ${(System.nanoTime() - t0) / 1_000_000} ms")
-                if (!ok) { main.thread.stackTrace.take(40).forEach { android.util.Log.i("Noderaft", "  at $it") }; break }
-            }
-            shot("blur_$i")
-        }
     }
 }
