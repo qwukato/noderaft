@@ -344,16 +344,16 @@ class PhoneTest {
     fun barAndMessages() = inRussian {
         openEditor("c")
         shot("bar_picked")
+        val m = auto.takeScreenshot().let { it.width to it.height }
+        // A finger held on the layer, then on the empty canvas beside the screen
+        hold(m.first / 2f, m.second * 0.34f); shot("bar_held"); assertNotNull("the sheet for a held layer", seen("Заливка фото")); goBack()
         val bar = seen("Дублировать")!!
         swipe(bar.exactCenterX(), bar.exactCenterY(), bar.exactCenterY(), 240, side = -700f); Thread.sleep(1500)
         shot("bar_end")
         press("Все действия"); shot("bar_all")
         press("Удалить"); assertNotNull("says it is gone", seen("Удалено")); shot("bar_tools")
         assertTrue("nothing picked, no «⋯»", seen("Все действия", 1) == null)
-        // A finger held on the layer that is left, then on the empty canvas
-        val m = auto.takeScreenshot().let { it.width to it.height }
-        hold(m.first / 2f, m.second * 0.45f); assertNotNull("the sheet for a held layer", seen("Расположение")); shot("bar_held")
-        goBack(); hold(m.first * 0.96f, m.second * 0.5f); assertNotNull("the sheet for the canvas", seen("Вставить сюда")); shot("bar_canvas")
+        hold(m.first * 0.96f, m.second * 0.5f); shot("bar_canvas"); assertNotNull("the sheet for the canvas", seen("Вставить сюда"))
         goBack(); press("Компоненты"); press("Мои"); press("Иконки")
         scene.onActivity { a -> (a.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("t", "no icon here")) }
         press(if (seen("Добавить свою иконку", 4) != null) "Добавить свою иконку" else "Добавить")
