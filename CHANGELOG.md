@@ -12,10 +12,13 @@ A short list of what changed in each version. The newest version is at the top.
 - **Export:** JPG and PDF (screens as pages), several layers each in a file of its own, text as curves in SVG; SVG and web pages look like the canvas: line breaks, fonts, 3D, star gradients, masks, strokes inside
 - **Layer blur can be progressive**, like the background blur
 - **Your own icons**, in every project (Library → Mine): from SVG, PNG or JPG files, an archive, or SVG code in the clipboard
-- **All actions on one sheet:** "⋯" at the end of the bar or a finger held on a layer; the bar fades out where it goes on
+- **All actions on one sheet:** "⋯" at the end of the bar; the bar fades out where it goes on
 - **Properties on a phone:** a new look, pulled over the whole screen by the handle
 - **Typing on a phone:** the text stays above the keyboard, with its size, weight, side and colour at hand
-- **Add:** shapes and the usual screens come first
+- **Add** in a new look, its own in each design
+- **Sheets and menus** share one look in each design; in the dark theme they stand out from the canvas; the canvas answers the moment one is closed
+- **"Back" under the finger** (Android 14 and later): what is about to close gives way as you pull. A swipe "back" from the edge or a screenshot with three fingers no longer deselects, draws or undoes
+- **Canvas settings** are switches, the File menu is shorter to read
 - **Messages** stand above open sheets instead of under them
 - **MCP:** Claude, Cursor and other AIs can see and change the open design; off until you turn it on in the settings
 - Masks work by opacity (fades, letters, pictures), see-through groups fade as a whole
