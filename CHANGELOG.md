@@ -2,7 +2,7 @@
 
 A short list of what changed in each version. The newest version is at the top.
 
-## 1.15.0
+## 1.15.5
 
 - **Plugins:** Figma plugins run as they are, with their windows and menus; add one from a file, a GitHub link or an AI's answer, or write your own in the app
 - **Figma, both ways:** open `.fig` files and links, paste layers copied in Figma, save any design as `.fig`
