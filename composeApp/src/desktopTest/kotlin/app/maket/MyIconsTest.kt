@@ -5,6 +5,7 @@ package app.maket
 import app.maket.editor.MyIcons
 import app.maket.editor.iconNode
 import app.maket.editor.outline
+import app.maket.editor.placeMine
 import app.maket.editor.vectorDrawableToSvg
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -87,7 +88,15 @@ class MyIconsTest {
             // On the canvas, and in the place of an icon that was there
             val doc = app.maket.model.Document("d", "", listOf(app.maket.model.Page("p", "", nodes = listOf(iconNode(assertNotNull(MyIcons.artOf("<svg viewBox='0 0 24 24'><path d='M2 2h20v20z'/></svg>")?.path), "old", 60f, 0xFF000000).copy(id = "i", x = 100f, y = 100f)))))
             val s = app.maket.editor.EditorState(doc)
-            assertTrue(s.importSvgText(o.svg, o.name)); assertEquals(1, s.document.images.size)
+            s.selection = setOf("i")
+            s.placeMine(o, art, true)
+            val put = s.nodes.single()
+            assertEquals(app.maket.model.NodeType.IMAGE, put.type); assertEquals("i", put.id); assertEquals("Icon / logo", put.name)
+            assertEquals(60f, put.w, 0.1f); assertEquals(30f, put.h, 0.1f); assertEquals(130f, put.x + put.w / 2f, 0.1f); assertEquals(130f, put.y + put.h / 2f, 0.1f)
+            assertEquals(1, s.document.images.size); assertTrue(put.imageId in s.document.images)
+            s.undo(); assertEquals(app.maket.model.NodeType.PATH, s.nodes.single().type)
+            s.clearSelection(); s.placeMine(o, art, false)
+            assertEquals(1, s.nodes.count { it.type == app.maket.model.NodeType.IMAGE })
         } finally { drop(r.new) }
     }
 

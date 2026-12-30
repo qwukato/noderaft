@@ -242,7 +242,7 @@ private fun EditorState.swapForPicture(picture: Node, images: Map<String, String
 }
 
 /** Puts one of the user's icons into the design, or in the place of the picked one. */
-private fun EditorState.placeMine(o: MyIcons.One, art: MyIcons.Art, swapping: Boolean) {
+internal fun EditorState.placeMine(o: MyIcons.One, art: MyIcons.Art, swapping: Boolean) {
     val picture = art.nodes.filter { it.type != NodeType.GROUP && it.type != NodeType.FRAME }.singleOrNull()?.takeIf { it.type == NodeType.IMAGE }
     if (art.path == null && swapping && picture != null && swapForPicture(picture, art.images, o.name)) return
     val p = art.path ?: if (swapping) MyIcons.shape(art.nodes.filter { it.type != NodeType.GROUP && it.visible && it.type != NodeType.FRAME }, art.nodes.first().w, art.nodes.first().h) else null
