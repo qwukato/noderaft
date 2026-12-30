@@ -2351,7 +2351,8 @@ private fun LayoutBody(state: EditorState, n: Node, count: Int) {
     val single = count == 1 && n.type != NodeType.GROUP
     // Figma's alignment row: one layer lines up inside its frame or group, several line up with each other
     val canAlign = count >= 2 || n.parentId != null
-    PropGroup(if (count >= 2) tr("Align selection", "Выровнять выделенное") else tr("Align in parent", "Выровнять в родителе")) {
+    // (a screen lying on the page by itself has nothing to line up with)
+    if (canAlign) PropGroup(if (count >= 2) tr("Align selection", "Выровнять выделенное") else tr("Align in parent", "Выровнять в родителе")) {
     Row(Modifier.fillMaxWidth().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         app.maket.ui.components.ConnectedIcons(listOf(
             app.maket.ui.components.ConnectedIcon(Icons.AutoMirrored.Outlined.AlignHorizontalLeft, tr("Align left", "По левому краю"), enabled = canAlign, onClick = { state.align(AlignOp.LEFT) }),

@@ -104,7 +104,7 @@ class PhoneTest {
             val who = arrayOf(android.view.MotionEvent.PointerProperties().apply { id = 0; toolType = android.view.MotionEvent.TOOL_TYPE_FINGER })
             val at = arrayOf(android.view.MotionEvent.PointerCoords().apply { this.x = x + side * (1f - (1f - k) * (1f - k) * (1f - k)); this.y = y0 + (y1 - y0) * k; pressure = 1f; size = 1f })
             val e = android.view.MotionEvent.obtain(t0, android.os.SystemClock.uptimeMillis(), a, 1, who, at, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
-            auto.injectInputEvent(e, true); e.recycle()
+            auto.injectInputEvent(e, a != android.view.MotionEvent.ACTION_MOVE); e.recycle()
         }
         send(android.view.MotionEvent.ACTION_DOWN, 0f)
         for (i in 1..n) { Thread.sleep((t0 + i * 8 - android.os.SystemClock.uptimeMillis()).coerceAtLeast(0)); send(android.view.MotionEvent.ACTION_MOVE, i / n.toFloat()) }
@@ -312,7 +312,7 @@ class PhoneTest {
     }
 
     /** What is on the screen, by its text or description. */
-    private fun find(text: String, tries: Int = 20): android.graphics.Rect? {
+    private fun seen(text: String, tries: Int = 20): android.graphics.Rect? {
         fun walk(n: android.view.accessibility.AccessibilityNodeInfo?): android.view.accessibility.AccessibilityNodeInfo? {
             n ?: return null
             if (n.isVisibleToUser && (n.text?.toString()?.startsWith(text) == true || n.contentDescription?.toString() == text)) return n
@@ -322,9 +322,9 @@ class PhoneTest {
         repeat(tries) { walk(auto.rootInActiveWindow)?.let { n -> return android.graphics.Rect().also { n.getBoundsInScreen(it) } }; Thread.sleep(500) }
         return null
     }
-    private fun tap(text: String) { val r = find(text); assertNotNull("«$text» is on the screen", r); swipe(r!!.exactCenterX(), r.exactCenterY(), r.exactCenterY(), 48); Thread.sleep(2500) }
+    private fun press(text: String) { val r = seen(text); assertNotNull("«$text» is on the screen", r); swipe(r!!.exactCenterX(), r.exactCenterY(), r.exactCenterY(), 48); Thread.sleep(2500) }
     private fun hold(x: Float, y: Float) { swipe(x, y, y, 1200); Thread.sleep(2500) }
-    private fun back() { auto.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); Thread.sleep(2000) }
+    private fun goBack() { auto.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); Thread.sleep(2000) }
     private fun inRussian(f: () -> Unit) { val was = app.maket.ui.I18n.language; app.maket.ui.I18n.language = app.maket.ui.AppLanguage.RU; try { f() } finally { app.maket.ui.I18n.language = was } }
     private fun openEditor(picked: String, dark: Boolean = false) {
         fun f(c: Long) = listOf(app.maket.model.Fill(c))
@@ -344,41 +344,41 @@ class PhoneTest {
     fun barAndMessages() = inRussian {
         openEditor("c")
         shot("bar_picked")
-        val bar = find("Дублировать")!!
+        val bar = seen("Дублировать")!!
         swipe(bar.exactCenterX(), bar.exactCenterY(), bar.exactCenterY(), 240, side = -700f); Thread.sleep(1500)
         shot("bar_end")
-        tap("Все действия"); shot("bar_all")
-        tap("Удалить"); assertNotNull("says it is gone", find("Удалено")); shot("bar_tools")
-        assertTrue("nothing picked, no «⋯»", find("Все действия", 1) == null)
+        press("Все действия"); shot("bar_all")
+        press("Удалить"); assertNotNull("says it is gone", seen("Удалено")); shot("bar_tools")
+        assertTrue("nothing picked, no «⋯»", seen("Все действия", 1) == null)
         // A finger held on the layer that is left, then on the empty canvas
         val m = auto.takeScreenshot().let { it.width to it.height }
-        hold(m.first / 2f, m.second * 0.45f); assertNotNull("the sheet for a held layer", find("Расположение")); shot("bar_held")
-        back(); hold(m.first * 0.96f, m.second * 0.5f); assertNotNull("the sheet for the canvas", find("Вставить сюда")); shot("bar_canvas")
-        back(); tap("Компоненты"); tap("Мои"); tap("Иконки")
+        hold(m.first / 2f, m.second * 0.45f); assertNotNull("the sheet for a held layer", seen("Расположение")); shot("bar_held")
+        goBack(); hold(m.first * 0.96f, m.second * 0.5f); assertNotNull("the sheet for the canvas", seen("Вставить сюда")); shot("bar_canvas")
+        goBack(); press("Компоненты"); press("Мои"); press("Иконки")
         scene.onActivity { a -> (a.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("t", "no icon here")) }
-        tap(if (find("Добавить свою иконку", 4) != null) "Добавить свою иконку" else "Добавить")
-        tap("Из буфера обмена")
-        val said = find("В буфере нет кода SVG"); shot("bar_said")
+        press(if (seen("Добавить свою иконку", 4) != null) "Добавить свою иконку" else "Добавить")
+        press("Из буфера обмена")
+        val said = seen("В буфере нет кода SVG"); shot("bar_said")
         assertNotNull("says what is wrong", said)
-        assertTrue("stands above the sheet: $said", said!!.bottom <= find("Библиотека")!!.top)
+        assertTrue("stands above the sheet: $said", said!!.bottom <= seen("Библиотека")!!.top)
     }
 
     /** Typing from the properties: the text stays above the keyboard; and the dock pulled over the whole screen by its handle. */
     @Test
     fun typingAndDock() = inRussian {
         openEditor("t", dark = true)
-        tap("Свойства"); shot("type_dock")
-        tap("Изменить текст"); Thread.sleep(2500)
+        press("Свойства"); shot("type_dock")
+        press("Изменить текст"); Thread.sleep(2500)
         shot("type_text")
-        val strip = find("Меньше"); assertNotNull("the strip for text", strip)
-        val text = find("Внизу экрана"); assertNotNull("the text itself", text)
+        val strip = seen("Меньше"); assertNotNull("the strip for text", strip)
+        val text = seen("Внизу экрана"); assertNotNull("the text itself", text)
         assertTrue("above the strip and the keyboard: $text, $strip", text!!.bottom <= strip!!.top && text.top > 0)
-        tap("Больше")
-        tap("Готово"); assertNotNull("back in the properties", find("Скрыть свойства"))
-        val hide = find("Скрыть свойства")!!; val m = auto.takeScreenshot()
+        press("Больше")
+        press("Готово"); assertNotNull("back in the properties", seen("Скрыть свойства"))
+        val hide = seen("Скрыть свойства")!!; val m = auto.takeScreenshot()
         val y = hide.top - 24f * m.width / 411f
         swipe(m.width / 2f, y, m.height * 0.1f, 400); Thread.sleep(2000)
         shot("type_full")
-        assertTrue("over the whole screen", find("Скрыть свойства")!!.top < m.height * 0.2f)
+        assertTrue("over the whole screen", seen("Скрыть свойства")!!.top < m.height * 0.2f)
     }
 }
