@@ -4,35 +4,19 @@ A short list of what changed in each version. The newest version is at the top.
 
 ## 1.15.0
 
-- **Plugins:** those written for Figma run here as they are, with their windows, menus and parameters. Add one from files, a folder, a GitHub link or straight from an AI's answer; six are ready to use
-- **Make your own plugin:** describe it to any AI with the request the app gives you, or write it in the app: an editor, a console, templates
-- **Figma, both ways:** open `.fig` files and links with pages, auto layout, components, colour modes, styles and prototypes; paste layers copied in Figma and copy layers from here into it; save any design as a `.fig` file
-- **Text seen from near on Android** no longer disappears inside screens that stand away from the page's corner
-- **SVG import** keeps masks, clipped shapes, patterns, symbols, arrowheads, coloured words and text along a line
-- **Export:** JPG and PDF (screens as pages), several layers each in a file of its own, text as curves in SVG; SVG and web pages look like the canvas: line breaks, fonts, 3D, star gradients, masks, strokes inside
-- **Layer blur can be progressive**, like the background blur
-- **Your own icons**, in every project (Library → Mine): from SVG, PNG or JPG files, an archive, or SVG code in the clipboard
-- **All actions on one sheet:** "⋯" at the end of the bar; the bar fades out where it goes on
-- **Properties on a phone:** a new look, pulled over the whole screen by the handle
-- **Typing on a phone:** the text stays above the keyboard, with its size, weight, side and colour at hand
-- **Add** in a new look, its own in each design
-- **Sheets and menus** share one look in each design; in the dark theme they stand out from the canvas; the canvas answers the moment one is closed
-- **"Back" under the finger** (Android 14 and later): what is about to close gives way as you pull. A swipe "back" from the edge or a screenshot with three fingers no longer deselects, draws or undoes
-- **Canvas settings** are switches, the File menu is shorter to read
-- **Messages** stand above open sheets instead of under them
-- **MCP:** Claude, Cursor and other AIs can see and change the open design; off until you turn it on in the settings
-- Masks work by opacity (fades, letters, pictures), see-through groups fade as a whole
-- **Text in several styles** in one layer, space between paragraphs, "…" after a number of lines
-- **Auto layout:** wrapping rows, padding for each side, the least and the most width and height
-- **Live copies:** a layer that shows another one as it changes
-- **Devices as layers:** a phone body with any screen in it, moved and copied like everything else
-- **Fonts:** files you add stand on their own in the list and no longer take the place of another font or of the iOS one; variable fonts
-- **Time spent** on each design (⋮ on its card) and in the app (About), the time before this version included
-- **Icons:** choose the style when you change an icon
-- **Computer:** drag a screen by its name at once, Alt + Shift combinations like in Figma, the keyboard language stays when you use them, typing in a window no longer moves layers
-- **A stroke of its own for each side** of a layer
-- **Quicker** with large designs, Liquid Glass and the list of files; exporting works beside the canvas and no longer stops the app
-- One undo step for one pull of a slider, tight line heights stand where they should, fixes
+- **Plugins:** Figma plugins run as they are, with their windows and menus; add one from a file, a GitHub link or an AI's answer, or write your own in the app
+- **Figma, both ways:** open `.fig` files and links, paste layers copied in Figma, save any design as `.fig`
+- **AI helpers (MCP):** Claude, Cursor and others can see and change the open design; off until you turn it on
+- **Your own icons:** SVG, PNG, JPG, an archive or code from the clipboard (Library → Mine)
+- **Export:** JPG and PDF, several layers at once, text as curves; SVG import and export look like the original
+- **A clearer phone screen:** new "+", properties and one sheet with all actions behind "⋯"; sheets and menus share one look
+- **Typing on a phone:** the text stays above the keyboard, with size, weight, alignment and colour at hand
+- **"Back" with a preview** on Android 14 and later; edge swipes no longer change the design
+- **Text:** several styles in one layer, space between paragraphs, "…" after a number of lines; your fonts, variable ones too
+- **Auto layout:** wrapping rows, padding for each side, minimum and maximum size
+- **Live copies** of a layer, **devices as layers**, a stroke for each side, progressive layer blur
+- **Time spent** on each design and in the app
+- Text no longer disappears up close on Android, large designs are faster, lots of fixes
 
 ## 1.14.6
 
