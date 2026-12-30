@@ -320,6 +320,8 @@ class PhoneTest {
             for (i in 0 until n.childCount) walk(n.getChild(i), what)
         }
         repeat(tries) {
+            // (new Androids answer from what they remember of the screen)
+            if (android.os.Build.VERSION.SDK_INT >= 34) auto.clearCache()
             // (a slow emulator says that its own launcher doesn't answer, over everything)
             walk(auto.rootInActiveWindow, "Wait"); found.firstOrNull()?.let { it.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); Thread.sleep(1500) }; found.clear()
             walk(auto.rootInActiveWindow, text)
