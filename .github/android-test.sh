@@ -11,5 +11,5 @@ adb shell settings put global hide_error_dialogs 1
 [ -n "$2" ] && (adb logcat -s Noderaft:I &)
 timeout $([ -n "$2" ] && echo 300 || echo 1500) adb shell am instrument -w -r ${2:+-e class app.maket.PhoneTest#$2} app.maket.test/androidx.test.runner.AndroidJUnitRunner | tee $OUT/result.txt
 grep -E "Noderaft|AndroidRuntime|app\\.maket|MediaPlayer" $OUT/logcat_all.txt | tail -400 > $OUT/log.txt; grep -E " Noderaft|chromium|cr_" $OUT/logcat_all.txt | cut -c1-400 > $OUT/notes.txt; rm $OUT/logcat_all.txt
-for n in play_1 play_2 editor feed_0 feed_1 feed_2 shared_editor shared_home shared_junk solid_components plugin_window plugin_done plugin_folded near_2 near_6 near_24 plugin_aside fades bar_picked bar_all bar_tools bar_icons bar_said; do timeout 20 adb exec-out run-as app.maket cat cache/$n.png > $OUT/$n.png; done
+for n in play_1 play_2 editor feed_0 feed_1 feed_2 shared_editor shared_home shared_junk solid_components plugin_window plugin_done plugin_folded near_2 near_6 near_24 plugin_aside fades bar_picked bar_end bar_all bar_tools bar_held bar_canvas bar_said type_dock type_text type_full; do timeout 20 adb exec-out run-as app.maket cat cache/$n.png > $OUT/$n.png; done
 grep -q "^OK (" $OUT/result.txt

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material3.HorizontalDivider
+import app.maket.ui.components.meltingRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -160,6 +162,32 @@ private fun SizePicture(p: FramePreset) {
             val shape = d?.screenPath()
             if (shape != null) { drawPath(shape, fill); drawPath(shape, line, style = Stroke(1.5.dp.toPx() / k)) }
             else { drawRect(fill, size = Size(p.w, p.h)); drawRect(line, size = Size(p.w, p.h), style = Stroke(1.5.dp.toPx() / k)) }
+        }
+    }
+}
+
+/** The screens designs begin with most often, one tap each; every other size is in [FramesDrop]. */
+@Composable
+internal fun PopularScreens(onPick: (FramePreset) -> Unit) {
+    val colors = MaterialTheme.colorScheme; val e = app.maket.ui.theme.isExpressive
+    val list = remember { listOf("Android Compact", "Galaxy S26", "iPhone 17", "Post 1:1", "Story 9:16", "Desktop").mapNotNull { n -> FramePresets.firstOrNull { it.name == n } } }
+    val names = list.map { it.title() }
+    val name = app.maket.ui.components.fittingStyle(names.map { it.replace(' ', '\u00A0') }, MaterialTheme.typography.labelLarge, 98.dp)
+    val row = androidx.compose.foundation.lazy.rememberLazyListState()
+    app.maket.ui.components.LazyRow(Modifier.meltingRow(row), row, horizontalArrangement = Arrangement.spacedBy(if (e) 3.dp else 8.dp)) {
+        items(list.size, key = { list[it].name }) { i ->
+            val p = list[i]
+            fun r(outer: Boolean) = if (!e) 12.dp else if (outer) 22.dp else 6.dp
+            Column(
+                Modifier.width(104.dp).clip(RoundedCornerShape(topStart = r(i == 0), bottomStart = r(i == 0), topEnd = r(i == list.lastIndex), bottomEnd = r(i == list.lastIndex)))
+                    .background(if (e) app.maket.ui.components.cellColor() else app.maket.ui.theme.fillColor()).clickable { Haptics.play(Haptic.CLICK); onPick(p) }.padding(horizontal = 6.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.size(56.dp)) { SizePicture(p) }
+                Spacer(Modifier.height(6.dp))
+                Text(names[i], style = name, color = colors.onSurface, maxLines = 1, softWrap = false)
+                Text("${fmt(p.w)} × ${fmt(p.h)}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, softWrap = false)
+            }
         }
     }
 }

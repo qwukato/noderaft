@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import app.maket.ui.components.LabelledGrid
 import app.maket.ui.components.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Replay
@@ -131,7 +132,7 @@ private fun tool(id: String, t: Tool) = BarButton(id, { t.label }, { t.icon() },
 private fun act(id: String, en: String, ru: String, icon: ImageVector, enabled: (EditorState) -> Boolean = { true }, run: (EditorState) -> Unit) =
     BarButton(id, { tr(en, ru) }, { icon }, enabled = enabled) { s, _ -> run(s) }
 
-/** Special buttons drawn by the bar itself (they hold variants, a colour). */
+/** Buttons known by name elsewhere: those that hold variants, and the fill's. */
 internal const val BAR_CURSOR = "cursor"
 internal const val BAR_SHAPES = "shapes"
 internal const val BAR_DRAW = "draw"
@@ -222,8 +223,7 @@ val SelectionBarButtons: List<BarButton> by lazy {
 
 private val ToolDefaults = listOf(BAR_CURSOR, "frame", BAR_SHAPES, "text", BAR_DRAW)
 private val ToolDefaultsWide = listOf(BAR_CURSOR, "hand", "frame", BAR_SHAPES, "text", BAR_DRAW, "image")
-// (what is needed most comes first: on a narrow phone the end of the row is a swipe or a tap on "⋯" away)
-private val SelectionDefaults = listOf(BAR_COLOR, "props", "duplicate", "delete", "prototype", "styles", "multi", "export")
+private val SelectionDefaults = listOf(BAR_COLOR, "props", "prototype", "duplicate", "delete", "styles", "multi", "export")
 
 /** The user's tools in their order (the standard ones until they choose). */
 fun AppSettings.toolButtons(wide: Boolean): List<BarButton> = pick(barTools, if (wide) ToolDefaultsWide else ToolDefaults, ToolBarButtons)

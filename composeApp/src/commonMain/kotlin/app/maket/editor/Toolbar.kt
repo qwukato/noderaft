@@ -76,6 +76,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.outlined.FormatAlignLeft
+import androidx.compose.material.icons.automirrored.outlined.FormatAlignRight
+import androidx.compose.material.icons.outlined.FormatAlignCenter
+import androidx.compose.material.icons.outlined.FormatBold
+import androidx.compose.material.icons.outlined.FormatItalic
+import androidx.compose.material.icons.outlined.Remove
+import app.maket.ui.components.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Close
@@ -210,7 +217,44 @@ private fun M3ToolButton(icon: ImageVector, label: String, selected: Boolean, on
 
 /** A tool button that holds a group of tools (its variants show above the bar when it is chosen). */
 @Composable
-private fun GroupToolButton(icon: ImageVector, label: String, selected: Boolean, size: Dp, onClick: () -> Unit) = ToolButton(icon, label, selected, onClick, size)
+private fun GroupToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) = ToolButton(icon, label, selected, onClick)
+
+/** While a text is typed on a phone: its size, weight, slant, side and colour, right above the bar and the keyboard. */
+@Composable
+fun TextStrip(state: EditorState) {
+    val n = app.maket.ui.components.lingering(state.editingTextId?.let { state.nodeMap[it] }) ?: return
+    val colors = MaterialTheme.colorScheme
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    var picking by remember { mutableStateOf(false) }
+    fun change(key: String? = null, f: (app.maket.model.Node) -> app.maket.model.Node) { state.updateNode(n.id, key, f); state.refitTexts() }
+    // Finer steps for small type, as type scales have them
+    fun step(up: Boolean) { val s = n.fontSize; val d = if (s < 20f || s == 20f && !up) 1f else if (s < 48f || s == 48f && !up) 2f else 4f; change("font-size") { it.sized((s + if (up) d else -d).coerceIn(4f, 1000f)) } }
+    val weights = n.availableWeights(); val bold = n.fontWeight >= 600
+    Surface(shape = app.maket.ui.theme.floatingBarShape(), color = if (app.maket.ui.theme.isExpressive) colors.surfaceContainer else app.maket.ui.theme.chromeColor(), shadowElevation = if (app.maket.ui.theme.isExpressive) 6.dp else 3.dp) {
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            ToolButton(Icons.Outlined.Remove, tr("Smaller", "Меньше"), false, { step(false) }, size = 44.dp)
+            Text(fmt(n.fontSize), style = MaterialTheme.typography.titleMedium, color = colors.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 32.dp))
+            ToolButton(Icons.Outlined.Add, tr("Larger", "Больше"), false, { step(true) }, size = 44.dp)
+            VerticalDivider(Modifier.height(24.dp).padding(horizontal = 4.dp), color = colors.outlineVariant)
+            ToolButton(Icons.Outlined.FormatBold, tr("Bold", "Жирный"), bold, { change { it.copy(fontWeight = weights.nearest(if (bold) 400 else 700)) } }, size = 44.dp)
+            ToolButton(Icons.Outlined.FormatItalic, tr("Italic", "Курсив"), n.italic, { change { it.copy(italic = !n.italic) } }, size = 44.dp)
+            val sides = listOf(
+                app.maket.model.TextAlignment.LEFT to Icons.AutoMirrored.Outlined.FormatAlignLeft,
+                app.maket.model.TextAlignment.CENTER to Icons.Outlined.FormatAlignCenter,
+                app.maket.model.TextAlignment.RIGHT to Icons.AutoMirrored.Outlined.FormatAlignRight,
+            )
+            val side = sides.indexOfFirst { it.first == n.textAlign }.coerceAtLeast(0)
+            ToolButton(sides[side].second, tr("Alignment", "Выравнивание"), false, { change { it.copy(textAlign = sides[(side + 1) % sides.size].first) } }, size = 44.dp)
+            app.maket.ui.components.Tip(tr("Text color", "Цвет текста")) {
+                Box(Modifier.size(44.dp).clip(CircleShape).clickable { Haptics.play(Haptic.TICK); keyboard?.hide(); picking = true }, contentAlignment = Alignment.Center) {
+                    ColorDot((n.fills.firstOrNull { it.visible }?.color ?: 0xFF000000).toColor(), 24.dp)
+                }
+            }
+        }
+    }
+    // (the keyboard makes room for the colours and comes back after them)
+    ColorPickerFor(state, if (picking) ColorTarget.FillAt(n.fills.indexOfFirst { it.visible }.coerceAtLeast(0)) else null, compact = true) { picking = false; if (state.editingTextId != null) keyboard?.show() }
+}
 
 /** Shape / drawing variants. Lives in a fixed-height slot above the bar so nothing else moves. */
 @Composable
@@ -277,35 +321,24 @@ private fun Modifier.meltingEnds(start: () -> Float, end: () -> Float, width: Dp
 private val MeltStops = listOf(0f to 1f, 0.2f to 0.96f, 0.4f to 0.8f, 0.6f to 0.52f, 0.8f to 0.2f, 1f to 0f)
 
 /**
- * The bar on a phone: the buttons, and "⋯" with everything else always at the right end. When all fit they stand evenly;
- * when they don't, the row scrolls and melts away before "⋯".
+ * The bar's buttons on a phone. All of them fit: they stand still, spread evenly. They don't: the row scrolls and its ends
+ * melt away, spaced so that there is always a button halfway into nothing to show that more follow.
  */
 @Composable
-private fun BarStrip(state: EditorState, buttons: List<BarButton>, listState: androidx.compose.foundation.lazy.LazyListState, button: @Composable (BarButton, Dp) -> Unit) {
+private fun BarStrip(count: Int, key: (Int) -> String, listState: androidx.compose.foundation.lazy.LazyListState, button: @Composable (Int) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
-        // (a little closer than the 48 dp targets, rather than one button too many to scroll to)
-        val slot = maxWidth / (buttons.size + 1)
-        val fits = slot >= 45.dp
-        // Spaced so that the row always ends in a button halfway into nothing, not between two of them
-        val strip = maxWidth - 48.dp - 4.dp - 38.dp
-        val step = strip / (strip / 44.dp).toInt().coerceAtLeast(1)
+        val fits = maxWidth >= 48.dp * count
         val fadeStart by animateFloatAsState(if (!fits && listState.canScrollBackward) 1f else 0f, Motion.effects(), label = "fs")
         val fadeEnd by animateFloatAsState(if (!fits && listState.canScrollForward) 1f else 0f, Motion.effects(), label = "fe")
-        Row(Modifier.fillMaxWidth().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-            // Always a scrolling row (that may simply fit): its swipes reach the drawer, so a swipe right pulls the layers out
-            LazyRow(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxHeight().meltingEnds({ fadeStart }, { fadeEnd }),
-                contentPadding = if (fits) PaddingValues(0.dp) else PaddingValues(start = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val w = if (fits) slot else step
-                items(buttons.size, key = { buttons[it].id }) { i -> Box(Modifier.width(w), contentAlignment = Alignment.Center) { button(buttons[i], minOf(w, 48.dp)) } }
-            }
-            Box(Modifier.width(if (fits) slot else 48.dp), contentAlignment = Alignment.Center) {
-                ToolButton(Icons.Outlined.MoreHoriz, tr("Everything else", "Все действия"), state.allActionsOpen, { state.allActionsOpen = true }, size = if (fits) minOf(slot, 48.dp) else 48.dp)
-            }
-        }
+        val room = maxWidth - 4.dp - 36.dp
+        val step = if (fits) maxWidth / count else room / (room / 47.dp).toInt().coerceAtLeast(1)
+        // Always a scrolling row (that may simply fit): its swipes reach the drawer, so a swipe right pulls the layers out
+        LazyRow(
+            state = listState,
+            modifier = Modifier.fillMaxWidth().fillMaxHeight().then(if (fits) Modifier else Modifier.meltingEnds({ fadeStart }, { fadeEnd })),
+            contentPadding = PaddingValues(horizontal = if (fits) 0.dp else 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { items(count, key = { key(it) }) { i -> Box(Modifier.width(step), contentAlignment = Alignment.Center) { button(i) } } }
     }
 }
 
@@ -393,6 +426,8 @@ fun BottomBar(
                 Haptics.play(Haptic.CLICK)
                 when {
                     state.editingPathId != null -> state.finishPen()
+                    // Typing begun from the properties ends there
+                    state.editingTextId != null && state.dockOpen -> state.finishTextEditing()
                     showSelection -> state.clearSelection()
                     else -> onInsert()
                 }
@@ -498,15 +533,15 @@ private fun PointToolsRow(state: EditorState) {
 private fun ToolsRow(state: EditorState, expanded: Boolean, actions: BarActions, listState: androidx.compose.foundation.lazy.LazyListState) {
     val items = state.settings.toolButtons(expanded)
     if (expanded) FadingRow(listState) { items(items.size, key = { items[it].id }) { i -> ToolItemButton(state, items[i], actions) } }
-    else BarStrip(state, items, listState) { b, size -> ToolItemButton(state, b, actions, size) }
+    else BarStrip(items.size, { items[it].id }, listState) { ToolItemButton(state, items[it], actions) }
 }
 
 @Composable
-private fun ToolItemButton(state: EditorState, item: BarButton, actions: BarActions, size: Dp = 48.dp) {
+private fun ToolItemButton(state: EditorState, item: BarButton, actions: BarActions) {
     when (item.id) {
         BAR_CURSOR -> {
             val sel = state.tool == Tool.SELECT
-            GroupToolButton(state.selectMode.icon(), state.selectMode.label, sel, size) {
+            GroupToolButton(state.selectMode.icon(), state.selectMode.label, sel) {
                 if (sel) state.cursorVariants = !state.cursorVariants
                 else {
                     state.finishPen()
@@ -517,39 +552,25 @@ private fun ToolItemButton(state: EditorState, item: BarButton, actions: BarActi
         BAR_SHAPES -> {
             val sel = state.tool in ShapeTools
             val t = if (sel) state.tool else state.lastShapeTool
-            GroupToolButton(t.icon(), tr("Shapes", "Фигуры"), sel, size) { state.finishPen(); state.tool = t }
+            GroupToolButton(t.icon(), tr("Shapes", "Фигуры"), sel) { state.finishPen(); state.tool = t }
         }
         BAR_DRAW -> {
             val sel = state.tool in DrawTools
             val t = if (sel) state.tool else state.lastDrawTool
-            GroupToolButton(t.icon(), tr("Pen & pencil", "Перо и карандаш"), sel, size) { state.tool = t }
+            GroupToolButton(t.icon(), tr("Pen & pencil", "Перо и карандаш"), sel) { state.tool = t }
         }
-        else -> ToolButton(item.icon(state), item.label(), item.selected(state), { item.run(state, actions) }, size, item.enabled(state))
+        else -> ToolButton(item.icon(state), item.label(), item.selected(state), { item.run(state, actions) }, enabled = item.enabled(state))
     }
 }
 
-/** Quick actions for the current selection; the rest wait behind "⋯", full properties open only when asked. */
+/** Quick actions for the current selection, "⋯" with all the others at the very end; full properties open only when asked. */
 @Composable
 private fun SelectionActions(state: EditorState, actions: BarActions, listState: androidx.compose.foundation.lazy.LazyListState) {
-    val n = state.selectedNodes.firstOrNull()
-    BarStrip(state, state.settings.selectionButtons(), listState) { b, size ->
-        if (b.id == BAR_COLOR) {
-            val fill = n?.fills?.firstOrNull { it.visible }?.color ?: n?.strokes?.firstOrNull { it.visible }?.color
-            val interaction = remember { MutableInteractionSource() }
-            TooltipBox(
-                positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                tooltip = { PlainTooltip { Text(tr("Color", "Цвет")) } },
-                state = rememberTooltipState(),
-            ) {
-                Box(
-                    Modifier.size(size).pressScale(interaction, 0.86f).clip(CircleShape)
-                        .clickable(interactionSource = interaction, indication = ripple()) { b.run(state, actions) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (fill != null) ColorDot(fill.toColor(), 26.dp) else Icon(MaketIcons.Fill, null, Modifier.size(24.dp))
-                }
-            }
-        } else ToolButton(b.icon(state), b.label(), b.selected(state), { b.run(state, actions) }, size, b.enabled(state))
+    val buttons = state.settings.selectionButtons()
+    BarStrip(buttons.size + 1, { buttons.getOrNull(it)?.id ?: "all" }, listState) { i ->
+        val b = buttons.getOrNull(i)
+        if (b == null) ToolButton(Icons.Outlined.MoreHoriz, tr("All actions", "Все действия"), state.allActionsOpen, { state.openAllActions() })
+        else ToolButton(b.icon(state), b.label(), b.selected(state), { b.run(state, actions) }, enabled = b.enabled(state))
     }
 }
 

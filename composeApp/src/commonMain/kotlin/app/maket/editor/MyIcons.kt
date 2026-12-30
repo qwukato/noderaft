@@ -302,151 +302,71 @@ private fun AddIconMenu(state: EditorState, open: Boolean, onClose: () -> Unit, 
     }
 }
 
-/**
- * The user's own icons on top of every other pack: "+" and then the icons themselves. While there are none it is one plain
- * button that says what it does; while searching, only those that match.
- */
+/** The user's icons: "Add" first, then the icons themselves. While there are none, one button that says what it does. */
 @Composable
-internal fun MyIconsStrip(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit) {
+internal fun MyIconsTab(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit) {
     val colors = MaterialTheme.colorScheme; val e = app.maket.ui.theme.isExpressive
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     LaunchedEffect(Unit) { MyIcons.load() }
     val swapping = state.isSwappingIcon()
     val q = query.trim().lowercase()
     val shown = MyIcons.list.let { l -> if (q.isEmpty()) l else l.filter { q in it.name.lowercase() } }
-    if (q.isNotEmpty() && shown.isEmpty()) return
+    val grid = rememberLazyGridState()
     var menu by remember { mutableStateOf(false) }
-    val row = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val added = { scope.launch { if (MyIcons.list.isNotEmpty()) row.animateScrollToItem(0) }; Unit }
-    if (MyIcons.list.isEmpty()) {
-        Box(Modifier.padding(top = 4.dp, bottom = 4.dp)) {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(if (e) 20.dp else 12.dp)).background(colors.secondaryContainer).clickable { Haptics.play(Haptic.CLICK); menu = true }.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(colors.primary), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, null, Modifier.size(22.dp), tint = colors.onPrimary) }
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(tr("Add your own icon", "Добавить свою иконку"), style = MaterialTheme.typography.titleSmall, color = colors.onSecondaryContainer)
-                    Text(tr("A file or SVG code from the clipboard", "Файл или код SVG из буфера"), style = MaterialTheme.typography.bodySmall, color = colors.onSecondaryContainer)
-                }
-            }
-            AddIconMenu(state, menu, { menu = false }, added)
-        }
-        return
-    }
-    Column(Modifier.padding(bottom = 4.dp)) {
-        Text(
-            tr("Mine · ${shown.size}", "Мои · ${shown.size}"), style = MaterialTheme.typography.titleSmall, color = colors.primary,
-            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp, start = 4.dp),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (q.isEmpty()) Box {
-                Column(
-                    Modifier.width(72.dp).clip(if (e) RoundedCornerShape(16.dp) else MaterialTheme.shapes.medium).background(colors.secondaryContainer).clickable { Haptics.play(Haptic.CLICK); menu = true }.padding(vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+    val added = { scope.launch { grid.animateScrollToItem(0) }; Unit }
+    LazyVerticalGrid(
+        state = grid, columns = GridCells.Adaptive(68.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (MyIcons.list.isEmpty()) item(key = "first", span = { GridItemSpan(maxLineSpan) }) {
+            Box {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(if (e) 20.dp else 12.dp)).background(colors.secondaryContainer).clickable { Haptics.play(Haptic.CLICK); menu = true }.padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Outlined.Add, null, Modifier.size(30.dp), tint = colors.onSecondaryContainer)
-                    Spacer(Modifier.height(4.dp))
-                    TileLabel(tr("Add", "Добавить"))
+                    Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(colors.primary), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, null, Modifier.size(24.dp), tint = colors.onPrimary) }
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(tr("Add your own icon", "Добавить свою иконку"), style = MaterialTheme.typography.titleSmall, color = colors.onSecondaryContainer)
+                        Text(tr("SVG, PNG or JPG, at hand in every project", "SVG, PNG или JPG, будет во всех проектах"), style = MaterialTheme.typography.bodySmall, color = colors.onSecondaryContainer)
+                    }
                 }
                 AddIconMenu(state, menu, { menu = false }, added)
             }
-            app.maket.ui.components.LazyRow(Modifier.weight(1f), state = row, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(shown.size, key = { "mine-" + shown[it].id }) { i ->
-                    MineItem(shown[i], measurer, Modifier.width(72.dp)) { o, art ->
-                        state.placeMine(o, art, swapping)
-                        if (compact && !swapping) onClose()
+        } else {
+            if (q.isEmpty()) item(key = "add") {
+                Box {
+                    Column(
+                        Modifier.fillMaxWidth().clip(if (e) RoundedCornerShape(16.dp) else MaterialTheme.shapes.medium).background(colors.secondaryContainer).clickable { Haptics.play(Haptic.CLICK); menu = true }.padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(Icons.Outlined.Add, null, Modifier.size(30.dp), tint = colors.onSecondaryContainer)
+                        Spacer(Modifier.height(4.dp))
+                        TileLabel(tr("Add", "Добавить"))
                     }
+                    AddIconMenu(state, menu, { menu = false }, added)
                 }
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun MyIconsTab(state: EditorState, query: String, compact: Boolean, onClose: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val scope = rememberCoroutineScope()
-    val clip = LocalClipboardManager.current
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    LaunchedEffect(Unit) { MyIcons.load() }
-    val swapping = state.isSwappingIcon()
-    val shown = MyIcons.list.let { l -> if (query.isBlank()) l else l.filter { query.trim().lowercase() in it.name.lowercase() } }
-    val grid = rememberLazyGridState()
-    fun take(f: suspend () -> Boolean) { scope.launch { if (f()) grid.animateScrollToItem(0) } }
-    LazyVerticalGrid(
-        state = grid, columns = GridCells.Adaptive(64.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { take { state.takeIcons(app.maket.platform.pickAnyFiles(listOf("*/*"))) } }) {
-                        Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Files", "Файлы"))
-                    }
-                    OutlinedButton(onClick = { take { state.takeIcons(listOf("Icon.svg" to clip.getText()?.text.orEmpty().encodeToByteArray()), pasted = true) } }) {
-                        Icon(Icons.Outlined.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Paste SVG", "Вставить SVG"))
-                    }
-                    if (state.selection.isNotEmpty() && state.iconSwapTarget == null) OutlinedButton(onClick = { take { state.selectionToMyIcons() } }) {
-                        Icon(Icons.Outlined.SelectAll, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("From selection", "Из выделенного"))
-                    }
+            items(shown.size, key = { "my-" + shown[it].id }) { i ->
+                MineItem(shown[i], measurer) { o, art ->
+                    state.placeMine(o, art, swapping)
+                    if (compact && !swapping) onClose()
                 }
-                if (MyIcons.list.isEmpty()) Text(
-                    tr("Your own icons, in every project: SVG, PNG and JPG files, Android vectors (XML) or a .zip with them.", "Ваши иконки, доступные во всех проектах: файлы SVG, PNG и JPG, векторы Android (XML) или .zip с ними."),
-                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
-                ) else Text(
-                    if (swapping) tr("Tap an icon to replace the selected one", "Нажмите на иконку, чтобы заменить выбранную") else if (shown.isEmpty()) tr("Nothing found", "Ничего не найдено") else tr("Hold an icon to rename or delete it", "Удерживайте иконку, чтобы переименовать или удалить"),
-                    style = MaterialTheme.typography.labelLarge, color = if (swapping) colors.primary else colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+            }
+            item(key = "note", span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    if (shown.isEmpty()) tr("Nothing found", "Ничего не найдено") else if (swapping) tr("Tap an icon to replace the selected one", "Нажмите на иконку, чтобы заменить выбранную") else tr("Hold an icon to rename or delete it", "Удерживайте иконку, чтобы переименовать или удалить"),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                 )
             }
         }
-        items(shown.size, key = { "my-" + shown[it].id }) { i ->
-            MineItem(shown[i], measurer) { o, art ->
-                state.placeMine(o, art, swapping)
-                if (compact && !swapping) onClose()
-            }
-        }
     }
 }
 
-/** The user's icons on the home screen, among fonts and styles. [say] shows what came of adding. */
-@OptIn(ExperimentalLayoutApi::class)
+/** One icon in a list: a tap uses it, holding it offers a new name or removal. */
 @Composable
-internal fun MyIconsShelf(say: (String) -> Unit) {
-    val scope = rememberCoroutineScope(); val clip = LocalClipboardManager.current
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    LaunchedEffect(Unit) { MyIcons.load() }
-    var all by remember { mutableStateOf(false) }
-    fun take(files: List<Pair<String, ByteArray>>, pasted: Boolean) {
-        if (files.isEmpty()) return
-        scope.launch { val r = MyIcons.add(files); Haptics.play(if (r.new.isNotEmpty()) Haptic.CONFIRM else Haptic.REJECT); say(iconsSaid(r, files, pasted)) }
-    }
-    Column {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = { scope.launch { take(app.maket.platform.pickAnyFiles(listOf("*/*")), false) } }) {
-                Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Files", "Файлы"))
-            }
-            OutlinedButton(onClick = { take(listOf("Icon.svg" to clip.getText()?.text.orEmpty().encodeToByteArray()), true) }) {
-                Icon(Icons.Outlined.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Paste SVG", "Вставить SVG"))
-            }
-        }
-        val shown = if (all) MyIcons.list else MyIcons.list.take(15)
-        if (shown.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            val cols = ((maxWidth + 6.dp) / 70.dp).toInt().coerceAtLeast(3); val w = (maxWidth - 6.dp * (cols - 1)) / cols
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                shown.chunked(cols).forEach { line -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { line.forEach { o -> androidx.compose.runtime.key(o.id) { MineItem(o, measurer, Modifier.width(w), menuOnTap = true) { _, _ -> } } } } }
-                if (MyIcons.list.size > shown.size) androidx.compose.material3.TextButton(onClick = { all = true }) { Text(tr("Show all · ${MyIcons.list.size}", "Показать все · ${MyIcons.list.size}")) }
-            }
-        }
-    }
-}
-
-/** One icon in a list: a tap uses it, holding it (or a tap, where there is nothing to use it for) offers a new name or removal. */
-@Composable
-private fun MineItem(o: MyIcons.One, measurer: androidx.compose.ui.text.TextMeasurer, modifier: Modifier = Modifier, menuOnTap: Boolean = false, onUse: (MyIcons.One, MyIcons.Art) -> Unit) {
+private fun MineItem(o: MyIcons.One, measurer: androidx.compose.ui.text.TextMeasurer, modifier: Modifier = Modifier, onUse: (MyIcons.One, MyIcons.Art) -> Unit) {
     val art = remember(o.id) { MyIcons.art(o) } ?: return
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
@@ -455,7 +375,7 @@ private fun MineItem(o: MyIcons.One, measurer: androidx.compose.ui.text.TextMeas
     // The mark of a new one goes out by itself
     if (fresh) LaunchedEffect(o.id) { kotlinx.coroutines.delay(4000); MyIcons.fresh -= o.id }
     Box(modifier) {
-        MineTile(o, art, measurer, fresh, onHold = { menu = true; Haptics.play(Haptic.LONG_PRESS) }) { if (menuOnTap) menu = true else { MyIcons.fresh = emptySet(); onUse(o, art) } }
+        MineTile(o, art, measurer, fresh, onHold = { menu = true; Haptics.play(Haptic.LONG_PRESS) }) { MyIcons.fresh = emptySet(); onUse(o, art) }
         DropdownMenu(menu, { menu = false }) {
             DropdownMenuItem(text = { Text(tr("Rename", "Переименовать")) }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; renaming = true })
             DropdownMenuItem(text = { Text(tr("Delete", "Удалить")) }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; scope.launch { MyIcons.delete(o.id) } })

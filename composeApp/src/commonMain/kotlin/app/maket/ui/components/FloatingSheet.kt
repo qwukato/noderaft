@@ -377,9 +377,9 @@ fun FloatingSheet(
 
 /** The M3 drag handle: 32 × 4 dp, on-surface-variant at 40 %, 22 dp above and below (48 dp strip); the whole strip drags. */
 @Composable
-fun SheetHandle(drag: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+fun SheetHandle(drag: Modifier = Modifier, strip: Dp = 48.dp, onClick: (() -> Unit)? = null) {
     Box(
-        Modifier.fillMaxWidth().height(48.dp).then(drag)
+        Modifier.fillMaxWidth().height(strip).then(drag)
             .then(if (onClick != null) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {

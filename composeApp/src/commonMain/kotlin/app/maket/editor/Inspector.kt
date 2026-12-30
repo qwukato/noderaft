@@ -47,7 +47,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
 import app.maket.ui.components.coversBottom
 import androidx.compose.foundation.lazy.rememberLazyListState
-import app.maket.ui.components.horizontalScroll
+import app.maket.ui.components.meltingRow
+import app.maket.ui.components.slidingRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -65,7 +66,11 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -150,6 +155,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import app.maket.model.CompPropType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -331,29 +337,22 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
     var colorTarget by remember { mutableStateOf<ColorTarget?>(null) }
     val active = state.dockSection?.takeIf { it in sections } ?: sections.first()
     val colors = MaterialTheme.colorScheme
-    // Pull-down to dismiss: the sheet follows the finger and closes past a threshold
-    var dragY by remember { mutableStateOf(0f) }
-    val settle = remember { androidx.compose.animation.core.Animatable(0f) }
+    val pull = remember { DockPull() }
     val dragScope = rememberCoroutineScope()
-    val dismissPx = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
-    val dragState = rememberDraggableState { d -> dragY = (dragY + d).coerceAtLeast(0f) }
-    val dragMod = Modifier.draggable(
-        dragState,
-        Orientation.Vertical,
-        onDragStarted = { settle.snapTo(0f) },
-        onDragStopped = { v ->
-            if (dragY > dismissPx || v > 900f) {
-                Haptics.play(Haptic.CLICK)
-                state.dockOpen = false
-            } else {
-                val from = dragY
-                dragScope.launch {
-                    settle.snapTo(from)
-                    settle.animateTo(0f, Motion.smooth()) { dragY = value }
-                }
-            }
-        },
-    )
+    pull.dismissBy = with(density) { 72.dp.toPx() }
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    pull.full = state.canvasSize.height - with(density) { (top + 8.dp).toPx() }
+    // (never taller than the place there is: with the keyboard up its header stays on the screen)
+    val cap = with(density) { minOf(320.dp.toPx(), pull.full - pull.chrome).coerceAtLeast(120.dp.toPx()) }
+    pull.cap = cap
+    // The handle pulls it both ways, up to the whole screen; the header only takes it down (or back from full)
+    @Composable
+    fun dragBy(up: Boolean): Modifier {
+        val drag = rememberDraggableState { d -> pull.by(d, up) }
+        return Modifier.draggable(drag, Orientation.Vertical, onDragStarted = { pull.hold() }, onDragStopped = { v ->
+            dragScope.launch { if (pull.settle(v)) { Haptics.play(Haptic.CLICK); state.dockOpen = false } }
+        })
+    }
 
     // Keep the selected layer in view above the dock, so on-canvas handles (gradients, corners) stay reachable
     val dockH = state.dockHeight
@@ -369,26 +368,33 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
         modifier = modifier
             .widthIn(max = 640.dp)
             .fillMaxWidth()
-            .onSizeChanged { state.dockHeight = it.height.toFloat() }
+            .then(if (pull.tall) Modifier.height(with(density) { pull.height.toDp() }) else Modifier)
+            // (what the canvas keeps clear of is the dock as it opens, not the whole screen it can be pulled to)
+            .onSizeChanged { pull.now = it.height.toFloat(); if (!pull.tall) state.dockHeight = it.height.toFloat() }
             .coversBottom()
-            .graphicsLayer { translationY = dragY },
+            .graphicsLayer { translationY = pull.down },
         // M3 standard bottom sheet: edge to edge, 28 dp top corners, level-1 elevation
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        // The chrome tone: stands apart from the grey canvas (surface-container-low melted into it)
-        color = app.maket.ui.theme.chromeColor(),
-        shadowElevation = 3.dp,
-    ) {
+        // Expressive: the tone of the floating bars, cards of fields lie on it. Material 3: the chrome tone, fields on the
+        // sheet itself (surface-container-low melted into the grey canvas)
+        color = if (expressiveUi) dockColor() else app.maket.ui.theme.chromeColor(),
+        shadowElevation = if (expressiveUi) 6.dp else 3.dp,
+        // (a shadow says nothing on a dark canvas: a hairline does)
+        border = if (expressiveUi && colors.surface.luminance() < 0.5f) androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)) else null,
+    ) { DockTheme {
         Column(Modifier.navigationBarsPadding()) {
-            // Drag handle — swipe down (or tap) to hide
-            app.maket.ui.components.SheetHandle(dragMod) { state.dockOpen = false }
+            Column(Modifier.onSizeChanged { pull.chrome = it.height.toFloat() }) {
+            // Drag handle: up to the whole screen, down (or a tap) to hide
+            app.maket.ui.components.SheetHandle(dragBy(true), strip = 32.dp) { state.dockOpen = false }
             // Header
-            Row(Modifier.fillMaxWidth().then(dragMod).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (expressiveUi) {
-                    // Expressive: the layer's mark in a tonal circle
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
-                        Icon(if (sel.size > 1) MaketIcons.Group else n.icon(), null, Modifier.size(20.dp), tint = colors.onSecondaryContainer)
-                    }
-                } else Icon(if (sel.size > 1) MaketIcons.Group else n.icon(), null, Modifier.padding(horizontal = 8.dp).size(24.dp), tint = colors.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth().then(dragBy(false)).padding(start = 16.dp, end = if (expressiveUi) 16.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The layer's mark: in a cookie as in the menus (Expressive), in a tonal circle as in Material's lists
+                val mark = if (sel.size > 1) MaketIcons.Group else n.icon()
+                if (expressiveUi) app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.Cookie9, colors.primaryContainer, false, size = 46.dp) {
+                    Icon(mark, null, Modifier.size(22.dp), tint = colors.onPrimaryContainer)
+                } else Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(mark, null, Modifier.size(22.dp), tint = colors.onSecondaryContainer)
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(
@@ -423,7 +429,7 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                 if (expressiveUi) {
                     // Actions as one connected group of tonal squircles, the close button set apart
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        DockAction(Icons.Outlined.ContentCopy, tr("Duplicate", "Дублировать"), RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 6.dp, bottomEnd = 6.dp)) { state.duplicate() }
+                        DockAction(Icons.Outlined.ContentCopy, tr("Duplicate", "Дублировать"), RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp, topEnd = 6.dp, bottomEnd = 6.dp)) { state.duplicate() }
                         DockAction(Icons.Outlined.Delete, tr("Delete", "Удалить"), RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp)) { state.deleteSelection() }
                     }
                     Spacer(Modifier.width(8.dp))
@@ -435,7 +441,7 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                     app.maket.ui.components.TipIconButton(Icons.Outlined.KeyboardArrowDown, tr("Hide properties", "Скрыть свойства"), { state.dockOpen = false })
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(if (expressiveUi) 12.dp else 4.dp))
             VariationLookRow(state, Modifier.padding(bottom = 4.dp))
             fun pick(sec: Section) { state.dockSection = sec; if (sec != Section.FILL && sec != Section.CODE) state.propsSection = sec }
             val tabs = rememberLazyListState()
@@ -445,11 +451,17 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
             // Property tabs. Material 3: secondary scrollable tabs, each an icon beside its label, an underline under
             // the open one
             if (!expressiveUi) {
+                val tabScroll = rememberScrollState()
+                val before by androidx.compose.animation.core.animateFloatAsState(if (tabScroll.canScrollBackward) 1f else 0f, Motion.effects(), label = "tb")
+                val after by androidx.compose.animation.core.animateFloatAsState(if (tabScroll.canScrollForward) 1f else 0f, Motion.effects(), label = "ta")
                 androidx.compose.material3.SecondaryScrollableTabRow(
                     selectedTabIndex = sections.indexOf(active).coerceAtLeast(0),
+                    // (a name at the edge melts away instead of being cut)
+                    modifier = Modifier.fadingEdges(before, after, 40.dp),
+                    scrollState = tabScroll,
                     containerColor = Color.Transparent,
                     edgePadding = 4.dp,
-                    divider = { androidx.compose.material3.HorizontalDivider(color = colors.outlineVariant) },
+                    divider = {},
                 ) {
                     sections.forEach { sec ->
                         androidx.compose.material3.LeadingIconTab(
@@ -461,6 +473,7 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                         )
                     }
                 }
+                androidx.compose.material3.HorizontalDivider(color = colors.outlineVariant)
             } else LazyRow(
                 state = tabs,
                 modifier = Modifier.fadingEdges(tabsBefore, tabsAfter, 24.dp),
@@ -476,9 +489,11 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                     )
                 }
             }
+            }
             run {
                 AnimatedContent(
                     targetState = active,
+                    modifier = if (pull.tall) Modifier.weight(1f) else Modifier,
                     transitionSpec = {
                         // M3 shared axis X (the transition for tabs): the old page slides 30 dp away and fades out in
                         // the first 90 ms, the new one slides in from 30 dp the other side and fades in after it;
@@ -500,20 +515,78 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                         Modifier
                             .fillMaxWidth()
                             // Rows that appear or vanish inside a section (dash fields, gradient stops…) glide the panel's height
-                            .animateContentSize(Motion.intSizeSmooth)
-                            .heightIn(max = 320.dp)
+                            .then(if (pull.tall) Modifier.fillMaxHeight() else Modifier.animateContentSize(Motion.intSizeSmooth).heightIn(max = with(density) { cap.toDp() }))
                             .fadingEdges(horizontal = false, start = if (atTop) 0.dp else 16.dp, end = if (atEnd) 0.dp else 24.dp)
-                            .verticalScroll(scroll)
-                            // Expressive: groups of fields on segmented cards; Material 3: on the sheet, parted by dividers
-                            .padding(top = if (expressiveUi) 12.dp else 16.dp, bottom = 16.dp),
+                            .verticalScroll(scroll),
                     ) {
-                        app.maket.ui.components.PropColumn(cards = expressiveUi) { SectionBody(sec, state, compact = true) { colorTarget = it } }
+                        // Expressive: groups of fields on segmented cards; Material 3: on the sheet, parted by dividers
+                        Box(Modifier.onSizeChanged { if (sec == active) pull.content = it.height.toFloat() }.padding(top = if (expressiveUi) 12.dp else 16.dp, bottom = 16.dp)) {
+                            app.maket.ui.components.PropColumn(cards = expressiveUi) { SectionBody(sec, state, compact = true) { colorTarget = it } }
+                        }
                     }
                 }
             }
         }
-    }
+    } }
     ColorPickerFor(state, colorTarget, compact = true) { colorTarget = null }
+}
+
+/** The tone of the dock under its cards (Expressive): that of the bars floating over the canvas. */
+@Composable
+private fun dockColor(): Color = MaterialTheme.colorScheme.surfaceContainer
+
+/** Buttons that lie on the dock itself: as light as its cards. */
+@Composable
+private fun dockButtonColor(): Color = MaterialTheme.colorScheme.let { if (it.surface.luminance() < 0.5f) it.surfaceContainerHighest else it.surfaceContainerLowest }
+
+/** In the dock fields and unchosen buttons are a tone softer than elsewhere: many of them stand side by side. */
+@Composable
+private fun DockTheme(content: @Composable () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val soft = remember(c) { if (c.surface.luminance() < 0.5f) c else c.copy(surfaceContainerHighest = c.surfaceContainerHigh) }
+    MaterialTheme(colorScheme = soft, content = content)
+}
+
+/** How far the dock is pulled: down to close it, up (by its handle) over the whole screen. */
+private class DockPull {
+    /** Pulled down by this much, px. */
+    var down by mutableStateOf(0f)
+    /** Its height while it is pulled up; 0: as tall as what is in it, no taller than [cap]. */
+    private var up by mutableStateOf(0f)
+    /** Measured: the header with the tabs, what the open section takes, the dock as it is. */
+    var chrome by mutableStateOf(0f)
+    var content = 0f; var now = 0f
+    var full by mutableStateOf(0f)
+    var cap = 0f; var dismissBy = 0f
+    val tall get() = up > 0f
+    val height get() = up.coerceAtMost(full)
+    private val rest get() = chrome + minOf(content, cap)
+    private var going: kotlinx.coroutines.Job? = null
+
+    fun hold() { going?.cancel(); going = null }
+
+    fun by(d: Float, mayRise: Boolean) {
+        if (down > 0f || !tall && d > 0f) { down = (down + d).coerceAtLeast(0f); return }
+        if (!tall && !mayRise) return
+        val h = (if (tall) height else now) - d
+        // Back at its own size it goes on as a pull down
+        if (h <= rest) { up = 0f; down = 0f } else up = h.coerceAtMost(full)
+    }
+
+    /** Lets it come to rest; true: it is to be closed. */
+    suspend fun settle(v: Float): Boolean = kotlinx.coroutines.coroutineScope {
+        going = coroutineContext[kotlinx.coroutines.Job]
+        if (down > 0f) {
+            if (down > dismissBy || v > 900f) return@coroutineScope true
+            androidx.compose.animation.core.animate(down, 0f, animationSpec = Motion.smooth()) { x, _ -> down = x }
+        } else if (tall) {
+            val open = v < -600f || v < 600f && height > (rest + full) / 2f
+            if (open) Haptics.play(Haptic.TICK)
+            androidx.compose.animation.core.animate(height, if (open) full else rest, -v, androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 420f)) { x, _ -> up = x.coerceAtLeast(1f) }
+            if (!open) up = 0f
+        }
+        false
+    }
 }
 
 /**
@@ -556,7 +629,7 @@ private fun PropertyTab(section: Section, node: Node, selected: Boolean, onClick
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val r by animateDpAsState(if (selected || pressed) 12.dp else 20.dp, Motion.fastSpatial(), label = "tabR")
-    val bg by animateColorAsState(if (selected) colors.primary else colors.surfaceContainerHigh, Motion.fastEffects(), label = "tabBg")
+    val bg by animateColorAsState(if (selected) colors.primary else dockButtonColor(), Motion.fastEffects(), label = "tabBg")
     val fg by animateColorAsState(if (selected) colors.onPrimary else colors.onSurfaceVariant, Motion.fastEffects(), label = "tabFg")
     Row(
         Modifier
@@ -570,13 +643,7 @@ private fun PropertyTab(section: Section, node: Node, selected: Boolean, onClick
             .padding(horizontal = if (selected) 16.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val swatch = when (section) {
-            Section.FILL -> node.fills.firstOrNull { it.visible }?.color
-            Section.STROKE -> node.strokes.firstOrNull { it.visible }?.color
-            else -> null
-        }
-        if (swatch != null) ColorDot(swatch.toColor(), 20.dp, Modifier.padding(2.dp))
-        else Icon(section.icon(), null, Modifier.size(24.dp), tint = fg)
+        Icon(section.icon(), null, Modifier.size(24.dp), tint = fg)
         if (selected) {
             Spacer(Modifier.width(8.dp))
             Text(section.title(node), style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
@@ -773,7 +840,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 @Composable
 private fun ChipRow(options: List<Pair<Float, String>>, value: Float, onPick: (Float) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H),
+        Modifier.fillMaxWidth().slidingRow().padding(horizontal = H),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         options.forEach { (v, label) ->
@@ -811,7 +878,8 @@ private fun <T> ChipRow(options: List<Pair<T, String>>, selected: T?, wrap: Bool
         }
         return
     }
-    LazyRow(contentPadding = PaddingValues(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val ls = rememberLazyListState()
+    LazyRow(Modifier.meltingRow(ls), ls, PaddingValues(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(options) { (v, label) ->
             app.maket.ui.components.TonalChip(
                 selected = v == selected,
@@ -901,7 +969,8 @@ private fun SwatchStrip(state: EditorState, current: Long?, onPick: (Long) -> Un
     val docColors = documentColors(state)
     val all = (docColors + PaletteColors).distinct()
     val cur = current?.let { it or 0xFF000000 }
-    LazyRow(contentPadding = PaddingValues(horizontal = H), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    val ls = rememberLazyListState()
+    LazyRow(Modifier.meltingRow(ls), ls, PaddingValues(horizontal = H), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         item {
             val interaction = remember { MutableInteractionSource() }
             Box(
@@ -1483,7 +1552,7 @@ private fun ParamBody(state: EditorState, n: Node, comp: ParamComponent) {
                     if (labels.sumOf { it.length } <= 30 && labels.size <= 5) {
                         app.maket.ui.components.ConnectedToggle(labels, sel, { set(p.key, p.options[it].first) }, Modifier.padding(horizontal = H), height = 40.dp)
                     } else {
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth().slidingRow().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             p.options.forEachIndexed { i, (k, label) ->
                                 app.maket.ui.components.TonalChip(
                                     selected = i == sel, onClick = { set(p.key, k) }, label = { Text(label()) },
@@ -1572,7 +1641,7 @@ private fun MotionBody(state: EditorState, n: Node) {
     if (!m.none) {
         Text(tr("Speed", "Скорость"), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = H))
         val sp = p["_speed"]?.takeIf { it.isNotEmpty() } ?: "auto"
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().slidingRow().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MotionSpeeds.forEach { (k, label) ->
                 val l = if (k == "auto" && one) tr("Like One UI", "Как в One UI") else if (k == "auto" && ios) tr("Like iOS", "Как в iOS") else label()
                 app.maket.ui.components.TonalChip(selected = k == sp, onClick = { set("_speed", k) }, label = { Text(l, maxLines = 1, softWrap = false) },
@@ -1583,7 +1652,7 @@ private fun MotionBody(state: EditorState, n: Node) {
     if (!ios) {
         Text(tr("Press", "Нажатие"), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = H))
         val d = p["_depth"]?.takeIf { it.isNotEmpty() } ?: "normal"
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().slidingRow().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PressDepths.forEach { (k, label) ->
                 app.maket.ui.components.TonalChip(selected = k == d, onClick = { set("_depth", k); set("_press", (k != "none").toString()) }, label = { Text(label(), maxLines = 1, softWrap = false) },
                     leadingIcon = if (k == d) ({ Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)) }) else null)
@@ -1685,7 +1754,7 @@ private fun ChromaKeyBlock(state: EditorState, n: Node) {
         // The layer by id: the pick lands on this photo whatever is selected by then; one undo step
         state.updateNode(n.id) { it.copy(chromaKey = (c and 0xFFFFFFL) or 0xFF000000L) }
     }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().slidingRow().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         // On the canvas, with a loupe; the photo below works too when the panel covers the canvas
         app.maket.ui.components.TonalChip(picking, {
             Haptics.play(Haptic.TICK)
@@ -1750,7 +1819,7 @@ private fun ComponentBody(state: EditorState, n: Node) {
     if (variants.size > 1) {
         GroupLabel(tr("Variant", "Вариант"))
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H),
+            Modifier.fillMaxWidth().slidingRow().padding(horizontal = H),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             variants.forEach { v ->
@@ -1787,7 +1856,7 @@ private fun ComponentBody(state: EditorState, n: Node) {
     val images = state.nodes.filter { it.id in ids && it.type == NodeType.IMAGE }
     if (images.isNotEmpty()) {
         GroupLabel(tr("Images", "Изображения"))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().slidingRow().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             images.forEach { im ->
                 Column(
                     Modifier.clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHighest).clickable { state.requestReplaceImage(im.id) }.padding(10.dp),
@@ -1804,7 +1873,7 @@ private fun ComponentBody(state: EditorState, n: Node) {
     }
     if (icons.isNotEmpty()) {
         GroupLabel(tr("Icons", "Иконки"))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().slidingRow().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             icons.forEach { ic ->
                 Column(
                     Modifier.clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHighest).clickable { state.swapIcon(ic.id) }.padding(10.dp),
@@ -1932,7 +2001,7 @@ private fun GradientEditor(state: EditorState, f: Fill, key: String, onCustom: (
             Triple(tr("Diamond", "Ромб"), 4, 0.7071f), Triple(tr("Star", "Звезда"), 5, 0.45f), Triple(tr("Burst", "Взрыв"), 12, 0.6f),
             Triple(tr("Hexagon", "Шестиугольник"), 6, 1f), Triple(tr("Sparkle", "Искра"), 4, 0.25f), Triple(tr("Flower", "Цветок"), 8, 0.7f),
         )
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().slidingRow().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             presets.forEach { (label, p, inr) ->
                 val on = f.points == p && kotlin.math.abs(f.inner - inr) < 0.01f
                 app.maket.ui.components.TonalChip(on, { update(null) { it.copy(points = p, inner = inr, roundness = if (label == tr("Flower", "Цветок")) 0.8f else it.roundness) } },
@@ -2190,12 +2259,16 @@ private fun VectorBody(state: EditorState, n: Node) {
 
 @Composable
 private fun TextBody(state: EditorState, n: Node) {
-    Row(Modifier.padding(horizontal = H)) {
-        FilledTonalButton(onClick = { state.startTextEditing(n.id) }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(tr("Edit text", "Изменить текст"))
+    // What it says, a tap away from being typed over
+    Row(
+        Modifier.padding(horizontal = H).fillMaxWidth().height(56.dp).then(app.maket.ui.components.fieldContainer(false)).clickable { Haptics.play(Haptic.CLICK); state.startTextEditing(n.id) }.padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(tr("Edit text", "Изменить текст"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(n.text.replace('\n', ' ').ifBlank { "…" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
+        Icon(Icons.Outlined.Edit, null, tint = MaterialTheme.colorScheme.primary)
     }
     var fontsOpen by remember { mutableStateOf(false) }
     val fontVersion by FontRegistry.version
@@ -2220,30 +2293,28 @@ private fun TextBody(state: EditorState, n: Node) {
         Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (fontsOpen) FontPickerSheet(state) { fontsOpen = false }
-    WeightPicker(n) { w -> state.updateSelected { it.copy(fontWeight = w) }; state.refitTexts() }
     SliderRow(tr("Font size", "Размер шрифта"), n.fontSize, 6f..200f, fieldRange = 1f..5000f) { v -> state.updateSelected("font-size") { it.sized(v) } }
+    WeightPicker(n) { w -> state.updateSelected { it.copy(fontWeight = w) }; state.refitTexts() }
+    // The side it keeps to and its style, one beside the other
     FieldRow {
         val opts = listOf(
             TextAlignment.LEFT to Icons.AutoMirrored.Outlined.FormatAlignLeft,
             TextAlignment.CENTER to Icons.Outlined.FormatAlignCenter,
             TextAlignment.RIGHT to Icons.AutoMirrored.Outlined.FormatAlignRight,
         )
-        Box(Modifier.weight(1f)) {
-            app.maket.ui.components.ConnectedToggle(
-                listOf("", "", ""), opts.indexOfFirst { it.first == n.textAlign },
-                { k -> state.updateSelected { it.copy(textAlign = opts[k].first) } }, icons = opts.map { it.second }, height = 44.dp,
-            )
-        }
+        app.maket.ui.components.ConnectedIcons(
+            opts.map { (al, ic) -> app.maket.ui.components.ConnectedIcon(ic, when (al) { TextAlignment.CENTER -> tr("Centre", "По центру"); TextAlignment.RIGHT -> tr("Right", "Справа"); else -> tr("Left", "Слева") }, selected = n.textAlign == al, onClick = { state.updateSelected { it.copy(textAlign = al) } }) },
+            Modifier.weight(1f), height = 44.dp,
+        )
+        app.maket.ui.components.ConnectedIcons(
+            listOf(
+                app.maket.ui.components.ConnectedIcon(Icons.Outlined.FormatItalic, tr("Italic", "Курсив"), selected = n.italic, onClick = { state.updateSelected { it.copy(italic = !n.italic) }; state.refitTexts() }),
+                app.maket.ui.components.ConnectedIcon(Icons.Outlined.FormatUnderlined, tr("Underline", "Подчёркнутый"), selected = n.textDecoration and 1 != 0, onClick = { state.updateSelected { it.copy(textDecoration = it.textDecoration xor 1) } }),
+                app.maket.ui.components.ConnectedIcon(Icons.Outlined.FormatStrikethrough, tr("Strikethrough", "Зачёркнутый"), selected = n.textDecoration and 2 != 0, onClick = { state.updateSelected { it.copy(textDecoration = it.textDecoration xor 2) } }),
+            ),
+            Modifier.weight(1f), height = 44.dp,
+        )
     }
-    // Style: italic, underline, strikethrough — one connected group of toggles
-    app.maket.ui.components.ConnectedIcons(
-        listOf(
-            app.maket.ui.components.ConnectedIcon(Icons.Outlined.FormatItalic, tr("Italic", "Курсив"), selected = n.italic, onClick = { state.updateSelected { it.copy(italic = !n.italic) }; state.refitTexts() }),
-            app.maket.ui.components.ConnectedIcon(Icons.Outlined.FormatUnderlined, tr("Underline", "Подчёркнутый"), selected = n.textDecoration and 1 != 0, onClick = { state.updateSelected { it.copy(textDecoration = it.textDecoration xor 1) } }),
-            app.maket.ui.components.ConnectedIcon(Icons.Outlined.FormatStrikethrough, tr("Strikethrough", "Зачёркнутый"), selected = n.textDecoration and 2 != 0, onClick = { state.updateSelected { it.copy(textDecoration = it.textDecoration xor 2) } }),
-        ),
-        Modifier.fillMaxWidth().padding(horizontal = H),
-    )
     // Letter case, like Figma's type details
     app.maket.ui.components.ConnectedToggle(
         listOf("Aa", "AA", "aa", "Aa Bb"), n.textCase.coerceIn(0, 3),
@@ -2542,7 +2613,7 @@ private fun ThreeDBody(state: EditorState, sel: List<Node>) {
     }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 4)
     val cache = remember { ImageCache() }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().slidingRow().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         presets.forEachIndexed { i, p ->
             val want = p.on(n)
             val on = n.tiltX == want.tiltX && n.tiltY == want.tiltY && n.depth == want.depth && n.camera == want.camera && n.bevel == want.bevel && (!p.glass || n.effects.any { it.type == EffectType.GLASS && it.visible })
@@ -2591,7 +2662,7 @@ private fun ThreeDBody(state: EditorState, sel: List<Node>) {
         CompactSlider(tr("Shade", "Тень на боках"), n.depthShade * 100f, 0f..100f, "%", default = 35f) { v -> upd("t3-s") { it.copy(depthShade = v / 100f) } }
         CompactSlider(tr("Light from", "Откуда свет"), n.lightDir, -180f..180f, "°", default = -45f, stops = listOf(-90f, 0f, 45f, 90f)) { v -> upd("t3-l") { it.copy(lightDir = v) } }
         CompactSlider(tr("Gloss", "Глянец"), n.gloss * 100f, 0f..100f, "%") { v -> upd("t3-g") { it.copy(gloss = v / 100f) } }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().slidingRow().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Sides", "Бока"), style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
             app.maket.ui.components.TonalChip(n.depthColor == 0L, { upd(null) { it.copy(depthColor = 0L) } }, label = { Text(tr("As the layer", "Как слой"), maxLines = 1, softWrap = false) })
             listOf(0xFF1D1B20, 0xFF79747E, 0xFFFFFFFF, 0xFF4F378B, 0xFFB3261E, 0xFF8B5000, 0xFF386A20, 0xFF0061A4).forEach { c ->
@@ -2935,7 +3006,7 @@ private fun EffectsBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit
         TextButton(onClick = { libraryOpen = true }) { Text(tr("All ${EffectPresets.size}", "Все ${EffectPresets.size}")) }
     }
     val quick = remember { listOf("liquid-glass", "lvl2", "soft", "floating", "frosted", "glow-primary", "neon-pink", "pressed", "grain", "soft-focus").mapNotNull { k -> EffectPresets.firstOrNull { it.key == k } } }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().slidingRow().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val applied = n.appliedPresets()
         quick.forEach { pr -> EffectPresetTile(pr, pr.key in applied, Modifier.width(92.dp)) { state.toggleEffectPreset(pr) } }
     }
@@ -3746,7 +3817,7 @@ private fun DockAction(icon: ImageVector, label: String, shape: androidx.compose
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     Box(
-        Modifier.size(width = 44.dp, height = 40.dp).pressScale(interaction, 0.9f).clip(shape).background(colors.surfaceContainerHighest)
+        Modifier.size(width = 46.dp, height = 44.dp).pressScale(interaction, 0.9f).clip(shape).background(dockButtonColor())
             .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple()) { Haptics.play(Haptic.CLICK); onClick() }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -3791,7 +3862,7 @@ private fun PurpleTitle(text: String, sub: String? = null) {
 private fun VariantAxis(name: String, values: List<String>, selected: String?, onPick: (String) -> Unit) {
     GroupLabel(name)
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H),
+        Modifier.fillMaxWidth().slidingRow().padding(horizontal = H),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         values.forEach { v ->
@@ -3840,7 +3911,7 @@ private fun PropBindRow(state: EditorState, title: String, n: Node, owner: Node,
     val props = owner.componentProps.filter { it.type == type }
     GroupLabel(title)
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H),
+        Modifier.fillMaxWidth().slidingRow().padding(horizontal = H),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         app.maket.ui.components.TonalChip(selected = current == null, onClick = { if (current != null) state.bindProp(n.id, type, null) }, label = { Text(tr("None", "Нет")) })
@@ -3877,7 +3948,7 @@ private fun PropsEditor(state: EditorState, owner: Node) {
         }
     }
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H),
+        Modifier.fillMaxWidth().slidingRow().padding(horizontal = H),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         listOf(CompPropType.TEXT, CompPropType.BOOLEAN, CompPropType.SWAP).forEach { t ->
@@ -4005,7 +4076,7 @@ private fun IconSwapRow(state: EditorState, icons: List<Node>, single: Boolean) 
     val colors = MaterialTheme.colorScheme
     if (!single) GroupLabel(tr("Icons", "Иконки"))
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H, vertical = 4.dp),
+        Modifier.fillMaxWidth().slidingRow().padding(horizontal = H, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         icons.forEach { ic ->
@@ -4044,7 +4115,7 @@ private fun MaterialBody(state: EditorState, n: Node) {
         tr("Progressive blur", "Прогрессивное размытие") to IosMaterials.filter { it.key.startsWith("ios-edge") || it.key == "ios-progressive" },
     ).forEach { (title, items) ->
         GroupLabel(title)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().slidingRow().padding(horizontal = H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items.forEach { item ->
                 val sel = item.key == n.libKey
                 app.maket.ui.components.TonalChip(

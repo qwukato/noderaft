@@ -391,7 +391,7 @@ fun fieldContainer(active: Boolean, enabled: Boolean = true): Modifier {
             drawContent()
             val t = (if (active) 2.dp else 1.dp).toPx()
             drawRect(
-                if (!enabled) colors.onSurface.copy(alpha = 0.38f) else if (active) colors.primary else colors.onSurfaceVariant,
+                if (!enabled) colors.onSurface.copy(alpha = 0.38f) else if (active) colors.primary else colors.outline,
                 topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - t),
                 size = androidx.compose.ui.geometry.Size(size.width, t),
             )

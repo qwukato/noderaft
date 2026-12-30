@@ -99,7 +99,13 @@ class PhoneTest {
     /** A finger from [y0] to [y1] within [ms], as a real one: an event every 8 ms. */
     private fun swipe(x: Float, y0: Float, y1: Float, ms: Int, side: Float = 0f) {
         val t0 = android.os.SystemClock.uptimeMillis(); val n = ms / 8
-        fun send(a: Int, k: Float) { val e = android.view.MotionEvent.obtain(t0, android.os.SystemClock.uptimeMillis(), a, x + side * (1f - (1f - k) * (1f - k) * (1f - k)), y0 + (y1 - y0) * k, 0); e.source = android.view.InputDevice.SOURCE_TOUCHSCREEN; auto.injectInputEvent(e, a != android.view.MotionEvent.ACTION_MOVE); e.recycle() }
+        fun send(a: Int, k: Float) {
+            // (a finger, not "something": what is held is told from what a mouse presses)
+            val who = arrayOf(android.view.MotionEvent.PointerProperties().apply { id = 0; toolType = android.view.MotionEvent.TOOL_TYPE_FINGER })
+            val at = arrayOf(android.view.MotionEvent.PointerCoords().apply { this.x = x + side * (1f - (1f - k) * (1f - k) * (1f - k)); this.y = y0 + (y1 - y0) * k; pressure = 1f; size = 1f })
+            val e = android.view.MotionEvent.obtain(t0, android.os.SystemClock.uptimeMillis(), a, 1, who, at, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+            auto.injectInputEvent(e, true); e.recycle()
+        }
         send(android.view.MotionEvent.ACTION_DOWN, 0f)
         for (i in 1..n) { Thread.sleep((t0 + i * 8 - android.os.SystemClock.uptimeMillis()).coerceAtLeast(0)); send(android.view.MotionEvent.ACTION_MOVE, i / n.toFloat()) }
         send(android.view.MotionEvent.ACTION_UP, 1f)
@@ -305,41 +311,74 @@ class PhoneTest {
         Thread.sleep(8000); shot("fades")
     }
 
-    /** The bottom bar on a phone: "⋯" in sight, everything behind it, and a message that stands above an open sheet. */
-    @Test
-    fun barAndMessages() {
-        val was = app.maket.ui.I18n.language; app.maket.ui.I18n.language = app.maket.ui.AppLanguage.RU
-        fun find(text: String): android.graphics.Rect? {
-            fun walk(n: android.view.accessibility.AccessibilityNodeInfo?): android.view.accessibility.AccessibilityNodeInfo? {
-                n ?: return null
-                if (n.text?.toString()?.startsWith(text) == true || n.contentDescription?.toString() == text) return n
-                for (i in 0 until n.childCount) walk(n.getChild(i))?.let { return it }
-                return null
-            }
-            repeat(20) { walk(auto.rootInActiveWindow)?.let { n -> return android.graphics.Rect().also { n.getBoundsInScreen(it) } }; Thread.sleep(500) }
+    /** What is on the screen, by its text or description. */
+    private fun find(text: String, tries: Int = 20): android.graphics.Rect? {
+        fun walk(n: android.view.accessibility.AccessibilityNodeInfo?): android.view.accessibility.AccessibilityNodeInfo? {
+            n ?: return null
+            if (n.isVisibleToUser && (n.text?.toString()?.startsWith(text) == true || n.contentDescription?.toString() == text)) return n
+            for (i in 0 until n.childCount) walk(n.getChild(i))?.let { return it }
             return null
         }
-        fun tap(text: String) { val r = find(text); assertNotNull("«$text» is on the screen", r); swipe(r!!.exactCenterX(), r.exactCenterY(), r.exactCenterY(), 48); Thread.sleep(2500) }
-        try {
-            fun f(c: Long) = listOf(app.maket.model.Fill(c))
-            val doc = app.maket.model.Document("bar", "Панель", listOf(app.maket.model.Page("p", "P", nodes = listOf(
-                app.maket.model.Node("s", app.maket.model.NodeType.FRAME, "Экран", w = 360f, h = 700f, fills = f(0xFFFFFFFF)),
-                app.maket.model.Node("c", app.maket.model.NodeType.RECT, "Карточка", parentId = "s", x = 24f, y = 60f, w = 312f, h = 180f, cornerRadius = 24f, fills = f(0xFF6750A4)),
-            ))))
-            repeat(2) {
-                scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { app.maket.ui.components.SheetHost { EditorScreen(doc, AppSettings(showHints = false), {}, {}, {}, initialSelection = setOf("c")) } } } }
-                Thread.sleep(6000)
-            }
-            shot("bar_picked")
-            tap("Все действия"); shot("bar_all")
-            tap("Удалить"); assertNotNull("says it is gone", find("Удалено")); shot("bar_tools")
-            tap("Компоненты"); tap("Иконки"); shot("bar_icons")
-            scene.onActivity { a -> (a.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("t", "no icon here")) }
-            tap(if (find("Добавить свою иконку") != null) "Добавить свою иконку" else "Добавить")
-            tap("Из буфера обмена")
-            val said = find("В буфере нет кода SVG"); shot("bar_said")
-            assertNotNull("says what is wrong", said)
-            assertTrue("stands above the sheet: $said", said!!.bottom <= find("Библиотека")!!.top)
-        } finally { app.maket.ui.I18n.language = was }
+        repeat(tries) { walk(auto.rootInActiveWindow)?.let { n -> return android.graphics.Rect().also { n.getBoundsInScreen(it) } }; Thread.sleep(500) }
+        return null
+    }
+    private fun tap(text: String) { val r = find(text); assertNotNull("«$text» is on the screen", r); swipe(r!!.exactCenterX(), r.exactCenterY(), r.exactCenterY(), 48); Thread.sleep(2500) }
+    private fun hold(x: Float, y: Float) { swipe(x, y, y, 1200); Thread.sleep(2500) }
+    private fun back() { auto.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); Thread.sleep(2000) }
+    private fun inRussian(f: () -> Unit) { val was = app.maket.ui.I18n.language; app.maket.ui.I18n.language = app.maket.ui.AppLanguage.RU; try { f() } finally { app.maket.ui.I18n.language = was } }
+    private fun openEditor(picked: String, dark: Boolean = false) {
+        fun f(c: Long) = listOf(app.maket.model.Fill(c))
+        val doc = app.maket.model.Document("bar", "Панель", listOf(app.maket.model.Page("p", "P", nodes = listOf(
+            app.maket.model.Node("s", app.maket.model.NodeType.FRAME, "Экран", w = 360f, h = 780f, fills = f(0xFFFFFFFF)),
+            app.maket.model.Node("c", app.maket.model.NodeType.RECT, "Карточка", parentId = "s", x = 24f, y = 60f, w = 312f, h = 180f, cornerRadius = 24f, fills = f(0xFF6750A4)),
+            app.maket.model.Node("t", app.maket.model.NodeType.TEXT, "Подпись", parentId = "s", x = 24f, y = 720f, w = 200f, h = 28f, text = "Внизу экрана", fontSize = 22f, fills = f(0xFF1D1B20)),
+        ))))
+        repeat(2) {
+            scene.onActivity { a -> a.setContent { MaketTheme(mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT, expressive = true) { app.maket.ui.components.SheetHost { EditorScreen(doc, AppSettings(showHints = false), {}, {}, {}, initialSelection = setOf(picked)) } } } }
+            Thread.sleep(6000)
+        }
+    }
+
+    /** The bottom bar on a phone, the sheet of actions behind its last button and under a held finger, and a message above an open sheet. */
+    @Test
+    fun barAndMessages() = inRussian {
+        openEditor("c")
+        shot("bar_picked")
+        val bar = find("Дублировать")!!
+        swipe(bar.exactCenterX(), bar.exactCenterY(), bar.exactCenterY(), 240, side = -700f); Thread.sleep(1500)
+        shot("bar_end")
+        tap("Все действия"); shot("bar_all")
+        tap("Удалить"); assertNotNull("says it is gone", find("Удалено")); shot("bar_tools")
+        assertTrue("nothing picked, no «⋯»", find("Все действия", 1) == null)
+        // A finger held on the layer that is left, then on the empty canvas
+        val m = auto.takeScreenshot().let { it.width to it.height }
+        hold(m.first / 2f, m.second * 0.45f); assertNotNull("the sheet for a held layer", find("Расположение")); shot("bar_held")
+        back(); hold(m.first * 0.96f, m.second * 0.5f); assertNotNull("the sheet for the canvas", find("Вставить сюда")); shot("bar_canvas")
+        back(); tap("Компоненты"); tap("Мои"); tap("Иконки")
+        scene.onActivity { a -> (a.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("t", "no icon here")) }
+        tap(if (find("Добавить свою иконку", 4) != null) "Добавить свою иконку" else "Добавить")
+        tap("Из буфера обмена")
+        val said = find("В буфере нет кода SVG"); shot("bar_said")
+        assertNotNull("says what is wrong", said)
+        assertTrue("stands above the sheet: $said", said!!.bottom <= find("Библиотека")!!.top)
+    }
+
+    /** Typing from the properties: the text stays above the keyboard; and the dock pulled over the whole screen by its handle. */
+    @Test
+    fun typingAndDock() = inRussian {
+        openEditor("t", dark = true)
+        tap("Свойства"); shot("type_dock")
+        tap("Изменить текст"); Thread.sleep(2500)
+        shot("type_text")
+        val strip = find("Меньше"); assertNotNull("the strip for text", strip)
+        val text = find("Внизу экрана"); assertNotNull("the text itself", text)
+        assertTrue("above the strip and the keyboard: $text, $strip", text!!.bottom <= strip!!.top && text.top > 0)
+        tap("Больше")
+        tap("Готово"); assertNotNull("back in the properties", find("Скрыть свойства"))
+        val hide = find("Скрыть свойства")!!; val m = auto.takeScreenshot()
+        val y = hide.top - 24f * m.width / 411f
+        swipe(m.width / 2f, y, m.height * 0.1f, 400); Thread.sleep(2000)
+        shot("type_full")
+        assertTrue("over the whole screen", find("Скрыть свойства")!!.top < m.height * 0.2f)
     }
 }

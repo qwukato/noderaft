@@ -460,9 +460,11 @@ fun EditorScreen(
             }
         }
         val hasSelection = state.selection.isNotEmpty() && state.editingPathId == null
-        val showDock = !expanded && hasSelection && state.dockOpen && !state.prototypeMode
+        // (while a text is typed the dock steps aside: with the keyboard up it would lie over the very text; it is back after)
+        val showDock = !expanded && hasSelection && state.dockOpen && !state.prototypeMode && state.editingTextId == null
         val showProtoDock = !expanded && state.prototypeMode && state.dockOpen
         val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        SideEffect { state.byFinger = !expanded }
         // Tell the viewport how much of the canvas is covered by floating chrome
         state.insetTop = with(density) { (statusTop + 64.dp + 52.dp).toPx() }
         state.insetBottom = with(density) { 104.dp.toPx() }
@@ -593,8 +595,17 @@ fun EditorScreen(
                             val variants = !(hasSelection && !expanded) && (state.tool in ShapeTools || state.tool in DrawTools || (state.tool == Tool.SELECT && state.cursorVariants))
                             // Swapping controls ↔ tool variants: a quick cross-fade in place (no scaling, so nothing jumps),
                             // with room around them so their shadows aren't cut while they fade
+                            val typing = state.editingTextId != null && !expanded
                             androidx.compose.animation.AnimatedVisibility(
-                                visible = !variants,
+                                visible = typing,
+                                enter = fadeIn(Motion.fastEffects()),
+                                exit = fadeOut(Motion.fastEffects()),
+                                modifier = Modifier.align(Alignment.Center).bleed(),
+                            ) {
+                                Box(Modifier.bleedPad()) { TextStrip(state) }
+                            }
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = !variants && !typing,
                                 enter = fadeIn(Motion.fastEffects()),
                                 exit = fadeOut(Motion.fastEffects()),
                                 modifier = Modifier.align(Alignment.CenterStart).bleed(),
@@ -723,7 +734,7 @@ fun EditorScreen(
         QuickActionsDialog(state, ::insertImage, { showShortcuts = true }) { state.quickActionsOpen = false }
     }
     if (state.barSetupOpen) BarSetupSheet(state, settings, onSettingsChange, startWithSelection = state.selection.isNotEmpty() && !isDesktopPlatform) { state.barSetupOpen = false }
-    if (state.allActionsOpen) AllActionsSheet(state, BarActions(::insertImage, { scope.launch { drawer.open() } }, { systemClipboard.setText(androidx.compose.ui.text.AnnotatedString(it)) })) { state.allActionsOpen = false }
+    if (state.allActionsOpen) AllActionsSheet(state, BarActions(::insertImage, { scope.launch { drawer.open() } }, { systemClipboard.setText(androidx.compose.ui.text.AnnotatedString(it)) })) { state.closeAllActions() }
     if (state.fileColorsOpen) FileColorsSheet(state) { state.fileColorsOpen = false }
     if (state.renamingMany) {
         RenameDialog(

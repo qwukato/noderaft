@@ -102,7 +102,7 @@ fun ResourcesTab(bottom: Dp, onCreate: (app.maket.model.DocTemplate) -> Unit = {
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Text(
-                tr("Fonts, icons and palettes here are available in every file.", "Шрифты, иконки и палитры отсюда доступны во всех файлах."),
+                tr("Fonts and palettes here are available in every file.", "Шрифты и палитры отсюда доступны во всех файлах."),
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(start = 8.dp, bottom = 16.dp),
             )
@@ -163,22 +163,6 @@ fun ResourcesTab(bottom: Dp, onCreate: (app.maket.model.DocTemplate) -> Unit = {
                                 }
                             }
                         }),
-                    )
-                }
-            }
-            Spacer(Modifier.height(24.dp))
-            // ---- One's own icons
-            SegmentedGroup(title = tr("My icons", "Мои иконки"), color = colors.surfaceBright) {
-                item {
-                    var said by remember { mutableStateOf<String?>(null) }
-                    SegmentedItem(
-                        tr("Your own icons", "Свои иконки"),
-                        supporting = tr("SVG, PNG or JPG, also in a .zip. In a file they are in the library, on the Icons tab.", "SVG, PNG или JPG, можно в .zip. В файле они в библиотеке, во вкладке «Иконки»."),
-                        icon = app.maket.ui.icons.MaketIcons.Icons,
-                        below = {
-                            app.maket.editor.MyIconsShelf { said = it }
-                            said?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.primary, modifier = Modifier.padding(top = 8.dp)) }
-                        },
                     )
                 }
             }

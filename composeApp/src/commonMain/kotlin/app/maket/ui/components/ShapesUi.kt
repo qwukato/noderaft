@@ -73,6 +73,9 @@ object UiShapes {
     val FabCookie = softCookie(8, 0.12f)
 
     val Cookie4 = cookie(4, 0.3f)      // clover
+    /** A square of soft lobes, straight on (M3 "4-sided cookie"): has room for an icon where [Cookie4] has corners. */
+    val Cushion: Radius = { t -> 1f - 0.17f * (1f + cos(4 * t)) / 2f }
+    val Sunny = cookie(12, 0.11f)
     val Cookie6 = cookie(6, 0.18f)
     val Cookie9 = cookie(9, 0.12f)
     val Cookie12 = cookie(12, 0.08f)

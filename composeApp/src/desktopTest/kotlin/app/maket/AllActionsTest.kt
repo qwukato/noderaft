@@ -11,6 +11,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
 import app.maket.editor.AllActionsSheet
 import app.maket.editor.BarActions
@@ -34,7 +36,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** "⋯" of the bottom bar: always in sight, and everything behind it works. */
+/** "⋯" of the bottom bar, and everything behind it. */
 class AllActionsTest {
     @get:Rule
     val rule = createComposeRule()
@@ -53,43 +55,44 @@ class AllActionsTest {
         for (lang in AppLanguage.entries) {
             I18n.language = lang
             for (pick in listOf(emptySet(), setOf("f"), setOf("r"), setOf("t"), setOf("g"), setOf("o"), setOf("r", "t"), setOf("f", "o"))) {
-                fun groups(s: EditorState) = BarActions({}, {}).let { a -> if (pick.isEmpty()) canvasActs(s, a) else selectionActs(s, s.selectedNodes, a) }
+                fun groups(s: EditorState) = BarActions({}, {}).let { a -> if (pick.isEmpty()) canvasActs(s, a, androidx.compose.ui.geometry.Offset(10f, 10f)) else selectionActs(s, s.selectedNodes, a) }
                 fun state() = EditorState(doc()).also { it.selection = pick; it.devMode = true }
-                val names = groups(state()).flatMap { it.acts }.map { it.label }
+                val names = groups(state()).all.map { it.label }
                 assertTrue(names.size > 15 && names.all { it.isNotBlank() }, "$pick: $names")
                 assertEquals(names.size, names.toSet().size, "$pick has two of " + names.groupBy { it }.filter { it.value.size > 1 }.keys)
                 for (i in names.indices) {
                     val s = state()
-                    val b = groups(s).flatMap { it.acts }[i]
-                    runCatching { b.run() }.onFailure { throw AssertionError("$pick: ${b.label}", it) }
+                    val b = groups(s).all[i]
+                    runCatching { b.onClick() }.onFailure { throw AssertionError("$pick: ${b.label}", it) }
                     assertTrue(s.nodes.all { n -> n.parentId == null || s.nodeMap[n.parentId] != null }, "$pick: ${b.label} left a layer without its frame")
                 }
             }
         }
     }
 
-    /** On the narrowest phones too, with nothing to swipe. */
+    /** "⋯" closes the row of a picked layer, and is not there while nothing is picked. */
     @Test
-    fun moreIsAlwaysInSight() {
+    fun moreEndsTheRow() {
         I18n.language = AppLanguage.EN
         val s = EditorState(doc())
         rule.setContent {
             MaketTheme(mode = ThemeMode.LIGHT, expressive = true) {
                 SheetHost {
-                    Box(Modifier.size(320.dp, 640.dp)) {
+                    Box(Modifier.size(400.dp, 800.dp)) {
                         BottomBar(s, false, s.selection.isNotEmpty(), {}, {}, Modifier.align(Alignment.BottomCenter))
-                        if (s.allActionsOpen) AllActionsSheet(s, BarActions({}, {})) { s.allActionsOpen = false }
+                        if (s.allActionsOpen) AllActionsSheet(s, BarActions({}, {})) { s.closeAllActions() }
                     }
                 }
             }
         }
-        rule.onNodeWithContentDescription("Everything else").assertIsDisplayed()
+        rule.onNodeWithContentDescription("All actions").assertDoesNotExist()
         s.selection = setOf("r")
         rule.waitForIdle()
-        for (b in listOf("Properties", "Duplicate", "Delete")) rule.onNodeWithContentDescription(b).assertIsDisplayed()
-        rule.onNodeWithContentDescription("Everything else").assertIsDisplayed().performClick()
+        for (b in listOf("Colour", "Properties", "Prototype", "Duplicate")) rule.onNodeWithContentDescription(b).assertIsDisplayed()
+        rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToIndex(8)
+        rule.onNodeWithContentDescription("All actions").assertIsDisplayed().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Hide").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Hide").performScrollTo().assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertTrue(!s.allActionsOpen && !s.nodeMap.getValue("r").visible)
     }

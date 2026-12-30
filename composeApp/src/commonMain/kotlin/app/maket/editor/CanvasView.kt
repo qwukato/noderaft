@@ -529,8 +529,24 @@ private fun InlineTextEditor(state: EditorState, node: Node) {
     val topLeft = state.toScreen(Offset(node.x, node.y - (state.measurer?.layoutNodeCached(node)?.slack(node) ?: 0f)))
     val slack = if (node.autoWidth) node.fontSize * state.scale * 0.6f else 0f
     val widthPx = max(node.w, 1f) * state.scale + slack + 2f
+    // The line being typed stays in sight: clear of the keyboard (the canvas ends where it begins), of the bars above and below
+    var caret by remember(node.id) { mutableStateOf<Rect?>(null) }
+    LaunchedEffect(node.id, caret, state.canvasSize) {
+        val c = caret ?: return@LaunchedEffect
+        // (the keyboard comes up in steps, the canvas following: once it has settled)
+        kotlinx.coroutines.delay(90)
+        val at = state.toScreen(Offset(node.x, node.y)); val d = density.density
+        var from = state.insetTop + 8f * d; var to = state.canvasSize.height - 160f * d
+        if (to - from < c.height + 16f * d) { from = state.insetTop * 0.6f; to = max(from + c.height, state.canvasSize.height - 90f * d) }
+        val top = at.y + c.top; val bottom = at.y + c.bottom
+        val dy = if (bottom > to) max(to - bottom, from - top) else if (top < from) from - top else 0f
+        val x = at.x + c.left; val m = 24f * d; val right = state.canvasSize.width - m
+        val dx = if (x > right) right - x else if (x < m) m - x else 0f
+        if (dx != 0f || dy != 0f) state.viewTarget = ViewTarget(state.scale, state.offset + Offset(dx, dy))
+    }
     BasicTextField(
         value = value,
+        onTextLayout = { l -> caret = runCatching { l.getCursorRect(value.selection.end.coerceIn(0, l.layoutInput.text.length)) }.getOrNull() },
         onValueChange = {
             value = it
             state.updateEditingText(it.text)
@@ -1131,7 +1147,9 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                 } else {
                     val hit = state.hitTest(startWorld, true)?.let { state.selectable(it, false) }
                     if (hit != null && hit.id !in state.selection) state.selection = setOf(hit.id)
-                    state.contextMenuAt = startPos
+                    // (empty canvas held: it is about the canvas, not about what was picked before)
+                    if (hit == null && state.byFinger) state.selection = emptySet()
+                    if (state.byFinger) state.openAllActions(startPos) else state.contextMenuAt = startPos
                 }
                 return@awaitEachGesture
             }

@@ -43,7 +43,7 @@ fun Modifier.propAlone(): Modifier = this.then(PropGroupMark(true))
 @Composable
 fun propCardColor(): Color {
     val c = MaterialTheme.colorScheme
-    return if (c.surface.luminance() < 0.5f) c.surfaceContainerLow else c.surfaceContainer
+    return if (c.surface.luminance() < 0.5f) c.surfaceContainerHigh else c.surfaceContainerLowest
 }
 
 /**
@@ -60,7 +60,7 @@ fun PropColumn(cards: Boolean, modifier: Modifier = Modifier, content: @Composab
         content,
         modifier.drawBehind {
             if (cards) {
-                val side = 8.dp.toPx(); val outer = CornerRadius(20.dp.toPx()); val inner = CornerRadius(6.dp.toPx())
+                val side = 12.dp.toPx(); val outer = CornerRadius(22.dp.toPx()); val inner = CornerRadius(6.dp.toPx())
                 groups.forEachIndexed { i, (a, b) ->
                     val top = if (i == 0) outer else inner
                     val bottom = if (i == groups.lastIndex) outer else inner
@@ -72,7 +72,7 @@ fun PropColumn(cards: Boolean, modifier: Modifier = Modifier, content: @Composab
             }
         },
     ) { children: List<Measurable>, c: Constraints ->
-        val side = if (cards) 8.dp.roundToPx() else 0
+        val side = if (cards) 12.dp.roundToPx() else 0
         val pad = if (cards) 14.dp.roundToPx() else 0
         val row = 12.dp.roundToPx()
         // Between groups: the seam of the cards, or the divider with air on both sides
