@@ -92,6 +92,7 @@ import app.maket.ui.Haptic
 import app.maket.ui.components.altHeld
 import app.maket.ui.components.shiftHeld
 import app.maket.ui.Haptics
+import app.maket.ui.components.taken
 import app.maket.ui.tr
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -121,6 +122,8 @@ private sealed interface Phase1 {
     data object Drag : Phase1
     data object Multi : Phase1
     data object LongPress : Phase1
+    /** The system took the finger. */
+    data object Taken : Phase1
 }
 
 private enum class Intent { PAN, MOVE, RESIZE, ROTATE, MARQUEE, CREATE, PENCIL, DISTORT, ORBIT, NONE }
@@ -788,6 +791,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                     return@awaitEachGesture
                 }
                 val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                if (ch.taken) return@awaitEachGesture
                 if (!ch.pressed) break
                 if ((ch.position - startPos).getDistance() > slop0) moved = true
                 if (moved) state.panBy(ch.position - last)
@@ -833,6 +837,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                         return@awaitEachGesture
                     }
                     val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    if (ch.taken) return@awaitEachGesture
                     if (!ch.pressed) break
                     if ((ch.position - startPos).getDistance() > slopE) movedE = true
                     if (movedE) state.panBy(ch.position - lastE)
@@ -859,6 +864,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                         val ev = awaitPointerEvent()
                         if (ev.changes.count { it.pressed } >= 2) return@withTimeoutOrNull 2
                         val ch = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull 0
+                        if (ch.taken) return@withTimeoutOrNull 3
                         if (!ch.pressed) return@withTimeoutOrNull 0
                         if ((ch.position - startPos).getDistance() > slop0) return@withTimeoutOrNull 1
                     }
@@ -868,6 +874,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                     null -> longPressed = true
                     1 -> dragging = true
                     2 -> multi = true
+                    3 -> return@awaitEachGesture
                 }
                 if (multi) {
                     transformLoop(state, down.uptimeMillis)
@@ -1084,7 +1091,9 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                     result = Phase1.Multi
                 } else {
                     val ch = ev.changes.firstOrNull { it.id == down.id }
-                    if (ch == null || !ch.pressed) {
+                    if (ch?.taken == true) {
+                        result = Phase1.Taken
+                    } else if (ch == null || !ch.pressed) {
                         result = Phase1.Tap
                     } else if ((ch.position - startPos).getDistance() > slop) {
                         lastPos = ch.position
@@ -1100,6 +1109,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                 transformLoop(state, down.uptimeMillis)
                 return@awaitEachGesture
             }
+            Phase1.Taken -> return@awaitEachGesture
             Phase1.LongPress -> {
                 if (viewOnly) {
                     while (true) { val ev = awaitPointerEvent(); if (ev.changes.none { it.pressed }) break }
@@ -1114,6 +1124,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                     while (true) {
                         val ev = awaitPointerEvent()
                         val ch = ev.changes.firstOrNull { it.id == down.id }
+                        if (ch?.taken == true) { if (boxing) state.endMarquee(); return@awaitEachGesture }
                         ev.changes.forEach { it.consume() }
                         if (ch == null || !ch.pressed) break
                         lastPointer = ch.position
@@ -1231,6 +1242,11 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                 return@awaitEachGesture
             }
             val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+            if (ch.taken && touch) {
+                state.cancelGesture()
+                if (pendingSelect != null || intent == Intent.MARQUEE) state.selection = selectionBefore
+                break
+            }
             val m = ev.keyboardModifiers
             val sh = m.shiftHeld
             val al = m.altHeld
@@ -1304,6 +1320,7 @@ internal suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.tr
     var endTime = startTime
     var firstUp = -1L
     var lastUp = -1L
+    var taken = false
     while (true) {
         val ev = awaitPointerEvent()
         maxPointers = max(maxPointers, ev.changes.count { it.pressed })
@@ -1312,6 +1329,7 @@ internal suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.tr
             if (ch.pressed && ch.id !in downs) downs[ch.id] = ch.position to ch.uptimeMillis
             downs[ch.id]?.let { (p, _) -> wander = max(wander, (ch.position - p).getDistance()) }
             if (ch.previousPressed && !ch.pressed) { if (firstUp < 0) firstUp = ch.uptimeMillis; lastUp = ch.uptimeMillis }
+            if (ch.taken) taken = true
         }
         if (ev.changes.none { it.pressed }) break
         val zoom = ev.calculateZoom()
@@ -1328,7 +1346,7 @@ internal suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.tr
     val upSpread = if (firstUp >= 0) lastUp - firstUp else 0L
     // A real two-finger tap: short, fingers land and lift together, nothing moved, nothing zoomed,
     // and not a finger landing again right after a pan
-    val tap = startTime >= 0 && endTime - startTime < 260 && downSpread < 120 && upSpread < 120 &&
+    val tap = !taken && startTime >= 0 && endTime - startTime < 260 && downSpread < 120 && upSpread < 120 &&
         wander < 10f * d && travel < 10f * d && kotlin.math.abs(zoomTotal - 1f) < 0.03f &&
         startTime - lastTransformEnd > 350
     if (!tap) lastTransformEnd = endTime

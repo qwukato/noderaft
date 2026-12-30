@@ -100,6 +100,12 @@ object Hand {
     internal fun set(down: Boolean) { if (down && !held) press++; held = down }
 }
 
+/**
+ * The finger is gone because the system took it: the swipe "back" from the edge, a screenshot with three fingers. Not a tap and
+ * not the end of a drag, though it looks like a finger lifted: nothing is to be done about it, what was begun is taken back.
+ */
+val androidx.compose.ui.input.pointer.PointerInputChange.taken: Boolean get() = !pressed && isConsumed
+
 /** Follows presses anywhere inside for [Hand], leaving them to whoever they are for. */
 fun Modifier.followHand(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {

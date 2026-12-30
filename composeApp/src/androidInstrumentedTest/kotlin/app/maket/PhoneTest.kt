@@ -335,9 +335,10 @@ class PhoneTest {
     private fun goBack() { auto.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); Thread.sleep(2000) }
     private fun inRussian(f: () -> Unit) { val was = app.maket.ui.I18n.language; app.maket.ui.I18n.language = app.maket.ui.AppLanguage.RU; try { f() } finally { app.maket.ui.I18n.language = was } }
     private var ed: EditorState? = null
+    private var opened = 0
     private fun openEditor(picked: String, dark: Boolean = false, expressive: Boolean = true) {
         fun f(c: Long) = listOf(app.maket.model.Fill(c))
-        val doc = app.maket.model.Document("bar", "Панель", listOf(app.maket.model.Page("p", "P", nodes = listOf(
+        val doc = app.maket.model.Document("bar${++opened}", "Панель", listOf(app.maket.model.Page("p", "P", nodes = listOf(
             app.maket.model.Node("s", app.maket.model.NodeType.FRAME, "Экран", w = 360f, h = 780f, fills = f(0xFFFFFFFF)),
             app.maket.model.Node("c", app.maket.model.NodeType.RECT, "Карточка", parentId = "s", x = 24f, y = 60f, w = 312f, h = 180f, cornerRadius = 24f, fills = f(0xFF6750A4)),
             app.maket.model.Node("t", app.maket.model.NodeType.TEXT, "Подпись", parentId = "s", x = 24f, y = 720f, w = 200f, h = 28f, text = "Внизу экрана", fontSize = 22f, fills = f(0xFF1D1B20)),
@@ -428,8 +429,8 @@ class PhoneTest {
         back("back_dock2"); assertTrue("closed", seen("Скрыть свойства", 1) == null && ed!!.selection == setOf("c"))
         press("Все действия".takeIf { seen(it, 1) != null } ?: "Свойства")
         back("back_sheet"); assertTrue("the sheet is closed, the layer still picked", !ed!!.allActionsOpen && ed!!.selection == setOf("c"))
-        press("Готово"); press("Добавить"); assertNotNull("the sheet of what can be added", seen("Рамки устройств")); back("back_add")
-        assertTrue("closed", seen("Рамки устройств", 1) == null)
+        press("Готово"); press("Добавить"); assertNotNull("the sheet of what can be added", seen("Из галереи или файлов")); back("back_add")
+        assertTrue("closed", seen("Из галереи или файлов", 1) == null)
         press("Ещё"); assertNotNull(seen("Настройки холста")); back("back_menu"); assertTrue("closed", seen("Настройки холста", 1) == null)
         press("Ещё"); press("Настройки холста"); shot("menu_settings"); press("Магнит"); assertNotNull("the menu stays", seen("Названия фреймов", 3)); goBack()
         press("Ещё"); press("Файл"); shot("menu_file"); press("Переименовать"); assertNotNull(seen("Название файла")); back("back_dialog"); assertTrue("closed", seen("Сохранить", 1) == null)
@@ -444,7 +445,7 @@ class PhoneTest {
             val name = "add_" + (if (expressive) "e" else "m") + (if (dark) "d" else "l")
             shot(name + "1"); val m = auto.takeScreenshot()
             swipe(m.width / 2f, m.height * 0.85f, m.height * 0.25f, 300); Thread.sleep(1500); swipe(m.width / 2f, m.height * 0.85f, m.height * 0.45f, 300); Thread.sleep(1500); shot(name + "2")
-            assertNotNull("further down", seen("Многоугольник"))
+            assertNotNull("further down", seen("Многоугольник") ?: seen("Рамки устройств", 2)); goBack()
         }
     }
 }

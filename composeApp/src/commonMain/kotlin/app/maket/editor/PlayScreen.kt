@@ -158,6 +158,7 @@ import app.maket.ui.Haptic
 import app.maket.ui.Haptics
 import app.maket.ui.components.DropdownMenu
 import app.maket.ui.components.Tip
+import app.maket.ui.components.taken
 import app.maket.ui.tr
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1538,6 +1539,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 @Suppress("UNREACHABLE_CODE")
                                 return false
                             }
+                            var taken = false
                             try {
                                 while (true) {
                                     // A finger held still sends nothing: wait for the long press with a timeout
@@ -1585,9 +1587,11 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                         long = true
                                         longR?.let { (n, r) -> Haptics.play(Haptic.LONG_PRESS); perform(r, n.id) }
                                     }
+                                    // (a finger the system took for "back" has not tapped anything)
+                                    if (ch.taken) taken = true
                                     if (!ch.pressed) break
                                 }
-                                cancelled = false
+                                cancelled = taken
                             } finally {
                                 // Always, even if the gesture is cut short
                                 release()

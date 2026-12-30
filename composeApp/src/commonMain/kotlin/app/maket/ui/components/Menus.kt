@@ -178,8 +178,7 @@ fun DropdownMenu(
     val was = remember { booleanArrayOf(false) }
     if (expanded && !was[0]) { provider.reset(); room = Int.MAX_VALUE }
     was[0] = expanded
-    // (on its way out it lets go of the touches: what is under it answers at once)
-    Popup(popupPositionProvider = provider, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = expanded)) {
+    Popup(popupPositionProvider = provider, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
       val pull = rememberPopupPull(expanded, onDismissRequest)
       androidx.compose.runtime.CompositionLocalProvider(LocalInMenu provides true) {
         // Material 3: the menu container is extra-small (4 dp corners) on surface container, level-2 shadow;

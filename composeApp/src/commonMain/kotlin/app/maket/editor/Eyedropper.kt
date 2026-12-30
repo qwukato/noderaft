@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.layout
 import kotlin.math.roundToInt
 import app.maket.ui.Haptic
 import app.maket.ui.Haptics
+import app.maket.ui.components.taken
 import app.maket.ui.tr
 
 /** Pixels across the loupe (odd: the middle one is the colour taken). */
@@ -95,6 +96,7 @@ internal fun EyedropperOverlay(state: EditorState, modifier: Modifier = Modifier
                             return@awaitEachGesture
                         }
                         ch = e.changes.first()
+                        if (ch.taken) { at = null; return@awaitEachGesture }
                         at = ch.position
                         ch.consume()
                         if (!ch.pressed) break

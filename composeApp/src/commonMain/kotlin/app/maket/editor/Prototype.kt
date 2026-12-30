@@ -36,6 +36,7 @@ import app.maket.model.newId
 import app.maket.model.withInteractions
 import app.maket.ui.Haptic
 import app.maket.ui.Haptics
+import app.maket.ui.components.taken
 import app.maket.ui.tr
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -395,6 +396,7 @@ internal suspend fun AwaitPointerEventScope.protoGesture(state: EditorState, dow
                 if ((ch.position - down.position).getDistance() > slop) moved = true
                 if (moved && hit is ProtoHit.Body) state.panBy(ch.position - last)
                 last = ch.position
+                if (ch.taken) return
                 ch.consume()
                 if (!ch.pressed) break
             }
@@ -416,6 +418,7 @@ internal suspend fun AwaitPointerEventScope.protoGesture(state: EditorState, dow
                 while (true) {
                     val ev = awaitPointerEvent()
                     val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    if (ch.taken) { state.protoDrag = null; return }
                     if ((ch.position - down.position).getDistance() > slop) moved = true
                     // Near the edge of the view the canvas follows, so far frames can be reached
                     val edge = 36f * state.density

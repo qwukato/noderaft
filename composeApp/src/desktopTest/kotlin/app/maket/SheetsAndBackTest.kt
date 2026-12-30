@@ -14,6 +14,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -29,6 +31,7 @@ import app.maket.data.AppSettings
 import app.maket.editor.EditorScreen
 import app.maket.editor.EditorState
 import app.maket.editor.InsertSheet
+import app.maket.editor.Tool
 import app.maket.model.Document
 import app.maket.model.Fill
 import app.maket.model.Node
@@ -65,7 +68,7 @@ class SheetsAndBackTest {
         var now by mutableStateOf(settings)
         rule.setContent {
             MaketTheme(mode = ThemeMode.LIGHT, expressive = expressive) {
-                SheetHost { Box(Modifier.size(412.dp, 740.dp)) { EditorScreen(doc(), now, { now = it; onSettings(it) }, {}, {}, initialSelection = picked, onState = { st = it }) } }
+                SheetHost { Box(Modifier.size(412.dp, 740.dp).pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (take) e.changes.forEach { if (!it.pressed) it.consume() } } } }) { EditorScreen(doc(), now, { now = it; onSettings(it) }, {}, {}, initialSelection = picked, onState = { st = it }) } }
             }
         }
         rule.waitForIdle()
@@ -223,4 +226,36 @@ class SheetsAndBackTest {
         rule.onNodeWithText("Icons").performClick(); rule.waitForIdle()
         assertTrue(s.libraryOpen && s.libraryTab == 2 && shut == 1)
     }
+
+    /** The system takes the finger for its own "back" (or a screenshot): that is no tap, and what was begun is taken back. */
+    @Test
+    fun aFingerTheSystemTookDidNothing() {
+        val s = editor(picked = setOf("r"))
+        val layers = s().nodes.size
+        // From the edge over the empty canvas: the layer stays picked
+        lost { down(Offset(1f, 330f)); moveBy(Offset(4f, 0f)); up() }
+        assertEquals(setOf("r"), s().selection)
+        // …with a tool in hand nothing is made
+        rule.runOnIdle { s().tool = Tool.RECT }; rule.waitForIdle()
+        lost { down(Offset(1f, 330f)); moveBy(Offset(4f, 0f)); up() }
+        assertEquals(layers, s().nodes.size)
+        rule.runOnIdle { s().tool = Tool.SELECT }; rule.waitForIdle()
+        // …a layer half dragged goes back
+        val at = s().toScreen(Offset(180f, 150f))
+        lost { down(at); repeat(8) { moveBy(Offset(10f, 6f)) }; up() }
+        assertEquals(20f, s().nodeMap.getValue("r").x); assertEquals(setOf("r"), s().selection)
+        // …and two fingers undo nothing
+        rule.runOnIdle { s().updateSelected { it.copy(name = "Renamed") } }; rule.waitForIdle()
+        lost { down(1, Offset(100f, 300f)); down(2, Offset(200f, 300f)); up(1); up(2) }
+        assertEquals("Renamed", s().nodeMap.getValue("r").name)
+        // A real tap is a tap still, a real drag moves
+        rule.onRoot().performTouchInput { down(at); repeat(8) { moveBy(Offset(10f, 6f)) }; up() }; rule.waitForIdle()
+        assertTrue(s().nodeMap.getValue("r").x > 60f)
+        rule.onRoot().performTouchInput { down(Offset(1f, 330f)); up() }; rule.waitForIdle()
+        assertTrue(s().selection.isEmpty())
+    }
+
+    /** Touches whose end the system takes away: to the app it is a finger lifted, but spoken for. */
+    private fun lost(touch: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) { take = true; rule.onRoot().performTouchInput(touch); rule.waitForIdle(); take = false }
+    private var take = false
 }
