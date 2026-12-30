@@ -733,7 +733,8 @@ fun EditorScreen(
     }
     if (state.stylesOpen) StylesSheet(state) { state.stylesOpen = false }
     state.htmlPreviewId?.let { id -> HtmlPreviewSheet(state, id) { state.htmlPreviewId = null } }
-    MessageLayer(snackbar) { messagesAt }
+    // (a prototype that plays is left alone)
+    MessageLayer(snackbar) { if (state.presenting) Offset.Unspecified else messagesAt }
     NoticeCard(state)
     if (state.versionsOpen) VersionsSheet(state) { state.versionsOpen = false }
     if (state.stepsOpen) StepsSheet(state) { state.stepsOpen = false }
