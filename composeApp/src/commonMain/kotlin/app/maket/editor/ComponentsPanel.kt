@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
+import app.maket.ui.components.sheetWindow
 import app.maket.ui.components.onRightClick
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.ColumnScope
@@ -309,7 +310,7 @@ private fun LibraryGrid(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().sheetWindow(gridState),
         ) {
             // The file's Material colours (its colors.xml): one row of schemes above the components
             if (kit == 0 && query.isBlank()) item(key = "scheme", span = { GridItemSpan(maxLineSpan) }) {
@@ -407,11 +408,13 @@ private fun SavedGrid(state: EditorState, query: String, compact: Boolean, onClo
             return@Column
         }
         var renaming by remember { mutableStateOf<String?>(null) }
-        LazyVerticalGrid(state = rememberLazyGridState(),
+        val rows = rememberLazyGridState()
+        LazyVerticalGrid(state = rows,
             columns = GridCells.Adaptive(152.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.sheetWindow(rows),
         ) {
             items(mains.size, key = { "m" + mains[it].id }) { i ->
                 val m = mains[i]
@@ -557,11 +560,13 @@ private fun ShapesGrid(state: EditorState, query: String, compact: Boolean, onCl
         EmptyNote(tr("Nothing found", "Ничего не найдено"), tr("Try another word.", "Попробуйте другое слово."))
         return
     }
-    LazyVerticalGrid(state = rememberLazyGridState(),
+    val rows = rememberLazyGridState()
+    LazyVerticalGrid(state = rows,
         columns = GridCells.Adaptive(100.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(top = 8.dp).sheetWindow(rows),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Text(

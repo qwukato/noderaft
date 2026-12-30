@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.maket.ui.components.sheetWindow
 import app.maket.model.BoolOp
 import app.maket.model.LayoutDirection
 import app.maket.model.Node
@@ -60,7 +61,6 @@ import app.maket.ui.components.LocalSheetClose
 import app.maket.ui.components.ShapeAvatar
 import app.maket.ui.components.TipIconButton
 import app.maket.ui.components.UiShapes
-import app.maket.ui.components.fadingEdges
 import app.maket.ui.components.verticalScroll
 import app.maket.ui.icons.MaketIcons
 import app.maket.ui.tr
@@ -191,8 +191,7 @@ internal fun AllActionsSheet(state: EditorState, actions: BarActions, onDismiss:
             } else TipIconButton(Icons.Outlined.Tune, setUp, open)
         }
         val scroll = rememberScrollState()
-        val above by androidx.compose.animation.core.animateDpAsState(if (scroll.canScrollBackward) 20.dp else 0.dp, Motion.effects(), label = "above")
-        Column(Modifier.weight(1f, fill = false).fadingEdges(horizontal = false, start = above, end = 0.dp).verticalScroll(scroll).padding(bottom = 24.dp)) {
+        Column(Modifier.weight(1f, fill = false).sheetWindow(scroll).verticalScroll(scroll).padding(bottom = 24.dp)) {
             HeroCells(acts.hero.map(::closing), Modifier.padding(horizontal = if (e) 16.dp else 8.dp))
             val words = remember(acts) { acts.groups.flatMap { g -> g.acts.map { it.label } } }
             acts.groups.forEach { g ->

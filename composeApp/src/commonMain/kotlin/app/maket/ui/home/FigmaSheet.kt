@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import app.maket.ui.components.sheetWindow
 import app.maket.figma.FigmaWeb
 import app.maket.ui.Haptic
 import app.maket.ui.Haptics
@@ -77,8 +78,9 @@ fun FigmaSheet(onDismiss: () -> Unit) {
             tr("From Figma", "Из Figma"),
             line = tr("Pages, layers, auto layout, components, colours with their modes, styles and the prototype stay what they were.", "Страницы, слои, автолэйаут, компоненты, цвета с режимами, стили и прототип останутся какими были."),
         )
+        val scroll = rememberScrollState()
         Column(
-            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
+            Modifier.weight(1f, fill = false).sheetWindow(scroll).verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             way(Icons.Outlined.FileOpen, tr("Open a .fig file", "Открыть файл .fig"), tr("In Figma: File → Save local copy. Works without internet", "В Figma: File → Save local copy. Работает без интернета")) {

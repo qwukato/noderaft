@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import app.maket.ui.components.sheetWindow
 import app.maket.ui.components.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -222,11 +223,13 @@ private fun BasicIconsTab(state: EditorState, query: String, compact: Boolean, o
             tr("Tap an icon to replace the selected one", "Нажмите на иконку, чтобы заменить выбранную"),
             style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
         )
-        LazyVerticalGrid(state = rememberLazyGridState(),
+        val rows = rememberLazyGridState()
+        LazyVerticalGrid(state = rows,
             columns = GridCells.Adaptive(64.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(top = 8.dp).sheetWindow(rows),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) { Header(if (searching) tr("Found · ${names.size}", "Найдено · ${names.size}") else cat.title + " · ${names.size}") }
             if (names.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -281,11 +284,13 @@ private fun IosIconsTab(state: EditorState, query: String, compact: Boolean, onC
                 style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
         }
-        LazyVerticalGrid(state = rememberLazyGridState(),
+        val rows = rememberLazyGridState()
+        LazyVerticalGrid(state = rows,
             columns = GridCells.Adaptive(64.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(top = 8.dp).sheetWindow(rows),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Header(if (searching) tr("Found · ${names.size}", "Найдено · ${names.size}") else cat.title + " · ${names.size}")
@@ -386,11 +391,13 @@ private fun MaterialIconsTab(state: EditorState, query: String, compact: Boolean
                 style = MaterialTheme.typography.labelLarge, color = colors.primary, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
         }
-        LazyVerticalGrid(state = rememberLazyGridState(),
+        val rows = rememberLazyGridState()
+        LazyVerticalGrid(state = rows,
             columns = GridCells.Adaptive(56.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(top = 8.dp).sheetWindow(rows),
         ) {
             // Offline icons only when they match the chosen style exactly (or nothing else is available)
             if (bundled.isNotEmpty() && MaterialSymbols.state != 2 && (bundledExact || MaterialSymbols.state == 3)) {
@@ -552,12 +559,13 @@ fun IconPickerSheet(basic: Boolean = false, samsung: Boolean = false, current: S
         if (pack == 2) {
             val q = query.trim().lowercase()
             val icons = OneIcons.all.filter { q.isEmpty() || it.matches(q) }
-            LazyVerticalGrid(
+            val rows = rememberLazyGridState()
+            LazyVerticalGrid(state = rows,
                 columns = GridCells.Adaptive(76.dp),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).padding(top = 8.dp).sheetWindow(rows),
             ) {
                 items(icons.size, key = { icons[it].key }) { i ->
                     Column(
@@ -574,12 +582,13 @@ fun IconPickerSheet(basic: Boolean = false, samsung: Boolean = false, current: S
         }
         if (pack == 0) {
             val names = remember(query) { if (query.isBlank()) (BasicIcons.byCategory(BasicIconCategory.POPULAR) + BasicIcons.all).distinct() else BasicIcons.search(query) }
-            LazyVerticalGrid(
+            val rows = rememberLazyGridState()
+            LazyVerticalGrid(state = rows,
                 columns = GridCells.Adaptive(64.dp),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).padding(top = 8.dp).sheetWindow(rows),
             ) {
                 items(names.size, key = { names[it] }) { i ->
                     val p = BasicIcons.path24(names[i], look == 1) ?: return@items
@@ -589,12 +598,13 @@ fun IconPickerSheet(basic: Boolean = false, samsung: Boolean = false, current: S
             return@FloatingSheet
         }
         val list = BundledIcons.filter { query.isBlank() || query.trim().lowercase() in it.name.lowercase() }
-        LazyVerticalGrid(
+        val rows = rememberLazyGridState()
+        LazyVerticalGrid(state = rows,
             columns = GridCells.Adaptive(56.dp),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(top = 8.dp).sheetWindow(rows),
         ) {
             items(list.size, key = { list[it].name }) { i ->
                 val ic = list[i]

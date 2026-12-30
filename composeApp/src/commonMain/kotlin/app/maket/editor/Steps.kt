@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.maket.ui.components.sheetWindow
 import app.maket.model.Document
 import app.maket.model.Node
 import app.maket.model.NodeType
@@ -258,7 +259,7 @@ internal fun StepsSheet(state: EditorState, onDismiss: () -> Unit) {
         val colors = MaterialTheme.colorScheme // (those of the sheet)
         app.maket.ui.components.SheetTitle(tr("Actions", "Действия"), line = tr("Tap a moment to go back to it. Nothing is lost until you change something there.", "Нажмите на момент, чтобы вернуться к нему. Ничего не пропадёт, пока вы там что-нибудь не измените."))
         val list = rememberLazyListState((all.lastIndex - at - 2).coerceAtLeast(0))
-        LazyColumn(state = list, modifier = Modifier.weight(1f, fill = false), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        LazyColumn(state = list, modifier = Modifier.weight(1f, fill = false).sheetWindow(list), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(all.size, key = { all.lastIndex - it }) { row ->
                 val i = all.lastIndex - row
                 val step = remember(all[i]) { if (i == 0) null else stepBetween(all[i - 1], all[i]) }

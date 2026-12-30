@@ -104,7 +104,7 @@ private fun DropList(icon: ImageVector, title: String, line: String, open: Boole
             Modifier.fillMaxWidth().background(head).clickable(source, androidx.compose.material3.ripple()) { Haptics.play(Haptic.TICK); onToggle() }.heightIn(min = 72.dp).padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (e) app.maket.ui.components.ShapeAvatar(if (first) app.maket.ui.components.UiShapes.Cushion else app.maket.ui.components.UiShapes.Cookie6, if (open) colors.secondary else if (first) colors.primaryContainer else colors.tertiaryContainer, pressed, size = 48.dp) {
+            if (e) app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.Circle, if (open) colors.secondary else if (first) colors.primaryContainer else colors.tertiaryContainer, pressed, size = 48.dp) {
                 Icon(icon, null, Modifier.size(24.dp), tint = if (open) colors.onSecondary else if (first) colors.onPrimaryContainer else colors.onTertiaryContainer)
             } else Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(22.dp), tint = colors.onSecondaryContainer) }
             Spacer(Modifier.width(16.dp))

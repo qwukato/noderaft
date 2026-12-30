@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import app.maket.ui.components.sheetWindow
 import app.maket.ui.components.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -1547,7 +1548,8 @@ fun PrototypeDock(state: EditorState, modifier: Modifier = Modifier) {
             }
             // The sheet has its handle: swipe it down to close (no extra cross)
         }
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+        val scroll = rememberScrollState()
+        Column(Modifier.fillMaxWidth().weight(1f).sheetWindow(scroll).verticalScroll(scroll).padding(bottom = 8.dp)) {
             PrototypePanel(state, compact = true)
         }
     }

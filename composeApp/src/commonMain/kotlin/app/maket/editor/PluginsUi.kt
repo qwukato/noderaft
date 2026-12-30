@@ -130,6 +130,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.maket.ui.components.sheetWindow
 import app.maket.plugins.Plugin
 import app.maket.plugins.PluginApart
 import app.maket.plugins.PluginAround
@@ -545,7 +546,8 @@ private fun ListPage(state: EditorState, desk: PluginDesk) {
     val ready = remember(app.maket.ui.I18n.ru) { PluginSamples.ready.map(PluginSamples::of) }
     fun fits(p: Plugin) = query.isBlank() || p.name.contains(query.trim(), true) || p.manifest.about.contains(query.trim(), true)
     val mine = PluginStore.all.sortedByDescending { maxOf(it.used, it.added) }.filter(::fits)
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxWidth().sheetWindow(scroll).verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (PluginStore.all.size > 6) OutlinedTextField(
             query, { query = it }, singleLine = true, shape = CircleShape, leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text(tr("Find a plugin", "Найти плагин")) },
             trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, tr("Clear", "Очистить")) } }) else null, modifier = Modifier.fillMaxWidth(),
@@ -573,7 +575,8 @@ private fun AddPage(desk: PluginDesk) {
     var pasting by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     var link by remember { mutableStateOf(runCatching { clip.getText()?.text }.getOrNull()?.trim()?.takeIf { it.length < 400 && Regex("^https?://(\\w+\\.)*github(usercontent)?\\.com/\\S+$").matches(it) }.orEmpty()) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxWidth().sheetWindow(scroll).verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Way(Icons.Outlined.UploadFile, tr("Files of the plugin", "Файлы плагина"), tr("One code.js will do; or a .zip, or manifest.json, code.js and ui.html together", "Хватит одного code.js; можно .zip или вместе manifest.json, code.js и ui.html"), {
             scope.launch {
                 val f = app.maket.platform.pickAnyFiles(listOf("*/*")); if (f.isEmpty()) return@launch
@@ -618,7 +621,8 @@ private fun MakePage(state: EditorState, desk: PluginDesk) {
     val clip = LocalClipboardManager.current
     var wish by remember { mutableStateOf("") }
     var copied by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxWidth().sheetWindow(scroll).verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(c.surfaceBright).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.AutoAwesome, null, tint = c.primary)

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
+import app.maket.ui.components.sheetWindow
 import app.maket.ui.components.followHand
 import app.maket.ui.components.onRightClick
 import androidx.compose.ui.graphics.graphicsLayer
@@ -576,7 +577,8 @@ fun ColorPickerHost(
     if (compact) {
         app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
             app.maket.ui.components.SheetTitle(title)
-            ColorPickerContent(initial, onChange, documentColors, Modifier.androidx_verticalScroll(), state, onVariable, eyedropper)
+            val scroll = androidx.compose.foundation.rememberScrollState()
+            ColorPickerContent(initial, onChange, documentColors, Modifier.sheetWindow(scroll).verticalScroll(scroll), state, onVariable, eyedropper)
         }
     } else {
         app.maket.ui.components.ModalMark(onDismiss)

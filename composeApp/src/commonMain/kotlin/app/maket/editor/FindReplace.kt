@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import app.maket.ui.components.sheetWindow
 import app.maket.model.Document
 import app.maket.model.FillType
 import app.maket.model.Node
@@ -158,7 +159,8 @@ private fun TextSide(state: EditorState) {
             )
         }
         Spacer(Modifier.height(8.dp))
-        LazyColumn(Modifier.weight(1f, fill = false), state = rememberLazyListState(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(rowGap)) {
+        val rows = rememberLazyListState()
+        LazyColumn(Modifier.weight(1f, fill = false).sheetWindow(rows), state = rows, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(rowGap)) {
             items(found.size, key = { found[it].pageId + found[it].node.id }) { i ->
                 val f = found[i]
                 Row(
@@ -205,7 +207,8 @@ private fun ColorSide(state: EditorState, compact: Boolean) {
     var now by remember { mutableStateOf(0L) }
     Column {
         Text(tr("Pick a colour to change it everywhere", "Выберите цвет, чтобы изменить его везде"), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
-        LazyColumn(Modifier.weight(1f, fill = false), state = rememberLazyListState(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(rowGap)) {
+        val rows = rememberLazyListState()
+        LazyColumn(Modifier.weight(1f, fill = false).sheetWindow(rows), state = rows, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(rowGap)) {
             items(used.size, key = { used[it].first }) { i ->
                 val (c, n) = used[i]
                 Row(

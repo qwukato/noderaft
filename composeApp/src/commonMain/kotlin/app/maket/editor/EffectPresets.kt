@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import app.maket.ui.components.sheetWindow
 import app.maket.ui.components.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import app.maket.ui.components.LazyVerticalGrid
@@ -256,12 +257,13 @@ fun EffectLibrarySheet(state: EditorState, onDismiss: () -> Unit) {
             }
         }
         val list = EffectPresets.filter { cat == null || it.category == cat }
-        LazyVerticalGrid(
+        val rows = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+        LazyVerticalGrid(state = rows,
             columns = GridCells.Adaptive(104.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).sheetWindow(rows),
         ) {
             items(list.size, key = { list[it].key }) { i ->
                 val pr = list[i]

@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.hoverable
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.TouchApp
+import app.maket.ui.components.sheetWindow
 import app.maket.model.TextAlignment
 import androidx.compose.runtime.SideEffect
 import app.maket.ui.components.EditorUndo
@@ -1925,7 +1926,8 @@ fun ActionSheet(state: EditorState, onDismiss: () -> Unit, onInsertImage: () -> 
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
         )
-        Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp).verticalScroll(rememberScrollState())) {
+        val scroll = rememberScrollState()
+        Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp).sheetWindow(scroll).verticalScroll(scroll)) {
             ActionMenu(state, compact = true, onDismiss = onDismiss, onInsertImage = onInsertImage)
         }
     }
@@ -2164,7 +2166,8 @@ private fun VersionsSheet(state: EditorState, onDismiss: () -> Unit) {
         if (list != null && list.isEmpty()) {
             Text(tr("No earlier versions yet", "Ранних версий пока нет"), color = colors.onSurfaceVariant, modifier = Modifier.padding(24.dp))
         }
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val scroll = rememberScrollState()
+        Column(Modifier.weight(1f, fill = false).sheetWindow(scroll).verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             list.orEmpty().forEachIndexed { i, t ->
                 val last = list!!.lastIndex
                 val shape = RoundedCornerShape(

@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.maket.ui.components.sheetWindow
 import app.maket.ui.components.TonalChip
 import androidx.compose.foundation.clickable
 import app.maket.ui.components.horizontalScroll
@@ -334,7 +335,8 @@ fun ComponentColorsSheet(state: EditorState, onDismiss: () -> Unit) {
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, halfFraction = 0.6f) {
         val colors = MaterialTheme.colorScheme // (those of the sheet)
         app.maket.ui.components.SheetTitle(tr("Component colours", "Цвета компонента"), line = if (picked.size > 1) tr("For the ${picked.size} selected ones", "Для выбранных: ${picked.size}") else tr("Only this one changes", "Меняется только он"))
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+        val scroll = rememberScrollState()
+        Column(Modifier.weight(1f, fill = false).sheetWindow(scroll).verticalScroll(scroll)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SchemePreview(light, false, Modifier.weight(1f))
                 SchemePreview(dark, true, Modifier.weight(1f))
@@ -560,7 +562,7 @@ fun FileColorsSheet(state: EditorState, onDismiss: () -> Unit) {
         // Where the fine-tuning card starts: opening it brings it to the top
         var fineTop by remember { mutableStateOf(0) }
         app.maket.ui.components.SheetTitle(tr("File colours", "Цвета файла"), line = tr("New components take these colours", "Их берут новые компоненты"))
-        Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
+        Column(Modifier.weight(1f, fill = false).sheetWindow(scroll).verticalScroll(scroll)) {
             // 1. What it looks like, light and dark side by side
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SchemePreview(DesignColors.roles, false, Modifier.weight(1f))

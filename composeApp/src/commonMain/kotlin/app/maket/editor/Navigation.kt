@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
+import app.maket.ui.components.sheetWindow
 import app.maket.ui.components.onRightClick
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.UploadFile
@@ -57,7 +58,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import app.maket.ui.components.CellTone
-import app.maket.ui.components.Radius
 import app.maket.ui.components.UiShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -118,8 +118,7 @@ fun FrameChip(state: EditorState, f: app.maket.model.Node) {
 
 /**
  * What can be put on the canvas, behind the toolbar's "+": the libraries, the plain elements, frames and device mockups by size,
- * import and pages. Expressive: joined white cards on the tinted sheet, each picture in a shape of its own that rounds out under
- * the finger. Material 3: lists with tonal avatars and a grid of tonal tiles with their names under them.
+ * import and pages. Expressive: joined white cards on the tinted sheet, each picture in a round tonal ground. Material 3: lists with tonal avatars and a grid of tonal tiles with their names under them.
  */
 @Composable
 fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -> Unit = {}, onPasteSvg: () -> Unit = {}, onDismiss: () -> Unit) {
@@ -136,27 +135,26 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
     }
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, halfFraction = 0.62f) {
         app.maket.ui.components.SheetTitle(tr("Add", "Добавить"))
-        // (Expressive: what scrolls goes behind a rounded edge, as in the properties)
-        Column(Modifier.weight(1f).padding(horizontal = 16.dp).then(if (e) Modifier.clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) else Modifier).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        val scroll = rememberScrollState()
+        Column(Modifier.weight(1f).sheetWindow(scroll).verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             val icons = androidx.compose.material.icons.Icons.Outlined
             InsertList(listOf(
-                Entry(MaketIcons.Components, tr("Components", "Компоненты"), tr("Material 3 and iOS 26", "Material 3 и iOS 26"), UiShapes.Cookie9, CellTone.PRIMARY) { openLibrary(0) },
-                Entry(MaketIcons.Icons, tr("Icons", "Иконки"), tr("Material Symbols and iOS-style", "Material Symbols и в стиле iOS"), UiShapes.Cushion, CellTone.SECONDARY) { openLibrary(2) },
-                Entry(MaketIcons.Star, tr("Shapes", "Фигуры"), tr("Ready-made shapes and arrows", "Готовые фигуры и стрелки"), UiShapes.Flower, CellTone.TERTIARY) { openLibrary(1) },
-                Entry(icons.Image, tr("Image", "Изображение"), tr("From your photos or files", "Из галереи или файлов"), UiShapes.Cookie6, CellTone.PRIMARY) { done { onInsertImage() } },
-                Entry(icons.Movie, tr("Video", "Видео"), tr("Plays on the canvas and in Play mode", "Играет на холсте и в просмотре"), UiShapes.Sunny, CellTone.SECONDARY) { done { state.pickVideo?.invoke(null) } },
+                Entry(MaketIcons.Components, tr("Components", "Компоненты"), tr("Material 3 and iOS 26", "Material 3 и iOS 26"), CellTone.PRIMARY) { openLibrary(0) },
+                Entry(MaketIcons.Icons, tr("Icons", "Иконки"), tr("Material Symbols and iOS-style", "Material Symbols и в стиле iOS"), CellTone.SECONDARY) { openLibrary(2) },
+                Entry(MaketIcons.Star, tr("Shapes", "Фигуры"), tr("Ready-made shapes and arrows", "Готовые фигуры и стрелки"), CellTone.TERTIARY) { openLibrary(1) },
+                Entry(icons.Image, tr("Image", "Изображение"), tr("From your photos or files", "Из галереи или файлов"), CellTone.PRIMARY) { done { onInsertImage() } },
+                Entry(icons.Movie, tr("Video", "Видео"), tr("Plays on the canvas and in Play mode", "Играет на холсте и в просмотре"), CellTone.SECONDARY) { done { state.pickVideo?.invoke(null) } },
             ), opens = true)
             Section(tr("Elements", "Элементы"))
-            // Each stands in the shape it is: a square one, a round one, a pentagon, a star
             val elements = listOf(
-                Cell(MaketIcons.Text, tr("Text", "Текст"), shape = UiShapes.Cookie9, tone = CellTone.PRIMARY) { done { state.createText(center()) } },
-                Cell(MaketIcons.Frame, tr("Frame", "Фрейм"), shape = UiShapes.Cushion, tone = CellTone.SECONDARY) { done { state.createAt(center(), Tool.FRAME) } },
-                Cell(MaketIcons.Rectangle, Tool.RECT.label, shape = UiShapes.Cushion, tone = CellTone.SECONDARY) { done { state.createAt(center(), Tool.RECT) } },
+                Cell(MaketIcons.Text, tr("Text", "Текст"), shape = UiShapes.Circle, tone = CellTone.PRIMARY) { done { state.createText(center()) } },
+                Cell(MaketIcons.Frame, tr("Frame", "Фрейм"), shape = UiShapes.Circle, tone = CellTone.SECONDARY) { done { state.createAt(center(), Tool.FRAME) } },
+                Cell(MaketIcons.Rectangle, Tool.RECT.label, shape = UiShapes.Circle, tone = CellTone.SECONDARY) { done { state.createAt(center(), Tool.RECT) } },
                 Cell(MaketIcons.Ellipse, Tool.ELLIPSE.label, shape = UiShapes.Circle, tone = CellTone.TERTIARY) { done { state.createAt(center(), Tool.ELLIPSE) } },
-                Cell(MaketIcons.Line, Tool.LINE.label, shape = UiShapes.Cookie12, tone = CellTone.TERTIARY) { done { state.createAt(center(), Tool.LINE) } },
-                Cell(MaketIcons.Arrow, Tool.ARROW.label, shape = UiShapes.Cookie6, tone = CellTone.PRIMARY) { done { state.createAt(center(), Tool.ARROW) } },
-                Cell(MaketIcons.Polygon, Tool.POLYGON.label, shape = UiShapes.Pentagon, tone = CellTone.PRIMARY) { done { state.createAt(center(), Tool.POLYGON) } },
-                Cell(MaketIcons.Star, Tool.STAR.label, shape = UiShapes.Flower, tone = CellTone.SECONDARY) { done { state.createAt(center(), Tool.STAR) } },
+                Cell(MaketIcons.Line, Tool.LINE.label, shape = UiShapes.Circle, tone = CellTone.TERTIARY) { done { state.createAt(center(), Tool.LINE) } },
+                Cell(MaketIcons.Arrow, Tool.ARROW.label, shape = UiShapes.Circle, tone = CellTone.PRIMARY) { done { state.createAt(center(), Tool.ARROW) } },
+                Cell(MaketIcons.Polygon, Tool.POLYGON.label, shape = UiShapes.Circle, tone = CellTone.PRIMARY) { done { state.createAt(center(), Tool.POLYGON) } },
+                Cell(MaketIcons.Star, Tool.STAR.label, shape = UiShapes.Circle, tone = CellTone.SECONDARY) { done { state.createAt(center(), Tool.STAR) } },
             )
             if (e) CellGrid(elements) else TileGrid(elements)
             // Frames and device mockups: two lists that drop down in place, one open at a time
@@ -168,15 +166,15 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
             }
             Section(tr("More", "Ещё"))
             InsertList(listOf(
-                Entry(icons.UploadFile, tr("SVG or XML file", "Файл SVG или XML"), tr("SVG, Android vector drawable or layout — as editable layers", "SVG, вектор или разметка Android — редактируемыми слоями"), UiShapes.Cushion, CellTone.SECONDARY) { done { onImportSvg() } },
-                Entry(icons.ContentPaste, tr("Paste SVG or XML", "Вставить SVG или XML"), tr("Code from Figma, an icon site or Android Studio", "Код из Figma, с сайта иконок или из Android Studio"), UiShapes.Cookie12, CellTone.TERTIARY) { done { onPasteSvg() } },
-                Entry(icons.PostAdd, tr("New page", "Новая страница"), tr("An empty canvas in this file", "Пустой холст в этом файле"), UiShapes.Cookie6, CellTone.PRIMARY) { done { state.addPage() } },
+                Entry(icons.UploadFile, tr("SVG or XML file", "Файл SVG или XML"), tr("SVG, Android vector drawable or layout — as editable layers", "SVG, вектор или разметка Android — редактируемыми слоями"), CellTone.SECONDARY) { done { onImportSvg() } },
+                Entry(icons.ContentPaste, tr("Paste SVG or XML", "Вставить SVG или XML"), tr("Code from Figma, an icon site or Android Studio", "Код из Figma, с сайта иконок или из Android Studio"), CellTone.TERTIARY) { done { onPasteSvg() } },
+                Entry(icons.PostAdd, tr("New page", "Новая страница"), tr("An empty canvas in this file", "Пустой холст в этом файле"), CellTone.PRIMARY) { done { state.addPage() } },
             ), opens = false)
         }
     }
 }
 
-private class Entry(val icon: ImageVector, val title: String, val line: String, val shape: Radius, val tone: CellTone, val go: () -> Unit)
+private class Entry(val icon: ImageVector, val title: String, val line: String, val tone: CellTone, val go: () -> Unit)
 
 /** Places to take things from, one under another; [opens]: they lead somewhere, and say so with a chevron. */
 @Composable
@@ -193,7 +191,7 @@ private fun InsertList(list: List<Entry>, opens: Boolean) {
                             CellTone.SECONDARY -> colors.secondaryContainer to colors.onSecondaryContainer
                             CellTone.TERTIARY -> colors.tertiaryContainer to colors.onTertiaryContainer
                         }
-                        app.maket.ui.components.ShapeAvatar(x.shape, box, app.maket.ui.components.LocalSegmentPress.current?.value == true, size = 48.dp) { Icon(x.icon, null, Modifier.size(24.dp), tint = ink) }
+                        app.maket.ui.components.ShapeAvatar(UiShapes.Circle, box, app.maket.ui.components.LocalSegmentPress.current?.value == true, size = 48.dp) { Icon(x.icon, null, Modifier.size(24.dp), tint = ink) }
                     } else Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) { Icon(x.icon, null, Modifier.size(22.dp), tint = colors.onSecondaryContainer) }
                 },
                 trailing = if (opens) ({ Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = colors.onSurfaceVariant) }) else null,
@@ -218,7 +216,7 @@ private fun TileGrid(cells: List<Cell>) {
                         Modifier.width(w).clickable(source, null) { Haptics.play(Haptic.CLICK); cell.onClick() }.padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(Modifier.size(width = 72.dp, height = 56.dp).clip(RoundedCornerShape(16.dp)).background(colors.secondaryContainer).indication(source, ripple()), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(56.dp).clip(CircleShape).background(colors.secondaryContainer).indication(source, ripple()), contentAlignment = Alignment.Center) {
                             Icon(cell.icon, null, Modifier.size(24.dp), tint = colors.onSecondaryContainer)
                         }
                         Spacer(Modifier.height(6.dp))

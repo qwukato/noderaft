@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
+import app.maket.ui.components.sheetWindow
 import app.maket.model.has3d
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.outlined.Gradient
@@ -72,7 +73,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.heightIn
@@ -521,7 +521,7 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                             .fillMaxWidth()
                             // Rows that appear or vanish inside a section (dash fields, gradient stops…) glide the panel's height
                             .then(if (pull.tall) Modifier.fillMaxHeight() else Modifier.animateContentSize(Motion.intSizeSmooth).heightIn(max = with(density) { cap.toDp() }))
-                            .then(if (expressiveUi) Modifier.clip(CardWindow) else Modifier.clipToBounds())
+                            .sheetWindow(scroll, side = if (expressiveUi) 12.dp else 16.dp)
                             .verticalScroll(scroll)
                             .navigationBarsPadding(),
                     ) {
@@ -535,14 +535,6 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
         }
     } } }
     ColorPickerFor(state, colorTarget, compact = true) { colorTarget = null }
-}
-
-/** What scrolls under the tabs of the Expressive dock goes behind a rounded edge, as wide as the cards: no fades, no lines. */
-private object CardWindow : androidx.compose.ui.graphics.Shape {
-    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
-        val side = with(density) { 12.dp.toPx() }; val r = androidx.compose.ui.geometry.CornerRadius(with(density) { 22.dp.toPx() })
-        return androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(side, 0f, (size.width - side).coerceAtLeast(side), size.height, topLeftCornerRadius = r, topRightCornerRadius = r))
-    }
 }
 
 /** Buttons that lie on the dock itself: as light as its cards. */

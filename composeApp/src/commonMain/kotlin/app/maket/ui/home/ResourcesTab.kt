@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import app.maket.ui.components.sheetWindow
 import app.maket.ui.components.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -300,7 +301,8 @@ private fun GoogleFontsSheet(onDismiss: () -> Unit) {
             if (q.isNotEmpty() && PopularGoogleFonts.none { it.equals(q, true) }) add(q)
             addAll(PopularGoogleFonts.filter { q.isEmpty() || it.contains(q, true) })
         }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val rows = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyColumn(Modifier.weight(1f).sheetWindow(rows), state = rows, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(list.size, key = { list[it] }) { i ->
                 val name = list[i]
                 var fam by remember(name) { mutableStateOf(FontRegistry.previewCached(name)) }

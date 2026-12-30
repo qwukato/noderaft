@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.unit.dp
+import app.maket.ui.components.sheetWindow
 import app.maket.data.Repository
 import app.maket.model.FillType
 import app.maket.model.Node
@@ -317,8 +318,9 @@ internal fun MyIconsTab(state: EditorState, query: String, compact: Boolean, onC
     val added = { scope.launch { grid.animateScrollToItem(0) }; Unit }
     LazyVerticalGrid(
         state = grid, columns = GridCells.Adaptive(68.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(top = 8.dp).sheetWindow(grid),
     ) {
         if (MyIcons.list.isEmpty()) item(key = "first", span = { GridItemSpan(maxLineSpan) }) {
             Box {

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.ui.home
 
+import app.maket.ui.components.sheetWindow
 import app.maket.model.seesBackdrop
 import app.maket.ui.components.backPage
 import app.maket.ui.components.onRightClick
@@ -1064,7 +1065,8 @@ private fun NewDesignChooser(onDismiss: () -> Unit, onExample: () -> Unit, onFig
             app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
                 app.maket.ui.components.SheetTitle(tr("New design", "Новый дизайн"))
                 // Scrolls when the list is taller than the sheet
-                androidx.compose.foundation.layout.Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                val scroll = androidx.compose.foundation.rememberScrollState()
+                androidx.compose.foundation.layout.Column(Modifier.weight(1f, fill = false).sheetWindow(scroll).verticalScroll(scroll)) {
                     ChooserContent(onPick, onExample, onFigma)
                     Spacer(Modifier.height(16.dp))
                 }

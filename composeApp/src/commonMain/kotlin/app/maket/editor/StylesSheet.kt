@@ -2,6 +2,7 @@
 // Copyright (C) 2026 qwukato and the Noderaft contributors. See LICENSE and NOTICE.md.
 package app.maket.editor
 
+import app.maket.ui.components.sheetWindow
 import app.maket.ui.components.horizontalScroll
 import app.maket.ui.components.onRightClick
 
@@ -262,12 +263,13 @@ fun StylesSheet(state: EditorState, onDismiss: () -> Unit) {
             Text(packMsg ?: "", style = MaterialTheme.typography.bodySmall, color = colors.primary, modifier = Modifier.padding(horizontal = 24.dp))
         }
         Spacer(Modifier.height(8.dp))
-        LazyVerticalGrid(
+        val rows = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+        LazyVerticalGrid(state = rows,
             columns = GridCells.Adaptive(100.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = Modifier.weight(1f, fill = false).sheetWindow(rows),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "save") {
                 FilledTonalButton(onClick = { naming = true }, enabled = hasSelection, modifier = Modifier.fillMaxWidth().height(48.dp)) {

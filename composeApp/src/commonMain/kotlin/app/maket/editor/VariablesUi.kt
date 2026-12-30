@@ -5,6 +5,7 @@ package app.maket.editor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import app.maket.ui.components.sheetWindow
 import app.maket.ui.components.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -180,7 +181,8 @@ internal fun VariablesSheet(state: EditorState) {
         app.maket.ui.components.SheetTitle(tr("Variables", "Переменные"))
         val modes = state.document.varModes
         val vars = state.document.colorVars
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        val scroll = rememberScrollState()
+        Column(Modifier.weight(1f, fill = false).sheetWindow(scroll).verticalScroll(scroll).padding(bottom = 16.dp)) {
             GroupLabel(tr("Modes", "Режимы"))
             modes.forEach { m ->
                 var name by remember(m.id) { mutableStateOf(m.name) }

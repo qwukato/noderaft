@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import app.maket.ui.components.sheetWindow
 import app.maket.ui.components.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -269,7 +270,8 @@ fun BarSetupSheet(state: EditorState?, settings: AppSettings, onChange: (AppSett
             listOf(tr("Tools", "Инструменты"), tr("With a layer selected", "Когда выбран слой")), set, { set = it },
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), height = 44.dp,
         )
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+        val scroll = rememberScrollState()
+        Column(Modifier.weight(1f, fill = false).sheetWindow(scroll).verticalScroll(scroll)) {
             // The bar itself: its buttons in their order, moved by dragging, taken off by their minus
             SetupLabel(tr("The bar", "Панель"), if (isDesktopPlatform) tr("Click a button to take it off, drag it to move", "Нажмите на кнопку — уберётся, тяните — передвинется") else tr("Tap a button to take it off, hold and drag to move", "Нажмите на кнопку — уберётся, удержите и тяните — передвинется"))
             Surface(

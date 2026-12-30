@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import app.maket.ui.components.sheetWindow
 import app.maket.ui.components.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -132,7 +133,7 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
                 // A couple of rows above it stay in view, so it reads as "here, among the others"
                 if (index > 0) listState.scrollToItem((index - 2).coerceAtLeast(0))
             }
-            LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f).sheetWindow(listState, side = 0.dp), state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (tab == 0) {
                     item {
                         FilledTonalButton(
