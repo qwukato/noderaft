@@ -41,7 +41,6 @@ import app.maket.platform.DesktopBack
 import app.maket.ui.AppLanguage
 import app.maket.ui.I18n
 import app.maket.ui.components.AnimatedDialog
-import app.maket.ui.components.DropdownMenu
 import app.maket.ui.components.FloatingSheet
 import app.maket.ui.components.SheetHost
 import app.maket.ui.theme.MaketTheme
@@ -142,30 +141,21 @@ class SheetsAndBackTest {
     }
 
     @Test
-    fun menusAndDialogsToo() {
-        var menu by mutableStateOf(true); var dialog by mutableStateOf(false)
+    fun aDialogToo() {
+        var dialog by mutableStateOf(true)
         rule.setContent {
             MaketTheme(mode = ThemeMode.LIGHT, expressive = true) {
-                SheetHost {
-                    Box(Modifier.size(412.dp, 740.dp)) {
-                        DropdownMenu(menu, { menu = false }) { Box(Modifier.size(200.dp).testTag("menu")) }
-                        if (dialog) AnimatedDialog({ dialog = false }) { Box(Modifier.size(200.dp).testTag("dialog")) }
-                    }
-                }
+                SheetHost { Box(Modifier.size(412.dp, 740.dp)) { if (dialog) AnimatedDialog({ dialog = false }) { Box(Modifier.size(200.dp).testTag("dialog")) } } }
             }
         }
-        for (what in listOf("menu", "dialog")) {
-            if (what == "dialog") { dialog = true; rule.waitForIdle() }
-            fun width() = rule.onNodeWithTag(what).fetchSemanticsNode().boundsInRoot.width
-            rule.waitForIdle(); val whole = width()
-            rule.runOnIdle { DesktopBack.taken.last().move(1f, false) }
-            rule.waitForIdle()
-            assertTrue(width() < whole * 0.93f, "$what: ${width()} of $whole")
-            rule.runOnIdle { DesktopBack.taken.last().back() }
-            rule.waitForIdle()
-            rule.onNodeWithTag(what).assertDoesNotExist()
-        }
-        assertTrue(!menu && !dialog && DesktopBack.taken.isEmpty())
+        rule.waitForIdle()
+        fun width() = rule.onNodeWithTag("dialog").fetchSemanticsNode().boundsInRoot.width
+        val whole = width()
+        rule.runOnIdle { DesktopBack.taken.last().move(1f, false) }; rule.waitForIdle()
+        assertTrue(width() < whole * 0.93f, "${width()} of $whole")
+        rule.runOnIdle { DesktopBack.taken.last().back() }; rule.waitForIdle()
+        rule.onNodeWithTag("dialog").assertDoesNotExist()
+        assertTrue(!dialog && DesktopBack.taken.isEmpty())
     }
 
     /** "Back" with the properties open closes them and nothing else; with the library over them, the library first. */

@@ -325,6 +325,11 @@ class PhoneTest {
             // (a slow emulator says that its own launcher doesn't answer, over everything)
             walk(auto.rootInActiveWindow, "Wait"); found.firstOrNull()?.let { it.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); Thread.sleep(1500) }; found.clear()
             walk(auto.rootInActiveWindow, text)
+            // (after a menu has closed, Android 9 goes on asking the window that is no more)
+            if (found.isEmpty()) {
+                auto.serviceInfo = auto.serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+                auto.windows.forEach { walk(it.root, text) }
+            }
             (if (last) found.lastOrNull() else found.firstOrNull())?.let { n -> return android.graphics.Rect().also { n.getBoundsInScreen(it) } }
             Thread.sleep(500)
         }
@@ -433,7 +438,9 @@ class PhoneTest {
         assertTrue("closed", seen("Из галереи или файлов", 1) == null)
         press("Ещё"); assertNotNull(seen("Настройки холста")); back("back_menu"); assertTrue("closed", seen("Настройки холста", 1) == null)
         press("Ещё"); press("Настройки холста"); shot("menu_settings"); press("Магнит"); assertNotNull("the menu stays", seen("Названия фреймов", 3)); goBack()
-        press("Ещё"); press("Файл"); shot("menu_file"); press("Переименовать"); assertNotNull(seen("Название файла")); back("back_dialog"); assertTrue("closed", seen("Сохранить", 1) == null)
+        press("Ещё"); press("Файл"); shot("menu_file"); press("Переименовать"); assertNotNull(seen("Название файла"))
+        // (the first "back" is the keyboard's)
+        goBack(); assertNotNull("the window stays", seen("Сохранить", 4)); back("back_dialog"); assertTrue("closed", seen("Сохранить", 1) == null)
         assertNotNull("still in the editor", seen("Добавить"))
     }
 

@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import app.maket.platform.PlatformBackGesture
-import app.maket.platform.PopupBackGesture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -66,16 +65,6 @@ fun rememberBackPull(enabled: Boolean, onBack: () -> Unit): BackPull {
     return pull
 }
 
-/** The same for a popup, which is a window of its own to the system. */
-@Composable
-fun rememberPopupPull(enabled: Boolean, onBack: () -> Unit): BackPull {
-    val scope = rememberCoroutineScope()
-    val pull = remember { BackPull(scope) }
-    LaunchedEffect(enabled) { if (enabled) pull.release() }
-    PopupBackGesture(enabled, pull::move, pull::release, onBack)
-    return pull
-}
-
 /** A bottom sheet under the gesture: it narrows by up to 48 dp, standing on its bottom edge (as Material's own sheets do). */
 fun Modifier.backSheet(pull: BackPull): Modifier = graphicsLayer {
     val p = pull.progress
@@ -96,13 +85,12 @@ fun Modifier.backPanel(pull: BackPull): Modifier = graphicsLayer {
     }
 }
 
-/** A dialog or a menu: a tenth smaller, moved a little after the finger. */
-fun Modifier.backCard(pull: BackPull, origin: () -> TransformOrigin = { TransformOrigin.Center }): Modifier = graphicsLayer {
+/** A dialog: a tenth smaller, moved a little after the finger. */
+fun Modifier.backCard(pull: BackPull): Modifier = graphicsLayer {
     val p = pull.progress
     if (p > 0f) {
         val s = 1f - 0.1f * p
         scaleX = s; scaleY = s
-        transformOrigin = origin()
         translationX = -pull.side * p * 8.dp.toPx()
     }
 }

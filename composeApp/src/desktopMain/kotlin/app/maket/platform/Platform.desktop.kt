@@ -153,9 +153,6 @@ actual fun PlatformBackGesture(enabled: Boolean, onMove: (Float, Boolean) -> Uni
 }
 
 @Composable
-actual fun PopupBackGesture(enabled: Boolean, onMove: (Float, Boolean) -> Unit, onCancel: () -> Unit, onBack: () -> Unit) = PlatformBackGesture(enabled, onMove, onCancel, onBack)
-
-@Composable
 /** A computer has no wallpaper palette, but it may have an accent colour: the lavender scheme turned to its hue. */
 actual fun dynamicColorScheme(dark: Boolean): ColorScheme? =
     androidx.compose.runtime.remember(dark) { (Dwm.accent() ?: LinuxDesktop.accent)?.let { app.maket.ui.theme.accentScheme(it, dark) } }

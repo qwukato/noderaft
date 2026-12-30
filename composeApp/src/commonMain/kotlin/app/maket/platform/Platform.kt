@@ -95,10 +95,6 @@ expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)
 @Composable
 expect fun PlatformBackGesture(enabled: Boolean, onMove: (Float, Boolean) -> Unit, onCancel: () -> Unit, onBack: () -> Unit)
 
-/** The same for a popup, a window of its own on Android; elsewhere the popup closes by itself and nothing is called. */
-@Composable
-expect fun PopupBackGesture(enabled: Boolean, onMove: (Float, Boolean) -> Unit, onCancel: () -> Unit, onBack: () -> Unit)
-
 /** Wallpaper based scheme on Android 12+, null elsewhere. */
 @Composable
 expect fun dynamicColorScheme(dark: Boolean): ColorScheme?

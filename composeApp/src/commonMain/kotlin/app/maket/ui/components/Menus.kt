@@ -179,7 +179,6 @@ fun DropdownMenu(
     if (expanded && !was[0]) { provider.reset(); room = Int.MAX_VALUE }
     was[0] = expanded
     Popup(popupPositionProvider = provider, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
-      val pull = rememberPopupPull(expanded, onDismissRequest)
       androidx.compose.runtime.CompositionLocalProvider(LocalInMenu provides true) {
         // Material 3: the menu container is extra-small (4 dp corners) on surface container, level-2 shadow;
         // Expressive keeps the fuller, rounder menu the caller asked for
@@ -196,11 +195,11 @@ fun DropdownMenu(
                 transformOrigin = origin[0]
                 if (closing[0]) {
                     // Leaving: a small shrink while it fades, quicker than the arrival
-                    val s = (0.92f + 0.08f * p) * (1f - 0.1f * pull.progress)
+                    val s = 0.92f + 0.08f * p
                     scaleX = s; scaleY = s
                     alpha = p
                 } else {
-                    val s = (0.85f + 0.15f * p) * (1f - 0.1f * pull.progress)
+                    val s = 0.85f + 0.15f * p
                     scaleX = s; scaleY = s
                     alpha = (p * 1.8f).coerceIn(0f, 1f)
                 }

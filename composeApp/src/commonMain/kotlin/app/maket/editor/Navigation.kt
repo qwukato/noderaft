@@ -136,7 +136,8 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
     }
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, halfFraction = 0.62f) {
         app.maket.ui.components.SheetTitle(tr("Add", "Добавить"))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+        // (Expressive: what scrolls goes behind a rounded edge, as in the properties)
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp).then(if (e) Modifier.clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) else Modifier).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             val icons = androidx.compose.material.icons.Icons.Outlined
             InsertList(listOf(
                 Entry(MaketIcons.Components, tr("Components", "Компоненты"), tr("Material 3 and iOS 26", "Material 3 и iOS 26"), UiShapes.Cookie9, CellTone.PRIMARY) { openLibrary(0) },

@@ -3684,7 +3684,7 @@ private fun PageSection(state: EditorState, pick: (ColorTarget) -> Unit) {
         modifier = Modifier.padding(horizontal = H, vertical = 4.dp),
     )
     var openList by remember { mutableStateOf(1) }
-    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         FramesDrop(openList == 1, { openList = if (openList == 1) 0 else 1 }) { p -> state.insertPresetFrame(p.w, p.h, p.title()) }
         MockupsDrop(state, openList == 2, { openList = if (openList == 2) 0 else 2 }) {}
     }
