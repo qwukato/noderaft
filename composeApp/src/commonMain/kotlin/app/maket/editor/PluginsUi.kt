@@ -443,8 +443,9 @@ private fun PluginsSheet(state: EditorState, desk: PluginDesk) {
     LaunchedEffect(Unit) { PluginStore.ensure(); kotlinx.coroutines.withContext(Dispatchers.Default) { delay(400); app.maket.plugins.warmPluginPages() } }
     val c = MaterialTheme.colorScheme
     FloatingSheet(onDismissRequest = { desk.open = false }, halfFraction = 0.72f) {
+        val c = MaterialTheme.colorScheme // (those of the sheet)
         val sheet = this
-        Text(tr("Plugins", "Плагины"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp))
+        app.maket.ui.components.SheetTitle(tr("Plugins", "Плагины"))
         SheetTabs(listOf(tr("Plugins", "Плагины"), tr("Add", "Добавить"), tr("Make", "Создать")), desk.page, { desk.page = it; desk.trouble = null })
         Spacer(Modifier.height(12.dp))
         with(sheet) {
@@ -698,8 +699,11 @@ private fun ConsoleSheet(state: EditorState, desk: PluginDesk, r: PluginRun) {
     val c = MaterialTheme.colorScheme
     val clip = LocalClipboardManager.current
     FloatingSheet(onDismissRequest = { desk.console = false }, halfFraction = 0.6f) {
-        Text(r.plugin.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 24.dp))
-        Text(when { r.failed != null -> tr("It has stopped at a mistake", "Остановился на ошибке"); !r.over -> tr("At work", "Работает"); else -> tr("It has done its work", "Закончил работу") }, style = MaterialTheme.typography.bodyMedium, color = if (r.failed != null) c.error else c.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 2.dp, bottom = 12.dp))
+        val c = MaterialTheme.colorScheme // (those of the sheet)
+        app.maket.ui.components.SheetTitle(
+            r.plugin.name, lineColor = if (r.failed != null) c.error else androidx.compose.ui.graphics.Color.Unspecified,
+            line = when { r.failed != null -> tr("It has stopped at a mistake", "Остановился на ошибке"); !r.over -> tr("At work", "Работает"); else -> tr("It has done its work", "Закончил работу") },
+        )
         if (r.console.isEmpty()) Text(tr("The console is empty. What the plugin writes with console.log comes here.", "Консоль пуста. Здесь появляется то, что плагин пишет через console.log."), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
         else Lines(r, Modifier.weight(1f, fill = false).fillMaxWidth().padding(horizontal = 16.dp).clip(rounded(20.dp)).background(c.surfaceBright))
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -3,6 +3,7 @@
 package app.maket.editor
 
 import androidx.compose.animation.AnimatedVisibility
+import app.maket.ui.components.backPage
 import app.maket.ui.pressScale
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
@@ -969,7 +970,10 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         }
     }
 
-    PlatformBackHandler(true) { if (editing != null) stopEditing() else if (stack.size > 1 || overlays.any { !it.closing }) back() else onClose() }
+    // Inside the prototype "back" goes a screen back; from its first screen it leaves, and the whole player gives way to the finger
+    val leaving = editing == null && stack.size <= 1 && overlays.none { !it.closing }
+    PlatformBackHandler(!leaving) { if (editing != null) stopEditing() else if (stack.size > 1 || overlays.any { !it.closing }) back() else onClose() }
+    val pull = app.maket.ui.components.rememberBackPull(leaving, onClose)
 
     // After delay: a screen (or an overlay) that stays long enough runs its timed interaction
     val topVisit = stack.lastOrNull()
@@ -1054,7 +1058,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     val onBg = if (bg.red * 0.3f + bg.green * 0.59f + bg.blue * 0.11f > 0.5f) Color.Black else Color.White
 
     Box(
-        Modifier.fillMaxSize().background(bg).focusRequester(fr).focusable()
+        Modifier.fillMaxSize().backPage(pull).background(bg).focusRequester(fr).focusable()
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown || editing != null) return@onKeyEvent false
                 // The prototype's own keys first: Key / gamepad interactions of the screen on top

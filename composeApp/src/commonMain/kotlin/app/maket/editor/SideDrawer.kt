@@ -40,6 +40,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import app.maket.ui.components.backPanel
+import app.maket.ui.components.untouchable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -54,6 +56,8 @@ class SideDrawerState(private val scope: CoroutineScope) {
     private var dragValue = 0f
     private var dragging by mutableStateOf(false)
 
+    /** Under the finger right now. */
+    internal val held: Boolean get() = dragging
     val isOpen: Boolean get() = progress.targetValue > 0.5f || progress.value > 0.01f
     val isVisible: Boolean get() = dragging || progress.value > 0f || progress.isRunning
 
@@ -156,10 +160,14 @@ fun SideDrawer(
         val widthPx = with(androidx.compose.ui.platform.LocalDensity.current) { (sheetW + inset).toPx() }
         androidx.compose.runtime.SideEffect { state.widthPx = widthPx }
         if (state.isVisible) {
+            // (leaving, it is out of the finger's way: the canvas answers at once)
+            val leaving = state.progress.targetValue < 0.5f && !state.held
+            val back = app.maket.ui.components.rememberBackPull(!leaving) { scope.launch { state.close() } }
             val dragState = rememberDraggableState { delta -> state.drag(delta) }
             // Scrim: tap or swipe left to close
             Box(
                 Modifier
+                    .untouchable { leaving }
                     .fillMaxSize()
                     .graphicsLayer { alpha = state.progress.value.coerceIn(0f, 1f) }
                     .background(Color.Black.copy(alpha = 0.32f))
@@ -172,16 +180,17 @@ fun SideDrawer(
                     .fillMaxHeight()
                     // Expressive lets the spring's small overshoot show; Material 3 stays pinned to the edge
                     .graphicsLayer { translationX = -size.width * (1f - state.progress.value.coerceIn(0f, 1f)) }
+                    .backPanel(back)
                     .draggable(dragState, Orientation.Horizontal, onDragStopped = { v -> state.settle(v) }),
             ) {
                 Surface(
                     // M3: the large (16 dp) corners on the open edge only; Expressive: concentric with the screen corners
                     shape = if (e) RoundedCornerShape(cornerRadius) else RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = app.maket.ui.theme.sheetColor(),
                     shadowElevation = if (e) 2.dp else 1.dp,
                     modifier = Modifier.padding(start = inset, top = inset, bottom = inset).fillMaxSize(),
                 ) {
-                    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) { drawerContent() }
+                    app.maket.ui.theme.SheetTheme { Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) { drawerContent() } }
                 }
             }
         }

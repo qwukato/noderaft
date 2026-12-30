@@ -126,20 +126,7 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
             // Header, search and tabs: buttons, but also a place to pull the sheet up or down from
             Column(Modifier.then(app.maket.ui.components.LocalSheetDragArea.current)) {
             // The header pulls the sheet, as its handle does
-            Row(Modifier.fillMaxWidth().then(dragMod).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Expressive: the library's mark in a cookie; Material 3: the sheet's title stands alone
-                if (app.maket.ui.theme.isExpressive) {
-                    app.maket.ui.components.ShapeAvatar(app.maket.ui.components.UiShapes.FabCookie, colors.primaryContainer, false) {
-                        Icon(MaketIcons.Components, null, Modifier.size(22.dp), tint = colors.onPrimaryContainer)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                } else Spacer(Modifier.width(8.dp))
-                // The sheet's title; Expressive sets it in the emphasized (heavier, larger) style
-                Text(
-                    tr("Library", "Библиотека"),
-                    style = if (app.maket.ui.theme.isExpressive) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
-                )
+            app.maket.ui.components.SheetTitle(tr("Library", "Библиотека"), dragMod, end = {
                 // The kit (Material 3 or iOS 26) for components and icons: one menu button in the header, not another row
                 Box {
                     var kitMenu by remember { mutableStateOf(false) }
@@ -166,8 +153,7 @@ fun ComponentsPanel(state: EditorState, compact: Boolean, onClose: () -> Unit, m
                 }
                 // On the phone the sheet has its handle (swipe down closes); the cross is for the desktop panel only
                 if (!compact) app.maket.ui.components.Tip(tr("Close", "Закрыть")) { IconButton(onClick = close) { Icon(Icons.Outlined.Close, tr("Close", "Закрыть")) } }
-            }
-            Spacer(Modifier.height(12.dp))
+            })
             // Search
             SearchPill(query, { query = it }, Modifier.padding(horizontal = 16.dp))
             Spacer(Modifier.height(12.dp))
@@ -332,8 +318,9 @@ private fun LibraryGrid(
             // On top, while nothing is searched for: the starred ones and the last ones placed
             if (category == null && query.isBlank()) for ((title, picked) in tops) if (picked.isNotEmpty()) {
                 item(key = "h-$title", span = { GridItemSpan(maxLineSpan) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (title == "fav") tr("Favourites", "Избранное") else tr("Recent", "Недавние"), style = MaterialTheme.typography.titleSmall, color = colors.primary, modifier = Modifier.weight(1f).padding(top = 8.dp, start = 4.dp).animateItem())
+                    // (as tall with "Clear" as without: both rows of names stand on one line with what is beside them)
+                    Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (title == "fav") tr("Favourites", "Избранное") else tr("Recent", "Недавние"), style = MaterialTheme.typography.titleSmall, color = colors.primary, modifier = Modifier.weight(1f).padding(start = 4.dp).animateItem())
                         // (all of this kit's, not only the four on view)
                         if (title == "recent") androidx.compose.material3.TextButton(onClick = { Haptics.play(Haptic.CONFIRM); forget(source.mapTo(HashSet()) { it.key }) }) { Text(tr("Clear", "Очистить")) }
                     }

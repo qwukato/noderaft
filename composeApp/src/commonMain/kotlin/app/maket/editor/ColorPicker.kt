@@ -575,7 +575,7 @@ fun ColorPickerHost(
     val eyedropper: (() -> Unit)? = state?.let { s -> { app.maket.ui.Haptics.play(app.maket.ui.Haptic.CLICK); s.eyedropperRaw = false; s.eyedropper = { c -> onChange(c.toColor()) }; onDismiss() } }
     if (compact) {
         app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
-            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
+            app.maket.ui.components.SheetTitle(title)
             ColorPickerContent(initial, onChange, documentColors, Modifier.androidx_verticalScroll(), state, onVariable, eyedropper)
         }
     } else {

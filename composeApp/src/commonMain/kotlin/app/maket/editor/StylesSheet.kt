@@ -239,24 +239,19 @@ fun StylesSheet(state: EditorState, onDismiss: () -> Unit) {
     // The category shown first follows what's selected: type for a text, photo looks for an image
     val firstSel = state.selectedNodes.firstOrNull()
     var cat by remember { mutableStateOf(when (firstSel?.type) { NodeType.TEXT -> StyleCat.TEXT; NodeType.IMAGE -> StyleCat.PHOTO; else -> StyleCat.SURFACE }) }
-    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow) {
-        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(tr("Styles", "Стили"), style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    if (hasSelection) tr("Tap a style to put it on the selection.", "Нажмите на стиль, чтобы применить его к выделенному.")
-                    else tr("Select a layer to apply or save a style.", "Выделите слой, чтобы применить или сохранить стиль."),
-                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
-                )
-            }
-        }
+    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
+        val colors = MaterialTheme.colorScheme // (those of the sheet)
+        app.maket.ui.components.SheetTitle(
+            tr("Styles", "Стили"),
+            line = if (hasSelection) tr("Tap a style to put it on the selection.", "Нажмите на стиль, чтобы применить его к выделенному.") else tr("Select a layer to apply or save a style.", "Выделите слой, чтобы применить или сохранить стиль."),
+        )
         // Share this file's and the library's styles (with palettes) as one pack, or bring one in
         var packMsg by remember { mutableStateOf<String?>(null) }
         androidx.compose.runtime.LaunchedEffect(Unit) { StyleLibrary.ensure() }
         Text(
             tr("Share · copy code · open file · paste code", "Поделиться · копировать код · открыть файл · вставить код"),
             style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp),
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp),
         )
         PresetShareRow(
             pack = { PaletteStore.ensure(); PresetPack(name = state.document.name + tr(" presets", " — пресеты"), styles = (state.document.styles + StyleLibrary.styles).distinctBy { it.name to it.look }, palettes = PaletteStore.palettes.filter { it.colors.isNotEmpty() }) },

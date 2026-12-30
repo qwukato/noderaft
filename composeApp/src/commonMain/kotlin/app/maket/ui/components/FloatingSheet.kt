@@ -58,6 +58,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -77,12 +80,16 @@ class MorphSheetState(private val scope: CoroutineScope, private val onClosed: (
     var fullPx by mutableStateOf(0f)
     var closing by mutableStateOf(false)
         private set
+    /** Its caller has let go of it: the host only plays its way out. */
+    internal var dropped by mutableStateOf(false)
 
     /** 0 = floating card, 1 = full sheet. */
     val morph: Float get() = if (fullPx <= halfPx) 0f else ((height.value - halfPx) / (fullPx - halfPx)).coerceIn(0f, 1f)
     val isFull: Boolean get() = height.value >= fullPx - 1f
 
     private val motion = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f)
+    // (leaving is quicker than coming, and over when nothing is left to see: the tail of a spring is not waited for)
+    private val leave = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 650f, visibilityThreshold = 2f)
 
     fun dragBy(delta: Float) {
         if (closing) return
@@ -114,7 +121,7 @@ class MorphSheetState(private val scope: CoroutineScope, private val onClosed: (
         if (closing) return
         closing = true
         scope.launch {
-            height.animateTo(0f, motion, initialVelocity = -velocity.coerceAtLeast(0f))
+            height.animateTo(0f, leave, initialVelocity = -velocity.coerceAtLeast(0f))
             onClosed()
         }
     }
@@ -181,11 +188,10 @@ fun MorphSheetSurface(
     modifier: Modifier = Modifier,
     halfFraction: Float = 0.55f,
     topGap: Dp = 8.dp,
-    // Over the canvas the sheet takes the chrome tone (it would vanish into the grey otherwise); modal sheets pass
-    // the M3 surface-container-low over their scrim
-    container: Color = app.maket.ui.theme.chromeColor(),
+    container: Color = app.maket.ui.theme.sheetColor(),
     content: @Composable ColumnScope.(dragHandle: Modifier) -> Unit,
 ) {
+    val back = rememberBackPull(!state.closing && !state.dropped) { state.close() }
     val density = LocalDensity.current
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val fullDp = maxHeight - topGap
@@ -203,16 +209,18 @@ fun MorphSheetSurface(
     )
     Surface(
         modifier = modifier
+            .untouchable { state.closing }
             .widthIn(max = 640.dp)
             .fillMaxWidth()
             .height(h)
+            .backSheet(back)
             .coversBottom()
             .nestedScroll(state.nested),
         // M3 bottom sheet: edge to edge, extra-large (28 dp) top corners, square at the bottom edge
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         color = container,
         shadowElevation = 3.dp,
-    ) {
+    ) { app.maket.ui.theme.SheetTheme {
         Column(
             Modifier
                 .wrapContentHeight(Alignment.Top, unbounded = true)
@@ -225,8 +233,19 @@ fun MorphSheetSurface(
                 content(scope, drag)
             }
         }
-    }
+    } }
 }
+
+/**
+ * While [on], nothing here takes touches: they go to what is under it, though it is still drawn where it was. For things on
+ * their way out: the canvas under a leaving sheet answers from the first moment, not after the last frame of the motion.
+ */
+fun Modifier.untouchable(on: () -> Boolean): Modifier = this
+    .drawWithContent { if (on()) translate(left = -Away) { this@drawWithContent.drawContent() } else drawContent() }
+    .layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { p.place(if (on()) Away.toInt() else 0, 0) } }
+
+/** Farther than any screen is wide: touches look for things where they are laid out, not where they are drawn. */
+private const val Away = 16384f
 
 /**
  * Lets the non-scrolling parts of a sheet (header, search, tabs, chip rows) pull it up or down even though they are
@@ -333,7 +352,6 @@ fun SheetHost(content: @Composable () -> Unit) {
 @Composable
 fun FloatingSheet(
     onDismissRequest: () -> Unit,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     halfFraction: Float = 0.55f,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -341,8 +359,7 @@ fun FloatingSheet(
     val host = LocalSheetHost.current
     ModalMark { state.close() }
     val body: @Composable () -> Unit = {
-        app.maket.platform.PlatformBackHandler(true) { state.close() }
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize().untouchable { state.closing || state.dropped }) {
             // Scrim fades with the sheet; tapping it closes
             val fullPx = with(LocalDensity.current) { maxHeight.toPx() }
             val alpha = if (fullPx > 0f) (state.height.value / (fullPx * halfFraction)).coerceIn(0f, 1f) else 0f
@@ -353,7 +370,7 @@ fun FloatingSheet(
             val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             MorphSheetSurface(
                 state, maxHeight, Modifier.align(Alignment.BottomCenter),
-                halfFraction = halfFraction, container = containerColor, topGap = top + 8.dp,
+                halfFraction = halfFraction, topGap = top + 8.dp,
             ) { _ -> content(this) }
         }
     }
@@ -363,7 +380,7 @@ fun FloatingSheet(
         androidx.compose.runtime.DisposableEffect(host) {
             host.entries += entry
             onDispose {
-                if (!state.closing && state.height.value > 1f) entry.ghost = true
+                if (!state.closing && state.height.value > 1f) { entry.ghost = true; state.dropped = true }
                 else host.entries -= entry
             }
         }

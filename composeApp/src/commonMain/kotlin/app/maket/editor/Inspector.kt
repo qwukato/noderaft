@@ -45,6 +45,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
+import app.maket.ui.components.backSheet
 import app.maket.ui.components.coversBottom
 import androidx.compose.foundation.lazy.rememberLazyListState
 import app.maket.ui.components.meltingRow
@@ -71,6 +72,9 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -343,7 +347,9 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     pull.full = state.canvasSize.height - with(density) { (top + 8.dp).toPx() }
     // (never taller than the place there is: with the keyboard up its header stays on the screen)
-    val cap = with(density) { minOf(320.dp.toPx(), pull.full - pull.chrome).coerceAtLeast(120.dp.toPx()) }
+    // (the last rows go under the system's bar, as lists do, rather than being cut off above it; not so over the keyboard)
+    val under = if (WindowInsets.ime.getBottom(density) > 0) 0 else WindowInsets.navigationBars.getBottom(density)
+    val cap = with(density) { minOf(320.dp.toPx() + under, pull.full - pull.chrome).coerceAtLeast(120.dp.toPx()) }
     pull.cap = cap
     // The handle pulls it both ways, up to the whole screen; the header only takes it down (or back from full)
     @Composable
@@ -363,6 +369,8 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
         }
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { state.dockHeight = 0f } }
+    // "Back" closes it, unless something newer is in hand (see the editor's own "back")
+    val back = app.maket.ui.components.rememberBackPull(state.backIsDocks) { Haptics.play(Haptic.CLICK); state.dockOpen = false }
     val expressiveUi = app.maket.ui.theme.isExpressive
     Surface(
         modifier = modifier
@@ -372,20 +380,18 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
             // (what the canvas keeps clear of is the dock as it opens, not the whole screen it can be pulled to)
             .onSizeChanged { pull.now = it.height.toFloat(); if (!pull.tall) state.dockHeight = it.height.toFloat() }
             .coversBottom()
-            .graphicsLayer { translationY = pull.down },
-        // M3 standard bottom sheet: edge to edge, 28 dp top corners, level-1 elevation
+            .graphicsLayer { translationY = pull.down }
+            .backSheet(back),
+        // M3 standard bottom sheet: edge to edge, 28 dp top corners, level-1 elevation. The ground is that of every sheet:
+        // Expressive has cards of fields on it, Material 3 the fields themselves
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        // Expressive: the tone of the floating bars, cards of fields lie on it. Material 3: the chrome tone, fields on the
-        // sheet itself (surface-container-low melted into the grey canvas)
-        color = if (expressiveUi) dockColor() else app.maket.ui.theme.chromeColor(),
-        shadowElevation = if (expressiveUi) 6.dp else 3.dp,
-        // (a shadow says nothing on a dark canvas: a hairline does)
-        border = if (expressiveUi && colors.surface.luminance() < 0.5f) androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)) else null,
-    ) { DockTheme {
-        Column(Modifier.navigationBarsPadding()) {
+        color = app.maket.ui.theme.sheetColor(),
+        shadowElevation = 3.dp,
+    ) { app.maket.ui.theme.SheetTheme { DockTheme {
+        Column {
             Column(Modifier.onSizeChanged { pull.chrome = it.height.toFloat() }) {
             // Drag handle: up to the whole screen, down (or a tap) to hide
-            app.maket.ui.components.SheetHandle(dragBy(true), strip = 32.dp) { state.dockOpen = false }
+            app.maket.ui.components.SheetHandle(dragBy(true)) { state.dockOpen = false }
             // Header
             Row(Modifier.fillMaxWidth().then(dragBy(false)).padding(start = 16.dp, end = if (expressiveUi) 16.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 // The layer's mark: in a cookie as in the menus (Expressive), in a tonal circle as in Material's lists
@@ -441,7 +447,7 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                     app.maket.ui.components.TipIconButton(Icons.Outlined.KeyboardArrowDown, tr("Hide properties", "Скрыть свойства"), { state.dockOpen = false })
                 }
             }
-            Spacer(Modifier.height(if (expressiveUi) 12.dp else 4.dp))
+            Spacer(Modifier.height(if (expressiveUi) 10.dp else 4.dp))
             VariationLookRow(state, Modifier.padding(bottom = 4.dp))
             fun pick(sec: Section) { state.dockSection = sec; if (sec != Section.FILL && sec != Section.CODE) state.propsSection = sec }
             val tabs = rememberLazyListState()
@@ -489,6 +495,7 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                     )
                 }
             }
+            if (expressiveUi) Spacer(Modifier.height(10.dp))
             }
             run {
                 AnimatedContent(
@@ -509,31 +516,34 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                     label = "dock",
                 ) { sec ->
                     val scroll = rememberScrollState()
-                    val atTop by remember { derivedStateOf { scroll.value == 0 } }
-                    val atEnd by remember { derivedStateOf { !scroll.canScrollForward } }
                     Column(
                         Modifier
                             .fillMaxWidth()
                             // Rows that appear or vanish inside a section (dash fields, gradient stops…) glide the panel's height
                             .then(if (pull.tall) Modifier.fillMaxHeight() else Modifier.animateContentSize(Motion.intSizeSmooth).heightIn(max = with(density) { cap.toDp() }))
-                            .fadingEdges(horizontal = false, start = if (atTop) 0.dp else 16.dp, end = if (atEnd) 0.dp else 24.dp)
-                            .verticalScroll(scroll),
+                            .then(if (expressiveUi) Modifier.clip(CardWindow) else Modifier.clipToBounds())
+                            .verticalScroll(scroll)
+                            .navigationBarsPadding(),
                     ) {
                         // Expressive: groups of fields on segmented cards; Material 3: on the sheet, parted by dividers
-                        Box(Modifier.onSizeChanged { if (sec == active) pull.content = it.height.toFloat() }.padding(top = if (expressiveUi) 12.dp else 16.dp, bottom = 16.dp)) {
+                        Box(Modifier.onSizeChanged { if (sec == active) pull.content = it.height.toFloat() + under }.padding(top = if (expressiveUi) 0.dp else 16.dp, bottom = 16.dp)) {
                             app.maket.ui.components.PropColumn(cards = expressiveUi) { SectionBody(sec, state, compact = true) { colorTarget = it } }
                         }
                     }
                 }
             }
         }
-    } }
+    } } }
     ColorPickerFor(state, colorTarget, compact = true) { colorTarget = null }
 }
 
-/** The tone of the dock under its cards (Expressive): that of the bars floating over the canvas. */
-@Composable
-private fun dockColor(): Color = MaterialTheme.colorScheme.surfaceContainer
+/** What scrolls under the tabs of the Expressive dock goes behind a rounded edge, as wide as the cards: no fades, no lines. */
+private object CardWindow : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
+        val side = with(density) { 12.dp.toPx() }; val r = androidx.compose.ui.geometry.CornerRadius(with(density) { 22.dp.toPx() })
+        return androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(side, 0f, (size.width - side).coerceAtLeast(side), size.height, topLeftCornerRadius = r, topRightCornerRadius = r))
+    }
+}
 
 /** Buttons that lie on the dock itself: as light as its cards. */
 @Composable
@@ -1095,10 +1105,10 @@ private fun PaintEditor(
     }
     val tail: @Composable () -> Unit = {
         if (controls) {
-            if (!stop) IconButton(onClick = onToggle, modifier = Modifier.size(36.dp)) {
+            if (!stop) IconButton(onClick = onToggle, modifier = Modifier.size(width = 44.dp, height = 48.dp)) {
                 Icon(if (visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, if (visible) tr("Hide", "Скрыть") else tr("Show", "Показать"), Modifier.size(20.dp))
             }
-            IconButton(onClick = onRemove, enabled = canRemove, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onRemove, enabled = canRemove, modifier = Modifier.size(width = 44.dp, height = 48.dp)) {
                 Icon(if (stop) Icons.Outlined.Remove else Icons.Outlined.Close, if (stop) tr("Remove the stop", "Убрать точку") else tr("Remove", "Убрать"), Modifier.size(20.dp))
             }
         }
@@ -1169,15 +1179,15 @@ private fun PaintHeader(
         Text(title, style = MaterialTheme.typography.titleSmall, color = if (on) colors.primary else colors.onSurface, maxLines = 1, modifier = Modifier.weight(1f))
         // A photo instead of a colour: with the other actions, so the row of paint kinds keeps the whole width
         if (onPhoto != null) app.maket.ui.components.Tip(tr("Fill with photo", "Заливка фото")) {
-            IconButton(onClick = { Haptics.play(Haptic.CLICK); onPhoto() }, modifier = Modifier.size(40.dp)) { Icon(MaketIcons.Image, tr("Fill with photo", "Заливка фото"), Modifier.size(20.dp)) }
+            IconButton(onClick = { Haptics.play(Haptic.CLICK); onPhoto() }, modifier = Modifier.size(48.dp)) { Icon(MaketIcons.Image, tr("Fill with photo", "Заливка фото"), Modifier.size(20.dp)) }
         }
-        if (i < count - 1) IconButton(onClick = { Haptics.play(Haptic.TICK); onUp() }, modifier = Modifier.size(40.dp)) {
+        if (i < count - 1) IconButton(onClick = { Haptics.play(Haptic.TICK); onUp() }, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Outlined.KeyboardArrowDown, tr("Swap with the next one", "Поменять со следующей"), Modifier.size(20.dp))
         }
-        IconButton(onClick = onToggle, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = onToggle, modifier = Modifier.size(48.dp)) {
             Icon(if (visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, if (visible) tr("Hide", "Скрыть") else tr("Show", "Показать"), Modifier.size(20.dp))
         }
-        IconButton(onClick = { Haptics.play(Haptic.CLICK); onRemove() }, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = { Haptics.play(Haptic.CLICK); onRemove() }, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Outlined.Delete, tr("Remove", "Убрать"), Modifier.size(20.dp))
         }
     }
@@ -2382,15 +2392,18 @@ private fun LayoutBody(state: EditorState, n: Node, count: Int) {
         val lockColors = MaterialTheme.colorScheme
         val lockBg by animateColorAsState(if (state.lockAspect) lockColors.secondaryContainer else Color.Transparent, label = "lock")
         Box(
-            Modifier.size(36.dp).clip(CircleShape).background(lockBg)
+            // (48 dp high for the finger, the circle in it as it was)
+            Modifier.size(width = 40.dp, height = 48.dp).clip(RoundedCornerShape(20.dp))
                 .clickable(enabled = !textBox) { app.maket.ui.Haptics.play(app.maket.ui.Haptic.TICK); state.toggleLockAspect() }
                 .semantics { contentDescription = tr("Keep proportions", "Сохранять пропорции") },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                if (state.lockAspect) Icons.Outlined.Link else Icons.Outlined.LinkOff, null, Modifier.size(18.dp),
-                tint = if (state.lockAspect) lockColors.onSecondaryContainer else lockColors.onSurfaceVariant,
-            )
+            Box(Modifier.size(36.dp).clip(CircleShape).background(lockBg), contentAlignment = Alignment.Center) {
+                Icon(
+                    if (state.lockAspect) Icons.Outlined.Link else Icons.Outlined.LinkOff, null, Modifier.size(18.dp),
+                    tint = if (state.lockAspect) lockColors.onSecondaryContainer else lockColors.onSurfaceVariant,
+                )
+            }
         }
         NumberField(tr("H", "В"), ch, { v ->
             if (state.lockAspect && ch > 0.01f) state.setGeometry(w = cw * v / ch, h = v) else state.setGeometry(h = v)
@@ -3061,10 +3074,10 @@ private fun EffectsBody(state: EditorState, n: Node, pick: (ColorTarget) -> Unit
                         Text(e.type.title(), style = MaterialTheme.typography.titleSmall, color = if (e.visible) colors.onSurface else colors.onSurfaceVariant)
                         Text(e.summary(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
-                    IconButton(onClick = { update(null) { l -> l.mapIndexed { j, x -> if (j == i) x.copy(visible = !x.visible) else x } } }, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = { update(null) { l -> l.mapIndexed { j, x -> if (j == i) x.copy(visible = !x.visible) else x } } }, modifier = Modifier.size(48.dp)) {
                         Icon(if (e.visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, tr("Show / hide", "Показать / скрыть"), Modifier.size(20.dp))
                     }
-                    IconButton(onClick = { update(null) { l -> l.filterIndexed { j, _ -> j != i } }; if (open == i) open = -1 }, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = { update(null) { l -> l.filterIndexed { j, _ -> j != i } }; if (open == i) open = -1 }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Outlined.Close, tr("Remove", "Убрать"), Modifier.size(20.dp))
                     }
                     val rot by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, Motion.smooth(), label = "chev")

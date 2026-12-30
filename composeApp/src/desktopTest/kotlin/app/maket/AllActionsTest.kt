@@ -55,7 +55,7 @@ class AllActionsTest {
         for (lang in AppLanguage.entries) {
             I18n.language = lang
             for (pick in listOf(emptySet(), setOf("f"), setOf("r"), setOf("t"), setOf("g"), setOf("o"), setOf("r", "t"), setOf("f", "o"))) {
-                fun groups(s: EditorState) = BarActions({}, {}).let { a -> if (pick.isEmpty()) canvasActs(s, a, androidx.compose.ui.geometry.Offset(10f, 10f)) else selectionActs(s, s.selectedNodes, a) }
+                fun groups(s: EditorState) = BarActions({}, {}).let { a -> if (pick.isEmpty()) canvasActs(s, a) else selectionActs(s, s.selectedNodes, a) }
                 fun state() = EditorState(doc()).also { it.selection = pick; it.devMode = true }
                 val names = groups(state()).all.map { it.label }
                 assertTrue(names.size > 15 && names.all { it.isNotBlank() }, "$pick: $names")

@@ -101,10 +101,11 @@ fun FontPickerSheet(state: EditorState, onDismiss: () -> Unit) {
         state.updateSelected { it.copy(fontFamily = name).let { n -> n.copy(fontWeight = n.availableWeights().nearest(n.fontWeight)) } }
         state.refitTexts()
     }
-    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow) {
+    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
+        val colors = MaterialTheme.colorScheme // (those of the sheet)
         androidx.compose.runtime.CompositionLocalProvider(LocalFontWeight provides weight, LocalFontStyle provides italic) {
+        app.maket.ui.components.SheetTitle(tr("Fonts", "Шрифты"))
         Column(Modifier.padding(horizontal = 16.dp)) {
-            Text(tr("Fonts", "Шрифты"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 8.dp, bottom = 16.dp))
             ConnectedToggle(listOf(tr("On device", "На устройстве"), "iOS", "Google Fonts"), tab, { tab = it })
             Spacer(Modifier.height(12.dp))
             // Search
@@ -335,7 +336,7 @@ private fun IosFontsHeader(state: EditorState, scope: kotlinx.coroutines.Corouti
     LaunchedEffect(Unit) { IosFonts.ensure() }
     Column(
         Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(app.maket.ui.theme.rounded(24.dp))
-            .background(colors.surfaceContainerHigh).padding(16.dp),
+            .background(app.maket.ui.components.sheetCard()).padding(16.dp),
     ) {
         Text(tr("San Francisco and New York", "San Francisco и New York"), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))

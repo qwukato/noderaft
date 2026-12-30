@@ -202,6 +202,33 @@ fun fillColor(): Color {
     return if (c.surface.luminance() < 0.5f) c.surfaceContainerHighest else c.surfaceContainerHigh
 }
 
+/**
+ * The ground of every sheet, whatever is in it: over the canvas or over a scrim, in the editor or at home. In dark it is the
+ * tone and not a shadow or an outline that lifts it off the canvas (Material's depth by tone).
+ */
+@Composable @androidx.compose.runtime.ReadOnlyComposable
+fun sheetColor(): Color {
+    val c = MaterialTheme.colorScheme
+    return if (c.surface.luminance() < 0.5f) c.surfaceContainerHigh else if (LocalExpressive.current) c.surfaceContainer else c.surfaceContainerLow
+}
+
+/**
+ * The colours of what lies on a sheet ([sheetColor]): in dark every container goes a step up with the sheet, or cards and
+ * fields would sink into it; in light Expressive has white cards on the tinted sheet, Material 3 cards a step darker than it.
+ */
+@Composable
+fun SheetTheme(content: @Composable () -> Unit) {
+    val c = MaterialTheme.colorScheme; val e = LocalExpressive.current
+    val on = androidx.compose.runtime.remember(c, e) {
+        if (c.surface.luminance() < 0.5f) c.copy(
+            surfaceContainerLowest = c.surfaceContainer, surfaceContainerLow = c.surfaceContainerHigh, surfaceContainer = c.surfaceContainerHighest,
+            surfaceContainerHigh = androidx.compose.ui.graphics.lerp(c.surfaceContainerHighest, c.onSurface, 0.02f),
+            surfaceContainerHighest = androidx.compose.ui.graphics.lerp(c.surfaceContainerHighest, c.onSurface, 0.08f),
+        ) else c.copy(surfaceContainer = if (e) c.surfaceContainerLowest else c.surfaceContainerHigh)
+    }
+    MaterialTheme(colorScheme = on, content = content)
+}
+
 /** The background of a full page: surface in Material 3, the container tone Expressive lists sit on. */
 @Composable @androidx.compose.runtime.ReadOnlyComposable
 fun pageColor(): Color = if (LocalExpressive.current) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface

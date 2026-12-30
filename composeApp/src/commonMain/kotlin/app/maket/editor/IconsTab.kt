@@ -527,8 +527,9 @@ fun IconPickerSheet(basic: Boolean = false, samsung: Boolean = false, current: S
     val colors = MaterialTheme.colorScheme
     /** The icon's name with its look; the plain name when nothing special is asked of it. */
     fun named(name: String) = if (look == 0 && now?.second == null) name else "$name@$look"
-    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow) {
-        Text(tr("Choose an icon", "Выберите иконку"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 12.dp))
+    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
+        val colors = MaterialTheme.colorScheme // (those of the sheet)
+        app.maket.ui.components.SheetTitle(tr("Choose an icon", "Выберите иконку"))
         Row(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(colors.surfaceContainerHighest).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,

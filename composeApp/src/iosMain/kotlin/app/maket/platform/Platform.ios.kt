@@ -255,6 +255,12 @@ actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
 }
 
 @Composable
+actual fun PlatformBackGesture(enabled: Boolean, onMove: (Float, Boolean) -> Unit, onCancel: () -> Unit, onBack: () -> Unit) = PlatformBackHandler(enabled, onBack)
+
+@Composable
+actual fun PopupBackGesture(enabled: Boolean, onMove: (Float, Boolean) -> Unit, onCancel: () -> Unit, onBack: () -> Unit) {}
+
+@Composable
 actual fun dynamicColorScheme(dark: Boolean): ColorScheme? = null
 
 private fun bundled(prefix: String): FontFamily {

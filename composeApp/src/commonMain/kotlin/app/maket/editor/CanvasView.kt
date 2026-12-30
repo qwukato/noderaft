@@ -1147,9 +1147,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
                 } else {
                     val hit = state.hitTest(startWorld, true)?.let { state.selectable(it, false) }
                     if (hit != null && hit.id !in state.selection) state.selection = setOf(hit.id)
-                    // (empty canvas held: it is about the canvas, not about what was picked before)
-                    if (hit == null && state.byFinger) state.selection = emptySet()
-                    if (state.byFinger) state.openAllActions(startPos) else state.contextMenuAt = startPos
+                    state.contextMenuAt = startPos
                 }
                 return@awaitEachGesture
             }

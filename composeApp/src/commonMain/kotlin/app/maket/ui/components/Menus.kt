@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -144,7 +145,7 @@ fun DropdownMenu(
     modifier: Modifier = Modifier,
     offset: DpOffset = DpOffset(0.dp, 0.dp),
     shape: Shape = MaterialTheme.shapes.large,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    containerColor: Color = menuColor(),
     /** Expressive only: the menu has no container of its own, its [MenuGroup]s are cards 2 dp apart. */
     segmented: Boolean = false,
     /** A context menu: opens at the very point of the click and shifts so that all of it shows. */
@@ -177,7 +178,9 @@ fun DropdownMenu(
     val was = remember { booleanArrayOf(false) }
     if (expanded && !was[0]) { provider.reset(); room = Int.MAX_VALUE }
     was[0] = expanded
-    Popup(popupPositionProvider = provider, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
+    // (on its way out it lets go of the touches: what is under it answers at once)
+    Popup(popupPositionProvider = provider, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = expanded)) {
+      val pull = rememberPopupPull(expanded, onDismissRequest)
       androidx.compose.runtime.CompositionLocalProvider(LocalInMenu provides true) {
         // Material 3: the menu container is extra-small (4 dp corners) on surface container, level-2 shadow;
         // Expressive keeps the fuller, rounder menu the caller asked for
@@ -186,7 +189,7 @@ fun DropdownMenu(
         Surface(
             shape = if (split) RoundedCornerShape(20.dp) else if (e) shape else MaterialTheme.shapes.extraSmall,
             // Cards lie on one plate a tone deeper, so the seams between them are clean lines with no shadows inside
-            color = if (split) MaterialTheme.colorScheme.surfaceContainerHighest else if (e) containerColor else MaterialTheme.colorScheme.surfaceContainer,
+            color = if (split) segmentGap() else if (e) containerColor else menuColor(),
             contentColor = MaterialTheme.colorScheme.onSurface,
             shadowElevation = 3.dp,
             modifier = Modifier.padding(4.dp).graphicsLayer {
@@ -194,11 +197,11 @@ fun DropdownMenu(
                 transformOrigin = origin[0]
                 if (closing[0]) {
                     // Leaving: a small shrink while it fades, quicker than the arrival
-                    val s = 0.92f + 0.08f * p
+                    val s = (0.92f + 0.08f * p) * (1f - 0.1f * pull.progress)
                     scaleX = s; scaleY = s
                     alpha = p
                 } else {
-                    val s = 0.85f + 0.15f * p
+                    val s = (0.85f + 0.15f * p) * (1f - 0.1f * pull.progress)
                     scaleX = s; scaleY = s
                     alpha = (p * 1.8f).coerceIn(0f, 1f)
                 }
@@ -216,6 +219,23 @@ fun DropdownMenu(
       }
     }
 }
+
+/**
+ * The ground of a menu: surface container, as Material has it. The dark canvas is of that very tone, so in dark a menu is a step
+ * lighter — it stands out by its tone, not by a shadow nobody sees there.
+ */
+@Composable @androidx.compose.runtime.ReadOnlyComposable
+internal fun menuColor(): Color = MaterialTheme.colorScheme.let { if (it.surface.luminance() < 0.5f) it.surfaceContainerHigh else it.surfaceContainer }
+
+/** What shows between the cards of a segmented menu. */
+@Composable @androidx.compose.runtime.ReadOnlyComposable
+private fun segmentGap(): Color = MaterialTheme.colorScheme.let { if (it.surface.luminance() < 0.5f) it.surfaceContainerLowest else it.surfaceContainerHighest }
+
+/** A line between kinds of actions in a plain menu: from edge to edge in Material 3, short and inset in Expressive. */
+@Composable
+internal fun MenuLine() = androidx.compose.material3.HorizontalDivider(
+    if (app.maket.ui.theme.isExpressive) Modifier.padding(horizontal = 16.dp, vertical = 4.dp) else Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant,
+)
 
 /** The free strip above the first and below the last item of every menu. */
 internal val MenuEdge = 4.dp
@@ -240,7 +260,7 @@ internal fun MenuGroup(first: Boolean, last: Boolean, content: @Composable Colum
     val bottom = if (last) 20.dp else 8.dp
     Surface(
         shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
-        color = MaterialTheme.colorScheme.surfaceContainerLow, contentColor = MaterialTheme.colorScheme.onSurface,
+        color = MaterialTheme.colorScheme.let { if (it.surface.luminance() < 0.5f) it.surfaceContainerHigh else it.surfaceContainerLow }, contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.fillMaxWidth().padding(bottom = if (last) 0.dp else 2.dp),
     ) { Column(Modifier.padding(vertical = MenuEdge), content = content) }
 }
@@ -295,8 +315,9 @@ fun AnimatedDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit
     val vis = remember { MutableTransitionState(false).apply { targetState = true } }
     val entry = remember { SheetEntry() }
     val body: @Composable () -> Unit = {
-        app.maket.platform.PlatformBackHandler(vis.targetState) { onDismissRequest() }
-        Box(Modifier.fillMaxSize()) {
+        val pull = rememberBackPull(vis.targetState, onDismissRequest)
+        // (fading out, it no longer stands between the finger and the app)
+        Box(Modifier.fillMaxSize().untouchable { !vis.targetState }) {
             AnimatedVisibility(vis, enter = fadeIn(tween(160)), exit = fadeOut(tween(200))) {
                 Box(
                     Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f))
@@ -310,7 +331,7 @@ fun AnimatedDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit
                 enter = if (app.maket.ui.Motion.expressive) fadeIn(tween(120)) + scaleIn(spring(dampingRatio = 0.68f, stiffness = 420f), initialScale = 0.8f)
                     else fadeIn(tween(150)) + scaleIn(tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)), initialScale = 0.94f),
                 exit = fadeOut(tween(150)) + scaleOut(tween(180), targetScale = if (app.maket.ui.Motion.expressive) 0.9f else 0.96f),
-            ) { content() }
+            ) { Box(Modifier.backCard(pull)) { content() } }
         }
         if (!vis.targetState && !vis.currentState && vis.isIdle) LaunchedEffect(Unit) { host.entries -= entry }
     }

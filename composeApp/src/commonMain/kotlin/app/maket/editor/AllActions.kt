@@ -17,7 +17,6 @@ import androidx.compose.material.icons.outlined.AutoAwesomeMotion
 import androidx.compose.material.icons.outlined.BorderOuter
 import androidx.compose.material.icons.outlined.CallSplit
 import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Css
 import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.Extension
@@ -70,14 +69,14 @@ import kotlinx.coroutines.launch
 
 /*
  * Everything that can be done right now, on one sheet: the four things done most in a row on top, the rest in cards by what
- * they are about. With layers selected it is what can be done to them (the bar's "⋯", or a finger held on them); with nothing
- * selected, what can be added and done to the page and the file (a finger held on the empty canvas).
+ * they are about. With layers selected it is what can be done to them (the bar's "⋯"); with nothing selected, what can be added
+ * and done to the page and the file. (A finger held on the canvas opens the short menu, see [ActionMenu].)
  */
 
 internal class ActGroup(val title: String, val tone: CellTone, val acts: List<Cell>)
 internal class Acts(val hero: List<Cell>, val groups: List<ActGroup>) { val all get() = hero + groups.flatMap { it.acts } }
 
-private fun act(en: String, ru: String, icon: ImageVector, danger: Boolean = false, on: Boolean = false, run: () -> Unit) = Cell(icon, tr(en, ru), danger, on, run)
+private fun act(en: String, ru: String, icon: ImageVector, danger: Boolean = false, on: Boolean = false, run: () -> Unit) = Cell(icon, tr(en, ru), danger, on, onClick = run)
 
 /** A button of the bar as an action here, if it can be used now. */
 private fun List<BarButton>.of(id: String, s: EditorState, a: BarActions, danger: Boolean = false): Cell? =
@@ -140,12 +139,11 @@ internal fun selectionActs(s: EditorState, sel: List<Node>, a: BarActions): Acts
     ).filter { it.acts.isNotEmpty() })
 }
 
-/** What can be done with nothing selected; [at] is the place on the canvas it was asked for at. */
-internal fun canvasActs(s: EditorState, a: BarActions, at: androidx.compose.ui.geometry.Offset? = null): Acts {
+/** What can be done with nothing selected. */
+internal fun canvasActs(s: EditorState, a: BarActions): Acts {
     fun b(id: String) = ToolBarButtons.of(id, s, a)
     return Acts(listOfNotNull(
-        if (at != null) act("Paste here", "Вставить сюда", Icons.Outlined.ContentPaste) { s.pasteAt(at) } else b("paste"),
-        act("Select all", "Выделить всё", Icons.Outlined.SelectAll) { s.selectAll() }, b("fit"), b("play"),
+        b("paste"), act("Select all", "Выделить всё", Icons.Outlined.SelectAll) { s.selectAll() }, b("fit"), b("play"),
     ), listOf(
         ActGroup(tr("Add", "Добавить"), CellTone.SECONDARY, listOfNotNull(
             b("components"), act("Icons", "Иконки", MaketIcons.Icons) { s.libraryTab = 2; s.libraryOpen = true; s.dockOpen = false },
@@ -168,16 +166,17 @@ internal fun AllActionsSheet(state: EditorState, actions: BarActions, onDismiss:
     val colors = MaterialTheme.colorScheme; val e = app.maket.ui.theme.isExpressive
     // What it was opened for: it stays while the sheet slides away, even if the layer is gone (Delete)
     val sel = remember { state.selectedNodes }
-    val acts = remember { if (sel.isNotEmpty()) selectionActs(state, sel, actions) else canvasActs(state, actions, state.allActionsAt) }
+    val acts = remember { if (sel.isNotEmpty()) selectionActs(state, sel, actions) else canvasActs(state, actions) }
     val size = remember { state.selectionBounds }
-    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow, halfFraction = 0.68f) {
+    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, halfFraction = 0.68f) {
+        val colors = MaterialTheme.colorScheme // (those of the sheet)
         val close = LocalSheetClose.current
         fun closing(c: Cell) = Cell(c.icon, c.label, c.danger, c.on) { close(); c.onClick() }
         // What it is all about, and the way to the bar's own buttons
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             val icon = if (sel.size > 1) MaketIcons.Group else sel.singleOrNull()?.icon() ?: MaketIcons.Layers
             if (e) ShapeAvatar(UiShapes.Cookie9, colors.primaryContainer, false, size = 48.dp) { Icon(icon, null, Modifier.size(24.dp), tint = colors.onPrimaryContainer) }
-            else Icon(icon, null, Modifier.padding(horizontal = 8.dp).size(24.dp), tint = colors.onSurfaceVariant)
+            else Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(22.dp), tint = colors.onSecondaryContainer) }
             Column(Modifier.weight(1f).padding(horizontal = if (e) 14.dp else 12.dp)) {
                 app.maket.ui.components.FitText(
                     when (sel.size) { 0 -> state.page.name; 1 -> sel[0].name; else -> tr("${sel.size} layers", "Слоёв: ${sel.size}") },

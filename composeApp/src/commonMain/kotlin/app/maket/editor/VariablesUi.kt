@@ -176,7 +176,8 @@ internal fun VariablesSheet(state: EditorState) {
     val colors = MaterialTheme.colorScheme
     var editing by remember { mutableStateOf<Pair<String, String>?>(null) }
     app.maket.ui.components.FloatingSheet(onDismissRequest = { state.varsSheet = false }) {
-        Text(tr("Variables", "Переменные"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 8.dp))
+        val colors = MaterialTheme.colorScheme // (those of the sheet)
+        app.maket.ui.components.SheetTitle(tr("Variables", "Переменные"))
         val modes = state.document.varModes
         val vars = state.document.colorVars
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
@@ -206,7 +207,7 @@ internal fun VariablesSheet(state: EditorState) {
             val found = if (query.isBlank()) vars else vars.filter { v -> query.lowercase().split(' ', '/').all { it in v.name.lowercase() } }
             found.take(shown).forEach { v ->
                 var name by remember(v.id) { mutableStateOf(v.name) }
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(app.maket.ui.theme.rounded(20.dp)).background(colors.surfaceContainerHigh).padding(12.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(app.maket.ui.theme.rounded(20.dp)).background(app.maket.ui.components.sheetCard()).padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BasicTextField(
                             name, { name = it; state.renameVar(v.id, it) }, singleLine = true,
@@ -252,8 +253,9 @@ internal fun IconSwapSheet(state: EditorState) {
     val name = state.iconSheetFor?.let { state.nodeMap[it]?.name }.orEmpty()
     val from = remember(name) { if (name.isIconLayer()) iconPackOf(name, state.iconKit ?: state.libraryKit) else null }
     var pack by remember { mutableStateOf(from ?: state.iconKit ?: state.libraryKit) }
-    app.maket.ui.components.FloatingSheet(onDismissRequest = close, containerColor = colors.surfaceContainerLow, halfFraction = 0.74f) {
-        Text(tr("Replace icon", "Заменить иконку"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 12.dp))
+    app.maket.ui.components.FloatingSheet(onDismissRequest = close, halfFraction = 0.74f) {
+        val colors = MaterialTheme.colorScheme // (those of the sheet)
+        app.maket.ui.components.SheetTitle(tr("Replace icon", "Заменить иконку"))
         Row(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(colors.surfaceContainerHighest).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,

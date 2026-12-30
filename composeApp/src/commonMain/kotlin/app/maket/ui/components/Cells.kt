@@ -50,8 +50,11 @@ import app.maket.ui.Motion
 import app.maket.ui.icons.filledForm
 import app.maket.ui.theme.isExpressive
 
-/** Something to do, as a cell of a sheet: its picture and its name. [on]: a switch that is on now. */
-class Cell(val icon: ImageVector, val label: String, val danger: Boolean = false, val on: Boolean = false, val onClick: () -> Unit)
+/**
+ * Something to do, as a cell of a sheet: its picture and its name. [on]: a switch that is on now. [shape] and [tone] set the
+ * picture apart from its neighbours (Expressive); without them it is as the others of its group.
+ */
+class Cell(val icon: ImageVector, val label: String, val danger: Boolean = false, val on: Boolean = false, val shape: Radius? = null, val tone: CellTone? = null, val onClick: () -> Unit)
 
 /** The colours and the shape the pictures of a group of cells sit in (Expressive). */
 enum class CellTone { PRIMARY, SECONDARY, TERTIARY }
@@ -59,6 +62,10 @@ enum class CellTone { PRIMARY, SECONDARY, TERTIARY }
 /** A cell's own ground: a step above the sheet it lies on, in both themes. */
 @Composable
 fun cellColor(): Color = MaterialTheme.colorScheme.let { if (it.surface.luminance() < 0.5f) it.surfaceContainerHigh else it.surfaceContainerLowest }
+
+/** A card on a sheet: white on the tinted one in the light Expressive, a step off it otherwise. */
+@Composable
+fun sheetCard(): Color = if (isExpressive) cellColor() else MaterialTheme.colorScheme.surfaceContainerHigh
 
 /**
  * Cells two by two (more on a wide sheet). Expressive: one segmented card — large corners on the outside, small ones where the
@@ -79,7 +86,7 @@ fun CellGrid(cells: List<Cell>, modifier: Modifier = Modifier, tone: CellTone = 
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     line.forEachIndexed { c, cell ->
                         // (the last one, alone in its row, takes the row: no hole in the card)
-                        if (e) CardCell(cell, tone, style, Modifier.weight(1f).fillMaxHeight(), topStart = r == 0 && c == 0, topEnd = r == 0 && c == line.lastIndex, bottomStart = r == rows.lastIndex && c == 0,
+                        if (e) CardCell(cell, cell.tone ?: tone, style, Modifier.weight(1f).fillMaxHeight(), topStart = r == 0 && c == 0, topEnd = r == 0 && c == line.lastIndex, bottomStart = r == rows.lastIndex && c == 0,
                             bottomEnd = r == rows.lastIndex && c == line.lastIndex)
                         else PlainCell(cell, style, Modifier.width(w).fillMaxHeight())
                     }
@@ -115,7 +122,7 @@ private fun CardCell(cell: Cell, tone: CellTone, style: TextStyle, modifier: Mod
             .padding(start = CellStart, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ShapeAvatar(when (tone) { CellTone.PRIMARY -> UiShapes.Cookie9; CellTone.SECONDARY -> UiShapes.Cushion; CellTone.TERTIARY -> UiShapes.Sunny }, box, pressed, size = CellPicture) {
+        ShapeAvatar(cell.shape ?: when (tone) { CellTone.PRIMARY -> UiShapes.Cookie9; CellTone.SECONDARY -> UiShapes.Cushion; CellTone.TERTIARY -> UiShapes.Sunny }, box, pressed, size = CellPicture) {
             Icon(if (cell.on) cell.icon.filledForm() else cell.icon, null, Modifier.size(22.dp), tint = ink)
         }
         Spacer(Modifier.width(CellGap))

@@ -89,8 +89,9 @@ fun FabMenu(open: Boolean, entries: List<FabMenuEntry>, onDismiss: () -> Unit) {
         }
     }
     val colors = MaterialTheme.colorScheme
-    Popup(place, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
-        Column(Modifier.padding(pad), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Popup(place, onDismissRequest = onDismiss, properties = PopupProperties(focusable = open)) {
+        val pull = rememberPopupPull(open, onDismiss)
+        Column(Modifier.backCard(pull) { androidx.compose.ui.graphics.TransformOrigin(1f, 1f) }.padding(pad), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             entries.forEachIndexed { i, entry ->
                 val a = shown[i]
                 val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }

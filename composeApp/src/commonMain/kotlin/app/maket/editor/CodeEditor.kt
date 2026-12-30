@@ -12,6 +12,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import app.maket.ui.components.backPage
 import app.maket.ui.components.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -405,7 +406,7 @@ fun FullScreenPage(visible: Boolean, onBack: () -> Unit, content: @Composable ()
     if (!visible && !ts.currentState && ts.isIdle) return
     val host = app.maket.ui.components.LocalSheetHost.current
     val body: @Composable () -> Unit = {
-        app.maket.platform.PlatformBackHandler(visible) { onBack() }
+        val pull = app.maket.ui.components.rememberBackPull(visible, onBack)
         val e = app.maket.ui.theme.isExpressive
         // Material 3: the shared-axis X transition (a short slide from the end with a fade-through, emphasized
         // easing). Expressive: the page springs in from the end and grows into place, then shrinks back on leaving.
@@ -419,7 +420,7 @@ fun FullScreenPage(visible: Boolean, onBack: () -> Unit, content: @Composable ()
                 androidx.compose.animation.scaleOut(spring(stiffness = 500f), targetScale = 0.92f) + fadeOut(tween(150))
             else androidx.compose.animation.slideOutHorizontally(tween(250)) { it / 10 } + fadeOut(tween(90)),
         ) {
-            Surface(Modifier.fillMaxSize(), color = app.maket.ui.theme.pageColor()) { content() }
+            Surface(Modifier.fillMaxSize().backPage(pull), color = app.maket.ui.theme.pageColor()) { content() }
         }
     }
     if (host != null) {

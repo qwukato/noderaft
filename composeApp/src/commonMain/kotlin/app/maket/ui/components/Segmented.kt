@@ -85,6 +85,7 @@ fun SegmentedGroup(
     inner: Dp = 6.dp,
     /** Material 3: a divider above the group (between groups on a page; off for the first one in a sheet). */
     topDivider: Boolean = true,
+    gap: Dp = 2.dp,
     content: SegmentedScope.() -> Unit,
 ) {
     val scope = SegmentedScope().apply(content)
@@ -114,7 +115,7 @@ fun SegmentedGroup(
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
             )
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             val n = scope.items.size
             scope.items.forEachIndexed { i, item ->
                 val shape = RoundedCornerShape(
@@ -557,10 +558,10 @@ fun toggleHaptic(on: Boolean) = app.maket.ui.Haptics.play(if (on) app.maket.ui.H
 
 /**
  * A switch. Expressive: the thumb carries a check when on (an ✕ when off), as the M3 Expressive switch shows it;
- * Material 3: the plain switch.
+ * Material 3: the plain switch. [shown]: drawn as a live one though it takes no touches itself — the row it stands in does.
  */
 @Composable
-fun AppSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier) {
+fun AppSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, shown: Boolean = false) {
     // The M3 switch drawn to its spec, with the motion of the chosen scheme:
     // track 52 × 32 dp (full round; off: surface container highest with a 2 dp outline; on: primary);
     // handle 16 dp off, 24 dp on, 28 dp while pressed (off: outline; on: on-primary). Expressive shows the icons
@@ -588,7 +589,7 @@ fun AppSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier:
                     onValueChange = { v -> app.maket.ui.Haptics.play(if (v) app.maket.ui.Haptic.TOGGLE_ON else app.maket.ui.Haptic.TOGGLE_OFF); onCheckedChange?.invoke(v) },
                 ) else Modifier,
             )
-            .graphicsLayer { alpha = if (enabled) 1f else 0.38f },
+            .graphicsLayer { alpha = if (enabled || shown) 1f else 0.38f },
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(Modifier.size(52.dp, 32.dp).clip(CircleShape).background(track).border(2.dp, border, CircleShape))

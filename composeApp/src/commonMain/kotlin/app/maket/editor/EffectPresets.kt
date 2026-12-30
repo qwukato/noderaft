@@ -246,13 +246,9 @@ fun EffectPresetTile(pr: EffectPreset, selected: Boolean, modifier: Modifier = M
 fun EffectLibrarySheet(state: EditorState, onDismiss: () -> Unit) {
     var cat by remember { mutableStateOf<PresetCategory?>(null) }
     val applied = state.selectedNodes.firstOrNull()?.appliedPresets().orEmpty()
-    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Text(tr("Effect library", "Библиотека эффектов"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 4.dp))
-        Text(
-            tr("Tap several — looks stack on top of each other. Tap again to take one off.", "Нажимайте несколько — эффекты складываются друг на друга. Нажмите ещё раз, чтобы убрать."),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp),
-        )
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
+        app.maket.ui.components.SheetTitle(tr("Effect library", "Библиотека эффектов"), line = tr("Tap several — looks stack on top of each other. Tap again to take one off.", "Нажимайте несколько — эффекты складываются друг на друга. Нажмите ещё раз, чтобы убрать."))
+        LazyRow(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { app.maket.ui.components.TonalChip(cat == null, { cat = null }, label = { Text(tr("All", "Все")) }) }
             items(PresetCategory.entries.size) { i ->
                 val c = PresetCategory.entries[i]

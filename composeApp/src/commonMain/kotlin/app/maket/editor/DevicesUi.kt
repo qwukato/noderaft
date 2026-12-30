@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import app.maket.ui.components.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +34,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material3.HorizontalDivider
-import app.maket.ui.components.meltingRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -82,25 +82,31 @@ private fun DeviceKind.title(): String = when (this) {
 }
 
 /**
- * A list that drops down out of its own header: what is in it and how much, then — unfolded — a filter and its rows.
- * Expressive: a card that grows, its header in the accent while open. Material 3: a filled card with a divider.
+ * A list that drops down out of its own header: what is in it and how much, then — unfolded — a filter and its rows. Two of them
+ * stand one on the other as one card ([first], [last]). Expressive: the header takes the accent while open, the corners at the
+ * seam round out; Material 3: a filled card with a divider.
  */
 @Composable
-private fun DropList(icon: ImageVector, title: String, line: String, open: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
+private fun DropList(icon: ImageVector, title: String, line: String, open: Boolean, onToggle: () -> Unit, first: Boolean, last: Boolean, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val e = app.maket.ui.theme.isExpressive
+    val card = if (e) app.maket.ui.components.cellColor() else colors.surfaceContainer
     val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, Motion.fastSpatial(), label = "drop")
-    val head by androidx.compose.animation.animateColorAsState(if (open && e) colors.secondaryContainer else if (e) colors.surfaceContainerHigh else colors.surfaceContainer, Motion.effects(), label = "dropHead")
+    val head by androidx.compose.animation.animateColorAsState(if (open && e) colors.secondaryContainer else card, Motion.effects(), label = "dropHead")
     val ink = if (open && e) colors.onSecondaryContainer else colors.onSurface
-    val shape = RoundedCornerShape(if (e) 24.dp else 16.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(if (e) colors.surfaceContainerHigh else colors.surfaceContainer)) {
+    val outer = if (e) 24.dp else 16.dp
+    val seam by androidx.compose.animation.core.animateDpAsState(if (open) outer else if (e) 6.dp else 4.dp, Motion.fastSpatial(), label = "dropSeam")
+    fun r(own: Boolean) = if (own) outer else seam.coerceAtLeast(0.dp)
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = r(first), topEnd = r(first), bottomStart = r(last), bottomEnd = r(last))).background(card)) {
         Row(
-            Modifier.fillMaxWidth().background(head).clickable { Haptics.play(Haptic.TICK); onToggle() }.heightIn(min = 72.dp).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            Modifier.fillMaxWidth().background(head).clickable(source, androidx.compose.material3.ripple()) { Haptics.play(Haptic.TICK); onToggle() }.heightIn(min = 72.dp).padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (e) Box(Modifier.size(40.dp).clip(CircleShape).background(if (open) colors.secondary else colors.primaryContainer), contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(24.dp), tint = if (open) colors.onSecondary else colors.onPrimaryContainer)
-            } else Icon(icon, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+            if (e) app.maket.ui.components.ShapeAvatar(if (first) app.maket.ui.components.UiShapes.Cushion else app.maket.ui.components.UiShapes.Cookie6, if (open) colors.secondary else if (first) colors.primaryContainer else colors.tertiaryContainer, pressed, size = 48.dp) {
+                Icon(icon, null, Modifier.size(24.dp), tint = if (open) colors.onSecondary else if (first) colors.onPrimaryContainer else colors.onTertiaryContainer)
+            } else Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(22.dp), tint = colors.onSecondaryContainer) }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, style = if (e) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge, color = ink)
@@ -166,32 +172,6 @@ private fun SizePicture(p: FramePreset) {
     }
 }
 
-/** The screens designs begin with most often, one tap each; every other size is in [FramesDrop]. */
-@Composable
-internal fun PopularScreens(onPick: (FramePreset) -> Unit) {
-    val colors = MaterialTheme.colorScheme; val e = app.maket.ui.theme.isExpressive
-    val list = remember { listOf("Android Compact", "Galaxy S26", "iPhone 17", "Post 1:1", "Story 9:16", "Desktop").mapNotNull { n -> FramePresets.firstOrNull { it.name == n } } }
-    val names = list.map { it.title() }
-    val name = app.maket.ui.components.fittingStyle(names.map { it.replace(' ', '\u00A0') }, MaterialTheme.typography.labelLarge, 90.dp)
-    val row = androidx.compose.foundation.lazy.rememberLazyListState()
-    app.maket.ui.components.LazyRow(Modifier.meltingRow(row), row, horizontalArrangement = Arrangement.spacedBy(if (e) 3.dp else 8.dp)) {
-        items(list.size, key = { list[it].name }) { i ->
-            val p = list[i]
-            fun r(outer: Boolean) = if (!e) 12.dp else if (outer) 22.dp else 6.dp
-            Column(
-                Modifier.width(104.dp).clip(RoundedCornerShape(topStart = r(i == 0), bottomStart = r(i == 0), topEnd = r(i == list.lastIndex), bottomEnd = r(i == list.lastIndex)))
-                    .background(if (e) app.maket.ui.components.cellColor() else app.maket.ui.theme.fillColor()).clickable { Haptics.play(Haptic.CLICK); onPick(p) }.padding(horizontal = 6.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(Modifier.size(56.dp)) { SizePicture(p) }
-                Spacer(Modifier.height(6.dp))
-                Text(names[i], style = name, color = colors.onSurface, maxLines = 1, softWrap = false)
-                Text("${fmt(p.w)} × ${fmt(p.h)}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, softWrap = false)
-            }
-        }
-    }
-}
-
 /** A mockup in small, with a tint for its screen. */
 @Composable
 private fun MockPicture(d: DeviceSpec, finish: MockFinish) {
@@ -216,7 +196,7 @@ internal fun FramesDrop(open: Boolean, onToggle: () -> Unit, onPick: (FramePrese
             listOf(PresetGroup.SOCIAL, PresetGroup.PRINT, PresetGroup.OTHER).map { g -> g.name to FramePresets.filter { it.group == g } }
     }
     var kind by remember { mutableStateOf(DeviceKind.IPHONE.name) }
-    DropList(app.maket.ui.icons.MaketIcons.Frame, tr("Frames by size", "Фреймы по размеру"), tr("${FramePresets.size} sizes: devices, social, print", "${FramePresets.size} размеров: устройства, соцсети, печать"), open, onToggle) {
+    DropList(app.maket.ui.icons.MaketIcons.Frame, tr("Frames by size", "Фреймы по размеру"), tr("${FramePresets.size} sizes: devices, social, print", "${FramePresets.size} размеров: устройства, соцсети, печать"), open, onToggle, first = true, last = false) {
         FilterRow(groups.map { (k, _) -> k to (DeviceKind.entries.firstOrNull { it.name == k }?.title() ?: PresetGroup.valueOf(k).title()) }, kind) { kind = it }
         groups.first { it.first == kind }.second.forEach { p ->
             androidx.compose.runtime.key(p.name) { DeviceRow(p.title(), "${fmt(p.w)} × ${fmt(p.h)}", picture = { SizePicture(p) }) { onPick(p) } }
@@ -251,7 +231,7 @@ internal fun MockupsDrop(state: EditorState, open: Boolean, onToggle: () -> Unit
     var busy by remember { mutableStateOf<String?>(null) }
     val fits = state.selectedNodes.singleOrNull()?.let { DeviceSpec.matching(it.w, it.h, it.name) }
     var kind by remember { mutableStateOf(fits?.kind ?: DeviceKind.IPHONE) }
-    DropList(Icons.Outlined.Smartphone, tr("Device mockups", "Рамки устройств"), tr("${Devices.size} devices, PNG at full size", "${Devices.size} устройств, PNG в полном размере"), open, onToggle) {
+    DropList(Icons.Outlined.Smartphone, tr("Device mockups", "Рамки устройств"), tr("${Devices.size} devices, PNG at full size", "${Devices.size} устройств, PNG в полном размере"), open, onToggle, first = false, last = true) {
         // The finish: swatches of the metal, the name of the picked one under them (beside them it has no room in a narrow panel)
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MockFinish.entries.forEach { f ->

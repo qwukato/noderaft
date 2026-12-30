@@ -88,6 +88,17 @@ expect fun drawNativeShadow(canvas: androidx.compose.ui.graphics.Canvas, path: a
 @Composable
 expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)
 
+/**
+ * "Back" that can be watched while the finger is down: [onMove] gets how far it has gone (0..1) and whether it came from
+ * the right edge, [onCancel] is called when it is taken back. Where the system doesn't tell, only [onBack] is called.
+ */
+@Composable
+expect fun PlatformBackGesture(enabled: Boolean, onMove: (Float, Boolean) -> Unit, onCancel: () -> Unit, onBack: () -> Unit)
+
+/** The same for a popup, a window of its own on Android; elsewhere the popup closes by itself and nothing is called. */
+@Composable
+expect fun PopupBackGesture(enabled: Boolean, onMove: (Float, Boolean) -> Unit, onCancel: () -> Unit, onBack: () -> Unit)
+
 /** Wallpaper based scheme on Android 12+, null elsewhere. */
 @Composable
 expect fun dynamicColorScheme(dark: Boolean): ColorScheme?

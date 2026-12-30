@@ -861,13 +861,13 @@ class EditorState(initial: Document) {
 
     /** The bottom bar's setup sheet. */
     var barSetupOpen by mutableStateOf(false)
-    /** A phone's screen: held things answer with the sheet of actions rather than a menu beside the finger. */
-    var byFinger = false
-    /** Everything that can be done now, as a sheet (the bar's "⋯", a finger held on the canvas). */
+    /** "Back" would close the properties now: they are open on a phone and nothing newer is in hand. */
+    val backIsDocks: Boolean get() = dockOpen && selection.isNotEmpty() && !prototypeMode && !presenting && editingTextId == null && contextMenuAt == null && !libraryOpen &&
+        shapeBuilder == null && editingPathId == null && tool == Tool.SELECT
+
+    /** Everything that can be done now, as a sheet (the bar's "⋯"). */
     var allActionsOpen by mutableStateOf(false); private set
-    /** Where on the canvas it was asked for, if it was there. */
-    var allActionsAt: Offset? = null; private set
-    fun openAllActions(at: Offset? = null) { allActionsAt = at; allActionsOpen = true }
+    fun openAllActions() { allActionsOpen = true }
     fun closeAllActions() { allActionsOpen = false }
 
     /** Which of the layer's paints (fills or strokes) shows its gradient handles on the canvas. */

@@ -137,6 +137,24 @@ actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
     // Desktop uses Esc, handled by the screens' key handlers.
 }
 
+/** A computer has no such gesture. The tests have: they play it on the newest of [DesktopBack.taken]. */
+class DesktopBack(val move: (Float, Boolean) -> Unit, val cancel: () -> Unit, val back: () -> Unit) {
+    companion object { val taken = ArrayList<DesktopBack>() }
+}
+
+@Composable
+actual fun PlatformBackGesture(enabled: Boolean, onMove: (Float, Boolean) -> Unit, onCancel: () -> Unit, onBack: () -> Unit) {
+    val move by androidx.compose.runtime.rememberUpdatedState(onMove); val cancel by androidx.compose.runtime.rememberUpdatedState(onCancel); val back by androidx.compose.runtime.rememberUpdatedState(onBack)
+    androidx.compose.runtime.DisposableEffect(enabled) {
+        val own = if (enabled) DesktopBack({ p, r -> move(p, r) }, { cancel() }, { back() }) else null
+        if (own != null) DesktopBack.taken += own
+        onDispose { if (own != null) DesktopBack.taken -= own }
+    }
+}
+
+@Composable
+actual fun PopupBackGesture(enabled: Boolean, onMove: (Float, Boolean) -> Unit, onCancel: () -> Unit, onBack: () -> Unit) = PlatformBackGesture(enabled, onMove, onCancel, onBack)
+
 @Composable
 /** A computer has no wallpaper palette, but it may have an accent colour: the lavender scheme turned to its hue. */
 actual fun dynamicColorScheme(dark: Boolean): ColorScheme? =

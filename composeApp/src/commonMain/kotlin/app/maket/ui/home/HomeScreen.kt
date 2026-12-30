@@ -3,6 +3,7 @@
 package app.maket.ui.home
 
 import app.maket.model.seesBackdrop
+import app.maket.ui.components.backPage
 import app.maket.ui.components.onRightClick
 import app.maket.ui.components.onRightClickEmpty
 import app.maket.ui.components.wheelHorizontal
@@ -280,7 +281,8 @@ fun HomeScreen(
         floatingActionButton = {
             val expressiveUi = app.maket.ui.theme.isExpressive
             HomeFab(
-                tab == 0 && !wide && !selecting, fabExpanded, menuOpen = false,
+                // (over the search it would lie on the found files)
+                tab == 0 && !wide && !selecting && !searching, fabExpanded, menuOpen = false,
                 onPick = { fabMenu = false; onCreate(it) },
                 onMore = { fabMenu = false; creating = true },
             ) {
@@ -629,7 +631,7 @@ private object SearchHistory { val items = androidx.compose.runtime.mutableState
 private fun SearchView(docs: List<DocumentMeta>, bottom: androidx.compose.ui.unit.Dp, onClose: () -> Unit, onOpen: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var byName by remember { mutableStateOf(false) }
-    PlatformBackHandler(true, onClose)
+    val pull = app.maket.ui.components.rememberBackPull(true, onClose)
     val colors = MaterialTheme.colorScheme
     val q = query.trim()
     val results = docs.filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
@@ -637,7 +639,7 @@ private fun SearchView(docs: List<DocumentMeta>, bottom: androidx.compose.ui.uni
     val m3 = !app.maket.ui.theme.isExpressive
     // Material 3: the full-screen search view — a flat header in surface container high (no pill) with a divider
     // under it, then recent searches until something is typed. Expressive: the search pill on the page
-    Surface(color = if (m3) colors.surfaceContainerHigh else app.maket.ui.theme.pageColor(), modifier = Modifier.fillMaxSize()) {
+    Surface(color = if (m3) colors.surfaceContainerHigh else app.maket.ui.theme.pageColor(), modifier = Modifier.fillMaxSize().backPage(pull)) {
         Column(Modifier.statusBarsPadding().imePadding()) {
             Row(
                 if (m3) Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp)
@@ -1042,7 +1044,7 @@ private fun TemplateCardWide(t: DocTemplate, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .pressScale(interaction, 0.96f)
-            .card(RoundedCornerShape(24.dp), MaterialTheme.colorScheme.surfaceContainerHigh)
+            .card(RoundedCornerShape(24.dp), app.maket.ui.components.sheetCard())
             .clickable(interactionSource = interaction, indication = ripple(), onClick = onClick)
             .padding(8.dp),
     ) {
@@ -1060,7 +1062,7 @@ private fun NewDesignChooser(onDismiss: () -> Unit, onExample: () -> Unit, onFig
     BoxWithConstraints {
         if (maxWidth < 600.dp) {
             app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
-                Text(tr("New design", "Новый дизайн"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, bottom = 16.dp))
+                app.maket.ui.components.SheetTitle(tr("New design", "Новый дизайн"))
                 // Scrolls when the list is taller than the sheet
                 androidx.compose.foundation.layout.Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                     ChooserContent(onPick, onExample, onFigma)

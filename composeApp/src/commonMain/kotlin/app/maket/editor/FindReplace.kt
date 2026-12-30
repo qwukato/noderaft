@@ -117,9 +117,7 @@ internal fun Document.replaceColor(from: Long, to: Long, anyAlpha: Boolean): Doc
 internal fun FindSheet(state: EditorState, compact: Boolean, onDismiss: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
-        Text(tr("Find and replace", "Найти и заменить"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 24.dp))
-        Text(tr("On every page of the file", "На всех страницах файла"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp))
-        Spacer(Modifier.height(12.dp))
+        app.maket.ui.components.SheetTitle(tr("Find and replace", "Найти и заменить"), line = tr("On every page of the file", "На всех страницах файла"))
         app.maket.ui.components.SheetTabs(listOf(tr("Text", "Текст"), tr("Colour", "Цвет")), tab, { tab = it; Haptics.play(Haptic.TICK) })
         Spacer(Modifier.height(12.dp))
         AnimatedContent(tab, Modifier.weight(1f, fill = false), transitionSpec = { fadeIn(Motion.effects()) togetherWith fadeOut(Motion.fastEffects()) }, label = "find") { t ->

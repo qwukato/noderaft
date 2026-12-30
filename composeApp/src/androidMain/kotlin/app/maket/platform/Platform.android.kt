@@ -16,11 +16,18 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.view.View
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -303,6 +310,57 @@ actual fun applyBlur(paint: Paint, radius: Float): Boolean = radius <= 0.5f
 @Composable
 actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
     BackHandler(enabled = enabled, onBack = onBack)
+}
+
+@Composable
+actual fun PlatformBackGesture(enabled: Boolean, onMove: (Float, Boolean) -> Unit, onCancel: () -> Unit, onBack: () -> Unit) {
+    val move by rememberUpdatedState(onMove); val cancel by rememberUpdatedState(onCancel); val back by rememberUpdatedState(onBack)
+    PredictiveBackHandler(enabled) { events ->
+        try {
+            events.collect { move(it.progress, it.swipeEdge == BackEventCompat.EDGE_RIGHT) }
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            cancel()
+            throw e
+        }
+        back()
+    }
+}
+
+@Composable
+actual fun PopupBackGesture(enabled: Boolean, onMove: (Float, Boolean) -> Unit, onCancel: () -> Unit, onBack: () -> Unit) {
+    // Before Android 14 the popup's own "back" does it
+    if (Build.VERSION.SDK_INT < 34) return
+    val move by rememberUpdatedState(onMove); val cancel by rememberUpdatedState(onCancel); val back by rememberUpdatedState(onBack)
+    val view = LocalView.current
+    DisposableEffect(view, enabled) {
+        val watch = if (enabled) PopupBack(view, { p, right -> move(p, right) }, { cancel() }, { back() }) else null
+        watch?.start()
+        onDispose { watch?.stop() }
+    }
+}
+
+/** "Back" of the window [view] is in. A class of its own: the older systems have no idea of what it is made of. */
+@androidx.annotation.RequiresApi(34)
+private class PopupBack(private val view: View, private val move: (Float, Boolean) -> Unit, private val cancel: () -> Unit, private val back: () -> Unit) : View.OnAttachStateChangeListener {
+    private var at: android.window.OnBackInvokedDispatcher? = null
+    private val callback = object : android.window.OnBackAnimationCallback {
+        override fun onBackProgressed(e: android.window.BackEvent) = move(e.progress, e.swipeEdge == android.window.BackEvent.EDGE_RIGHT)
+        override fun onBackCancelled() = cancel()
+        override fun onBackInvoked() = back()
+    }
+
+    fun start() { if (view.isAttachedToWindow) take(); view.addOnAttachStateChangeListener(this) }
+    fun stop() { view.removeOnAttachStateChangeListener(this); leave() }
+    override fun onViewAttachedToWindow(v: View) = take()
+    override fun onViewDetachedFromWindow(v: View) = leave()
+
+    private fun take() {
+        if (at != null) return
+        // (over the popup's own callback, which knows nothing of the finger)
+        at = view.findOnBackInvokedDispatcher()?.also { it.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback) }
+    }
+
+    private fun leave() { at?.unregisterOnBackInvokedCallback(callback); at = null }
 }
 
 @Composable

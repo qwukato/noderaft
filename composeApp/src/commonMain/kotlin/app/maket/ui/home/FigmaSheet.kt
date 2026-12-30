@@ -72,10 +72,10 @@ fun FigmaSheet(onDismiss: () -> Unit) {
     }
 
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
-        Text(tr("From Figma", "Из Figma"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp))
-        Text(
-            tr("Pages, layers, auto layout, components, colours with their modes, styles and the prototype stay what they were.", "Страницы, слои, автолэйаут, компоненты, цвета с режимами, стили и прототип останутся какими были."),
-            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 16.dp),
+        val colors = MaterialTheme.colorScheme // (those of the sheet)
+        app.maket.ui.components.SheetTitle(
+            tr("From Figma", "Из Figma"),
+            line = tr("Pages, layers, auto layout, components, colours with their modes, styles and the prototype stay what they were.", "Страницы, слои, автолэйаут, компоненты, цвета с режимами, стили и прототип останутся какими были."),
         )
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),

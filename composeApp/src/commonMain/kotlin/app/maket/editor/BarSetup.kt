@@ -258,16 +258,16 @@ fun BarSetupSheet(state: EditorState?, settings: AppSettings, onChange: (AppSett
             else -> Haptics.play(Haptic.REJECT)
         }
     }
-    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow, halfFraction = 0.7f) {
-        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Bottom bar", "Нижняя панель"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, halfFraction = 0.7f) {
+        val colors = MaterialTheme.colorScheme // (those of the sheet)
+        app.maket.ui.components.SheetTitle(tr("Bottom bar", "Нижняя панель"), end = {
             // Puts both sets back at once, whichever is open
             val changed = settings.barTools.isNotEmpty() || settings.barActions.isNotEmpty()
             TextButton(onClick = { Haptics.play(Haptic.CONFIRM); onChange(latest.copy(barTools = emptyList(), barActions = emptyList())) }, enabled = changed) { Text(tr("Reset", "Сбросить")) }
-        }
+        })
         app.maket.ui.components.ConnectedToggle(
             listOf(tr("Tools", "Инструменты"), tr("With a layer selected", "Когда выбран слой")), set, { set = it },
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), height = 44.dp,
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), height = 44.dp,
         )
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             // The bar itself: its buttons in their order, moved by dragging, taken off by their minus

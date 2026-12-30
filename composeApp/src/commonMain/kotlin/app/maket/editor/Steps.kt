@@ -255,12 +255,8 @@ internal fun StepsSheet(state: EditorState, onDismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val (all, at) = remember(state.document, state.canUndo, state.canRedo) { state.historyDocs() }
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
-        Text(tr("Actions", "Действия"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 4.dp))
-        Text(
-            tr("Tap a moment to go back to it. Nothing is lost until you change something there.", "Нажмите на момент, чтобы вернуться к нему. Ничего не пропадёт, пока вы там что-нибудь не измените."),
-            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp),
-        )
-        Spacer(Modifier.height(12.dp))
+        val colors = MaterialTheme.colorScheme // (those of the sheet)
+        app.maket.ui.components.SheetTitle(tr("Actions", "Действия"), line = tr("Tap a moment to go back to it. Nothing is lost until you change something there.", "Нажмите на момент, чтобы вернуться к нему. Ничего не пропадёт, пока вы там что-нибудь не измените."))
         val list = rememberLazyListState((all.lastIndex - at - 2).coerceAtLeast(0))
         LazyColumn(state = list, modifier = Modifier.weight(1f, fill = false), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(all.size, key = { all.lastIndex - it }) { row ->

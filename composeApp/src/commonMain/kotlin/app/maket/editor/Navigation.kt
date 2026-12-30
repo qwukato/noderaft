@@ -56,6 +56,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
+import app.maket.ui.components.CellTone
+import app.maket.ui.components.Radius
+import app.maket.ui.components.UiShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -113,10 +116,13 @@ fun FrameChip(state: EditorState, f: app.maket.model.Node) {
 
 // ------------------------------------------------------------------ insert panel
 
-/** Insert panel behind the toolbar FAB: library, elements, frames by device, import and pages. */
+/**
+ * What can be put on the canvas, behind the toolbar's "+": the libraries, the plain elements, frames and device mockups by size,
+ * import and pages. Expressive: joined white cards on the tinted sheet, each picture in a shape of its own that rounds out under
+ * the finger. Material 3: lists with tonal avatars and a grid of tonal tiles with their names under them.
+ */
 @Composable
 fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -> Unit = {}, onPasteSvg: () -> Unit = {}, onDismiss: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
     val e = app.maket.ui.theme.isExpressive
     fun center() = state.toWorld(state.canvasCenter())
     fun done(action: () -> Unit) {
@@ -128,65 +134,104 @@ fun InsertSheet(state: EditorState, onInsertImage: () -> Unit, onImportSvg: () -
         state.libraryOpen = true
         state.dockOpen = false
     }
-    val chevron: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
-    }
-    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow, halfFraction = 0.6f) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            // M3: a title-large heading 8 dp in from the list; Expressive: the emphasized headline
-            Text(
-                tr("Add", "Добавить"),
-                style = if (e) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(start = if (e) 8.dp else 0.dp, top = 4.dp, bottom = if (e) 16.dp else 8.dp),
-            )
-            // What designs begin with comes first: the plain shapes, then the screens
+    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, halfFraction = 0.62f) {
+        app.maket.ui.components.SheetTitle(tr("Add", "Добавить"))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            val icons = androidx.compose.material.icons.Icons.Outlined
+            InsertList(listOf(
+                Entry(MaketIcons.Components, tr("Components", "Компоненты"), tr("Material 3 and iOS 26", "Material 3 и iOS 26"), UiShapes.Cookie9, CellTone.PRIMARY) { openLibrary(0) },
+                Entry(MaketIcons.Icons, tr("Icons", "Иконки"), tr("Material Symbols and iOS-style", "Material Symbols и в стиле iOS"), UiShapes.Cushion, CellTone.SECONDARY) { openLibrary(2) },
+                Entry(MaketIcons.Star, tr("Shapes", "Фигуры"), tr("Ready-made shapes and arrows", "Готовые фигуры и стрелки"), UiShapes.Flower, CellTone.TERTIARY) { openLibrary(1) },
+                Entry(icons.Image, tr("Image", "Изображение"), tr("From your photos or files", "Из галереи или файлов"), UiShapes.Cookie6, CellTone.PRIMARY) { done { onInsertImage() } },
+                Entry(icons.Movie, tr("Video", "Видео"), tr("Plays on the canvas and in Play mode", "Играет на холсте и в просмотре"), UiShapes.Sunny, CellTone.SECONDARY) { done { state.pickVideo?.invoke(null) } },
+            ), opens = true)
+            Section(tr("Elements", "Элементы"))
+            // Each stands in the shape it is: a square one, a round one, a pentagon, a star
             val elements = listOf(
-                Cell(MaketIcons.Text, tr("Text", "Текст")) { done { state.createText(center()) } },
-                Cell(MaketIcons.Frame, tr("Frame", "Фрейм")) { done { state.createAt(center(), Tool.FRAME) } },
-                Cell(MaketIcons.Rectangle, Tool.RECT.label) { done { state.createAt(center(), Tool.RECT) } },
-                Cell(MaketIcons.Ellipse, Tool.ELLIPSE.label) { done { state.createAt(center(), Tool.ELLIPSE) } },
-                Cell(MaketIcons.Line, Tool.LINE.label) { done { state.createAt(center(), Tool.LINE) } },
-                Cell(MaketIcons.Arrow, Tool.ARROW.label) { done { state.createAt(center(), Tool.ARROW) } },
-                Cell(MaketIcons.Polygon, Tool.POLYGON.label) { done { state.createAt(center(), Tool.POLYGON) } },
-                Cell(MaketIcons.Star, Tool.STAR.label) { done { state.createAt(center(), Tool.STAR) } },
+                Cell(MaketIcons.Text, tr("Text", "Текст"), shape = UiShapes.Cookie9, tone = CellTone.PRIMARY) { done { state.createText(center()) } },
+                Cell(MaketIcons.Frame, tr("Frame", "Фрейм"), shape = UiShapes.Cushion, tone = CellTone.SECONDARY) { done { state.createAt(center(), Tool.FRAME) } },
+                Cell(MaketIcons.Rectangle, Tool.RECT.label, shape = UiShapes.Cushion, tone = CellTone.SECONDARY) { done { state.createAt(center(), Tool.RECT) } },
+                Cell(MaketIcons.Ellipse, Tool.ELLIPSE.label, shape = UiShapes.Circle, tone = CellTone.TERTIARY) { done { state.createAt(center(), Tool.ELLIPSE) } },
+                Cell(MaketIcons.Line, Tool.LINE.label, shape = UiShapes.Cookie12, tone = CellTone.TERTIARY) { done { state.createAt(center(), Tool.LINE) } },
+                Cell(MaketIcons.Arrow, Tool.ARROW.label, shape = UiShapes.Cookie6, tone = CellTone.PRIMARY) { done { state.createAt(center(), Tool.ARROW) } },
+                Cell(MaketIcons.Polygon, Tool.POLYGON.label, shape = UiShapes.Pentagon, tone = CellTone.PRIMARY) { done { state.createAt(center(), Tool.POLYGON) } },
+                Cell(MaketIcons.Star, Tool.STAR.label, shape = UiShapes.Flower, tone = CellTone.SECONDARY) { done { state.createAt(center(), Tool.STAR) } },
             )
-            CellGrid(elements)
+            if (e) CellGrid(elements) else TileGrid(elements)
             // Frames and device mockups: two lists that drop down in place, one open at a time
-            Section(tr("Screens", "Экраны"), divider = !e)
+            Section(tr("Screens", "Экраны"))
             var openList by remember { mutableStateOf(0) }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PopularScreens { p -> done { state.insertPresetFrame(p.w, p.h, p.title()) } }
+            Column(verticalArrangement = Arrangement.spacedBy(if (e) 3.dp else 2.dp)) {
                 FramesDrop(openList == 1, { openList = if (openList == 1) 0 else 1 }) { p -> done { state.insertPresetFrame(p.w, p.h, p.title()) } }
                 MockupsDrop(state, openList == 2, { openList = if (openList == 2) 0 else 2 }) { onDismiss() }
             }
-            Section(tr("Library", "Библиотека"), divider = !e)
-            app.maket.ui.components.SegmentedGroup(topDivider = false) {
-                item { app.maket.ui.components.SegmentedItem(tr("Components", "Компоненты"), supporting = tr("Material 3 and iOS 26", "Material 3 и iOS 26"), icon = MaketIcons.Components, onClick = { Haptics.play(Haptic.CLICK); openLibrary(0) }, trailing = chevron) }
-                item { app.maket.ui.components.SegmentedItem(tr("Icons", "Иконки"), supporting = tr("Material Symbols and iOS-style", "Material Symbols и в стиле iOS"), icon = MaketIcons.Icons, onClick = { Haptics.play(Haptic.CLICK); openLibrary(2) }, trailing = chevron) }
-                item { app.maket.ui.components.SegmentedItem(tr("Shapes", "Фигуры"), supporting = tr("Ready-made shapes and arrows", "Готовые фигуры и стрелки"), icon = MaketIcons.Star, onClick = { Haptics.play(Haptic.CLICK); openLibrary(1) }, trailing = chevron) }
-                item { app.maket.ui.components.SegmentedItem(tr("Image", "Изображение"), supporting = tr("From your photos or files", "Из галереи или файлов"), icon = androidx.compose.material.icons.Icons.Outlined.Image, onClick = { Haptics.play(Haptic.CLICK); done { onInsertImage() } }, trailing = chevron) }
-                item { app.maket.ui.components.SegmentedItem(tr("Video", "Видео"), supporting = tr("Plays on the canvas and in Play mode", "Играет на холсте и в просмотре"), icon = androidx.compose.material.icons.Icons.Outlined.Movie, onClick = { Haptics.play(Haptic.CLICK); done { state.pickVideo?.invoke(null) } }, trailing = chevron) }
-            }
-            // Import and page actions
-            Spacer(Modifier.height(if (e) 24.dp else 8.dp))
-            app.maket.ui.components.SegmentedGroup(title = tr("More", "Ещё")) {
-                item { app.maket.ui.components.SegmentedItem(tr("SVG or XML file", "Файл SVG или XML"), supporting = tr("SVG, Android vector drawable or layout — as editable layers", "SVG, вектор или разметка Android — редактируемыми слоями"), icon = androidx.compose.material.icons.Icons.Outlined.UploadFile, onClick = { Haptics.play(Haptic.CLICK); done { onImportSvg() } }) }
-                item { app.maket.ui.components.SegmentedItem(tr("Paste SVG or XML", "Вставить SVG или XML"), supporting = tr("Code from Figma, an icon site or Android Studio", "Код из Figma, с сайта иконок или из Android Studio"), icon = androidx.compose.material.icons.Icons.Outlined.ContentPaste, onClick = { Haptics.play(Haptic.CLICK); done { onPasteSvg() } }) }
-                item { app.maket.ui.components.SegmentedItem(tr("New page", "Новая страница"), icon = androidx.compose.material.icons.Icons.Outlined.PostAdd, onClick = { Haptics.play(Haptic.CLICK); done { state.addPage() } }) }
-            }
-            Spacer(Modifier.height(24.dp))
+            Section(tr("More", "Ещё"))
+            InsertList(listOf(
+                Entry(icons.UploadFile, tr("SVG or XML file", "Файл SVG или XML"), tr("SVG, Android vector drawable or layout — as editable layers", "SVG, вектор или разметка Android — редактируемыми слоями"), UiShapes.Cushion, CellTone.SECONDARY) { done { onImportSvg() } },
+                Entry(icons.ContentPaste, tr("Paste SVG or XML", "Вставить SVG или XML"), tr("Code from Figma, an icon site or Android Studio", "Код из Figma, с сайта иконок или из Android Studio"), UiShapes.Cookie12, CellTone.TERTIARY) { done { onPasteSvg() } },
+                Entry(icons.PostAdd, tr("New page", "Новая страница"), tr("An empty canvas in this file", "Пустой холст в этом файле"), UiShapes.Cookie6, CellTone.PRIMARY) { done { state.addPage() } },
+            ), opens = false)
         }
     }
 }
 
-/** A section heading in a sheet: primary title-small; in Material 3 with a divider above it. */
+private class Entry(val icon: ImageVector, val title: String, val line: String, val shape: Radius, val tone: CellTone, val go: () -> Unit)
+
+/** Places to take things from, one under another; [opens]: they lead somewhere, and say so with a chevron. */
 @Composable
-private fun Section(title: String, divider: Boolean = false) {
-    if (divider) HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
-    Text(
-        title,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = if (app.maket.ui.theme.isExpressive) 16.dp else 0.dp, top = if (app.maket.ui.theme.isExpressive) 24.dp else 16.dp, bottom = 10.dp),
-    )
+private fun InsertList(list: List<Entry>, opens: Boolean) {
+    val colors = MaterialTheme.colorScheme; val e = app.maket.ui.theme.isExpressive
+    app.maket.ui.components.SegmentedGroup(topDivider = false, color = if (e) app.maket.ui.components.cellColor() else colors.surfaceContainer, gap = 3.dp) {
+        for (x in list) item {
+            app.maket.ui.components.SegmentedItem(
+                x.title, supporting = x.line, onClick = x.go, haptic = Haptic.CLICK,
+                leading = {
+                    if (e) {
+                        val (box, ink) = when (x.tone) {
+                            CellTone.PRIMARY -> colors.primaryContainer to colors.onPrimaryContainer
+                            CellTone.SECONDARY -> colors.secondaryContainer to colors.onSecondaryContainer
+                            CellTone.TERTIARY -> colors.tertiaryContainer to colors.onTertiaryContainer
+                        }
+                        app.maket.ui.components.ShapeAvatar(x.shape, box, app.maket.ui.components.LocalSegmentPress.current?.value == true, size = 48.dp) { Icon(x.icon, null, Modifier.size(24.dp), tint = ink) }
+                    } else Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) { Icon(x.icon, null, Modifier.size(22.dp), tint = colors.onSecondaryContainer) }
+                },
+                trailing = if (opens) ({ Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = colors.onSurfaceVariant) }) else null,
+            )
+        }
+    }
 }
+
+/** Material 3: tonal tiles four in a row, their whole names under them. */
+@Composable
+private fun TileGrid(cells: List<Cell>) {
+    val colors = MaterialTheme.colorScheme
+    app.maket.ui.components.LabelledGrid(cells.map { it.label }, Modifier.layout { m, c ->
+        // (the grid keeps 12 dp to its own sides; here its tiles line up with the lists)
+        val more = 24.dp.roundToPx(); val p = m.measure(c.copy(minWidth = c.maxWidth + more, maxWidth = c.maxWidth + more)); layout(c.maxWidth, p.height) { p.place(-more / 2, 0) }
+    }) { cols, w, label ->
+        cells.chunked(cols).forEach { line ->
+            Row {
+                line.forEach { cell ->
+                    val source = remember { MutableInteractionSource() }
+                    Column(
+                        Modifier.width(w).clickable(source, null) { Haptics.play(Haptic.CLICK); cell.onClick() }.padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(Modifier.size(width = 72.dp, height = 56.dp).clip(RoundedCornerShape(16.dp)).background(colors.secondaryContainer).indication(source, ripple()), contentAlignment = Alignment.Center) {
+                            Icon(cell.icon, null, Modifier.size(24.dp), tint = colors.onSecondaryContainer)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(cell.label, style = label, color = colors.onSurface, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A section heading in a sheet. */
+@Composable
+private fun Section(title: String) = Text(
+    title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+    modifier = Modifier.padding(start = 8.dp, top = if (app.maket.ui.theme.isExpressive) 24.dp else 20.dp, bottom = 10.dp),
+)

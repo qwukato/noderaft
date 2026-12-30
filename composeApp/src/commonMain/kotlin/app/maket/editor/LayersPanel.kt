@@ -285,7 +285,7 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
         Row(
             // M3 search bar: a full pill on surface container high (48 dp here, in a drawer), leading search icon
             Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().height(if (app.maket.ui.theme.isExpressive) 44.dp else 48.dp).clip(CircleShape)
-                .background(if (app.maket.ui.theme.isExpressive) colors.surfaceContainerHigh else app.maket.ui.theme.fillColor()).padding(start = 16.dp, end = 6.dp),
+                .background(if (app.maket.ui.theme.isExpressive) colors.surfaceContainerHighest else app.maket.ui.theme.fillColor()).padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
@@ -355,7 +355,8 @@ private fun LayersList(
     onRename: (Node) -> Unit,
     onItemChosen: () -> Unit,
 ) {
-    val rowHeight = if (isDesktopPlatform) 34.dp else 42.dp
+    // (a finger needs 48 dp)
+    val rowHeight = if (isDesktopPlatform) 34.dp else 48.dp
     val rowPx = with(LocalDensity.current) { rowHeight.toPx() }
     var dragId by remember { mutableStateOf<String?>(null) }
     // While a drag is on and just after the drop, rows jump straight to their slots:
@@ -761,13 +762,14 @@ private fun LayersList(
                         Text("${state.selection.size}", style = MaterialTheme.typography.labelMedium, color = colors.onPrimary)
                     }
                 }
+                val small = if (isDesktopPlatform) 32.dp else 44.dp
                 if (n.locked) {
-                    IconButton(onClick = { state.toggleLocked(listOf(n.id)) }, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = { state.toggleLocked(listOf(n.id)) }, modifier = Modifier.size(small)) {
                         Icon(Icons.Outlined.Lock, tr("Unlock", "Разблокировать"), Modifier.size(16.dp), tint = colors.onSurfaceVariant)
                     }
                 }
                 // The eye only where it matters: hidden layers, the selection, and on desktop always
-                if (!n.visible || selected || isDesktopPlatform || state.hoverId == n.id) IconButton(onClick = { state.toggleVisible(listOf(n.id)) }, modifier = Modifier.size(32.dp)) {
+                if (!n.visible || selected || isDesktopPlatform || state.hoverId == n.id) IconButton(onClick = { state.toggleVisible(listOf(n.id)) }, modifier = Modifier.size(small)) {
                     Icon(
                         if (n.visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
                         if (n.visible) tr("Hide", "Скрыть") else tr("Show", "Показать"),

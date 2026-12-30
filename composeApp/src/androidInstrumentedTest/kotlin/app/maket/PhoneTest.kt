@@ -334,7 +334,8 @@ class PhoneTest {
     private fun hold(x: Float, y: Float) { swipe(x, y, y, 1200); Thread.sleep(2500) }
     private fun goBack() { auto.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); Thread.sleep(2000) }
     private fun inRussian(f: () -> Unit) { val was = app.maket.ui.I18n.language; app.maket.ui.I18n.language = app.maket.ui.AppLanguage.RU; try { f() } finally { app.maket.ui.I18n.language = was } }
-    private fun openEditor(picked: String, dark: Boolean = false) {
+    private var ed: EditorState? = null
+    private fun openEditor(picked: String, dark: Boolean = false, expressive: Boolean = true) {
         fun f(c: Long) = listOf(app.maket.model.Fill(c))
         val doc = app.maket.model.Document("bar", "Панель", listOf(app.maket.model.Page("p", "P", nodes = listOf(
             app.maket.model.Node("s", app.maket.model.NodeType.FRAME, "Экран", w = 360f, h = 780f, fills = f(0xFFFFFFFF)),
@@ -342,26 +343,33 @@ class PhoneTest {
             app.maket.model.Node("t", app.maket.model.NodeType.TEXT, "Подпись", parentId = "s", x = 24f, y = 720f, w = 200f, h = 28f, text = "Внизу экрана", fontSize = 22f, fills = f(0xFF1D1B20)),
         ))))
         repeat(2) {
-            scene.onActivity { a -> a.setContent { MaketTheme(mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT, expressive = true) { app.maket.ui.components.SheetHost { EditorScreen(doc, AppSettings(showHints = false), {}, {}, {}, initialSelection = setOf(picked)) } } } }
+            scene.onActivity { a -> a.setContent { MaketTheme(mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT, expressive = expressive) { app.maket.ui.components.SheetHost { EditorScreen(doc, AppSettings(showHints = false), {}, {}, {}, initialSelection = setOf(picked), onState = { ed = it }) } } } }
             Thread.sleep(6000)
         }
     }
 
-    /** The bottom bar on a phone, the sheet of actions behind its last button and under a held finger, and a message above an open sheet. */
+    /** The bottom bar on a phone, the sheet of actions behind its last button, the menu under a held finger, and a message above an open sheet. */
     @Test
     fun barAndMessages() = inRussian {
         openEditor("c")
         seen("Дублировать"); shot("bar_picked")
         val m = auto.takeScreenshot().let { it.width to it.height }
         // A finger held on the layer, then on the empty canvas beside the screen
-        hold(m.first / 2f, m.second * 0.34f); shot("bar_held"); assertNotNull("the sheet for a held layer", seen("Заливка фото")); goBack()
+        hold(m.first / 2f, m.second * 0.34f); shot("bar_held"); assertNotNull("the menu for a held layer", seen("Сгруппировать")); goBack()
+        assertTrue("\"back\" closes it, and only it", seen("Сгруппировать", 1) == null && ed!!.selection == setOf("c"))
         val bar = seen("Дублировать")!!
         swipe(bar.exactCenterX(), bar.exactCenterY(), bar.exactCenterY(), 240, side = -700f); Thread.sleep(1500)
         shot("bar_end")
         press("Все действия"); shot("bar_all")
+        // A tap beside the sheet closes it, and the canvas goes with the very next touch
+        val was = ed!!.offset
+        swipe(m.first / 2f, m.second * 0.1f, m.second * 0.1f, 40); Thread.sleep(60)
+        swipe(m.first / 2f, m.second * 0.30f, m.second * 0.42f, 160)
+        Thread.sleep(1500); assertTrue("the canvas moved at once: $was, ${ed!!.offset}, ${ed!!.nodeMap["c"]}", ed!!.offset != was || ed!!.nodeMap.getValue("c").y != 60f)
+        press("Все действия")
         press("Удалить"); assertNotNull("says it is gone", seen("Удалено")); shot("bar_tools")
         assertTrue("nothing picked, no «⋯»", seen("Все действия", 1) == null)
-        hold(m.first * 0.96f, m.second * 0.5f); shot("bar_canvas"); assertNotNull("the sheet for the canvas", seen("Вставить сюда"))
+        hold(m.first * 0.96f, m.second * 0.5f); shot("bar_canvas"); assertNotNull("the menu for the canvas", seen("Вставить сюда"))
         goBack(); press("Компоненты"); press("Мои"); press("Иконки", last = true)
         scene.onActivity { a -> (a.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("t", "no icon here")) }
         press(if (seen("Добавить свою иконку", 4) != null) "Добавить свою иконку" else "Добавить")
@@ -388,5 +396,55 @@ class PhoneTest {
         swipe(m.width / 2f, y, m.height * 0.1f, 400); Thread.sleep(2000)
         shot("type_full")
         assertTrue("over the whole screen", seen("Скрыть свойства")!!.top < m.height * 0.2f)
+    }
+
+    /** The gesture "back" from the left edge: [name] is the picture of its middle; [done] lets go there, otherwise the finger returns. */
+    private fun edge(name: String, done: Boolean) {
+        val m = auto.takeScreenshot(); val y = m.height * 0.45f; val t0 = android.os.SystemClock.uptimeMillis()
+        fun send(a: Int, x: Float) {
+            val who = arrayOf(android.view.MotionEvent.PointerProperties().apply { id = 0; toolType = android.view.MotionEvent.TOOL_TYPE_FINGER })
+            val at = arrayOf(android.view.MotionEvent.PointerCoords().apply { this.x = x; this.y = y; pressure = 1f; size = 1f })
+            val e = android.view.MotionEvent.obtain(t0, android.os.SystemClock.uptimeMillis(), a, 1, who, at, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+            auto.injectInputEvent(e, a != android.view.MotionEvent.ACTION_MOVE); e.recycle()
+        }
+        val far = m.width * 0.5f
+        send(android.view.MotionEvent.ACTION_DOWN, 1f)
+        for (i in 1..30) { Thread.sleep(12); send(android.view.MotionEvent.ACTION_MOVE, 1f + far * i / 30f) }
+        repeat(20) { Thread.sleep(40); send(android.view.MotionEvent.ACTION_MOVE, 1f + far + it % 2) }
+        shot(name)
+        if (!done) for (i in 29 downTo 0) { Thread.sleep(12); send(android.view.MotionEvent.ACTION_MOVE, 1f + far * i / 30f) }
+        send(android.view.MotionEvent.ACTION_UP, if (done) 1f + far else 1f)
+        Thread.sleep(2000)
+    }
+
+    /** Sheets, the properties and menus under the gesture "back" (Android 14; the older ones have a button). */
+    @Test
+    fun backUnderTheFinger() = inRussian {
+        openEditor("c")
+        val new = android.os.Build.VERSION.SDK_INT >= 34
+        fun back(name: String) { if (new) edge(name, done = true) else { shot(name); goBack() } }
+        press("Свойства")
+        if (new) { edge("back_dock", done = false); assertNotNull("taken back, the properties stay", seen("Скрыть свойства", 4)) }
+        back("back_dock2"); assertTrue("closed", seen("Скрыть свойства", 1) == null && ed!!.selection == setOf("c"))
+        press("Все действия".takeIf { seen(it, 1) != null } ?: "Свойства")
+        back("back_sheet"); assertTrue("the sheet is closed, the layer still picked", !ed!!.allActionsOpen && ed!!.selection == setOf("c"))
+        press("Готово"); press("Добавить"); assertNotNull("the sheet of what can be added", seen("Рамки устройств")); back("back_add")
+        assertTrue("closed", seen("Рамки устройств", 1) == null)
+        press("Ещё"); assertNotNull(seen("Настройки холста")); back("back_menu"); assertTrue("closed", seen("Настройки холста", 1) == null)
+        press("Ещё"); press("Настройки холста"); shot("menu_settings"); press("Магнит"); assertNotNull("the menu stays", seen("Названия фреймов", 3)); goBack()
+        press("Ещё"); press("Файл"); shot("menu_file"); press("Переименовать"); assertNotNull(seen("Название файла")); back("back_dialog"); assertTrue("closed", seen("Сохранить", 1) == null)
+        assertNotNull("still in the editor", seen("Добавить"))
+    }
+
+    /** What there is to add, in both designs, light and dark. */
+    @Test
+    fun addInBothDesigns() = inRussian {
+        for (expressive in listOf(true, false)) for (dark in listOf(false, true)) {
+            openEditor("c", dark, expressive); press("Готово"); press("Добавить")
+            val name = "add_" + (if (expressive) "e" else "m") + (if (dark) "d" else "l")
+            shot(name + "1"); val m = auto.takeScreenshot()
+            swipe(m.width / 2f, m.height * 0.85f, m.height * 0.25f, 300); Thread.sleep(1500); swipe(m.width / 2f, m.height * 0.85f, m.height * 0.45f, 300); Thread.sleep(1500); shot(name + "2")
+            assertNotNull("further down", seen("Многоугольник"))
+        }
     }
 }

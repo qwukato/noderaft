@@ -282,7 +282,8 @@ private fun GoogleFontsSheet(onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     val status = remember { mutableStateMapOf<String, Int>() } // 1 = downloading, 2 = done, 3 = failed
     FloatingSheet(onDismissRequest = onDismiss) {
-        Text("Google Fonts", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 24.dp, bottom = 12.dp))
+        val colors = MaterialTheme.colorScheme // (those of the sheet)
+        app.maket.ui.components.SheetTitle("Google Fonts")
         Row(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(colors.surfaceContainerHighest).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -331,10 +331,9 @@ fun ComponentColorsSheet(state: EditorState, onDismiss: () -> Unit) {
             onChange = { c -> state.setComponentColors(ids, tagOf(SCHEME_CUSTOM, c.toArgbLong()), record = first); first = false },
         ) { own = false }
     }
-    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow, halfFraction = 0.6f) {
-        Text(tr("Component colours", "Цвета компонента"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
-        Text(if (picked.size > 1) tr("For the ${picked.size} selected ones", "Для выбранных: ${picked.size}") else tr("Only this one changes", "Меняется только он"),
-            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp))
+    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, halfFraction = 0.6f) {
+        val colors = MaterialTheme.colorScheme // (those of the sheet)
+        app.maket.ui.components.SheetTitle(tr("Component colours", "Цвета компонента"), line = if (picked.size > 1) tr("For the ${picked.size} selected ones", "Для выбранных: ${picked.size}") else tr("Only this one changes", "Меняется только он"))
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SchemePreview(light, false, Modifier.weight(1f))
@@ -553,15 +552,14 @@ fun FileColorsSheet(state: EditorState, onDismiss: () -> Unit) {
         if (old != null && state.document.colorScheme == SCHEME_CUSTOM && state.document.colorSeed != old) state.document = state.document.copy(schemeSeeds = state.document.schemeSeeds - old)
         replacing = null
     }
-    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow, halfFraction = 0.62f) {
+    app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, halfFraction = 0.62f) {
+        val colors = MaterialTheme.colorScheme // (those of the sheet)
         val expandSheet = app.maket.ui.components.LocalSheetExpand.current
         val scroll = rememberScrollState()
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         // Where the fine-tuning card starts: opening it brings it to the top
         var fineTop by remember { mutableStateOf(0) }
-        Text(tr("File colours", "Цвета файла"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
-        Text(tr("New components take these colours", "Их берут новые компоненты"),
-            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp))
+        app.maket.ui.components.SheetTitle(tr("File colours", "Цвета файла"), line = tr("New components take these colours", "Их берут новые компоненты"))
         Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
             // 1. What it looks like, light and dark side by side
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -608,7 +606,7 @@ fun FileColorsSheet(state: EditorState, onDismiss: () -> Unit) {
             }
             // 3. Apply: never automatic, so nothing already made changes by surprise
             Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp).clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHigh)
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp).clip(MaterialTheme.shapes.large).background(app.maket.ui.components.sheetCard())
                     .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -625,7 +623,7 @@ fun FileColorsSheet(state: EditorState, onDismiss: () -> Unit) {
             Column(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
                     .onGloballyPositioned { fineTop = it.positionInParent().y.toInt() }
-                    .clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHigh),
+                    .clip(MaterialTheme.shapes.large).background(app.maket.ui.components.sheetCard()),
             ) {
                 val turn by androidx.compose.animation.core.animateFloatAsState(if (fine) 180f else 0f, app.maket.ui.Motion.fastSpatial(), label = "fine")
                 Row(

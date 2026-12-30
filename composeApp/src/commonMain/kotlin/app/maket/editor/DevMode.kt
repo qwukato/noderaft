@@ -534,14 +534,13 @@ fun HtmlPreviewSheet(state: EditorState, frameId: String, onDismiss: () -> Unit)
     val widths = listOf(360, 820, 1280)
     var w by remember { mutableStateOf(0) }
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss, halfFraction = 0.92f) {
-        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Page preview", "Просмотр страницы"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+        app.maket.ui.components.SheetTitle(tr("Page preview", "Просмотр страницы"), end = {
             androidx.compose.material3.TextButton(onClick = { onDismiss(); state.codeEditor = frameId to true }) {
                 Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(tr("Edit code", "Изменить код"))
             }
-        }
+        })
         app.maket.ui.components.ConnectedToggle(
             listOf(tr("Phone", "Телефон"), tr("Tablet", "Планшет"), tr("Desktop", "Компьютер")), w, { w = it },
             Modifier.padding(horizontal = 16.dp), height = 40.dp,

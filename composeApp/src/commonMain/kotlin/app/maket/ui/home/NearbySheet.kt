@@ -238,13 +238,13 @@ fun NearbySheet(onDismiss: () -> Unit, onFilesChanged: () -> Unit) {
     }
 
     app.maket.ui.components.FloatingSheet(onDismissRequest = onDismiss) {
-        Text(tr("Phone ⇄ Computer", "Телефон ⇄ Компьютер"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 24.dp))
-        Text(
-            tr(
+        val colors = MaterialTheme.colorScheme // (those of the sheet)
+        app.maket.ui.components.SheetTitle(
+            tr("Phone ⇄ Computer", "Телефон ⇄ Компьютер"),
+            line = tr(
                 "Open this on both devices on the same Wi-Fi. Files go straight across — no internet, no account. Sending a file back updates it.",
                 "Откройте это окно на обоих устройствах в одной сети Wi-Fi. Файлы передаются напрямую — без интернета и аккаунта. Отправленный обратно файл обновится.",
             ),
-            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 16.dp),
         )
         val picker = rememberCoroutineScope()
         Column(
