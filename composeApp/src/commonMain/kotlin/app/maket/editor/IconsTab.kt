@@ -228,6 +228,7 @@ private fun BasicIconsTab(state: EditorState, query: String, compact: Boolean, o
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            item(key = "mine", span = { GridItemSpan(maxLineSpan) }) { MyIconsStrip(state, query, compact, onClose) }
             item(span = { GridItemSpan(maxLineSpan) }) { Header(if (searching) tr("Found · ${names.size}", "Найдено · ${names.size}") else cat.title + " · ${names.size}") }
             if (names.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(tr("Nothing found", "Ничего не найдено"), color = colors.onSurfaceVariant, modifier = Modifier.padding(4.dp))
@@ -287,6 +288,7 @@ private fun IosIconsTab(state: EditorState, query: String, compact: Boolean, onC
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            item(key = "mine", span = { GridItemSpan(maxLineSpan) }) { MyIconsStrip(state, query, compact, onClose) }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Header(if (searching) tr("Found · ${names.size}", "Найдено · ${names.size}") else cat.title + " · ${names.size}")
             }
@@ -392,6 +394,7 @@ private fun MaterialIconsTab(state: EditorState, query: String, compact: Boolean
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            item(key = "mine", span = { GridItemSpan(maxLineSpan) }) { MyIconsStrip(state, query, compact, onClose) }
             // Offline icons only when they match the chosen style exactly (or nothing else is available)
             if (bundled.isNotEmpty() && MaterialSymbols.state != 2 && (bundledExact || MaterialSymbols.state == 3)) {
                 item(span = { GridItemSpan(maxLineSpan) }) { Header(tr("On this device · ${bundled.size}", "На устройстве · ${bundled.size}")) }

@@ -55,7 +55,6 @@ import androidx.compose.material.icons.outlined.LayersClear
 import androidx.compose.material.icons.outlined.LibraryAdd
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Remove
@@ -111,7 +110,7 @@ import kotlin.math.roundToInt
  */
 
 /** Things a bar button needs from the screen around it. */
-class BarActions(val insertImage: () -> Unit, val openLayers: () -> Unit)
+class BarActions(val insertImage: () -> Unit, val openLayers: () -> Unit, val copyText: (String) -> Unit = {})
 
 /** One button the bar can hold. Ids are stored in settings: never rename them. */
 class BarButton(
@@ -132,12 +131,11 @@ private fun tool(id: String, t: Tool) = BarButton(id, { t.label }, { t.icon() },
 private fun act(id: String, en: String, ru: String, icon: ImageVector, enabled: (EditorState) -> Boolean = { true }, run: (EditorState) -> Unit) =
     BarButton(id, { tr(en, ru) }, { icon }, enabled = enabled) { s, _ -> run(s) }
 
-/** Special buttons drawn by the bar itself (they hold variants, a colour, a menu). */
+/** Special buttons drawn by the bar itself (they hold variants, a colour). */
 internal const val BAR_CURSOR = "cursor"
 internal const val BAR_SHAPES = "shapes"
 internal const val BAR_DRAW = "draw"
 internal const val BAR_COLOR = "color"
-internal const val BAR_MORE = "more"
 
 /** Buttons for the bar while nothing is selected. */
 val ToolBarButtons: List<BarButton> by lazy {
@@ -180,14 +178,13 @@ val SelectionBarButtons: List<BarButton> by lazy {
             val n = s.selectedNodes.firstOrNull()
             s.openDock(if (n?.fills?.isNotEmpty() == true || n?.type == app.maket.model.NodeType.TEXT) Section.FILL else Section.STROKE)
         },
-        act("props", "Properties", "Свойства", Icons.Outlined.Tune) { it.openDock() },
+        act("props", "Properties", "Свойства", Icons.Outlined.Tune) { it.openProperties() },
         act("prototype", "Prototype", "Прототип", Icons.Outlined.TouchApp) { it.setPrototypeMode(true); it.dockOpen = true },
         act("duplicate", "Duplicate", "Дублировать", Icons.Outlined.LibraryAdd) { it.duplicate() },
         act("delete", "Delete", "Удалить", Icons.Outlined.Delete) { it.deleteSelection() },
         BarButton("styles", { tr("Styles", "Стили") }, { Icons.Outlined.Palette }, { it.stylesOpen }) { s, _ -> s.stylesOpen = true },
         BarButton("multi", { tr("Select several", "Выбрать несколько") }, { Icons.Outlined.SelectAll }, { it.multiSelect }) { s, _ -> s.multiSelect = !s.multiSelect },
         dock("export", "Export", "Экспорт", Icons.Outlined.IosShare, Section.EXPORT),
-        BarButton(BAR_MORE, { tr("More", "Ещё") }, { Icons.Outlined.MoreHoriz }) { _, _ -> },
         act("copy", "Copy", "Копировать", Icons.Outlined.ContentCopy) { it.copy() },
         act("cut", "Cut", "Вырезать", Icons.Outlined.ContentCut) { it.cut() },
         act("paste", "Paste", "Вставить", Icons.Outlined.ContentPaste) { it.paste() },
@@ -200,7 +197,7 @@ val SelectionBarButtons: List<BarButton> by lazy {
         dock("size", "Size & place", "Размер и место", MaketIcons.Size, Section.LAYOUT),
         act("group", "Group", "Сгруппировать", MaketIcons.Group) { it.group() },
         act("ungroup", "Ungroup", "Разгруппировать", Icons.Outlined.LayersClear) { it.ungroup() },
-        act("autolayout", "Auto layout", "Автолейаут", MaketIcons.AutoLayout) { it.addAutoLayout() },
+        act("autolayout", "Auto layout", "Автолэйаут", MaketIcons.AutoLayout) { it.addAutoLayout() },
         act("wrap", "Wrap in frame", "Во фрейм", Icons.Outlined.CropFree) { it.wrapInFrame() },
         act("component", "Create component", "Сделать компонентом", MaketIcons.Components) { it.createComponent() },
         act("forward", "Bring forward", "Выше", Icons.Outlined.ArrowUpward) { it.reorder(ZOrder.FORWARD) },
@@ -225,7 +222,8 @@ val SelectionBarButtons: List<BarButton> by lazy {
 
 private val ToolDefaults = listOf(BAR_CURSOR, "frame", BAR_SHAPES, "text", BAR_DRAW)
 private val ToolDefaultsWide = listOf(BAR_CURSOR, "hand", "frame", BAR_SHAPES, "text", BAR_DRAW, "image")
-private val SelectionDefaults = listOf(BAR_COLOR, "props", "prototype", "duplicate", "delete", "styles", "multi", "export", BAR_MORE)
+// (what is needed most comes first: on a narrow phone the end of the row is a swipe or a tap on "⋯" away)
+private val SelectionDefaults = listOf(BAR_COLOR, "props", "duplicate", "delete", "prototype", "styles", "multi", "export")
 
 /** The user's tools in their order (the standard ones until they choose). */
 fun AppSettings.toolButtons(wide: Boolean): List<BarButton> = pick(barTools, if (wide) ToolDefaultsWide else ToolDefaults, ToolBarButtons)
@@ -283,13 +281,9 @@ fun BarSetupSheet(state: EditorState?, settings: AppSettings, onChange: (AppSett
             }
             // Everything there is: a tap puts a button on the bar, another takes it off
             SetupLabel(tr("All buttons", "Все кнопки"), tr("Tap to add, tap again to take off", "Нажмите — добавится, ещё раз — уберётся"))
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                val cols = (maxWidth / 80.dp).toInt().coerceAtLeast(3)
-                val w = maxWidth / cols
-                Column {
-                    all.chunked(cols).forEach { line ->
-                        Row { line.forEach { b -> key(b.id) { SetupTile(b, st, on = on.any { it.id == b.id }, Modifier.width(w).clickableTile { toggle(b) }) } } }
-                    }
+            LabelledGrid(all.map { it.label() }) { cols, w, label ->
+                all.chunked(cols).forEach { line ->
+                    Row { line.forEach { b -> key(b.id) { SetupTile(b, st, on = on.any { it.id == b.id }, label, Modifier.width(w).clickableTile { toggle(b) }) } } }
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -307,12 +301,12 @@ private fun SetupLabel(title: String, hint: String) {
     }
 }
 
-private val TileHeight: Dp = 88.dp
+private val TileHeight: Dp = 94.dp
 /** A button on the bar: its icon alone, as on the bar. */
 private val BarTile: Dp = 56.dp
 
 @Composable
-private fun SetupTile(b: BarButton, state: EditorState, on: Boolean, modifier: Modifier) {
+private fun SetupTile(b: BarButton, state: EditorState, on: Boolean, label: androidx.compose.ui.text.TextStyle, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val bg by animateColorAsState(if (on) colors.primary else colors.surfaceContainerHighest, Motion.fastEffects(), label = "tile")
     val fg by animateColorAsState(if (on) colors.onPrimary else colors.onSurfaceVariant, Motion.fastEffects(), label = "tileInk")
@@ -322,7 +316,7 @@ private fun SetupTile(b: BarButton, state: EditorState, on: Boolean, modifier: M
         Box(Modifier.size(48.dp).clip(RoundedCornerShape(r)).background(bg), contentAlignment = Alignment.Center) {
             Icon(b.icon(state), null, Modifier.size(24.dp), tint = fg)
         }
-        Text(b.label(), style = MaterialTheme.typography.labelSmall, color = if (on) colors.onSurface else colors.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
+        Text(b.label(), style = label, color = if (on) colors.onSurface else colors.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

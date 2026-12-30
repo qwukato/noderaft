@@ -11,7 +11,9 @@ A short list of what changed in each version. The newest version is at the top.
 - **SVG import** keeps masks, clipped shapes, patterns, symbols, arrowheads, coloured words and text along a line
 - **Export:** JPG and PDF (screens as pages), several layers each in a file of its own, text as curves in SVG; SVG and web pages look like the canvas: line breaks, fonts, 3D, star gradients, masks, strokes inside
 - **Layer blur can be progressive**, like the background blur
-- **Your own icons:** SVG files, Android vectors or an archive of them, in every project (Library → Mine)
+- **Your own icons**, in every project: add them right on the Icons tab from SVG, PNG or JPG files, an archive, or SVG code in the clipboard; found by the search with the rest
+- **Bottom bar on a phone:** "⋯" is always in sight and opens every action with its name; the row fades out before it
+- **Messages** stand above open sheets instead of under them
 - **MCP:** Claude, Cursor and other AIs can see and change the open design; off until you turn it on in the settings
 - Masks work by opacity (fades, letters, pictures), see-through groups fade as a whole
 - **Text in several styles** in one layer, space between paragraphs, "…" after a number of lines

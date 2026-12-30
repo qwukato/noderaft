@@ -210,12 +210,7 @@ private fun M3ToolButton(icon: ImageVector, label: String, selected: Boolean, on
 
 /** A tool button that holds a group of tools (its variants show above the bar when it is chosen). */
 @Composable
-private fun GroupToolButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Box {
-        ToolButton(icon, label, selected, onClick)
-    }
-}
+private fun GroupToolButton(icon: ImageVector, label: String, selected: Boolean, size: Dp, onClick: () -> Unit) = ToolButton(icon, label, selected, onClick, size)
 
 /** Shape / drawing variants. Lives in a fixed-height slot above the bar so nothing else moves. */
 @Composable
@@ -266,6 +261,54 @@ private fun FadingRow(listState: androidx.compose.foundation.lazy.LazyListState,
     )
 }
 
+/** Row ends that melt into nothing: a long, eased gradient, so a button half gone says there is more that way. */
+private fun Modifier.meltingEnds(start: () -> Float, end: () -> Float, width: Dp = 44.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val f = minOf(width.toPx(), size.width / 2f)
+        fun ease(k: Float) = MeltStops.map { (at, a) -> at to Color.Black.copy(alpha = 1f - (1f - a) * k) }.toTypedArray()
+        val s = start().coerceIn(0f, 1f); val e = end().coerceIn(0f, 1f)
+        if (s > 0f) drawRect(Brush.horizontalGradient(*ease(s), startX = f, endX = 0f), size = Size(f, size.height), blendMode = BlendMode.DstIn)
+        if (e > 0f) drawRect(Brush.horizontalGradient(*ease(e), startX = size.width - f, endX = size.width), topLeft = Offset(size.width - f, 0f), size = Size(f, size.height), blendMode = BlendMode.DstIn)
+    }
+
+/** How much is left of a button on its way out (a smooth step: no visible line where the fading begins). */
+private val MeltStops = listOf(0f to 1f, 0.2f to 0.96f, 0.4f to 0.8f, 0.6f to 0.52f, 0.8f to 0.2f, 1f to 0f)
+
+/**
+ * The bar on a phone: the buttons, and "⋯" with everything else always at the right end. When all fit they stand evenly;
+ * when they don't, the row scrolls and melts away before "⋯".
+ */
+@Composable
+private fun BarStrip(state: EditorState, buttons: List<BarButton>, listState: androidx.compose.foundation.lazy.LazyListState, button: @Composable (BarButton, Dp) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
+        // (a little closer than the 48 dp targets, rather than one button too many to scroll to)
+        val slot = maxWidth / (buttons.size + 1)
+        val fits = slot >= 45.dp
+        // Spaced so that the row always ends in a button halfway into nothing, not between two of them
+        val strip = maxWidth - 48.dp - 4.dp - 38.dp
+        val step = strip / (strip / 44.dp).toInt().coerceAtLeast(1)
+        val fadeStart by animateFloatAsState(if (!fits && listState.canScrollBackward) 1f else 0f, Motion.effects(), label = "fs")
+        val fadeEnd by animateFloatAsState(if (!fits && listState.canScrollForward) 1f else 0f, Motion.effects(), label = "fe")
+        Row(Modifier.fillMaxWidth().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+            // Always a scrolling row (that may simply fit): its swipes reach the drawer, so a swipe right pulls the layers out
+            LazyRow(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxHeight().meltingEnds({ fadeStart }, { fadeEnd }),
+                contentPadding = if (fits) PaddingValues(0.dp) else PaddingValues(start = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val w = if (fits) slot else step
+                items(buttons.size, key = { buttons[it].id }) { i -> Box(Modifier.width(w), contentAlignment = Alignment.Center) { button(buttons[i], minOf(w, 48.dp)) } }
+            }
+            Box(Modifier.width(if (fits) slot else 48.dp), contentAlignment = Alignment.Center) {
+                ToolButton(Icons.Outlined.MoreHoriz, tr("Everything else", "Все действия"), state.allActionsOpen, { state.allActionsOpen = true }, size = if (fits) minOf(slot, 48.dp) else 48.dp)
+            }
+        }
+    }
+}
+
 /** Fades the left/right edge of scrolling content instead of cutting it hard. */
 fun Modifier.fadingEdges(start: Float, end: Float, width: Dp = 28.dp): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -294,7 +337,6 @@ fun BottomBar(
     showSelection: Boolean,
     onInsertImage: () -> Unit,
     onInsert: () -> Unit,
-    moreMenu: @Composable androidx.compose.foundation.layout.ColumnScope.(dismiss: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     edgeSwipe: SideDrawerState? = null,
     onLayers: () -> Unit = {},
@@ -333,7 +375,7 @@ fun BottomBar(
         ) { mode ->
             when (mode) {
                 2 -> PointToolsRow(state)
-                1 -> SelectionActions(state, moreMenu, barActions, selectionList)
+                1 -> SelectionActions(state, barActions, selectionList)
                 else -> ToolsRow(state, expanded, barActions, toolsList)
             }
         }
@@ -451,34 +493,20 @@ private fun PointToolsRow(state: EditorState) {
     } }
 }
 
-/** The user's tools. A few of them spread evenly over the bar; more than fit scroll, with soft edges. */
+/** The user's tools (a wide window has room for them all in one floating row). */
 @Composable
 private fun ToolsRow(state: EditorState, expanded: Boolean, actions: BarActions, listState: androidx.compose.foundation.lazy.LazyListState) {
     val items = state.settings.toolButtons(expanded)
-    if (expanded) {
-        FadingRow(listState) { items(items.size, key = { items[it].id }) { i -> ToolItemButton(state, items[i], actions) } }
-        return
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
-        val fits = maxWidth >= 48.dp * items.size
-        val fadeStart by animateFloatAsState(if (listState.canScrollBackward) 1f else 0f, Motion.effects(), label = "fs")
-        val fadeEnd by animateFloatAsState(if (listState.canScrollForward) 1f else 0f, Motion.effects(), label = "fe")
-        // Always a scrolling row (that may simply fit): its swipes reach the drawer, so a swipe right pulls the layers out
-        LazyRow(
-            state = listState,
-            modifier = Modifier.fillMaxWidth().fillMaxHeight().then(if (fits) Modifier else Modifier.fadingEdges(fadeStart, fadeEnd)),
-            horizontalArrangement = if (fits) Arrangement.SpaceEvenly else Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) { items(items.size, key = { items[it].id }) { i -> ToolItemButton(state, items[i], actions) } }
-    }
+    if (expanded) FadingRow(listState) { items(items.size, key = { items[it].id }) { i -> ToolItemButton(state, items[i], actions) } }
+    else BarStrip(state, items, listState) { b, size -> ToolItemButton(state, b, actions, size) }
 }
 
 @Composable
-private fun ToolItemButton(state: EditorState, item: BarButton, actions: BarActions) {
+private fun ToolItemButton(state: EditorState, item: BarButton, actions: BarActions, size: Dp = 48.dp) {
     when (item.id) {
         BAR_CURSOR -> {
             val sel = state.tool == Tool.SELECT
-            GroupToolButton(state.selectMode.icon(), state.selectMode.label, sel) {
+            GroupToolButton(state.selectMode.icon(), state.selectMode.label, sel, size) {
                 if (sel) state.cursorVariants = !state.cursorVariants
                 else {
                     state.finishPen()
@@ -489,30 +517,22 @@ private fun ToolItemButton(state: EditorState, item: BarButton, actions: BarActi
         BAR_SHAPES -> {
             val sel = state.tool in ShapeTools
             val t = if (sel) state.tool else state.lastShapeTool
-            GroupToolButton(t.icon(), tr("Shapes", "Фигуры"), sel) { state.finishPen(); state.tool = t }
+            GroupToolButton(t.icon(), tr("Shapes", "Фигуры"), sel, size) { state.finishPen(); state.tool = t }
         }
         BAR_DRAW -> {
             val sel = state.tool in DrawTools
             val t = if (sel) state.tool else state.lastDrawTool
-            GroupToolButton(t.icon(), tr("Pen & pencil", "Перо и карандаш"), sel) { state.tool = t }
+            GroupToolButton(t.icon(), tr("Pen & pencil", "Перо и карандаш"), sel, size) { state.tool = t }
         }
-        else -> ToolButton(item.icon(state), item.label(), item.selected(state), { item.run(state, actions) }, enabled = item.enabled(state))
+        else -> ToolButton(item.icon(state), item.label(), item.selected(state), { item.run(state, actions) }, size, item.enabled(state))
     }
 }
 
-/** Quick actions for the current selection; full properties open only when asked. */
+/** Quick actions for the current selection; the rest wait behind "⋯", full properties open only when asked. */
 @Composable
-private fun SelectionActions(
-    state: EditorState,
-    moreMenu: @Composable androidx.compose.foundation.layout.ColumnScope.(dismiss: () -> Unit) -> Unit,
-    actions: BarActions,
-    listState: androidx.compose.foundation.lazy.LazyListState,
-) {
+private fun SelectionActions(state: EditorState, actions: BarActions, listState: androidx.compose.foundation.lazy.LazyListState) {
     val n = state.selectedNodes.firstOrNull()
-    val buttons = state.settings.selectionButtons()
-    FadingRow(listState) {
-      items(buttons.size, key = { buttons[it].id }) { k ->
-        val b = buttons[k]
+    BarStrip(state, state.settings.selectionButtons(), listState) { b, size ->
         if (b.id == BAR_COLOR) {
             val fill = n?.fills?.firstOrNull { it.visible }?.color ?: n?.strokes?.firstOrNull { it.visible }?.color
             val interaction = remember { MutableInteractionSource() }
@@ -522,29 +542,14 @@ private fun SelectionActions(
                 state = rememberTooltipState(),
             ) {
                 Box(
-                    Modifier.size(48.dp).pressScale(interaction, 0.86f).clip(CircleShape)
-                        .clickable(interactionSource = interaction, indication = ripple()) {
-                            state.openDock(if (n?.fills?.isNotEmpty() == true || n?.type == app.maket.model.NodeType.TEXT) Section.FILL else Section.STROKE)
-                        },
+                    Modifier.size(size).pressScale(interaction, 0.86f).clip(CircleShape)
+                        .clickable(interactionSource = interaction, indication = ripple()) { b.run(state, actions) },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (fill != null) ColorDot(fill.toColor(), 26.dp) else Icon(MaketIcons.Fill, null, Modifier.size(24.dp))
                 }
             }
-        }
-        else if (b.id == BAR_MORE) {
-            var open by remember { mutableStateOf(false) }
-            Box {
-                ToolButton(Icons.Outlined.MoreHoriz, tr("More actions", "Ещё действия"), open, { open = true })
-                app.maket.ui.components.DropdownMenu(
-                    expanded = open,
-                    onDismissRequest = { open = false },
-                    shape = MaterialTheme.shapes.extraLarge,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ) { moreMenu { open = false } }
-            }
-        } else ToolButton(b.icon(state), b.label(), b.selected(state), { b.run(state, actions) }, enabled = b.enabled(state))
-      }
+        } else ToolButton(b.icon(state), b.label(), b.selected(state), { b.run(state, actions) }, size, b.enabled(state))
     }
 }
 

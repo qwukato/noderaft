@@ -69,7 +69,7 @@ internal enum class Did(val en: String, val ru: String, val icon: ImageVector) {
     OPACITY("Opacity", "Непрозрачность", MaketIcons.Opacity),
     SOLID("3D and tilt", "3D и наклон", Icons.Outlined.Transform),
     IMAGE("Picture", "Картинка", MaketIcons.Image),
-    LAYOUT("Auto layout", "Автолейаут", MaketIcons.AutoLayout),
+    LAYOUT("Auto layout", "Автолэйаут", MaketIcons.AutoLayout),
     PROTOTYPE("Interaction", "Взаимодействие", Icons.Outlined.TouchApp),
     VISIBLE("Shown or hidden", "Показано или скрыто", Icons.Outlined.Visibility),
     LOCK("Locked or unlocked", "Закреплено или откреплено", Icons.Outlined.Lock),

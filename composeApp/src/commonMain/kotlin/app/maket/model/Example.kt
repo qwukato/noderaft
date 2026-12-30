@@ -340,7 +340,7 @@ object Example {
         m.add(Node(m.id(), NodeType.RECT, tr("Glass", "Стекло"), v.id, v.x + 76f, v.y + 212f, 260f, 120f, cornerRadius = 60f, fills = listOf(Fill(0x26FFFFFF)),
             effects = listOf(Effect(EffectType.DROP_SHADOW, color = 0x26000000, y = 6f, blur = 24f), Effect(EffectType.GLASS, blur = 2f, refraction = 90f, depth = 24f, dispersion = 20f))))
         // Auto layout
-        val l = tile(3, tr("Auto layout", "Автолейаут"), tr("Hide or delete a row: the list closes up", "Скройте или удалите строку — список сомкнётся"), Fill(ROSE), WINE, WINE)
+        val l = tile(3, tr("Auto layout", "Автолэйаут"), tr("Hide or delete a row: the list closes up", "Скройте или удалите строку — список сомкнётся"), Fill(ROSE), WINE, WINE)
         val list = m.stack(tr("List", "Список"), l.x + 28f, l.y + 128f, s - 56f, l.id, gap = 8f, fills = listOf(Fill(0xFFFFFFFF)), r = 28f, padH = 12f, padV = 12f)
         listOf(0xFFFFB4C8, 0xFFFFCCD8, 0xFFFFE1E8).forEachIndexed { i, c ->
             val row = m.frame(tr("Row", "Строка") + " ${i + 1}", 0f, 0f, s - 80f, 64f, list.id, listOf(Fill(c)), 18f, AutoLayout(LayoutDirection.HORIZONTAL, 12f, 16f, 0f, LayoutAlign.CENTER, hug = false))

@@ -57,6 +57,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.maket.ui.Haptic
@@ -204,6 +206,7 @@ fun MorphSheetSurface(
             .widthIn(max = 640.dp)
             .fillMaxWidth()
             .height(h)
+            .coversBottom()
             .nestedScroll(state.nested),
         // M3 bottom sheet: edge to edge, extra-large (28 dp) top corners, square at the bottom edge
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -275,6 +278,17 @@ class SheetHostState {
     val entries = androidx.compose.runtime.mutableStateListOf<SheetEntry>()
     /** Always drawn above [entries] (notices). */
     val top = androidx.compose.runtime.mutableStateListOf<SheetEntry>()
+    /** The top edges (in the window, px) of what has come up over the bottom of the app; messages keep above the highest. */
+    val covers = androidx.compose.runtime.mutableStateMapOf<Any, Float>()
+}
+
+/** For sheets and docks that come up from the bottom: messages of the app keep above this one's top edge. */
+@Composable
+fun Modifier.coversBottom(): Modifier {
+    val host = LocalSheetHost.current ?: return this
+    val key = remember { Any() }
+    androidx.compose.runtime.DisposableEffect(host) { onDispose { host.covers.remove(key) } }
+    return this.onGloballyPositioned { c -> val y = c.positionInRoot().y; if (host.covers[key] != y) host.covers[key] = y }
 }
 
 class SheetEntry {

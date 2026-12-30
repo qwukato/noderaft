@@ -53,6 +53,60 @@ fun looksLikeSvg(text: String): Boolean {
     return (t.startsWith("<svg") || t.startsWith("<?xml") || t.startsWith("<!--")) && "<svg" in t.take(4000)
 }
 
+/**
+ * The SVG drawings in a text, whatever is around them: a file as it is, a page's code, a React component, an answer of an AI,
+ * an Android vector or a "data:" address. Empty when there are none.
+ */
+internal fun svgsIn(text: String): List<String> {
+    val t = text.trim()
+    if (t.isEmpty()) return emptyList()
+    if (looksLikeSvg(t) && t.endsWith("</svg>") && !t.contains("={") && Regex("<svg[\\s>]").findAll(t).count() == 1) return listOf(t)
+    if ("<svg" !in t) {
+        Regex("<vector[\\s>][\\s\\S]*?</vector>").findAll(t).mapNotNull { vectorDrawableToSvg(it.value) }.toList().ifEmpty { null }?.let { return it }
+        val data = Regex("data:image/svg\\+xml([^,]*),([^\"')\\s>]+)").findAll(t).mapNotNull { m ->
+            runCatching {
+                if ("base64" in m.groupValues[1]) kotlin.io.encoding.Base64.Default.decode(m.groupValues[2].trimEnd('=').let { it + "=".repeat((4 - it.length % 4) % 4) }).decodeToString() else percentDecoded(m.groupValues[2])
+            }.getOrNull()?.takeIf { "<svg" in it }
+        }.toList()
+        return data
+    }
+    // Each outermost <svg>…</svg>
+    val out = ArrayList<String>(); var depth = 0; var from = 0
+    for (m in Regex("<svg(?=[\\s>])|</svg\\s*>").findAll(t)) {
+        if (m.value.startsWith("</")) { if (depth > 0 && --depth == 0) out += plainSvg(t.substring(from, m.range.last + 1)) }
+        else if (depth++ == 0) from = m.range.first
+    }
+    return out
+}
+
+/** SVG written as JSX (strokeWidth={2}, className, {...props}) as plain SVG; plain SVG stays as it is. */
+private fun plainSvg(svg: String): String {
+    if ("={" !in svg && "className" !in svg && "{..." !in svg && "strokeWidth" !in svg && "fillRule" !in svg) return svg
+    var s = svg.replace(Regex("\\{/\\*[\\s\\S]*?\\*/\\}"), "").replace(Regex("\\{\\s*\\.\\.\\.[^}]*\\}"), "")
+    s = s.replace(Regex("([\\w:-]+)=\\{\\s*([\"'`]?)([^{}]*?)\\2\\s*\\}")) { m ->
+        val (name, quote, value) = m.destructured
+        when {
+            quote.isNotEmpty() || value.trim().toFloatOrNull() != null -> "$name=\"${value.trim()}\""
+            // (a value only the program knows: the colour is the text's, a size is the drawing's own)
+            name in setOf("stroke", "fill", "color") -> "$name=\"currentColor\""
+            else -> ""
+        }
+    }
+    return s.replace(Regex("\\bclassName=")) { "class=" }.replace(Regex("\\bxlinkHref=")) { "xlink:href=" }
+        .replace(Regex("\\b(stroke|fill|clip|stop|font|text|flood|letter|word|dominant|alignment|vector)(Width|Linecap|Linejoin|Miterlimit|Dasharray|Dashoffset|Opacity|Rule|Path|Color|Family|Size|Weight|Style|Anchor|Decoration|Spacing|Baseline|Effect)=")) { m ->
+            m.groupValues[1] + "-" + m.groupValues[2].lowercase() + "="
+        }
+}
+
+private fun percentDecoded(s: String): String {
+    val out = ArrayList<Byte>(s.length); var i = 0
+    while (i < s.length) {
+        val hex = if (s[i] == '%' && i + 2 < s.length) s.substring(i + 1, i + 3).toIntOrNull(16) else null
+        if (hex != null) { out += hex.toByte(); i += 3 } else { s[i].toString().encodeToByteArray().forEach { out += it }; i++ }
+    }
+    return out.toByteArray().decodeToString()
+}
+
 // ======================================================================= a small XML parser
 
 internal class XmlEl(val tag: String, val attrs: Map<String, String>, val children: MutableList<XmlEl> = mutableListOf()) {

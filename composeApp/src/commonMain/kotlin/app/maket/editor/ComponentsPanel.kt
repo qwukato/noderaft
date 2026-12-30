@@ -648,7 +648,7 @@ private fun libraryTile(interaction: MutableInteractionSource): Modifier {
 
 /** Just the drawing of a component, fitted into its box (used by compact tiles). */
 @Composable
-internal fun ComponentPreview(nodes: List<Node>, measurer: androidx.compose.ui.text.TextMeasurer, modifier: Modifier = Modifier, maxScale: Float = 1.2f, room: androidx.compose.ui.unit.Dp = 10.dp) {
+internal fun ComponentPreview(nodes: List<Node>, measurer: androidx.compose.ui.text.TextMeasurer, modifier: Modifier = Modifier, maxScale: Float = 1.2f, room: androidx.compose.ui.unit.Dp = 10.dp, images: Map<String, String> = emptyMap()) {
     val cache = remember { ImageCache() }
     Canvas(modifier) {
         val roots = nodes.filter { r -> nodes.none { it.id == r.parentId } }
@@ -656,7 +656,7 @@ internal fun ComponentPreview(nodes: List<Node>, measurer: androidx.compose.ui.t
         val pad = room.toPx()
         val s = min(min((size.width - pad * 2) / b.width.coerceAtLeast(1f), (size.height - pad * 2) / b.height.coerceAtLeast(1f)), maxScale * density)
         val tree = buildTree(nodes)
-        val env = RenderEnv(measurer, emptyMap(), cache, background = PreviewBg, pixelScale = s)
+        val env = RenderEnv(measurer, images, cache, background = PreviewBg, pixelScale = s)
         translate((size.width - b.width * s) / 2f, (size.height - b.height * s) / 2f) {
             scale(s, s, Offset.Zero) { translate(-b.left, -b.top) { drawNodes(roots, tree, env) } }
         }

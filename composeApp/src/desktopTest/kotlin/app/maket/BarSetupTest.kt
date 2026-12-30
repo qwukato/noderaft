@@ -52,6 +52,6 @@ class BarSetupTest {
         rule.onNodeWithText("Reset").performClick()
         rule.waitForIdle()
         assertTrue(s.barTools.isEmpty() && s.barActions.isEmpty(), "reset")
-        assertTrue(s.toolButtons(false).size == 5 && s.selectionButtons().size == 9)
+        assertTrue(s.toolButtons(false).size == 5 && s.selectionButtons().size == 8)
     }
 }

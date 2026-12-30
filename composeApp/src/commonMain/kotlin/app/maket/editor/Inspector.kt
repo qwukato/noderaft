@@ -45,6 +45,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
+import app.maket.ui.components.coversBottom
+import androidx.compose.foundation.lazy.rememberLazyListState
 import app.maket.ui.components.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -368,6 +370,7 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
             .widthIn(max = 640.dp)
             .fillMaxWidth()
             .onSizeChanged { state.dockHeight = it.height.toFloat() }
+            .coversBottom()
             .graphicsLayer { translationY = dragY },
         // M3 standard bottom sheet: edge to edge, 28 dp top corners, level-1 elevation
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -434,6 +437,11 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.height(8.dp))
             VariationLookRow(state, Modifier.padding(bottom = 4.dp))
+            fun pick(sec: Section) { state.dockSection = sec; if (sec != Section.FILL && sec != Section.CODE) state.propsSection = sec }
+            val tabs = rememberLazyListState()
+            val tabsBefore by androidx.compose.animation.core.animateFloatAsState(if (tabs.canScrollBackward) 1f else 0f, Motion.effects(), label = "tb")
+            val tabsAfter by androidx.compose.animation.core.animateFloatAsState(if (tabs.canScrollForward) 1f else 0f, Motion.effects(), label = "ta")
+            if (expressiveUi) KeepInView(tabs, sections.indexOf(active), sections.size)
             // Property tabs. Material 3: secondary scrollable tabs, each an icon beside its label, an underline under
             // the open one
             if (!expressiveUi) {
@@ -446,7 +454,7 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                     sections.forEach { sec ->
                         androidx.compose.material3.LeadingIconTab(
                             selected = sec == active,
-                            onClick = { Haptics.play(Haptic.TICK); state.dockSection = sec },
+                            onClick = { Haptics.play(Haptic.TICK); pick(sec) },
                             icon = { Icon(sec.icon(), null, Modifier.size(20.dp)) },
                             text = { Text(sec.title(n), maxLines = 1, softWrap = false) },
                             selectedContentColor = colors.onSurface, unselectedContentColor = colors.onSurfaceVariant,
@@ -454,7 +462,8 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                     }
                 }
             } else LazyRow(
-                modifier = Modifier.fadingEdges(horizontal = true, start = 16.dp, end = 24.dp),
+                state = tabs,
+                modifier = Modifier.fadingEdges(tabsBefore, tabsAfter, 24.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -463,10 +472,7 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
                         section = sec,
                         node = n,
                         selected = sec == active,
-                        onClick = {
-                            Haptics.play(Haptic.TICK)
-                            state.dockSection = sec
-                        },
+                        onClick = { Haptics.play(Haptic.TICK); pick(sec) },
                     )
                 }
             }
@@ -508,6 +514,37 @@ fun PropertyDock(state: EditorState, modifier: Modifier = Modifier) {
         }
     }
     ColorPickerFor(state, colorTarget, compact = true) { colorTarget = null }
+}
+
+/**
+ * The open tab is always whole on the screen: the row follows it while it widens to show its name, clear of the soft edges.
+ * It is brought in once, when it is opened; after that the row is the finger's.
+ */
+@Composable
+private fun KeepInView(row: androidx.compose.foundation.lazy.LazyListState, index: Int, count: Int) {
+    val edge = with(androidx.compose.ui.platform.LocalDensity.current) { 28.dp.toPx() }
+    LaunchedEffect(row, index, count) {
+        if (index < 0) return@LaunchedEffect
+        fun seen() = row.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        // (the row knows its tabs only after it is laid out)
+        var wait = 0
+        while (row.layoutInfo.totalItemsCount != count && wait++ < 30) androidx.compose.runtime.withFrameNanos { }
+        if (seen() == null) row.scrollToItem(index)
+        val start = androidx.compose.runtime.withFrameNanos { it }
+        var now = start
+        while (now - start < 600_000_000L) {
+            if (row.isScrollInProgress) return@LaunchedEffect
+            seen()?.let { t ->
+                val i = row.layoutInfo
+                val right = t.offset + t.size - (i.viewportEndOffset - i.afterContentPadding.coerceAtLeast(if (index < count - 1) edge.toInt() else 0))
+                val left = t.offset - (if (index > 0) edge.toInt() else 0)
+                val by = if (right > 0) minOf(right, left.coerceAtLeast(0)) else if (left < 0) left else 0
+                // Glides there rather than jumping
+                if (by != 0) row.dispatchRawDelta(if (kotlin.math.abs(by) < 3) by.toFloat() else by * 0.3f)
+            }
+            now = androidx.compose.runtime.withFrameNanos { it }
+        }
+    }
 }
 
 @Composable

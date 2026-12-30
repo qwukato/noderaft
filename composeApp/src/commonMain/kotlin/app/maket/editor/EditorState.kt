@@ -861,6 +861,8 @@ class EditorState(initial: Document) {
 
     /** The bottom bar's setup sheet. */
     var barSetupOpen by mutableStateOf(false)
+    /** Everything that can be done now, as a sheet of buttons (the bar's "⋯"). */
+    var allActionsOpen by mutableStateOf(false)
 
     /** Which of the layer's paints (fills or strokes) shows its gradient handles on the canvas. */
     var gradientIndex by mutableStateOf(-1)
@@ -2203,6 +2205,17 @@ class EditorState(initial: Document) {
         Haptics.play(Haptic.CLICK)
     }
 
+    /** The section Properties was last left at (the colour aside). */
+    internal var propsSection: Section? = null
+
+    /** Properties besides the colour, which has a button of its own: where one left off, or what the layer is about. */
+    fun openProperties() {
+        if (devMode || selection.isEmpty()) return openDock()
+        val all = sectionsFor(selectedNodes)
+        val about = setOf(Section.COMPONENT, Section.TEXT, Section.IMAGE)
+        openDock(propsSection?.takeIf { it in all } ?: all.firstOrNull { it in about } ?: Section.LAYOUT)
+    }
+
     fun selectAll() {
         val parent = selectedNodes.firstOrNull()?.parentId
         selection = nodes.filter { it.parentId == parent && it.visible && !it.locked }.map { it.id }.toSet()
@@ -3156,7 +3169,7 @@ class EditorState(initial: Document) {
         val moved = placeImported(res.nodes, res.width, res.height, asScreen = true)
         checkpoint()
         commit((nodes + moved).normalized(), record = false)
-        finishImport(moved, true, tr("Layout imported", "Разметка импортирована"), tr("${moved.size - 1} layers · auto layout", "Слоёв: ${moved.size - 1} · автолейаут"))
+        finishImport(moved, true, tr("Layout imported", "Разметка импортирована"), tr("${moved.size - 1} layers · auto layout", "Слоёв: ${moved.size - 1} · автолэйаут"))
         return true
     }
 

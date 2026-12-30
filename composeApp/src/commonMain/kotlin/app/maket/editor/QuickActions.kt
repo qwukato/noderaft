@@ -172,7 +172,8 @@ internal fun quickCommands(state: EditorState, insertImage: () -> Unit, showShor
         cmd("Hand", "Рука", "H", true) { state.tool = Tool.HAND },
         cmd("Keyboard shortcuts", "Горячие клавиши", "F1", true) { showShortcuts() },
         // Panels
-        cmd("Properties", "Свойства", "", sel) { state.openDock() },
+        cmd("Everything that can be done", "Все действия", "", true) { state.allActionsOpen = true },
+        cmd("Properties", "Свойства", "", sel) { state.openProperties() },
         cmd("Layers and pages", "Слои и страницы", "", true) { state.layersRequest++ },
         cmd("Components library", "Компоненты, библиотека", "", true) { state.libraryOpen = true; state.dockOpen = false },
         cmd("Variations (dark theme, sizes)", "Вариации (тёмная тема, размеры)", "", true) { state.variationsOpen = true },

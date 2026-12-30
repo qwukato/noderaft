@@ -181,6 +181,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -196,6 +197,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -249,6 +251,8 @@ fun EditorScreen(
     state.canvasIsDark = canvasBackground(state).luminanceApprox() < 0.5f
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    // Where messages stand when nothing covers the bottom bar: over it, in the middle of the canvas
+    var messagesAt by remember { mutableStateOf(Offset.Unspecified) }
     val focusManager = LocalFocusManager.current
     val rootFocus = remember { FocusRequester() }
     val drawer = rememberSideDrawerState()
@@ -381,8 +385,11 @@ fun EditorScreen(
     }
 
     fun pasteSvg() {
-        val t = systemClipboard.getText()?.text
-        if (t != null && xmlKind(t) != XmlKind.UNKNOWN) state.importMarkup(t, if (xmlKind(t) == XmlKind.SVG) "SVG" else "XML")
+        val t = systemClipboard.getText()?.text.orEmpty()
+        val drawings = svgsIn(t)
+        if (drawings.size > 1) state.importMarkupFiles(drawings.mapIndexed { i, svg -> "SVG ${i + 1}.svg" to svg.encodeToByteArray() })
+        else if (drawings.size == 1) state.importMarkup(drawings[0], "SVG")
+        else if (xmlKind(t) != XmlKind.UNKNOWN) state.importMarkup(t, "XML")
         else state.toast(tr("No SVG or XML code in the clipboard", "В буфере обмена нет кода SVG или XML"))
     }
 
@@ -556,10 +563,10 @@ fun EditorScreen(
                     // bottom and only the things above it float
                     Column(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                            .onGloballyPositioned { c -> val p = c.positionInRoot(); messagesAt = Offset(p.x + c.size.width / 2f, p.y) }
                             .then(if (expressiveUi) Modifier.navigationBarsPadding().padding(bottom = 16.dp, start = 16.dp, end = 16.dp) else Modifier),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        SwipeableSnackbarHost(snackbar, Modifier.align(Alignment.CenterHorizontally).then(if (expressiveUi) Modifier else Modifier.padding(horizontal = 16.dp)))
                         PluginNotes(state, Modifier.align(Alignment.CenterHorizontally))
 
                         // A tap on ⊕: the frames to connect to, in a strip
@@ -628,7 +635,6 @@ fun EditorScreen(
                                 showSelection = hasSelection && !expanded,
                                 onInsertImage = ::insertImage,
                                 onInsert = { inserting = true },
-                                moreMenu = { dismiss -> ActionMenu(state, compact = true, onDismiss = dismiss, onInsertImage = ::insertImage) },
                                 // Swipe right on the tools (already at the start) pulls the layers drawer out under the finger
                                 edgeSwipe = if (expanded) null else drawer,
                                 onLayers = { if (expanded) showLayersPanel = !showLayersPanel else scope.launch { drawer.open() } },
@@ -717,6 +723,7 @@ fun EditorScreen(
         QuickActionsDialog(state, ::insertImage, { showShortcuts = true }) { state.quickActionsOpen = false }
     }
     if (state.barSetupOpen) BarSetupSheet(state, settings, onSettingsChange, startWithSelection = state.selection.isNotEmpty() && !isDesktopPlatform) { state.barSetupOpen = false }
+    if (state.allActionsOpen) AllActionsSheet(state, BarActions(::insertImage, { scope.launch { drawer.open() } }, { systemClipboard.setText(androidx.compose.ui.text.AnnotatedString(it)) })) { state.allActionsOpen = false }
     if (state.fileColorsOpen) FileColorsSheet(state) { state.fileColorsOpen = false }
     if (state.renamingMany) {
         RenameDialog(
@@ -726,6 +733,7 @@ fun EditorScreen(
     }
     if (state.stylesOpen) StylesSheet(state) { state.stylesOpen = false }
     state.htmlPreviewId?.let { id -> HtmlPreviewSheet(state, id) { state.htmlPreviewId = null } }
+    MessageLayer(snackbar) { messagesAt }
     NoticeCard(state)
     if (state.versionsOpen) VersionsSheet(state) { state.versionsOpen = false }
     if (state.stepsOpen) StepsSheet(state) { state.stepsOpen = false }
@@ -1001,17 +1009,24 @@ private fun EditorOverflowPages(
             }
             2 -> {
                 part(first = true, last = false) { SubmenuBack(tr("File", "Файл")) { page = 0 } }
-                part(first = false, last = true) {
+                // The file itself · what to add · looking through it · its past
+                part(first = false, last = false) {
                     MenuRow(Icons.Outlined.Edit, tr("Rename", "Переименовать"), onClick = act { onRename() })
                     MenuRow(Icons.Outlined.Share, tr("Share file", "Поделиться файлом"), onClick = act { state.finishTextEditing(); kotlinx.coroutines.MainScope().launch { app.maket.ui.home.shareDesign(state.document) } })
                     MenuRow(Icons.Outlined.UploadFile, tr("For Figma (.fig)", "Для Figma (.fig)"), onClick = act { state.finishTextEditing(); app.maket.ui.home.sendFig(state.document) })
-                    MenuRow(MaketIcons.Image, tr("Place image", "Картинка"), onClick = act { onInsertImage() })
-                    MenuRow(Icons.Outlined.Movie, tr("Place video", "Видео"), onClick = act { state.pickVideo?.invoke(null) })
+                }
+                part(first = false, last = false) {
+                    MenuRow(MaketIcons.Image, tr("Place image", "Вставить картинку"), onClick = act { onInsertImage() })
+                    MenuRow(Icons.Outlined.Movie, tr("Place video", "Вставить видео"), onClick = act { state.pickVideo?.invoke(null) })
+                }
+                part(first = false, last = false) {
                     MenuRow(Icons.Outlined.SelectAll, tr("Select all", "Выделить всё"), onClick = act { state.selectAll() })
-                    MenuRow(Icons.Outlined.Contrast, tr("Variations", "Вариации"), onClick = act { state.variationsOpen = true })
                     MenuRow(Icons.Outlined.FindReplace, tr("Find and replace", "Найти и заменить"), onClick = act { state.findOpen = true }) { Shortcut("Ctrl+F") }
-                    MenuRow(Icons.Outlined.FormatListBulleted, tr("Actions", "Действия"), onClick = act { state.stepsOpen = true })
+                    MenuRow(Icons.Outlined.Contrast, tr("Variations", "Вариации"), onClick = act { state.variationsOpen = true })
+                }
+                part(first = false, last = true) {
                     MenuRow(Icons.Outlined.History, tr("Version history", "История версий"), onClick = act { state.versionsOpen = true })
+                    MenuRow(Icons.Outlined.FormatListBulleted, tr("Action history", "История действий"), onClick = act { state.stepsOpen = true })
                     if (isDesktopPlatform) MenuRow(Icons.Outlined.Keyboard, tr("Keyboard shortcuts", "Горячие клавиши"), onClick = act { onShortcuts() })
                 }
             }
@@ -1249,8 +1264,8 @@ fun ActionMenu(state: EditorState, compact: Boolean, onDismiss: () -> Unit, onIn
             if (ungroup) MenuRow(Icons.Outlined.LayersClear, tr("Ungroup", "Разгруппировать"), onClick = act { state.ungroup() }) { Shortcut("Ctrl+⇧+G") }
             else MenuRow(MaketIcons.Group, tr("Group", "Сгруппировать"), onClick = act { state.group() }) { Shortcut("Ctrl+G") }
             if (single?.layout == null || single.layout.direction == app.maket.model.LayoutDirection.NONE)
-                MenuRow(Icons.Outlined.ViewAgenda, tr("Auto layout", "Автолейаут"), onClick = act { state.addAutoLayout() }) { Shortcut("⇧A") }
-            if (compact) MenuRow(Icons.Outlined.Tune, tr("Properties", "Свойства"), onClick = act { state.openDock() })
+                MenuRow(Icons.Outlined.ViewAgenda, tr("Auto layout", "Автолэйаут"), onClick = act { state.addAutoLayout() }) { Shortcut("⇧A") }
+            if (compact) MenuRow(Icons.Outlined.Tune, tr("Properties", "Свойства"), onClick = act { state.openProperties() })
             // Code is for developers: shown in developer mode only
             if (single != null && state.devMode) {
                 val clip = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -1468,6 +1483,35 @@ private fun PointEditBar(state: EditorState) {
                         Modifier.weight(1f), min = 0f, enabled = p.m == 0,
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Messages of the editor, over everything. They stand above the bottom bar; when a sheet or the properties come up they rise
+ * with its top edge, and under a sheet that fills the screen they are at the top.
+ */
+@Composable
+private fun MessageLayer(snackbar: SnackbarHostState, at: () -> Offset) = app.maket.ui.components.HostOverlay {
+    val covers = app.maket.ui.components.LocalSheetHost.current?.covers
+    val status = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    androidx.compose.ui.layout.Layout(
+        content = { SwipeableSnackbarHost(snackbar) },
+        modifier = Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() },
+    ) { parts, c ->
+        val p = parts.map { it.measure(c.copy(minWidth = 0, minHeight = 0)) }
+        layout(c.maxWidth, c.maxHeight) {
+            val home = at()
+            if (home.isUnspecified) return@layout
+            val gap = 12.dp.toPx()
+            val floor = minOf(home.y, covers?.values?.minOrNull() ?: Float.MAX_VALUE) - origin.y - gap
+            p.forEach {
+                it.place(
+                    (home.x - origin.x - it.width / 2f).roundToInt().coerceIn(0, (c.maxWidth - it.width).coerceAtLeast(0)),
+                    (floor - it.height).coerceAtLeast((status + 8.dp).toPx()).roundToInt(),
+                )
             }
         }
     }

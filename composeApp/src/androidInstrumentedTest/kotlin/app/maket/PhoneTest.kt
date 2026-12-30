@@ -304,4 +304,42 @@ class PhoneTest {
         scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { EditorScreen(remember { doc }, AppSettings(lesson = 33, showHints = false), {}, {}, {}) } } }
         Thread.sleep(8000); shot("fades")
     }
+
+    /** The bottom bar on a phone: "⋯" in sight, everything behind it, and a message that stands above an open sheet. */
+    @Test
+    fun barAndMessages() {
+        val was = app.maket.ui.I18n.language; app.maket.ui.I18n.language = app.maket.ui.AppLanguage.RU
+        fun find(text: String): android.graphics.Rect? {
+            fun walk(n: android.view.accessibility.AccessibilityNodeInfo?): android.view.accessibility.AccessibilityNodeInfo? {
+                n ?: return null
+                if (n.text?.toString()?.startsWith(text) == true || n.contentDescription?.toString() == text) return n
+                for (i in 0 until n.childCount) walk(n.getChild(i))?.let { return it }
+                return null
+            }
+            repeat(20) { walk(auto.rootInActiveWindow)?.let { n -> return android.graphics.Rect().also { n.getBoundsInScreen(it) } }; Thread.sleep(500) }
+            return null
+        }
+        fun tap(text: String) { val r = find(text); assertNotNull("«$text» is on the screen", r); swipe(r!!.exactCenterX(), r.exactCenterY(), r.exactCenterY(), 48); Thread.sleep(2500) }
+        try {
+            fun f(c: Long) = listOf(app.maket.model.Fill(c))
+            val doc = app.maket.model.Document("bar", "Панель", listOf(app.maket.model.Page("p", "P", nodes = listOf(
+                app.maket.model.Node("s", app.maket.model.NodeType.FRAME, "Экран", w = 360f, h = 700f, fills = f(0xFFFFFFFF)),
+                app.maket.model.Node("c", app.maket.model.NodeType.RECT, "Карточка", parentId = "s", x = 24f, y = 60f, w = 312f, h = 180f, cornerRadius = 24f, fills = f(0xFF6750A4)),
+            ))))
+            repeat(2) {
+                scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { app.maket.ui.components.SheetHost { EditorScreen(doc, AppSettings(showHints = false), {}, {}, {}, initialSelection = setOf("c")) } } } }
+                Thread.sleep(6000)
+            }
+            shot("bar_picked")
+            tap("Все действия"); shot("bar_all")
+            tap("Удалить"); assertNotNull("says it is gone", find("Удалено")); shot("bar_tools")
+            tap("Компоненты"); tap("Иконки"); shot("bar_icons")
+            scene.onActivity { a -> (a.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("t", "no icon here")) }
+            tap(if (find("Добавить свою иконку") != null) "Добавить свою иконку" else "Добавить")
+            tap("Из буфера обмена")
+            val said = find("В буфере нет кода SVG"); shot("bar_said")
+            assertNotNull("says what is wrong", said)
+            assertTrue("stands above the sheet: $said", said!!.bottom <= find("Библиотека")!!.top)
+        } finally { app.maket.ui.I18n.language = was }
+    }
 }
