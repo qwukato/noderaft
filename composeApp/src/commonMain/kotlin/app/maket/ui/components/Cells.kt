@@ -146,7 +146,10 @@ fun HeroCells(cells: List<Cell>, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme; val e = isExpressive; val gap = if (e) 3.dp else 0.dp
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val w = (maxWidth - gap * (cells.size - 1)) / cells.size.coerceAtLeast(1)
-        val style = fittingStyle(cells.map { it.label }, MaterialTheme.typography.labelMedium, w - 10.dp)
+        // Whole names on one line if that takes little; otherwise they wrap between words
+        val base = MaterialTheme.typography.labelMedium
+        val whole = fittingStyle(cells.map { it.label.replace(' ', '\u00A0') }, base, w - 12.dp)
+        val style = if (whole.fontSize.value >= base.fontSize.value * 0.84f) whole else fittingStyle(cells.map { it.label }, base, w - 12.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
             cells.forEachIndexed { i, cell ->
                 val source = remember { MutableInteractionSource() }
@@ -163,7 +166,7 @@ fun HeroCells(cells: List<Cell>, modifier: Modifier = Modifier) {
                     ) {
                         Icon(cell.icon, null, Modifier.size(24.dp), tint = ink)
                         Spacer(Modifier.height(6.dp))
-                        Text(cell.label, style = style, color = ink, maxLines = 2, textAlign = TextAlign.Center)
+                        Text(cell.label, style = style, color = ink, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 4.dp))
                     }
                 } else Column(
                     Modifier.width(w).clip(RoundedCornerShape(16.dp)).clickable(interactionSource = source, indication = null) { Haptics.play(Haptic.CLICK); cell.onClick() }.padding(vertical = 4.dp),

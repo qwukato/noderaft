@@ -312,17 +312,23 @@ class PhoneTest {
     }
 
     /** What is on the screen, by its text or description. */
-    private fun seen(text: String, tries: Int = 20): android.graphics.Rect? {
-        fun walk(n: android.view.accessibility.AccessibilityNodeInfo?): android.view.accessibility.AccessibilityNodeInfo? {
-            n ?: return null
-            if (n.isVisibleToUser && (n.text?.toString()?.startsWith(text) == true || n.contentDescription?.toString() == text)) return n
-            for (i in 0 until n.childCount) walk(n.getChild(i))?.let { return it }
-            return null
+    private fun seen(text: String, tries: Int = 20, last: Boolean = false): android.graphics.Rect? {
+        val found = ArrayList<android.view.accessibility.AccessibilityNodeInfo>()
+        fun walk(n: android.view.accessibility.AccessibilityNodeInfo?, what: String) {
+            n ?: return
+            if (n.isVisibleToUser && (n.text?.toString()?.startsWith(what) == true || n.contentDescription?.toString() == what)) found += n
+            for (i in 0 until n.childCount) walk(n.getChild(i), what)
         }
-        repeat(tries) { walk(auto.rootInActiveWindow)?.let { n -> return android.graphics.Rect().also { n.getBoundsInScreen(it) } }; Thread.sleep(500) }
+        repeat(tries) {
+            // (a slow emulator says that its own launcher doesn't answer, over everything)
+            walk(auto.rootInActiveWindow, "Wait"); found.firstOrNull()?.let { it.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK); Thread.sleep(1500) }; found.clear()
+            walk(auto.rootInActiveWindow, text)
+            (if (last) found.lastOrNull() else found.firstOrNull())?.let { n -> return android.graphics.Rect().also { n.getBoundsInScreen(it) } }
+            Thread.sleep(500)
+        }
         return null
     }
-    private fun press(text: String) { val r = seen(text); assertNotNull("«$text» is on the screen", r); swipe(r!!.exactCenterX(), r.exactCenterY(), r.exactCenterY(), 48); Thread.sleep(2500) }
+    private fun press(text: String, last: Boolean = false) { val r = seen(text, last = last); assertNotNull("«$text» is on the screen", r); swipe(r!!.exactCenterX(), r.exactCenterY(), r.exactCenterY(), 48); Thread.sleep(2500) }
     private fun hold(x: Float, y: Float) { swipe(x, y, y, 1200); Thread.sleep(2500) }
     private fun goBack() { auto.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); Thread.sleep(2000) }
     private fun inRussian(f: () -> Unit) { val was = app.maket.ui.I18n.language; app.maket.ui.I18n.language = app.maket.ui.AppLanguage.RU; try { f() } finally { app.maket.ui.I18n.language = was } }
@@ -343,7 +349,7 @@ class PhoneTest {
     @Test
     fun barAndMessages() = inRussian {
         openEditor("c")
-        shot("bar_picked")
+        seen("Дублировать"); shot("bar_picked")
         val m = auto.takeScreenshot().let { it.width to it.height }
         // A finger held on the layer, then on the empty canvas beside the screen
         hold(m.first / 2f, m.second * 0.34f); shot("bar_held"); assertNotNull("the sheet for a held layer", seen("Заливка фото")); goBack()
@@ -354,7 +360,7 @@ class PhoneTest {
         press("Удалить"); assertNotNull("says it is gone", seen("Удалено")); shot("bar_tools")
         assertTrue("nothing picked, no «⋯»", seen("Все действия", 1) == null)
         hold(m.first * 0.96f, m.second * 0.5f); shot("bar_canvas"); assertNotNull("the sheet for the canvas", seen("Вставить сюда"))
-        goBack(); press("Компоненты"); press("Мои"); press("Иконки")
+        goBack(); press("Компоненты"); press("Мои"); press("Иконки", last = true)
         scene.onActivity { a -> (a.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("t", "no icon here")) }
         press(if (seen("Добавить свою иконку", 4) != null) "Добавить свою иконку" else "Добавить")
         press("Из буфера обмена")

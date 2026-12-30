@@ -172,7 +172,7 @@ internal fun PopularScreens(onPick: (FramePreset) -> Unit) {
     val colors = MaterialTheme.colorScheme; val e = app.maket.ui.theme.isExpressive
     val list = remember { listOf("Android Compact", "Galaxy S26", "iPhone 17", "Post 1:1", "Story 9:16", "Desktop").mapNotNull { n -> FramePresets.firstOrNull { it.name == n } } }
     val names = list.map { it.title() }
-    val name = app.maket.ui.components.fittingStyle(names.map { it.replace(' ', '\u00A0') }, MaterialTheme.typography.labelLarge, 98.dp)
+    val name = app.maket.ui.components.fittingStyle(names.map { it.replace(' ', '\u00A0') }, MaterialTheme.typography.labelLarge, 90.dp)
     val row = androidx.compose.foundation.lazy.rememberLazyListState()
     app.maket.ui.components.LazyRow(Modifier.meltingRow(row), row, horizontalArrangement = Arrangement.spacedBy(if (e) 3.dp else 8.dp)) {
         items(list.size, key = { list[it].name }) { i ->
