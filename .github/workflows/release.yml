@@ -16,6 +16,9 @@ on:
         type: choice
         options: [ all, android ]
         default: all
+      at:
+        description: "Publish not before this time, like 2026-12-31T14:00+07:00 (empty = as soon as it is built, at most 5 hours ahead)"
+        required: false
   push:
     tags: [ "v*" ]
 
@@ -94,6 +97,16 @@ jobs:
             fi
           } > release.md
           cat release.md
+
+      - name: Wait for the time asked
+        if: ${{ github.event.inputs.at != '' }}
+        env:
+          AT: ${{ github.event.inputs.at }}
+        run: |
+          T=$(date -d "$AT" +%s); LEFT=$(( T - $(date +%s) ))
+          echo "Publishing at $(date -u -d "@$T"), in $LEFT s"
+          [ $LEFT -lt 18000 ] || { echo "More than 5 hours ahead"; exit 1; }
+          while [ "$(date +%s)" -lt "$T" ]; do sleep 15; done
 
       - name: Publish
         uses: softprops/action-gh-release@v2
