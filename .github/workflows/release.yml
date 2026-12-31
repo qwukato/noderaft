@@ -11,6 +11,11 @@ on:
       notes:
         description: "Short notes, one per line (empty = this version's section of CHANGELOG.md)"
         required: false
+      what:
+        description: "Which files: everything, or only the Android app"
+        type: choice
+        options: [ all, android ]
+        default: all
   push:
     tags: [ "v*" ]
 
@@ -58,6 +63,8 @@ jobs:
         shell: bash
         env:
           NOTES: ${{ github.event.inputs.notes }}
+          WHAT: ${{ github.event.inputs.what }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           V="${{ steps.v.outputs.version }}"
           if [ -n "$NOTES" ]; then
@@ -73,11 +80,18 @@ jobs:
             echo "| Download | |"
             echo "|---|---|"
             echo "| **Android** 8.0+ | \`noderaft.apk\` |"
-            echo "| **Windows** 10+ | \`noderaft-setup.exe\` |"
-            echo "| **Linux**, any distribution | \`noderaft-x86_64.AppImage\` (ARM: \`aarch64\`) |"
-            echo "| **Debian, Ubuntu, Mint** | \`noderaft-amd64.deb\` (ARM: \`arm64\`) |"
-            echo "| **Fedora, openSUSE** | \`noderaft-x86_64.rpm\` (ARM: \`aarch64\`) |"
-            echo "| **iPhone, iPad** iOS 15+ | \`noderaft.ipa\`, installed with AltStore, SideStore or Sideloadly |"
+            if [ "$WHAT" = android ]; then
+              # The other systems stay on the last release that has their files
+              LAST=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" -q "[.[] | select(.draft == false and .tag_name != \"v$V\") | select(any(.assets[]; .name == \"noderaft-setup.exe\"))][0].tag_name")
+              echo ""
+              echo "This release is for Android only. Windows, Linux and iPhone: [${LAST#v}](https://github.com/$GITHUB_REPOSITORY/releases/tag/$LAST)"
+            else
+              echo "| **Windows** 10+ | \`noderaft-setup.exe\` |"
+              echo "| **Linux**, any distribution | \`noderaft-x86_64.AppImage\` (ARM: \`aarch64\`) |"
+              echo "| **Debian, Ubuntu, Mint** | \`noderaft-amd64.deb\` (ARM: \`arm64\`) |"
+              echo "| **Fedora, openSUSE** | \`noderaft-x86_64.rpm\` (ARM: \`aarch64\`) |"
+              echo "| **iPhone, iPad** iOS 15+ | \`noderaft.ipa\`, installed with AltStore, SideStore or Sideloadly |"
+            fi
           } > release.md
           cat release.md
 
@@ -93,6 +107,7 @@ jobs:
   windows:
     name: Windows installer
     needs: android
+    if: ${{ github.event.inputs.what != 'android' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -125,6 +140,7 @@ jobs:
   linux:
     name: Linux ${{ matrix.arch }}
     needs: android
+    if: ${{ github.event.inputs.what != 'android' }}
     strategy:
       fail-fast: false
       matrix:
@@ -176,6 +192,7 @@ jobs:
   iphone:
     name: iPhone .ipa (${{ matrix.os }})
     needs: android
+    if: ${{ github.event.inputs.what != 'android' }}
     # GitHub has few Macs and sometimes gives none: both kinds are asked, the file of either will do
     strategy:
       fail-fast: false
