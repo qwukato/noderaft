@@ -220,7 +220,7 @@ private fun InFrame(state: EditorState) {
 }
 
 @Composable
-private fun GroupTitle(text: String) = Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+private fun GroupTitle(text: String) = Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
 
 /** Nothing moves yet: what to do about it. */
 @Composable
@@ -291,10 +291,10 @@ private fun <T> Tiles(list: List<T>, key: (T) -> Any, tile: @Composable (T, Modi
 @Composable
 private fun AddTile(title: String, icon: ImageVector, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Box(modifier.height(76.dp).clip(rounded(18.dp, 12.dp)).background(if (on) colors.secondaryContainer else colors.surfaceContainerHighest).clickable(onClick = onClick).semantics { selected = on }) {
+    Box(modifier.height(68.dp).clip(rounded(18.dp, 12.dp)).background(if (on) colors.secondaryContainer else colors.surfaceContainerHighest).clickable(onClick = onClick).semantics { selected = on }) {
         Column(Modifier.fillMaxSize().padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(icon, null, Modifier.size(24.dp), tint = if (on) colors.onSecondaryContainer else colors.primary)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             val ink = if (on) colors.onSecondaryContainer else colors.onSurface
             // (one long word is never broken in two: it gets a little smaller)
             if (' ' in title) Text(title, style = MaterialTheme.typography.labelMedium, color = ink, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 15.sp)
@@ -581,7 +581,8 @@ fun MotionCoach(state: EditorState, onDone: () -> Unit) {
     val moves = desk.root != null && desk.rows().any { it.tracks.isNotEmpty() || !it.motion?.clips.isNullOrEmpty() }
     val step = if (moves) 2 else if (desk.targets().isNotEmpty()) 1 else 0
     val done by rememberUpdatedState(onDone)
-    LaunchedEffect(desk.playing, step) { if (desk.playing && step == 2) done() }
+    LaunchedEffect(desk.playing, step) { if (desk.playing && !desk.isPeek && step == 2) done() }
+    val ready = moves && desk.act == null && desk.rows().none { it.tracks.isNotEmpty() }
     Surface(shape = app.maket.ui.theme.floatingCardShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp, modifier = Modifier.widthIn(max = 520.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             AnimatedContent(step, Modifier.weight(1f), transitionSpec = { paneMove(if (targetState >= initialState) 1 else -1, density) }, label = "coach") { i ->
@@ -592,7 +593,7 @@ fun MotionCoach(state: EditorState, onDone: () -> Unit) {
                         when (i) {
                             0 -> tr("Tap the layer that will move", "Нажмите на слой, который будет двигаться")
                             1 -> tr("Press + below and choose what it does", "Нажмите «+» внизу и выберите, что он будет делать")
-                            else -> tr("Set “Start” and “End”, then press play", "Настройте «Начало» и «Конец» и запустите")
+                            else -> if (ready) tr("Now press play", "Теперь нажмите на воспроизведение") else tr("Set “Start” and “End”, then press play", "Настройте «Начало» и «Конец» и запустите")
                         }, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface,
                     )
                 }

@@ -229,6 +229,9 @@ class MotionDesk(private val state: EditorState) {
     private var back: Float? = null
     private var until = -1f
 
+    /** What plays is only a short look at one thing. */
+    internal val isPeek: Boolean get() = until >= 0f
+
     /** Shows what happens from [a] to [b] once, and is back where it was (or stands at [then]). */
     fun preview(a: Float, b: Float, then: Float? = null) {
         if (!on || rootId == null) return
