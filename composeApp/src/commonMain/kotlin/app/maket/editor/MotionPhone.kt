@@ -212,6 +212,13 @@ internal fun LayerChips(state: EditorState, modifier: Modifier = Modifier) {
     }
 }
 
+/** The frame itself is in hand: it can do little, and mostly one of its layers is meant. */
+@Composable
+private fun InFrame(state: EditorState) {
+    if (state.restTree[state.motion.rootId].isNullOrEmpty()) return
+    GroupTitle(tr("Layers in the frame", "Слои во фрейме")); LayerChips(state)
+}
+
 @Composable
 private fun GroupTitle(text: String) = Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
 
@@ -219,7 +226,7 @@ private fun GroupTitle(text: String) = Text(text, Modifier.padding(start = 16.dp
 @Composable
 internal fun PhoneEmpty(state: EditorState) {
     val desk = state.motion; val colors = MaterialTheme.colorScheme
-    val some = desk.actors().isNotEmpty()
+    val some = desk.targets().isNotEmpty()
     Column(Modifier.fillMaxSize().padding(vertical = 12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             if (some) tr("Nothing moves here yet", "Здесь пока ничего не движется") else tr("Which layer will move?", "Какой слой будет двигаться?"),
@@ -253,7 +260,8 @@ internal fun AddPane(state: EditorState) {
         }
         if (n == null) { MotionHint(tr("Tap a layer on the canvas or choose it here", "Нажмите на слой на холсте или выберите здесь")); LayerChips(state); return@Column }
         Column(Modifier.weight(1f).sheetWindow(scroll).verticalScroll(scroll).padding(bottom = 16.dp)) {
-            if (n.parentId != null) {
+            if (n.parentId == null) InFrame(state)
+            else {
                 GroupTitle(tr("Ready-made", "Готовые"))
                 Tiles(ClipPhase.entries, { it }) { p, m ->
                     AddTile(p.title(), when (p) { ClipPhase.IN -> Icons.Outlined.AutoAwesome; ClipPhase.LOOP -> Icons.Outlined.Loop; ClipPhase.OUT -> Icons.Outlined.Logout }, n.motion?.clips.orEmpty().any { it.phase == p }, m) {
@@ -287,7 +295,10 @@ private fun AddTile(title: String, icon: ImageVector, on: Boolean, modifier: Mod
         Column(Modifier.fillMaxSize().padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(icon, null, Modifier.size(24.dp), tint = if (on) colors.onSecondaryContainer else colors.primary)
             Spacer(Modifier.height(6.dp))
-            Text(title, style = MaterialTheme.typography.labelMedium, color = if (on) colors.onSecondaryContainer else colors.onSurface, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 15.sp)
+            val ink = if (on) colors.onSecondaryContainer else colors.onSurface
+            // (one long word is never broken in two: it gets a little smaller)
+            if (' ' in title) Text(title, style = MaterialTheme.typography.labelMedium, color = ink, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 15.sp)
+            else app.maket.ui.components.FitText(title, MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.1.sp), ink, minSize = 10.sp)
         }
         // Already done by the layer: it is opened, not made again
         if (on) Icon(Icons.Outlined.Check, tr("Added", "Добавлено"), Modifier.align(Alignment.TopEnd).padding(6.dp).size(16.dp), tint = colors.onSecondaryContainer)
@@ -304,6 +315,7 @@ internal fun PhoneProps(state: EditorState, onMore: () -> Unit) {
     if (n == null) { Column(Modifier.padding(vertical = 8.dp)) { MotionHint(tr("Tap a layer on the canvas or choose it here", "Нажмите на слой на холсте или выберите здесь")); LayerChips(state) }; return }
     val can = canDo(to); val mine = can.filter { does(n, it) }; val clips = n.motion?.clips.orEmpty().sortedBy { it.start }
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        if (n.parentId == null) InFrame(state)
         if (mine.isNotEmpty() || clips.isNotEmpty()) {
             GroupTitle(tr("Animated", "Анимировано"))
             clips.forEach { c ->
@@ -377,7 +389,7 @@ private fun PropItem(title: String, icon: ImageVector, under: String?, on: Boole
 internal fun ActionPane(state: EditorState) {
     val desk = state.motion; val colors = MaterialTheme.colorScheme
     val id = lingering(desk.act) ?: return
-    val to = desk.actors().ifEmpty { return }
+    val to = lingering(desk.actors().ifEmpty { null }) ?: return
     val n = to.first()
     val ks = n.track(id)?.keys.orEmpty()
     // (undone, or deleted elsewhere: there is nothing to set up)
@@ -567,7 +579,7 @@ internal fun LayerMenu(state: EditorState, id: String, open: Boolean, atPoint: B
 fun MotionCoach(state: EditorState, onDone: () -> Unit) {
     val desk = state.motion; val colors = MaterialTheme.colorScheme; val density = LocalDensity.current
     val moves = desk.root != null && desk.rows().any { it.tracks.isNotEmpty() || !it.motion?.clips.isNullOrEmpty() }
-    val step = if (moves) 2 else if (desk.actors().isNotEmpty()) 1 else 0
+    val step = if (moves) 2 else if (desk.targets().isNotEmpty()) 1 else 0
     val done by rememberUpdatedState(onDone)
     LaunchedEffect(desk.playing, step) { if (desk.playing && step == 2) done() }
     Surface(shape = app.maket.ui.theme.floatingCardShape(), color = app.maket.ui.theme.chromeColor(), shadowElevation = 3.dp, modifier = Modifier.widthIn(max = 520.dp)) {

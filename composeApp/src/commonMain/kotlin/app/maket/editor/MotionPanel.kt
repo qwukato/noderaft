@@ -231,7 +231,8 @@ fun MotionDock(state: EditorState, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val most = (with(density) { state.canvasSize.height.toDp() } * 0.5f).coerceIn(160.dp, 420.dp)
     // (on a short screen the pages give way: some of the frame has to be seen over them)
-    val room = (with(density) { state.canvasSize.height.toDp() }.value - 440f).coerceIn(140f, most.value)
+    val high = remember(state.canvasSize.width) { floatArrayOf(0f) }; high[0] = max(high[0], state.canvasSize.height)
+    val room = (high[0] / density.density - 440f).coerceIn(140f, most.value)
     val usual = min(208f, room)
     // How tall what is under the ruler is: pulled by the handle, from nothing to half of the screen
     val tall = remember { Animatable(usual) }

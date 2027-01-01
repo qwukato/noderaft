@@ -179,12 +179,17 @@ class MotionDesk(private val state: EditorState) {
         if (rootId !in map) { val r = nearest(); if (r == null) leave() else { rootId = r; seek(0f) } }
         val ids = state.selection
         keys = keys.filterTo(HashSet()) { it.node in ids }; if (clip?.node !in ids) clip = null
-        val to = ids.firstNotNullOfOrNull { map.timeOf(it) } ?: return
+        val to = ids.firstNotNullOfOrNull { map.timeOf(it) }
+        if (to == null) { keepAct(); return }
         if (to != rootId) { stop(); rootId = to; time = time.coerceAtMost(line.length); left = 0f; zoom = 0f }
         if (ids.size == 1 && ids.first() != rootId) open = ids
-        // What was being set up of one layer goes on with the next, if that does the same
+        keepAct()
+    }
+
+    /** What was being set up of one layer goes on with the next, if that does the same. */
+    private fun keepAct() {
         val p = act ?: return
-        if (actKeys.isEmpty()) { act = null; if (pane == MotionPane.ACTION || pane == MotionPane.EASE) pane = MotionPane.LAYER }
+        if (actKeys.isEmpty()) { act = null; if (pane == MotionPane.ACTION || pane == MotionPane.EASE) pane = if (state.selection.isEmpty()) MotionPane.TIME else MotionPane.LAYER }
         else if (pane == MotionPane.ACTION && keys.none { it.prop == p }) pickStep(actKeys.minBy { abs(it.t - time) }.t)
     }
 

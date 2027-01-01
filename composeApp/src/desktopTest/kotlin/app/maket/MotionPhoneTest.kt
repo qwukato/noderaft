@@ -109,6 +109,9 @@ class MotionPhoneTest {
         assertNull(node("s").track("opacity")); assertEquals(MotionPane.LAYER, desk.pane)
         // Another layer in hand: its own page
         desk.openAct("star"); frames(20); st.select("t", false); frames(20); assertEquals(MotionPane.LAYER, desk.pane); assertNull(desk.act)
+        // Nothing in hand: the timeline again; the frame itself: its layers are offered
+        st.select("s", false); frames(4); desk.openAct("star"); frames(20); st.clearSelection(); frames(20); assertEquals(MotionPane.TIME, desk.pane); assertNull(desk.act)
+        st.select("f", false); frames(20); desk.goInto(MotionPane.ADD); frames(40); shot("mophone_frame")
     }
 
     @Test
