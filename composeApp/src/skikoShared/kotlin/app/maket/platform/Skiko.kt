@@ -403,3 +403,15 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFadingBlur(
     bounds: androidx.compose.ui.geometry.Rect, radius: Float, levels: FloatArray, from: androidx.compose.ui.geometry.Offset, to: androidx.compose.ui.geometry.Offset, pixelScale: Float,
     content: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
 ): Boolean = false
+
+actual class PicturePress actual constructor(width: Int, height: Int) {
+    private val picture = ImageBitmap(width, height)
+    private val canvas = org.jetbrains.skia.Canvas(picture.asSkiaBitmap())
+    actual fun draw(f: (androidx.compose.ui.graphics.Canvas) -> Unit): ImageBitmap {
+        canvas.restoreToCount(1); canvas.resetMatrix(); canvas.clear(0)
+        f(canvas.asComposeCanvas())
+        picture.asSkiaBitmap().notifyPixelsChanged()
+        return picture
+    }
+    actual fun close() { canvas.close() }
+}

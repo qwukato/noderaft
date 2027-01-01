@@ -13,11 +13,17 @@ import kotlin.math.sin
  * One maths for the live 3D of a layer, shared by drawing, hit testing and the selection outline, so what you see
  * is exactly what you tap and what gets the handles.
  */
-fun Node.has3d(): Boolean = tiltX != 0f || tiltY != 0f || depth > 0f
+fun Node.has3d(): Boolean = tiltX != 0f || tiltY != 0f || depth > 0f || pose?.scales == true
+
+/** Only larger or smaller than designed, by its timeline: flat all the same. */
+fun Node.onlyScaled(): Boolean = tiltX == 0f && tiltY == 0f && depth <= 0f && pose?.scales == true
+
+/** The point a layer is turned and grown around: its middle, unless its timeline says otherwise. */
+fun Node.pivot(): Offset = pose?.takeIf { it.px != 0.5f || it.py != 0.5f }?.let { rotatePoint(Offset(x + w * it.px, y + h * it.py), center(), rotation) } ?: center()
 
 /** The 3D view of a layer pushed back by [z], as a column-major 4 × 4 (move to centre · perspective · tilt X · tilt Y · back). */
 fun Node.matrix3dValues(z: Float): FloatArray {
-    val c = center()
+    val c = pivot(); val ps = pose
     fun mul(a: FloatArray, b: FloatArray): FloatArray {
         val r = FloatArray(16)
         for (col in 0 until 4) for (row in 0 until 4) {
@@ -38,12 +44,17 @@ fun Node.matrix3dValues(z: Float): FloatArray {
     m = mul(m, p)
     m = mul(m, rx)
     m = mul(m, ry)
+    // (grown along its own sides, however it lies)
+    if (ps?.scales == true) m = mul(m, id().also {
+        val a = rotation * PI.toFloat() / 180f; val k = cos(a); val s = sin(a)
+        it[0] = k * k * ps.sx + s * s * ps.sy; it[5] = s * s * ps.sx + k * k * ps.sy; it[1] = k * s * (ps.sx - ps.sy); it[4] = it[1]
+    })
     m = mul(m, tr(-c.x, -c.y, z))
     return m
 }
 
 /** The plane z of the layer as a 3 × 3 homography (row-major). */
-private fun Node.plane(z: Float): FloatArray {
+internal fun Node.plane(z: Float): FloatArray {
     val m = matrix3dValues(z)
     // (x, y, 0, 1) → the plane's z is already inside the matrix's translation
     return floatArrayOf(

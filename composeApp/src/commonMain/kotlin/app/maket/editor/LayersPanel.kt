@@ -148,12 +148,13 @@ fun LayersPanel(state: EditorState, modifier: Modifier = Modifier, onItemChosen:
 
     // Reveal the selection inside collapsed containers
     LaunchedEffect(state.selection) {
-        val map = state.nodeMap
+        // (the list is of the design: it doesn't change as a timeline goes)
+        val map = state.restMap
         state.selection.forEach { id -> map[id]?.let { n -> map.ancestors(n).forEach { expanded[it.id] = true } } }
     }
 
     val rows: List<LayerRow> = run {
-        val tree = state.tree
+        val tree = state.restTree
         val out = mutableListOf<LayerRow>()
         fun walk(parent: String?, depth: Int) {
             tree[parent].orEmpty().asReversed().forEach { n ->

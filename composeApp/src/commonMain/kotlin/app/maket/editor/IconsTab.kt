@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +64,7 @@ import app.maket.model.scaled
 import app.maket.ui.Haptic
 import app.maket.ui.Haptics
 import app.maket.ui.components.ConnectedToggle
+import app.maket.ui.components.onRightClick
 import app.maket.ui.components.takesFocus
 import app.maket.ui.tr
 import kotlinx.coroutines.launch
@@ -156,7 +158,7 @@ private fun List<app.maket.model.Seg>.ctrlBounds(): Rect? {
 }
 
 /** Inserts the icon, or swaps the selected icon layer for it (keeping size, colour and place). */
-fun EditorState.placeIcon(path24: Path, name: String) {
+fun EditorState.placeIcon(path24: Path, name: String) = atRest {
     // An icon layer, or any vector picked with "Swap" (the inspector), takes the new icon
     val sel = iconSwapTarget?.let { nodeMap[it] }?.takeIf { it.type == NodeType.PATH }
         ?: selectedNodes.singleOrNull()?.takeIf { it.type == NodeType.PATH && (it.name.isIconLayer() || it.id == iconSwapTarget) }
@@ -209,6 +211,8 @@ private fun BasicIconsTab(state: EditorState, query: String, compact: Boolean, o
     val swapping = state.iconSwapTarget != null || state.selectedNodes.singleOrNull()?.let { it.type == NodeType.PATH && it.name.isIconLayer() } == true
     val searching = query.isNotBlank()
     val names = remember(query, cat) { if (searching) BasicIcons.search(query) else BasicIcons.byCategory(cat) }
+    val tops = rememberIconTops(state, "b")
+    fun place(name: String, p: Path) { state.placeIcon(p, name); tops.used(name); if (compact && !swapping) onClose() }
     Column {
         Box(Modifier.then(app.maket.ui.components.LocalSheetDragArea.current).padding(horizontal = 16.dp, vertical = 8.dp)) {
             ConnectedToggle(listOf(tr("Outline", "Контур"), tr("Fill", "Заливка")), if (fill) 1 else 0, { fill = it == 1 }, height = 40.dp)
@@ -231,16 +235,17 @@ private fun BasicIconsTab(state: EditorState, query: String, compact: Boolean, o
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.padding(top = 8.dp).sheetWindow(rows),
         ) {
+            // On top, while nothing is searched for: the starred ones and the last ones placed
+            if (!searching && cat == BasicIconCategory.POPULAR) iconTops(tops, { BasicIcons.has(it) }) { name, hold ->
+                BasicIcons.path24(name, fill)?.let { p -> PathTile(p, name.replace('-', ' '), tops, name, hold) { place(name, p) } }
+            }
             item(span = { GridItemSpan(maxLineSpan) }) { Header(if (searching) tr("Found · ${names.size}", "Найдено · ${names.size}") else cat.title + " · ${names.size}") }
             if (names.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(tr("Nothing found", "Ничего не найдено"), color = colors.onSurfaceVariant, modifier = Modifier.padding(4.dp))
             }
             items(names.size, key = { "ph-" + names[it] + fill }) { i ->
                 val p = BasicIcons.path24(names[i], fill) ?: return@items
-                PathTile(p, names[i].replace('-', ' ')) {
-                    state.placeIcon(p, names[i])
-                    if (compact && !swapping) onClose()
-                }
+                PathTile(p, names[i].replace('-', ' '), tops, names[i]) { place(names[i], p) }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
@@ -261,6 +266,8 @@ private fun IosIconsTab(state: EditorState, query: String, compact: Boolean, onC
     val swapping = state.iconSwapTarget != null || state.selectedNodes.singleOrNull()?.let { it.type == NodeType.PATH && it.name.isIconLayer() } == true
     val searching = query.isNotBlank()
     val names = remember(query, cat) { if (searching) IosSymbols.search(query) else IosSymbols.byCategory[cat].orEmpty() }
+    val tops = rememberIconTops(state, "i")
+    fun place(base: String, v: String, p: Path) { state.placeIcon(p, v); tops.used(base); if (compact && !swapping) onClose() }
     Column {
         Row(Modifier.then(app.maket.ui.components.LocalSheetDragArea.current).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
@@ -292,6 +299,9 @@ private fun IosIconsTab(state: EditorState, query: String, compact: Boolean, onC
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.padding(top = 8.dp).sheetWindow(rows),
         ) {
+            if (!searching && cat == IosSymbolCategory.POPULAR) iconTops(tops, { IosSymbols.variant(it, fill) != null }) { name, hold ->
+                IosSymbols.variant(name, fill)?.let { v -> IosSymbols.path24(v)?.let { p -> PathTile(p, name, tops, name, hold) { place(name, v, p) } } }
+            }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Header(if (searching) tr("Found · ${names.size}", "Найдено · ${names.size}") else cat.title + " · ${names.size}")
             }
@@ -302,10 +312,7 @@ private fun IosIconsTab(state: EditorState, query: String, compact: Boolean, onC
                 val base = names[i]
                 val v = IosSymbols.variant(base, fill) ?: return@items
                 val p = IosSymbols.path24(v) ?: return@items
-                PathTile(p, base) {
-                    state.placeIcon(p, v)
-                    if (compact && !swapping) onClose()
-                }
+                PathTile(p, base, tops) { place(base, v, p) }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
@@ -317,21 +324,36 @@ private fun IosIconsTab(state: EditorState, query: String, compact: Boolean, onC
     }
 }
 
+/** One icon in a list: the picture, its name, and (in the library) its star. Holding it does [onHold]; without one, it offers the star. */
 @Composable
-private fun PathTile(p: Path, name: String, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        Modifier.clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(16.dp) else MaterialTheme.shapes.medium).background(if (app.maket.ui.theme.isExpressive) colors.surfaceContainer else androidx.compose.ui.graphics.Color.Transparent).clickable { Haptics.play(Haptic.CLICK); onClick() }
-            .padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        val tint = colors.onSurface
+private fun IconCell(name: String, tops: IconTops?, key: String, onHold: (() -> Unit)?, enabled: Boolean = true, onClick: () -> Unit, picture: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme; val e = app.maket.ui.theme.isExpressive
+    var menu by remember { mutableStateOf(false) }
+    val hold = onHold ?: if (tops != null) ({ menu = true; Haptics.play(Haptic.LONG_PRESS) }) else null
+    Box {
+        Column(
+            Modifier.fillMaxWidth().clip(if (e) RoundedCornerShape(16.dp) else MaterialTheme.shapes.medium).background(if (e) colors.surfaceContainer else androidx.compose.ui.graphics.Color.Transparent)
+                .then(if (hold != null) Modifier.onRightClick { hold() } else Modifier)
+                .combinedClickable(enabled = enabled || hold != null, onLongClick = hold) { if (enabled) { Haptics.play(Haptic.CLICK); onClick() } }.padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { picture() }
+            Spacer(Modifier.height(4.dp))
+            TileLabel(name)
+        }
+        if (tops != null) StarMark(key in tops, { tops.star(key) }, Modifier.align(Alignment.TopEnd), colors.primary, colors.onSurfaceVariant.copy(alpha = 0.35f), room = 26.dp, size = 15.dp)
+        if (menu && tops != null) app.maket.ui.components.DropdownMenu(true, { menu = false }, shape = MaterialTheme.shapes.large) { StarItem(tops, key) { menu = false } }
+    }
+}
+
+@Composable
+private fun PathTile(p: Path, name: String, tops: IconTops? = null, key: String = name, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
+    val tint = MaterialTheme.colorScheme.onSurface
+    IconCell(name.replace('_', '.'), tops, key, onHold, onClick = onClick) {
         Canvas(Modifier.size(30.dp)) {
             val k = size.width / 24f
             scale(k, k, Offset.Zero) { drawPath(p, tint) }
         }
-        Spacer(Modifier.height(4.dp))
-        TileLabel(name.replace('_', '.'))
     }
 }
 
@@ -360,6 +382,8 @@ private fun MaterialIconsTab(state: EditorState, query: String, compact: Boolean
     } else emptyList()
     // Fetch the full Material Symbols list right away, so every style/fill combination is available
     LaunchedEffect(Unit) { if (MaterialSymbols.state == 0) MaterialSymbols.loadNames() }
+    val tops = rememberIconTops(state, "m")
+    fun place(name: String, p: Path) { state.placeIcon(p, name); tops.used(name.toSnake()); if (compact && !swapping) onClose() }
     Column {
         Row(Modifier.then(app.maket.ui.components.LocalSheetDragArea.current).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
@@ -393,22 +417,22 @@ private fun MaterialIconsTab(state: EditorState, query: String, compact: Boolean
         }
         val rows = rememberLazyGridState()
         LazyVerticalGrid(state = rows,
-            columns = GridCells.Adaptive(56.dp),
+            columns = GridCells.Adaptive(64.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.padding(top = 8.dp).sheetWindow(rows),
         ) {
+            if (!searching && (cat == 0 || MaterialSymbols.state != 2)) iconTops(tops, { true }) { name, hold ->
+                SymbolTile(name, symbolStyle, symbolFill, tops, hold) { p -> place(name, p) }
+            }
             // Offline icons only when they match the chosen style exactly (or nothing else is available)
             if (bundled.isNotEmpty() && MaterialSymbols.state != 2 && (bundledExact || MaterialSymbols.state == 3)) {
                 item(span = { GridItemSpan(maxLineSpan) }) { Header(tr("On this device · ${bundled.size}", "На устройстве · ${bundled.size}")) }
                 items(bundled.size, key = { "b-" + bundled[it].name }) { i ->
                     val ic = bundled[i]
                     val v = ic.vector(bundledStyle)
-                    IconTile(v, ic.name) {
-                        state.placeIcon(v.toPath24(), ic.name)
-                        if (compact && !swapping) onClose()
-                    }
+                    IconTile(v, ic.name, tops) { place(ic.name, v.toPath24()) }
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -443,10 +467,7 @@ private fun MaterialIconsTab(state: EditorState, query: String, compact: Boolean
             }
             items(online.size, key = { "s-$symbolStyle-$symbolFill-" + online[it] }) { i ->
                 val name = online[i]
-                SymbolTile(name, symbolStyle, symbolFill) { p ->
-                    state.placeIcon(p, name)
-                    if (compact && !swapping) onClose()
-                }
+                SymbolTile(name, symbolStyle, symbolFill, tops) { p -> place(name, p) }
             }
         }
     }
@@ -458,55 +479,31 @@ private fun Header(text: String) {
 }
 
 @Composable
-private fun IconTile(v: ImageVector, name: String, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    // Same tile as the online symbols: icon and its name underneath
-    Column(
-        Modifier.clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(16.dp) else MaterialTheme.shapes.medium).background(if (app.maket.ui.theme.isExpressive) colors.surfaceContainer else androidx.compose.ui.graphics.Color.Transparent).clickable { Haptics.play(Haptic.CLICK); onClick() }
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { Icon(v, name, Modifier.size(28.dp), tint = colors.onSurface) }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            name.replace(Regex("([a-z0-9])([A-Z])"), "$1 $2").lowercase(),
-            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp),
-        )
+private fun IconTile(v: ImageVector, name: String, tops: IconTops? = null, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
+    IconCell(name.replace(Regex("([a-z0-9])([A-Z])"), "$1 $2").lowercase(), tops, name.toSnake(), onHold, onClick = onClick) {
+        Icon(v, name, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurface)
     }
 }
 
 @Composable
-private fun SymbolTile(name: String, style: Int, fill: Boolean, onPick: (Path) -> Unit) {
+private fun SymbolTile(name: String, style: Int, fill: Boolean, tops: IconTops? = null, onHold: (() -> Unit)? = null, onPick: (Path) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var path by remember(name, style, fill) { mutableStateOf<Path?>(null) }
     var failed by remember(name, style, fill) { mutableStateOf(false) }
     LaunchedEffect(name, style, fill) {
-        val p = MaterialSymbols.path(name, style, fill)
+        // (without the net, the app's own drawing of it, if there is one)
+        val p = MaterialSymbols.path(name, style, fill) ?: BundledIcons.firstOrNull { it.name.toSnake() == name }?.vector?.invoke(if (!fill) 0 else when (style) { 1 -> 2; 2 -> 3; else -> 1 })?.toPath24()
         if (p == null) failed = true else path = p
     }
-    Column(
-        Modifier.clip(if (app.maket.ui.theme.isExpressive) RoundedCornerShape(16.dp) else MaterialTheme.shapes.medium).background(if (app.maket.ui.theme.isExpressive) colors.surfaceContainer else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(enabled = path != null) { Haptics.play(Haptic.CLICK); path?.let(onPick) }
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-            val p = path
-            if (p != null) {
-                val tint = colors.onSurface
-                Canvas(Modifier.fillMaxSize()) {
-                    val k = size.width / 24f
-                    scale(k, k, Offset.Zero) { drawPath(p, tint) }
-                }
-            } else if (!failed) {
-                // Skeleton while the symbol downloads
-                androidx.compose.foundation.layout.Box(
-                    with(app.maket.ui.components.ShimmerScope) { Modifier.size(28.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(colors.surfaceContainerHighest).shimmerHere() },
-                )
-            }
+    IconCell(name.replace('_', ' '), tops, name, onHold, enabled = path != null, onClick = { path?.let(onPick) }) {
+        val p = path
+        if (p != null) Canvas(Modifier.fillMaxSize()) {
+            val k = size.width / 24f
+            scale(k, k, Offset.Zero) { drawPath(p, colors.onSurface) }
+        } else if (!failed) {
+            // Skeleton while the symbol downloads
+            Box(with(app.maket.ui.components.ShimmerScope) { Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(colors.surfaceContainerHighest).shimmerHere() })
         }
-        TileLabel(name.replace('_', ' '))
     }
 }
 

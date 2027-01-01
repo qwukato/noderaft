@@ -74,7 +74,21 @@ fun PresentScreen(state: EditorState, onClose: () -> Unit) {
         }
     }
     PlatformBackHandler(true) { onClose() }
-    val tree = remember(state.document, state.pageId) { buildTree(state.nodes) }
+    val design = state.page.nodes
+    val tree = remember(design) { buildTree(design) }
+    // A slide that moves starts when it has come, and stands at its start until then
+    val player = remember { MotionPlayer(scope) { fitTextNodes(it, measurer) } }
+    val scene = player.take(design)
+    val current = frames.getOrNull(pager.settledPage)?.id
+    LaunchedEffect(current) { player.reset() }
+    LaunchedEffect(current, player.woken, design) {
+        val on = setOf(current)
+        if (!player.busy(on)) { player.hush(); return@LaunchedEffect }
+        var last = androidx.compose.runtime.withFrameNanos { it }
+        while (player.busy(on)) androidx.compose.runtime.withFrameNanos { now -> player.tick(((now - last) / 1_000_000f).coerceIn(0f, 100f), on); last = now }
+        player.hush()
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { player.hush(all = true) } }
     Box(
         Modifier
             .fillMaxSize()
@@ -108,7 +122,10 @@ fun PresentScreen(state: EditorState, onClose: () -> Unit) {
                     Modifier
                         .fillMaxSize()
                         .safeDrawingPadding()
-                        .pointerInput(Unit) { detectTapGestures { chrome = !chrome } }
+                        .pointerInput(scene, f.id) { detectTapGestures {
+                            val asks = player.on(f.id).filter { scene.timeline(it).start == app.maket.model.MotionStart.TAP }
+                            if (asks.isEmpty()) chrome = !chrome else asks.forEach { player.act(app.maket.model.ProtoAction.MOTION_TOGGLE, it) }
+                        } }
                 ) {
                     val pad = 16.dp.toPx()
                     val s = min((size.width - pad * 2) / f.w, (size.height - pad * 2) / f.h)
@@ -120,7 +137,9 @@ fun PresentScreen(state: EditorState, onClose: () -> Unit) {
                         scale(s, s, Offset.Zero)
                         translate(-f.x, -f.y)
                     }) {
-                        drawNode(f.copy(rotation = 0f), tree, env)
+                        val moves = scene.times.any { scene.screenOf(it) == f.id }
+                        val now = if (moves) player.pose(design) else design
+                        drawNode((if (moves) now.firstOrNull { it.id == f.id } ?: f else f).copy(rotation = 0f), if (moves) buildTree(now) else tree, env)
                     }
                 }
             }

@@ -140,6 +140,7 @@ internal fun quickCommands(state: EditorState, insertImage: () -> Unit, showShor
         QuickCommand(if (state.prototypeMode) tr("Design mode", "Режим дизайна") else tr("Prototype mode", "Режим прототипа"), if (state.prototypeMode) "Alt+8" else "Alt+9", true) {
             state.setPrototypeMode(!state.prototypeMode)
         },
+        QuickCommand(if (state.motion.on) tr("Close the timeline", "Закрыть таймлайн") else tr("Motion: animate layers", "Моушен: анимировать слои"), "Alt+0", true) { state.motion.toggle() },
         cmd("Connect to a frame…", "Связать с фреймом…", "", one) {
             val id = state.selection.first()
             state.setPrototypeMode(true)

@@ -11,6 +11,7 @@ import app.maket.model.StrokeStyle
 import app.maket.model.bounds
 import app.maket.model.center
 import app.maket.model.descendantIds
+import app.maket.model.moves
 import app.maket.model.newId
 import app.maket.model.normalized
 import app.maket.model.resizeComponent
@@ -63,7 +64,7 @@ private fun List<Node>.contentKey(): List<Node> {
     return map { n ->
         if (n.id == m.id) n.copy(
             x = 0f, y = 0f, parentId = null, visible = true, locked = false, constraintH = 0, constraintV = 0,
-            absolute = false, fillW = false, fillH = false, part = null,
+            absolute = false, fillW = false, fillH = false, part = null, motion = null,
         ) else n.copy(x = n.x - m.x, y = n.y - m.y)
     }
 }
@@ -83,6 +84,7 @@ fun instanceBuild(sub: List<Node>, rootId: String, at: Offset, size: Size?, fit:
     val ids = src.associate { it.id to if (it.id == m0.id) rootId else newId() }
     val dx = at.x - m0.x
     val dy = at.y - m0.y
+    val time = m0.timeline ?: app.maket.model.Timeline().takeIf { src.any { it.id != m0.id && it.moves } }
     var out = src.map { n ->
         val isRoot = n.id == m0.id
         n.copy(
@@ -94,6 +96,8 @@ fun instanceBuild(sub: List<Node>, rootId: String, at: Offset, size: Size?, fit:
             mainId = if (isRoot) main.id else n.mainId,
             componentProps = if (isRoot) emptyList() else n.componentProps,
             propValues = if (isRoot) emptyMap() else n.propValues,
+            // The component's time goes with it; how the main itself moves about on its screen doesn't
+            motion = if (isRoot) null else n.motion, timeline = if (isRoot) time else n.timeline,
         )
     }
     if (size != null && (abs(size.width - m0.w) > 0.5f || abs(size.height - m0.h) > 0.5f)) {
@@ -275,7 +279,7 @@ fun EditorState.variantAround(id: String): Node? {
 fun EditorState.variantSetAround(id: String): Node? = variantAround(id)?.parentId?.let { nodeMap[it] }
 
 /** Figma's Create component (Ctrl+Alt+K): a frame becomes a main component; anything else is framed first. */
-fun EditorState.createComponent() {
+fun EditorState.createComponent() = atRest {
     val map = nodeMap
     val tops = map.topLevelOf(selection).mapNotNull { map[it] }
     if (tops.isEmpty()) {
@@ -316,7 +320,7 @@ fun EditorState.createComponent() {
 private val setLook = listOf(StrokeStyle(color = COMPONENT_PURPLE, width = 1f, align = 1, dash = 4f, gap = 4f))
 
 /** Figma's Combine as variants: the selected main components go into a component set. */
-fun EditorState.combineAsVariants(ids: Collection<String> = selection) {
+fun EditorState.combineAsVariants(ids: Collection<String> = selection) = atRest {
     val map = nodeMap
     val mains = map.topLevelOf(ids).mapNotNull { map[it] }.filter { it.isComponent && map[it.parentId ?: ""]?.isComponentSet != true }
     if (mains.isEmpty()) return
@@ -345,7 +349,7 @@ fun EditorState.combineAsVariants(ids: Collection<String> = selection) {
 
 /** Figma's Add variant: a copy of the last variant below it (a lone main component becomes a set first). */
 fun EditorState.addVariant(id: String): Unit = oneStep { oneMore(id) }
-private fun EditorState.oneMore(id: String) {
+private fun EditorState.oneMore(id: String) = atRest {
     var n = nodeMap[id] ?: return
     if (n.isComponent && nodeMap[n.parentId ?: ""]?.isComponentSet != true) {
         combineAsVariants(listOf(id))
@@ -381,7 +385,7 @@ private fun EditorState.oneMore(id: String) {
 }
 
 /** An instance of main component (or set: its first variant) [id] in the middle of the view. */
-fun EditorState.insertInstance(id: String) {
+fun EditorState.insertInstance(id: String) = atRest {
     val all = document.allNodes().toList()
     val n = all.firstOrNull { it.id == id } ?: return
     val main = if (n.isComponentSet) all.variantsOf(n.id).firstOrNull() ?: return else n
@@ -404,7 +408,7 @@ fun EditorState.insertInstance(id: String) {
 }
 
 /** Figma's Detach instance: a plain frame again (instances nested in it stay instances). */
-fun EditorState.detachInstance(id: String) {
+fun EditorState.detachInstance(id: String) = atRest {
     val n = nodeMap[id] ?: return
     if (n.mainId == null) return
     val inside = nodes.descendantIds(id)
@@ -421,7 +425,7 @@ fun EditorState.detachInstance(id: String) {
 }
 
 /** Figma's Reset all changes: the instance as its main makes it (keeping its place and size). */
-fun EditorState.resetInstance(id: String) {
+fun EditorState.resetInstance(id: String) = atRest {
     val n = nodeMap[id] ?: return
     val (main, pageNodes) = mainOf(n) ?: return
     val sub = pageNodes.subtreeOf(main.id)
@@ -451,7 +455,7 @@ fun EditorState.goToMain(id: String) {
 }
 
 /** Switches instance [id] to the variant with [prop] = [value], keeping its other properties and its overrides. */
-fun EditorState.setVariant(id: String, prop: String, value: String) {
+fun EditorState.setVariant(id: String, prop: String, value: String) = atRest {
     val n = nodeMap[id] ?: return
     val (main, pageNodes) = mainOf(n) ?: return
     val set = pageNodes.firstOrNull { it.id == main.parentId && it.isComponentSet } ?: return
@@ -463,7 +467,7 @@ fun EditorState.setVariant(id: String, prop: String, value: String) {
 }
 
 /** Renames a property of a set, or one of its values, in every variant's name. */
-fun EditorState.renameVariantProp(setId: String, prop: String, newProp: String?, oldValue: String? = null, newValue: String? = null) {
+fun EditorState.renameVariantProp(setId: String, prop: String, newProp: String?, oldValue: String? = null, newValue: String? = null) = atRest {
     val list = nodes.map { v ->
         if (v.parentId != setId || !v.isComponent) return@map v
         val p = variantProps(v.name)
@@ -479,7 +483,7 @@ fun EditorState.renameVariantProp(setId: String, prop: String, newProp: String?,
 }
 
 /** Adds a property (with its first value for every variant) to set [setId]. */
-fun EditorState.addVariantProp(setId: String) {
+fun EditorState.addVariantProp(setId: String) = atRest {
     val variants = nodes.variantsOf(setId)
     val axes = variantAxes(variants)
     var i = axes.size + 1
@@ -489,13 +493,13 @@ fun EditorState.addVariantProp(setId: String) {
 }
 
 /** Renames one variant's value of [prop]. */
-fun EditorState.setVariantValue(variantId: String, prop: String, value: String) {
+fun EditorState.setVariantValue(variantId: String, prop: String, value: String) = atRest {
     if (value.isBlank()) return
     updateNode(variantId) { v -> v.copy(name = variantName(LinkedHashMap(variantProps(v.name)).apply { put(prop, value.trim()) })) }
 }
 
 /** Figma's Create instance from a main component or set [id]: a new instance right of it, on this page. */
-fun EditorState.insertInstanceBeside(id: String) {
+fun EditorState.insertInstanceBeside(id: String) = atRest {
     val n = nodeMap[id] ?: return
     val holder = if (n.isComponent) nodeMap[n.parentId ?: ""]?.takeIf { it.isComponentSet } ?: n else n
     val main = if (n.isComponentSet) nodes.variantsOf(n.id).firstOrNull() ?: return else n
@@ -605,7 +609,7 @@ fun EditorState.instanceProps(inst: Node): List<app.maket.model.CompProp> {
 }
 
 /** Adds a property to [ownerId] (a main component or set) and, if given, binds layer [bind] to it. Returns its id. */
-fun EditorState.addCompProp(ownerId: String, type: app.maket.model.CompPropType, bind: String? = null): String {
+fun EditorState.addCompProp(ownerId: String, type: app.maket.model.CompPropType, bind: String? = null): String = atRest {
     val owner = nodeMap[ownerId] ?: return ""
     val base = when (type) {
         app.maket.model.CompPropType.TEXT -> tr("Text", "Текст")
@@ -635,13 +639,13 @@ private fun Node.bound(type: app.maket.model.CompPropType, id: String?): Node = 
 /** Binds (or, with null, unbinds) layer [id] to property [propId] of [type]. */
 fun EditorState.bindProp(id: String, type: app.maket.model.CompPropType, propId: String?) = updateNode(id) { it.bound(type, propId) }
 
-fun EditorState.renameCompProp(ownerId: String, propId: String, name: String) {
+fun EditorState.renameCompProp(ownerId: String, propId: String, name: String) = atRest {
     if (name.isBlank()) return
     updateNode(ownerId, "prop-name-$propId") { o -> o.copy(componentProps = o.componentProps.map { if (it.id == propId) it.copy(name = name.trim()) else it }) }
 }
 
 /** Removes a property and unbinds every layer of the component (all variants) from it. */
-fun EditorState.deleteCompProp(ownerId: String, propId: String) {
+fun EditorState.deleteCompProp(ownerId: String, propId: String) = atRest {
     val inside = nodes.descendantIds(ownerId)
     commit(nodes.map {
         when {
@@ -655,7 +659,7 @@ fun EditorState.deleteCompProp(ownerId: String, propId: String) {
 }
 
 /** Sets an instance's property value (a text, "true"/"false", or a component id to swap to). */
-fun EditorState.setInstanceProp(instId: String, propId: String, value: String, key: String? = null) {
+fun EditorState.setInstanceProp(instId: String, propId: String, value: String, key: String? = null) = atRest {
     val list = nodes.map { if (it.id == instId) it.copy(propValues = it.propValues + (propId to value)) else it }
     val applied = list.withPropValues(instId, subLookup(list), ::fitTexts)
     if (key != null) commitCoalesced(key, applied) else commit(applied)

@@ -115,6 +115,23 @@ private fun exportFolder(picture: Boolean): File {
     return File(if (into.exists()) into else home, "noderaft").apply { mkdirs() }
 }
 
+actual val canShare: Boolean get() = false
+actual fun shareLastExport(): Boolean = false
+actual fun cores(): Int = Runtime.getRuntime().availableProcessors()
+
+actual fun keepFile(path: String, fileName: String, mime: String): String? = runCatching {
+    val home = File(System.getProperty("user.home"))
+    val films = (if (Os.linux) LinuxDesktop.videos else null) ?: File(home, if (System.getProperty("os.name").startsWith("Mac")) "Movies" else "Videos")
+    val dir = if (mime.startsWith("video/") && films.isDirectory) File(films, "noderaft").apply { mkdirs() } else exportFolder(mime.startsWith("image/"))
+    // (what was saved before stays)
+    var to = File(dir, fileName); var k = 2
+    while (to.exists()) to = File(dir, fileName.substringBeforeLast('.') + " ${k++}." + fileName.substringAfterLast('.'))
+    // (a system whose language can't write this name in its own letters still gets the file)
+    runCatching { java.nio.file.Files.move(File(path).toPath(), to.toPath()) }.onFailure { File(path).inputStream().use { i -> java.io.FileOutputStream(to).use { i.copyTo(it) } } }
+    lastExportFile = to
+    to.absolutePath.replace(home.absolutePath, "~")
+}.onFailure { println("keep: $it") }.getOrNull()
+
 actual fun handOverPath(fileName: String): String = File(exportFolder(false), fileName).absolutePath
 
 actual fun handOver(path: String, mime: String): String? {
@@ -463,6 +480,8 @@ actual fun wifiLink(on: Boolean) {}
 
 actual val resizeHorizontalPointer: androidx.compose.ui.input.pointer.PointerIcon =
     androidx.compose.ui.input.pointer.PointerIcon(java.awt.Cursor(java.awt.Cursor.E_RESIZE_CURSOR))
+actual val resizeVerticalPointer: androidx.compose.ui.input.pointer.PointerIcon =
+    androidx.compose.ui.input.pointer.PointerIcon(java.awt.Cursor(java.awt.Cursor.N_RESIZE_CURSOR))
 
 actual suspend fun httpAsk(url: String, headers: Map<String, String>): Pair<Int, ByteArray>? = kotlinx.coroutines.withContext(ioDispatcher) {
     runCatching {

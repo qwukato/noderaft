@@ -176,7 +176,7 @@ private const val PLAY_CANVAS = "__play_canvas"
 private val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 /** Whether [n] reacts in Play mode: its own interaction, or any component from the library. */
-private fun Node.isHotspot() = hasInteractions || libKey != null
+private fun Node.isHotspot() = hasInteractions || libKey != null || parentId != null && timeline?.start == app.maket.model.MotionStart.TAP
 
 // ------------------------------------------------------------------ smart animate
 
@@ -297,6 +297,7 @@ internal fun blend(
             cornerRadii = if (o.cornerRadii.size == 4 && n.cornerRadii.size == 4) n.cornerRadii.mapIndexed { i, r -> lerp(o.cornerRadii[i], r, t).coerceAtLeast(0f) } else n.cornerRadii,
             cornerRadius = lerp(o.cornerRadius, n.cornerRadius, t).coerceAtLeast(0f),
             cornerSmoothing = lerp(o.cornerSmoothing, n.cornerSmoothing, t).coerceIn(0f, 1f),
+            pose = blendPose(o.pose, n.pose, t, te), trim = blendTrim(o.trim, n.trim, te),
             tiltX = lerp(o.tiltX, n.tiltX, t), tiltY = lerp(o.tiltY, n.tiltY, t), camera = if (o.camera > 0f && n.camera > 0f) lerp(o.camera, n.camera, te) else n.camera,
             depth = lerp(o.depth, n.depth, t).coerceAtLeast(0f), bevel = lerp(o.bevel, n.bevel, t).coerceAtLeast(0f), gloss = lerp(o.gloss, n.gloss, te), depthShade = lerp(o.depthShade, n.depthShade, te), lightDir = lerp(o.lightDir, n.lightDir, te),
             fills = lerpFills(o.fills, n.fills, te),
@@ -411,7 +412,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     // --- the play copy of the page
     // Parts lying on the canvas outside any screen (a component dropped to try it) run in a stand-in
     // screen of their own when there are no screens or one of them is what's selected
-    val setup = remember(state.pageId) {
+    val setup = remember(state.pageId) { state.atRest {
         val real = state.topFrames().sortedWith(compareBy({ it.y }, { it.x }))
         val map = state.nodeMap
         var top = state.selectedNodes.firstOrNull()
@@ -433,7 +434,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             val looseIds = loose.map { it.id }.toSet()
             Triple(listOf(vf) + state.nodes.map { if (it.id in looseIds) it.copy(parentId = PLAY_CANVAS) else it }, real + vf, asked ?: PLAY_CANVAS)
         }
-    }
+    } }
     // The device the screens are shown in (Prototype settings): its screen's proportions; taller frames scroll
     // "Auto": the device whose screen is the size of the first screen (an iPhone frame plays in an iPhone)
     val device = app.maket.model.PlayDevice.of(state.page.protoDevice) ?: if (state.page.protoDevice == app.maket.model.PlayDevice.AUTO)
@@ -535,6 +536,10 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
 
     fun fit(list: List<Node>) = fitTextNodes(list, measurer)
+    // --- motion: the timelines of the screens on view and of the components on them
+    val timelines = remember { MotionPlayer(scope, ::fit) }
+    DisposableEffect(timelines) { onDispose { timelines.hush(all = true) } }
+    timelines.take(nodes)
     val idKey: (List<Node>) -> Map<String, String> = { l -> l.associate { it.id to it.id } }
 
     // The page as seen, frames scrolled (worked out once per change, not every frame)
@@ -548,6 +553,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         scrollMemo[0] = list; scrollMemo[1] = sc; scrollMemo[2] = r
         return r
     }
+    /** The page as it is seen now, for what is touched: moved by its timelines, scrolled. */
+    fun seenPage(): List<Node> = scrolledOf(timelines.pose(nodesNow.value))
     fun unscroll(list: List<Node>) = if (scroll.offsets.isEmpty() && device == null) list else applyScroll(list, scroll.offsets, -1f, base = nodesNow.value, viewH = ::viewH)
 
     /** What is on screen: the play copy, mid-way through a change if one is gliding. */
@@ -691,6 +698,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             Nav.REPLACE -> stack[stack.lastIndex] = v
         }
         resetScroll(to)
+        timelines.open(to)
         hoverAt = null
         if (rc.anim == ProtoAnim.INSTANT) trans = null else runTrans(Trans(from, to, rc.anim, rc.dir, rc, back = false))
         return v
@@ -722,6 +730,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         val o = Overlay(to, r.canonical(), of.overlay ?: OverlaySettings())
         overlays.add(o)
         resetScroll(to)
+        timelines.open(to)
         hoverAt = null
         scope.launch {
             val ms = o.via.motionMillis()
@@ -835,6 +844,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         val next = list.rebuildInstance(inst.id, pageOf.getValue(from.id).subtreeOf(from.id), pageOf.getValue(goal.id).subtreeOf(goal.id), ::fit, state.subLookup())
         val rc = r.canonical()
         nodes = next
+        timelines.take(next); timelines.anew(inst.id)
         if (rc.anim != ProtoAnim.INSTANT && rc.motionMillis() > 0) {
             compFrom = before
             scope.launch {
@@ -874,6 +884,10 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                 (r.target ?: sourceId)?.let { videos.act(r.action, it) }
                 null
             }
+            ProtoAction.MOTION_TOGGLE, ProtoAction.MOTION_PLAY, ProtoAction.MOTION_PAUSE, ProtoAction.MOTION_RESTART, ProtoAction.MOTION_BACK -> {
+                (r.target ?: sourceId?.let { timelines.ownerOf(it) } ?: cur())?.let { timelines.act(r.action, it) }
+                null
+            }
         }
     }
 
@@ -890,6 +904,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
         stopEditing()
         closeAllOverlays(instant = true)
         nodes = setup.first
+        timelines.reset()
         videos.close(); videoRound++
         compFrom = null
         scroll.reset()
@@ -1017,6 +1032,17 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
             videos.show(list.filter { it.video != null && rootOf(it) in onView && seen(it) }, { max(it.w, it.h) * s }, startDelay = trans?.r?.motionMillis() ?: 0)
         }
     }
+    // The timelines go on while something on view moves; one that comes to its end may start an interaction
+    val scenes = setOfNotNull(current, trans?.from, trans?.to) + overlays.map { it.frame }
+    LaunchedEffect(scenes, timelines.woken, nodes) {
+        if (!timelines.busy(scenes)) { timelines.hush(); return@LaunchedEffect }
+        var last = withFrameNanos { it }
+        while (timelines.busy(scenes)) {
+            val over = withFrameNanos { now -> timelines.tick(((now - last) / 1_000_000f).coerceIn(0f, 100f), scenes).also { last = now } }
+            for (id in over) nodesNow.value.firstOrNull { it.id == id }?.let { n -> n.allInteractions.firstOrNull { it.trigger == ProtoTrigger.MOTION_END }?.let { r -> scope.launch { perform(r, id) } } }
+        }
+        timelines.hush()
+    }
     // Clock for loading indicators (runs only while one is on the page)
     val hasLoading = remember(nodes) { hasLiveMotion(nodes) }
     LaunchedEffect(hasLoading) {
@@ -1034,7 +1060,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
 
     /** Everything as drawn this frame (glides, scrolling, spinning indicators, the pressed look) and what's pressed. */
     fun shown(): Pair<List<Node>, PlayHit?> {
-        var list = scrolledOf(settled())
+        var list = scrolledOf(timelines.pose(settled()))
         if (hasLoading) list = liveMotion(list, clock)
         val ph = pressNow(list)
         if (ph != null) motionOf(ph.root).let { m ->
@@ -1113,7 +1139,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                     if (c.type == PointerType.Mouse) hoverMove(null, emptyList(), null)
                                     continue
                                 }
-                                val listS = scrolledOf(nodesNow.value)
+                                val listS = seenPage()
                                 if (e.type == PointerEventType.Scroll) {
                                     val surf = if (trans != null) null else surfaceAt(listS, c.position)
                                     if (surf != null) {
@@ -1133,7 +1159,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                                 hoverAt = w
                                 hoverFrame = surf.frame.id
                                 val chain = turnedAt(listS, surf.frame.id, w).let { tp -> playChain(tp?.flat(listS) ?: listS, surf.frame.id, tp?.at ?: w) }
-                                hoverHand = turnedAt(listS, surf.frame.id, w).let { tp -> playHit(tp?.flat(listS) ?: listS, surf.frame.id, tp?.at ?: w) }?.feedback == true || chain.any { n -> n.allInteractions.any { it.trigger in Clicky } || n.video?.let { v -> v.on && (v.tap || v.start == app.maket.model.VideoStart.TAP) } == true }
+                                hoverHand = turnedAt(listS, surf.frame.id, w).let { tp -> playHit(tp?.flat(listS) ?: listS, surf.frame.id, tp?.at ?: w) }?.feedback == true || chain.any { n -> n.allInteractions.any { it.trigger in Clicky } || n.timeline?.start == app.maket.model.MotionStart.TAP || n.video?.let { v -> v.on && (v.tap || v.start == app.maket.model.VideoStart.TAP) } == true }
                                 hoverMove(surf, chain, c.position)
                             }
                         }
@@ -1144,7 +1170,8 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             // A touch that stops moving content only stops it: nothing under it is pressed
                             val caught = scroll.grab()
                             if (trans != null) return@awaitEachGesture
-                            val pageList = scrolledOf(nodesNow.value)
+                            val pageList = seenPage()
+                            val then = timelines.moment
                             val surf = surfaceAt(pageList, down.position)
                             if (surf == null) {
                                 // Outside the overlay on top: closes it when it's set to; never reaches what's under it
@@ -1182,8 +1209,12 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             val listS = plane?.flat(pageList) ?: pageList
                             val w0 = plane?.at ?: pageAt
                             fun toWorld(p: Offset): Offset = surf.toWorld(p).let { plane?.point(it) ?: it }
-                            fun seenNow(): List<Node> = scrolledOf(nodesNow.value).let { plane?.flat(it) ?: it }
-                            fun put(out: List<Node>) = unscroll(plane?.back(out, scrolledOf(nodesNow.value)) ?: out)
+                            fun seenNow(): List<Node> = seenPage().let { plane?.flat(it) ?: it }
+                            /** A change made to what was seen ([at]: when the finger came down, or now), as a change of the page. */
+                            fun put(out: List<Node>, early: Boolean = false): List<Node> {
+                                val page = if (early) pageList else seenPage(); val at = if (early) then else timelines.moment
+                                return timelines.unpose(nodesNow.value, at, unscroll(plane?.back(out, page) ?: out))
+                            }
                             val hit = playHit(listS, f.id, w0)
                             val chain = playChain(listS, f.id, w0)
                             fun reactor(t: ProtoTrigger) = firstInteraction(chain) { it.trigger == t }
@@ -1631,6 +1662,9 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             val tapR = reactor(ProtoTrigger.TAP)
                             val film = if (tapR == null) chain.firstOrNull { it.video?.on == true } else null
                             if (film != null && (hit == null || hit.unit.id == film.id) && videos.tapped(film.id)) { stopEditing(); Haptics.play(Haptic.CLICK); return@awaitEachGesture }
+                            // A timeline that waits for a tap: of the component that was tapped, else of the screen
+                            val timer = if (tapR == null) chain.firstOrNull { it.timeline?.start == app.maket.model.MotionStart.TAP } else null
+                            if (timer != null && (hit == null || hit.unit.id == timer.id || timer.parentId != null)) { stopEditing(); Haptics.play(Haptic.CLICK); timelines.act(ProtoAction.MOTION_TOGGLE, timer.id); return@awaitEachGesture }
                             if (hit == null) {
                                 stopEditing()
                                 if (tapR != null) { Haptics.play(Haptic.CLICK); perform(tapR.second, tapR.first.id) }
@@ -1648,7 +1682,7 @@ fun PlayScreen(state: EditorState, onClose: () -> Unit) {
                             val out0 = tapComponent(listS, hit, w0, ::fit)
                             // "Changes on tap" off: the component stays as designed (fields still take typing, back still works)
                             val out = if (motion.select) out0 else TapOutcome(listS, edit = out0.edit, back = out0.back, consumed = out0.consumed)
-                            if (out.nodes !== listS) change(put(out.nodes))
+                            if (out.nodes !== listS) change(put(out.nodes, early = true))
                             // A field's ✕ cleared it while typing: start over from empty
                             if (out.edit != null && out.edit == editing && out.nodes.firstOrNull { it.id == out.edit }?.libProps?.get("value").isNullOrEmpty()) typed = ""
                             out.edit?.let { startEditing(it) } ?: stopEditing()

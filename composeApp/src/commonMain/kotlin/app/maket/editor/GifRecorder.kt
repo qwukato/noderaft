@@ -155,7 +155,7 @@ private class LzwEncoder(private val pixels: ByteArray, private val initCodeSize
  * An animated GIF written frame by frame. [add] takes ARGB pixels of the full [width] × [height] picture
  * and how long the previous frame stayed on screen; [finish] returns the file.
  */
-class GifWriter(val width: Int, val height: Int) {
+class GifWriter(val width: Int, val height: Int, /** Colours of its own (up to 255); null = the fixed ones. */ private val own: GifColors? = null, /** Goes round for ever; otherwise it stops at its end. */ forEver: Boolean = true) {
     private val out = Bytes()
     private var prev: ByteArray? = null
     // One frame is held back until the next arrives: only then is its time on screen known
@@ -167,11 +167,11 @@ class GifWriter(val width: Int, val height: Int) {
         out.write(0xF7) // global colour table, 256 entries
         out.write(TRANSPARENT); out.write(0)
         for (i in 0 until 256) {
-            val c = paletteColor(i)
+            val c = own?.at(i) ?: paletteColor(i)
             out.write((c shr 16) and 0xFF); out.write((c shr 8) and 0xFF); out.write(c and 0xFF)
         }
         // Loop forever
-        out.write(0x21); out.write(0xFF); out.write(11); out.ascii("NETSCAPE2.0"); out.write(3); out.write(1); out.short(0); out.write(0)
+        if (forEver) { out.write(0x21); out.write(0xFF); out.write(11); out.ascii("NETSCAPE2.0"); out.write(3); out.write(1); out.short(0); out.write(0) }
     }
 
     var frames = 0
@@ -232,6 +232,7 @@ class GifWriter(val width: Int, val height: Int) {
     }
 
     private fun quantize(argb: IntArray): ByteArray {
+        if (own != null) return own.picture(argb, width, height)
         val r = ByteArray(width * height)
         for (y in 0 until height) {
             val row = y * width

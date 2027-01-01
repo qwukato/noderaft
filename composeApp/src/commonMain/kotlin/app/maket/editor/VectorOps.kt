@@ -84,7 +84,7 @@ private fun vectorNode(path: Path, like: Node, name: String, parentId: String?, 
 }
 
 /** Turns the selected texts into vectors with the same look (Figma "Outline text"). */
-fun EditorState.textToVector() {
+fun EditorState.textToVector() = atRest {
     val texts = selectedNodes.filter { it.type == NodeType.TEXT }
     if (texts.isEmpty()) return
     var list = nodes
@@ -113,7 +113,7 @@ fun EditorState.textToVector() {
  * Figma's Flatten: every shape in the selection (texts, frames and groups included) becomes one vector layer
  * that keeps the paths as they are — no boolean merge — with the look of the top-most shape.
  */
-fun EditorState.flatten() {
+fun EditorState.flatten() = atRest {
     // Texts alone: the same as "Text to vector" — each text becomes its own vector, look kept
     if (selectedNodes.isNotEmpty() && selectedNodes.all { it.type == NodeType.TEXT }) { textToVector(); return }
     val map = nodeMap
@@ -172,7 +172,7 @@ fun EditorState.flatten() {
  * Figma's "Outline stroke": the stroke becomes a filled vector of its own (keeping inside / outside alignment).
  * A layer with a fill keeps it, and both land in a group.
  */
-fun EditorState.outlineStroke() {
+fun EditorState.outlineStroke() = atRest {
     val targets = selectedNodes.filter { n -> n.strokes.any { it.visible && it.width > 0f } && n.type != NodeType.GROUP }
     if (targets.isEmpty()) {
         toast(tr("Select a layer with a stroke", "Выберите слой с обводкой"))

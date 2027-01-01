@@ -35,6 +35,7 @@ import app.maket.model.NodeType
 import app.maket.model.allEffects
 import app.maket.model.center
 import app.maket.model.matrix3dValues
+import app.maket.model.onlyScaled
 import app.maket.model.rotatePoint
 import app.maket.platform.drawBlurredLayer
 import kotlin.math.PI
@@ -591,10 +592,13 @@ private fun EffectType.onSurface() = this == EffectType.INNER_SHADOW || this == 
 
 /** The layer as it is painted on the solid's face: upright, opaque, without its object-wide effects. */
 internal fun Node.flatFace(): Node {
+    if (onlyScaled()) return unscaled()
     (cachedFlat as? Node)?.let { return it }
     return copy(
         tiltX = 0f, tiltY = 0f, depth = 0f, bevel = 0f, gloss = 0f, lightDir = 0f, depthShade = 0f, opacity = 1f, blend = LayerBlend.NORMAL, shadow = null, isMask = false,
         effects = allEffects().filter { it.visible && it.type.onSurface() },
+        // (its size and how much of it is seen belong to the whole; its letters are the face's own)
+        pose = pose?.takeIf { it.text.isNotEmpty() || it.trim != null }?.let { app.maket.model.Pose(px = it.px, py = it.py, text = it.text, trim = it.trim) },
     ).also { cachedFlat = it }
 }
 
@@ -2060,7 +2064,7 @@ internal fun solidOutline(given: Node, tree: Map<String?, List<Node>>, env: Rend
 
 /** A copy of [node] whose outline is [shape] (already on screen): lets glass and background blur work on a turned layer. */
 private fun Node.screenProxy(shape: Path, b: Rect): Node = copy(
-    type = NodeType.PATH, x = b.left, y = b.top, w = b.width, h = b.height, rotation = 0f, tiltX = 0f, tiltY = 0f, depth = 0f, bevel = 0f,
+    type = NodeType.PATH, x = b.left, y = b.top, w = b.width, h = b.height, rotation = 0f, tiltX = 0f, tiltY = 0f, depth = 0f, bevel = 0f, pose = null,
     cornerRadius = 0f, cornerRadii = emptyList(), flipX = false, flipY = false, closed = true, points = emptyList(), segs = emptyList(), text = "",
 ).also { it.cachedOutline = shape; it.cachedPaint = b.inflate(2f) }
 
@@ -2070,7 +2074,7 @@ private fun Node.screenProxy(shape: Path, b: Rect): Node = copy(
  */
 internal fun DrawScope.drawNode3d(given: Node, tree: Map<String?, List<Node>>, env: RenderEnv, parentAlpha: Float) {
     val node = env.imageCache.solids.fitted(given, tree)
-    val alpha = (parentAlpha * node.opacity).coerceIn(0f, 1f)
+    val alpha = (parentAlpha * node.shown).coerceIn(0f, 1f)
     if (alpha <= 0.001f || node.id == env.hiddenTextId) return
     val lift = env.imageCache.solids.lift(node, tree)
     val fx = node.allEffects().filter { it.visible } + lift?.effects.orEmpty()

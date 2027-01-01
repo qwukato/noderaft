@@ -241,6 +241,37 @@ fun Modifier.mouseDrag(state: ScrollableState, vertical: Boolean, reverse: Boole
     }
 
 /**
+ * A drag of the mouse sideways that no edge of the screen stops (Figma): at the edge the mouse comes out on the other side and goes on.
+ * Where an app may not move the mouse, the value goes on by itself while the mouse is held against the edge.
+ */
+internal class EndlessDrag(private var x: Float) {
+    private var jump = 0f
+
+    /** How far the mouse has gone since the last time; [now] is its place. */
+    fun by(now: Float): Float {
+        val d = now - x
+        x = now
+        // The first word from the other side: that leap wasn't the hand's. (Older ones may still come from this side.)
+        if (jump != 0f && d * jump > 0f && abs(d) > abs(jump) * 0.5f) { jump = 0f; return 0f }
+        if (jump == 0f) jump = app.maket.platform.wrapMouse()
+        return d
+    }
+
+    /** -1 or 1 while the mouse stands at the window's edge and can't be taken further. */
+    internal val wall: Int get() = if (app.maket.platform.canWrapMouse || Hand.width <= 0f) 0 else if (Hand.x in -2f..1.5f) -1 else if (Hand.x in Hand.width - 2.5f..Hand.width + 2f) 1 else 0
+
+}
+
+/** The next event of the mouse; while it is held at a wall, [onward] is told how far it would have gone. */
+internal suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.awaitDrag(drag: EndlessDrag?, onward: (Float) -> Unit): androidx.compose.ui.input.pointer.PointerEvent {
+    while (drag != null && drag.wall != 0) {
+        withTimeoutOrNull(16L) { awaitPointerEvent(PointerEventPass.Initial) }?.let { return it }
+        onward(drag.wall * 5f * density)
+    }
+    return awaitPointerEvent(PointerEventPass.Initial)
+}
+
+/**
  * A value changed by dragging sideways over it: with the wheel pressed anywhere on it, and with the left button when
  * [left]. Shift goes ten times faster, Alt ten times finer. [perPx]: how much one dp of the way is worth.
  */
@@ -259,19 +290,23 @@ fun Modifier.mouseScrub(value: Float, range: ClosedFloatingPointRange<Float>, pe
                     val middle = e.buttons.isTertiaryPressed
                     if (!middle && !(left && e.buttons.isPrimaryPressed)) continue
                     if (middle) c.consume()
-                    var x = c.position.x; var v = now.value; var on = middle
+                    var v = now.value
+                    var drag = if (middle) EndlessDrag(c.position.x) else null
+                    var k = 1f
+                    fun go(px: Float) {
+                        v = (v + px / density * per.value * k).coerceIn(span.value.start, span.value.endInclusive)
+                        if (v != now.value) change.value(v)
+                    }
                     while (true) {
-                        val m = awaitPointerEvent(PointerEventPass.Initial)
+                        val m = awaitDrag(drag, ::go)
                         val h = m.changes.firstOrNull { it.id == c.id } ?: break
-                        if (!h.pressed) { if (on) h.consume(); break }
-                        if (!on && abs(h.position.x - x) > 3.dp.toPx()) { on = true; x = h.position.x }
-                        if (on) {
-                            val k = if (m.keyboardModifiers.isShiftPressed) 10f else if (m.keyboardModifiers.isAltPressed) 0.1f else 1f
-                            v = (v + (h.position.x - x) / density * per.value * k).coerceIn(span.value.start, span.value.endInclusive)
-                            x = h.position.x
-                            if (v != now.value) change.value(v)
-                            h.consume()
+                        if (!h.pressed) { if (drag != null) h.consume(); break }
+                        if (drag == null && abs(h.position.x - c.position.x) > 3.dp.toPx()) drag = EndlessDrag(h.position.x)
+                        else drag?.let { d ->
+                            k = if (m.keyboardModifiers.isShiftPressed) 10f else if (m.keyboardModifiers.isAltPressed) 0.1f else 1f
+                            go(d.by(h.position.x))
                         }
+                        if (drag != null) h.consume()
                     }
                 }
             }

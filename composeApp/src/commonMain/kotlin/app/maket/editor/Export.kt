@@ -184,7 +184,10 @@ private fun Float.s(): String = (if (isFinite()) fmt(this) else "0").let { t ->
 
 private fun esc(t: String) = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
-private fun pathData(n: Node): String = pathWords(n.outline())
+private val Node.openLine: Boolean get() = type == NodeType.LINE || type == NodeType.PATH && !closed
+private fun Node.shownTrim(): app.maket.model.Trim? = trim?.takeIf { !it.isWhole }
+
+private fun pathData(n: Node): String = pathWords(n.outline().let { p -> n.shownTrim()?.takeIf { n.openLine }?.let { p.trimmed(it).path } ?: p })
 
 private fun pathWords(p: Path): String {
     // Compact path syntax: no spaces around commands, none before a minus sign
@@ -254,7 +257,7 @@ private fun paintPattern(n: Node, defs: StringBuilder): String? {
 
 /** Layers no words of SVG describe: solids, noise and the like. They go as pictures of what is seen. */
 internal fun Node.onlyAPicture(kids: List<Node>): Boolean = has3d() || kids.any { it.isMask && it.visible && it.has3d() } || type == NodeType.IMAGE && imageId != null && !plainPhoto() || type != NodeType.FRAME && odd()
-private fun Node.odd() = allEffects().any { e -> e.visible && e.type != app.maket.model.EffectType.DROP_SHADOW && e.type != app.maket.model.EffectType.GLASS && e.type != app.maket.model.EffectType.BACKGROUND_BLUR }
+private fun Node.odd() = shownTrim() != null && !openLine || allEffects().any { e -> e.visible && e.type != app.maket.model.EffectType.DROP_SHADOW && e.type != app.maket.model.EffectType.GLASS && e.type != app.maket.model.EffectType.BACKGROUND_BLUR }
 private fun Node.plainPhoto() = imageScale == app.maket.model.ImageScale.FILL && cornerRadius <= 0f && cornerRadii.none { it > 0f } && exposure == 0f && contrast == 0f && saturation == 0f && temperature == 0f && adjust == null && imageTurn == 0 && imageOpacity >= 1f && strokes.none { it.visible && it.width > 0f } && allEffects().none { it.visible } && !flipX && !flipY
 
 private fun StringBuilder.svgPicture(pic: Pair<String, Rect>, name: String, more: String = "") {
@@ -414,10 +417,11 @@ private fun StringBuilder.svgNode(n: Node, tree: Map<String?, List<Node>>, doc: 
                 val b = n.points.last()
                 val st = n.strokes.firstOrNull { it.visible }
                 if (st != null) {
-                    val ang = atan2(b.y - a.y, b.x - a.x)
+                    val end = if (n.curves() || n.shownTrim() != null) n.outline().trimmed(n.shownTrim() ?: app.maket.model.Trim()).head else null
+                    val ang = if (end != null) atan2(end.second.y - end.first.y, end.second.x - end.first.x) else atan2(b.y - a.y, b.x - a.x)
                     val len = max(8f, st.width * 4f)
-                    val tx = n.x + b.x
-                    val ty = n.y + b.y
+                    val tx = end?.second?.x ?: (n.x + b.x)
+                    val ty = end?.second?.y ?: (n.y + b.y)
                     val p1x = tx - len * cos(ang - 0.5f)
                     val p1y = ty - len * sin(ang - 0.5f)
                     val p2x = tx - len * cos(ang + 0.5f)

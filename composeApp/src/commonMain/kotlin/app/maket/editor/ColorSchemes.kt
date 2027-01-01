@@ -227,7 +227,7 @@ fun EditorState.setRoleValue(role: String, night: Boolean, value: String?, recor
  * or the whole file: any colour that is a role in a scheme the editor knows (another accent, the wallpaper, the
  * baseline, light or dark) becomes the same role now. Other colours stay. Returns how many layers changed.
  */
-fun EditorState.applyFileColors(selectionOnly: Boolean): Int {
+fun EditorState.applyFileColors(selectionOnly: Boolean): Int = atRest {
     val c = roleSwap(DesignColors.knownMaps(document.schemeSeeds), DesignColors.roles to DesignColors.darkRoles)
     val ids: Set<String>? = if (selectionOnly) selection.flatMap { nodes.descendantIds(it) + it }.toSet() else null
     var changed = 0
@@ -278,7 +278,7 @@ fun EditorState.paletteTargets(): List<Node> = selectedNodes.filter { it.libKey 
  * file's). Their colours swap role for role — colours painted by hand stay — and every later change of their
  * settings is built in that palette.
  */
-fun EditorState.setComponentColors(ids: List<String>, tag: String, record: Boolean = true) {
+fun EditorState.setComponentColors(ids: List<String>, tag: String, record: Boolean = true) = atRest {
     val swaps = HashMap<String, (Long) -> Long>()
     for (id in ids) {
         val root = nodeMap[id] ?: continue

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.AlignHorizontalCenter
 import androidx.compose.material.icons.outlined.AlignVerticalCenter
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentCut
@@ -161,6 +162,7 @@ val ToolBarButtons: List<BarButton> by lazy {
         BarButton("multi", { tr("Select several", "Выбрать несколько") }, { Icons.Outlined.SelectAll }, { it.multiSelect }) { s, _ -> s.multiSelect = !s.multiSelect },
         act("colors", "File colours", "Цвета файла", Icons.Outlined.Palette) { it.fileColorsOpen = true },
         act("prototype", "Prototype", "Прототип", Icons.Outlined.TouchApp) { it.setPrototypeMode(!it.prototypeMode) },
+        BarButton("motion", { tr("Motion", "Моушен") }, { Icons.Outlined.Animation }, { it.motion.on }) { s, _ -> s.motion.toggle() },
         act("find", "Find a command", "Найти команду", Icons.Outlined.Search) { it.quickActionsOpen = true },
         act("variations", "Variations", "Вариации", Icons.Outlined.Contrast) { it.variationsOpen = true },
         act("steps", "Actions", "Действия", Icons.Outlined.FormatListBulleted) { it.stepsOpen = true },

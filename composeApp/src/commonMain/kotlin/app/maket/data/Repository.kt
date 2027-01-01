@@ -52,6 +52,9 @@ data class AppSettings(
     /** Library components: the starred ones and the last ones placed (keys, newest first). */
     val favorites: List<String> = emptyList(),
     val recents: List<String> = emptyList(),
+    /** The same for icons: the pack's letter and the name ("m/home", "i/house", "b/heart", "my/…"). */
+    val iconFavorites: List<String> = emptyList(),
+    val iconRecents: List<String> = emptyList(),
     /** An AI may work in the open design (see [app.maket.mcp.Mcp]); the key is part of the address. */
     val mcp: Boolean = false,
     val mcpKey: String = "",

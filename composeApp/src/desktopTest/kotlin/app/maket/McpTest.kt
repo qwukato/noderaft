@@ -52,7 +52,7 @@ class McpTest {
         Mcp.state = s; Mcp.start("k3y"); assertNotNull(Mcp.address)
         assertEquals("noderaft", ask("initialize", buildJsonObject { put("protocolVersion", "2025-06-18") })["result"]!!.jsonObject["serverInfo"]!!.jsonObject["name"]!!.jsonPrimitive.content)
         assertEquals(202, post(Mcp.address!!, """{"jsonrpc":"2.0","method":"notifications/initialized"}""").first)
-        assertEquals(4, ask("tools/list")["result"]!!.jsonObject["tools"]!!.jsonArray.size)
+        assertEquals(6, ask("tools/list")["result"]!!.jsonObject["tools"]!!.jsonArray.size)
         val look = Json.parseToJsonElement(call("get_design").words()).jsonObject
         val box = look["layers"]!!.jsonArray[0].jsonObject; assertEquals("Box", box["name"]!!.jsonPrimitive.content); assertEquals("#2e7d45", box["fills"]!!.jsonArray[0].jsonPrimitive.content); assertEquals("a", box["id"]!!.jsonPrimitive.content)
         val made = call("run_code", "code" to "await figma.loadFontAsync({family:'Inter',style:'Regular'}); const t = figma.createText(); t.characters = 'Привет \"мир\"'; t.x = 200; console.log('note'); return t").words()
@@ -63,6 +63,29 @@ class McpTest {
         val img = javax.imageio.ImageIO.read(java.util.Base64.getDecoder().decode(pic["data"]!!.jsonPrimitive.content).inputStream()); assertEquals(100, img.width); assertEquals(0xFF2E7D45.toInt(), img.getRGB(50, 30))
         assertTrue("background" in call("get_code", "id" to "a", "format" to "css").words()); assertTrue("<svg" in call("get_code", "id" to "a", "format" to "svg").words()); assertTrue("<" in call("get_code", "id" to "a", "format" to "html").words())
         for (bad in listOf("return nope.x", "this is not code")) { val r = call("run_code", "code" to bad); assertEquals(JsonPrimitive(true), r["isError"], r.toString()) }
+    }
+
+    @Test
+    fun anAiAnimates() {
+        val s = EditorState(Document("d", "Design", listOf(Page("p", "P", nodes = listOf(
+            Node("f", NodeType.FRAME, "Screen", null, 0f, 0f, 200f, 100f, fills = listOf(Fill(0xFFFFFFFF))), Node("a", NodeType.RECT, "Box", "f", 0f, 0f, 20f, 20f, fills = listOf(Fill(0xFFFF0000))), Node("o", NodeType.RECT, "Loose", null, 400f, 0f, 20f, 20f))))))
+        s.canvasSize = androidx.compose.ui.geometry.Size(1000f, 1000f); s.measurer = app.maket.editor.measurerApart()
+        s.plugins.around = PluginAround(onScreen = { f -> java.awt.EventQueue.invokeAndWait { f() } }); Mcp.state = s; Mcp.start("k3y")
+        fun motion(json: String) = ask("tools/call", buildJsonObject { put("name", "set_motion"); put("arguments", Json.parseToJsonElement(json)) })["result"]!!.jsonObject
+        val said = motion("""{"id":"a","timeline":{"loop":"pingpong"},"keys":{"move":[{"t":0,"value":[0,0],"ease":"linear"},{"t":3000,"value":[150,0],"ease":"linear"}],"fill/0":[{"t":0,"value":"#FF0000"},{"t":3000,"value":"#0000FF","ease":"hold"}],"scale":[{"t":0,"value":1}]},"animations":[{"look":"fade","phase":"out","start":2800,"length":200}]}""").words()
+        assertTrue("3000 ms" in said, said)
+        val n = s.page.nodes.first { it.id == "a" }; val f = s.page.nodes.first { it.id == "f" }
+        assertEquals(app.maket.model.MotionLoop.PINGPONG, f.timeline!!.loop); assertEquals(3000f, f.timeline!!.length); assertEquals(listOf(1f, 1f), n.motion!!.tracks.first { it.prop == "scale" }.keys[0].at.v); assertEquals(1, n.motion!!.clips.size)
+        val seen = Json.parseToJsonElement(call("get_motion", "id" to "f").words()).jsonObject
+        assertEquals("f", seen["onTimelineOf"]!!.jsonPrimitive.content); assertEquals("#0000FF", seen["layers"]!!.jsonArray[0].jsonObject["keys"]!!.jsonObject["fill/0"]!!.jsonArray[1].jsonObject["value"]!!.jsonPrimitive.content)
+        fun pixel(time: Int, x: Int): Int { val r = ask("tools/call", buildJsonObject { put("name", "get_screenshot"); putJsonObject("arguments") { put("id", "f"); put("time", time) } })["result"]!!.jsonObject; return javax.imageio.ImageIO.read(java.util.Base64.getDecoder().decode(r["content"]!!.jsonArray[0].jsonObject["data"]!!.jsonPrimitive.content).inputStream()).getRGB(x, 10) and 0xFFFFFF }
+        assertEquals(0xFF0000, pixel(0, 10)); assertEquals(0xFF0000, pixel(1500, 85)); assertEquals(0xFFFFFF, pixel(1500, 10))
+        // Wrong words are told, and nothing is changed by them
+        val was = s.page.nodes
+        for (bad in listOf("""{"id":"o","keys":{}}""", """{"id":"a","keys":{"nope":[]}}""", """{"id":"a","animations":[{"look":"nope"}]}""", """{"id":"a","keys":{"opacity":[{"t":0,"value":"red"}]}}""", """{"id":"f","keys":{"move":[{"t":0,"value":[1,1]}]}}""")) assertEquals(JsonPrimitive(true), motion(bad)["isError"], bad)
+        assertEquals(was, s.page.nodes)
+        motion("""{"id":"a","keys":{"move":[]},"animations":[]}"""); assertTrue(s.page.nodes.first { it.id == "a" }.motion!!.let { m -> m.clips.isEmpty() && m.tracks.none { it.prop == "move" } && m.tracks.size == 2 })
+        s.undo(); assertEquals(was, s.page.nodes)
     }
 
     @Test

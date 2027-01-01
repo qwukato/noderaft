@@ -123,7 +123,7 @@ fun List<Seg>.toEditablePoints(): Pair<List<Pt>, Boolean>? {
  * Like Figma's double-click: rectangles, ellipses, polygons, stars and imported / flattened vectors
  * become vector points you can edit. A vector made of several contours is split first.
  */
-fun EditorState.makePointEditable(id: String): Boolean {
+fun EditorState.makePointEditable(id: String): Boolean = atRest {
     val n = nodeMap[id] ?: return false
     if (n.isPointEditable()) return true
     val segs = when {
@@ -147,7 +147,7 @@ fun EditorState.makePointEditable(id: String): Boolean {
 }
 
 /** Splits a vector into one layer per contour (Figma's "Split" for vector networks), so each can be edited. */
-fun EditorState.splitContours() {
+fun EditorState.splitContours() = atRest {
     val n = selectedNodes.singleOrNull()?.takeIf { it.type == NodeType.PATH && it.segs.isNotEmpty() } ?: return
     val cs = n.segs.contours()
     if (cs.size < 2) { toast(tr("Only one contour here", "Здесь только один контур")); return }

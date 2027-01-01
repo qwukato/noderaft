@@ -234,7 +234,7 @@ fun EditorState.shapeBuilderCancel() {
 }
 
 /** Turns the remaining regions into vector layers and removes the source shapes and lines. */
-fun EditorState.shapeBuilderApply() {
+fun EditorState.shapeBuilderApply() = atRest {
     val sb = shapeBuilder ?: return
     shapeBuilder = null
     val alive = sb.regions.indices.filter { it !in sb.removed }

@@ -259,13 +259,24 @@ fun NumberField(
                     if (focused && !middle) return@awaitEachGesture
                     if (middle) down.consume()
                     val slop = if (mouse) 3.dp.toPx() else viewConfiguration.touchSlop
-                    var way = 0f
-                    var lastX = down.position.x
                     var start: Float? = null
+                    var way = 0f
+                    var drag: EndlessDrag? = null
+                    var keys = ev0.keyboardModifiers
+                    /** The mouse: evenly, a step every 2 dp. Shift — ten times faster, Alt — ten times finer. */
+                    fun go(px: Float) {
+                        val from = start ?: return
+                        way += px / density / 2f * (if (keys.isShiftPressed) 10f else if (keys.isAltPressed) 0.1f else 1f)
+                        // (at the end of what the value may be, the way back starts at once)
+                        if (step != 0f) way = way.coerceIn(((if (step > 0) min else max) - from) / step, ((if (step > 0) max else min) - from) / step)
+                        val whole = if (keys.isAltPressed) kotlin.math.round(way * 10f) / 10f else kotlin.math.round(way)
+                        val v = (from + whole * step).coerceIn(min, max)
+                        if (v != current) onValueLatest(v)
+                    }
                     var acc = 0f
                     var lastSteps = 0
                     while (true) {
-                        val ev = awaitPointerEvent(PointerEventPass.Initial)
+                        val ev = awaitDrag(drag, ::go)
                         val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                         if (!ch.pressed) {
                             if (start != null) ch.consume()
@@ -278,18 +289,12 @@ fun NumberField(
                                 start = current
                                 scrubbing = true
                                 focusManager.clearFocus()
-                                lastX = ch.position.x
+                                if (mouse) drag = EndlessDrag(ch.position.x)
                             }
                         }
                         if (start != null && mouse) {
-                            // The mouse: evenly, a step every 2 dp. Shift — ten times faster, Alt — ten times finer
-                            val m = ev.keyboardModifiers
-                            val k = if (m.isShiftPressed) 10f else if (m.isAltPressed) 0.1f else 1f
-                            way += (ch.position.x - lastX) / density / 2f * k
-                            lastX = ch.position.x
-                            val whole = if (m.isAltPressed) kotlin.math.round(way * 10f) / 10f else kotlin.math.round(way)
-                            val v = (start + whole * step).coerceIn(min, max)
-                            if (v != current) onValueLatest(v)
+                            keys = ev.keyboardModifiers
+                            drag?.let { go(it.by(ch.position.x)) }
                             ch.consume()
                         } else if (start != null) {
                             acc = (ch.position.x - down.position.x) / density

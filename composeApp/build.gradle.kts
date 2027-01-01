@@ -164,13 +164,14 @@ kotlin {
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
             // Native window styling on Windows (title bar colours)
             implementation("net.java.dev.jna:jna:5.15.0")
-            // Videos: FFmpeg (LGPL) and JavaCV over it, only the libraries of the system the build is for
+            // Videos: FFmpeg (GPL) and JavaCV over it, only the libraries of the system the build is for
             val natives = System.getProperty("os.name").lowercase().let { os ->
                 val arm = System.getProperty("os.arch").lowercase().let { "aarch64" in it || "arm64" in it }
                 when { "win" in os -> "windows-x86_64"; "mac" in os -> if (arm) "macosx-arm64" else "macosx-x86_64"; else -> if (arm) "linux-arm64" else "linux-x86_64" }
             }
             implementation("org.bytedeco:javacv:1.5.12") { isTransitive = false }
-            for (lib in listOf("org.bytedeco:javacpp:1.5.12", "org.bytedeco:ffmpeg:7.1.1-1.5.12")) { implementation(lib); implementation("$lib:$natives") }
+            // (the GPL build: with x264, which packs films far more cleanly than what the LGPL one has)
+            for ((lib, kind) in listOf("org.bytedeco:javacpp:1.5.12" to "", "org.bytedeco:ffmpeg:7.1.1-1.5.12" to "-gpl")) { implementation(lib); implementation("$lib:$natives$kind") }
             // The windows of plugins are web pages: JavaFX's web view (GPLv2 with the classpath exception) shows them, only for the system the
             // build is for. (Linux on ARM has none after 21.0.1.)
             val fx = when { "windows" in natives -> "win"; "arm64" in natives && "linux" in natives -> "linux-aarch64"; "macosx-arm64" == natives -> "mac-aarch64"; "macosx" in natives -> "mac"; else -> "linux" }

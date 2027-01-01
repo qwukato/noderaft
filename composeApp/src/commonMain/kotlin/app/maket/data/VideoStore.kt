@@ -34,7 +34,7 @@ object VideoStore {
     private val carry: Long get() = if (isDesktopPlatform) 160_000_000L else 32_000_000L
 
     private fun Document.videoFiles(): Set<String> =
-        (pages.flatMap { it.nodes } + components.flatMap { it.nodes }).mapNotNullTo(LinkedHashSet()) { it.video?.file }
+        (pages.flatMap { it.nodes } + components.flatMap { it.nodes }).flatMapTo(LinkedHashSet()) { n -> listOfNotNull(n.video?.file) + n.timeline?.sounds.orEmpty().map { it.file } }
 
     /** The design with its videos inside, for sending; the ones that don't fit stay out (their first picture goes along). */
     suspend fun packed(doc: Document): Document = withContext(ioDispatcher) {

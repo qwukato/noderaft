@@ -229,7 +229,7 @@ internal object MyIcons {
 }
 
 /** A picture in the place of the picked icon: its middle, the same largest side. */
-private fun EditorState.swapForPicture(picture: Node, images: Map<String, String>, name: String): Boolean {
+private fun EditorState.swapForPicture(picture: Node, images: Map<String, String>, name: String): Boolean = atRest {
     val old = (iconSwapTarget?.let { nodeMap[it] } ?: selectedNodes.singleOrNull())?.takeIf { it.type == NodeType.PATH } ?: return false
     val k = maxOf(old.w, old.h) / maxOf(picture.w, picture.h).coerceAtLeast(0.01f); val c = old.center()
     val w = picture.w * k; val h = picture.h * k
@@ -316,6 +316,9 @@ internal fun MyIconsTab(state: EditorState, query: String, compact: Boolean, onC
     var menu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val added = { scope.launch { grid.animateScrollToItem(0) }; Unit }
+    val tops = rememberIconTops(state, "my")
+    val byId = remember(MyIcons.list) { MyIcons.list.associateBy { it.id } }
+    val use = { o: MyIcons.One, art: MyIcons.Art -> state.placeMine(o, art, swapping); tops.used(o.id); if (compact && !swapping) onClose() }
     LazyVerticalGrid(
         state = grid, columns = GridCells.Adaptive(68.dp),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
@@ -337,6 +340,10 @@ internal fun MyIconsTab(state: EditorState, query: String, compact: Boolean, onC
                 AddIconMenu(state, menu, { menu = false }, added)
             }
         } else {
+            if (q.isEmpty()) iconTops(tops, { it in byId }) { id, hold -> byId[id]?.let { o -> MineItem(o, measurer, tops = tops, onHold = hold, onUse = use) } }
+            if (q.isEmpty() && (tops.stars.any { it in byId } || tops.recent(1) { it in byId }.isNotEmpty())) item(key = "h-all", span = { GridItemSpan(maxLineSpan) }) {
+                Text(tr("All icons", "Все иконки"), style = MaterialTheme.typography.titleSmall, color = colors.primary, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp, start = 4.dp))
+            }
             if (q.isEmpty()) item(key = "add") {
                 Box {
                     Column(
@@ -350,12 +357,7 @@ internal fun MyIconsTab(state: EditorState, query: String, compact: Boolean, onC
                     AddIconMenu(state, menu, { menu = false }, added)
                 }
             }
-            items(shown.size, key = { "my-" + shown[it].id }) { i ->
-                MineItem(shown[i], measurer) { o, art ->
-                    state.placeMine(o, art, swapping)
-                    if (compact && !swapping) onClose()
-                }
-            }
+            items(shown.size, key = { "my-" + shown[it].id }) { i -> MineItem(shown[i], measurer, tops = tops, onUse = use) }
             item(key = "note", span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     if (shown.isEmpty()) tr("Nothing found", "Ничего не найдено") else if (swapping) tr("Tap an icon to replace the selected one", "Нажмите на иконку, чтобы заменить выбранную") else tr("Hold an icon to rename or delete it", "Удерживайте иконку, чтобы переименовать или удалить"),
@@ -368,7 +370,7 @@ internal fun MyIconsTab(state: EditorState, query: String, compact: Boolean, onC
 
 /** One icon in a list: a tap uses it, holding it offers a new name or removal. */
 @Composable
-private fun MineItem(o: MyIcons.One, measurer: androidx.compose.ui.text.TextMeasurer, modifier: Modifier = Modifier, onUse: (MyIcons.One, MyIcons.Art) -> Unit) {
+private fun MineItem(o: MyIcons.One, measurer: androidx.compose.ui.text.TextMeasurer, modifier: Modifier = Modifier, tops: IconTops? = null, onHold: (() -> Unit)? = null, onUse: (MyIcons.One, MyIcons.Art) -> Unit) {
     val art = remember(o.id) { MyIcons.art(o) } ?: return
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
@@ -377,8 +379,10 @@ private fun MineItem(o: MyIcons.One, measurer: androidx.compose.ui.text.TextMeas
     // The mark of a new one goes out by itself
     if (fresh) LaunchedEffect(o.id) { kotlinx.coroutines.delay(4000); MyIcons.fresh -= o.id }
     Box(modifier) {
-        MineTile(o, art, measurer, fresh, onHold = { menu = true; Haptics.play(Haptic.LONG_PRESS) }) { MyIcons.fresh = emptySet(); onUse(o, art) }
+        MineTile(o, art, measurer, fresh, onHold = onHold ?: { menu = true; Haptics.play(Haptic.LONG_PRESS) }) { MyIcons.fresh = emptySet(); onUse(o, art) }
+        if (tops != null) StarMark(o.id in tops, { tops.star(o.id) }, Modifier.align(Alignment.TopEnd), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f), room = 26.dp, size = 15.dp)
         DropdownMenu(menu, { menu = false }) {
+            if (tops != null) StarItem(tops, o.id) { menu = false }
             DropdownMenuItem(text = { Text(tr("Rename", "Переименовать")) }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; renaming = true })
             DropdownMenuItem(text = { Text(tr("Delete", "Удалить")) }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; scope.launch { MyIcons.delete(o.id) } })
         }

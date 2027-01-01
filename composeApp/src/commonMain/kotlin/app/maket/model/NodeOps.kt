@@ -393,6 +393,12 @@ fun normalizeAngle(a: Float): Float {
 
 // ---------- Groups & auto layout ----------
 
+/** No layer is ever left in a frame that is no more, where nobody would see it again: it comes out onto the page. */
+fun List<Node>.housed(): List<Node> {
+    val ids = HashSet<String>(size * 2); for (n in this) ids += n.id
+    return if (any { it.parentId != null && it.parentId !in ids }) map { if (it.parentId != null && it.parentId !in ids) it.copy(parentId = null) else it } else this
+}
+
 /** Keeps every group's box equal to the union of its children; removes empty groups. */
 fun List<Node>.normalizeGroups(): List<Node> {
     if (none { it.type == NodeType.GROUP }) return this

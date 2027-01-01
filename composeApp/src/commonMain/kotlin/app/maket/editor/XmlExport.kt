@@ -15,7 +15,7 @@ import app.maket.model.TextAlignment
  * match_parent / weight, Hug → wrap_content, everything else in dp. Corners, strokes and gradients need drawables;
  * those are listed as comments so nothing is silently lost.
  */
-fun EditorState.xmlLayoutFor(rootId: String): String {
+fun EditorState.xmlLayoutFor(rootId: String): String = atRest {
     // (code has no word for a live copy: what it shows is written out)
     val nodes = this.nodes.withLiveUnrolled(document.pages).placedByHand(shared = true)
     val map = if (nodes === this.nodes) nodeMap else nodes.associateBy { it.id }

@@ -16,6 +16,7 @@ import app.maket.editor.measurerApart
 import app.maket.editor.renderPng
 import app.maket.editor.renderSvg
 import app.maket.editor.xmlLayoutFor
+import app.maket.model.timeOf
 import app.maket.platform.Lan
 import app.maket.platform.LocalWeb
 import app.maket.platform.isDesktopPlatform
@@ -95,7 +96,7 @@ object Mcp {
                 put("protocolVersion", (p?.get("protocolVersion") as? JsonPrimitive)?.contentOrNull ?: "2025-06-18")
                 putJsonObject("capabilities") { putJsonObject("tools") {} }
                 putJsonObject("serverInfo") { put("name", "noderaft"); put("title", "Noderaft"); put("version", app.maket.AppInfo.VERSION) }
-                put("instructions", "Noderaft is a design editor. Look first (get_design, get_screenshot), then change the design with run_code, which has the Figma Plugin API, and look at the result with get_screenshot. Each run_code is one step of undo for the user.")
+                put("instructions", "Noderaft is a design editor. Look first (get_design, get_screenshot), then change the design with run_code, which has the Figma Plugin API, and look at the result with get_screenshot. Animate with set_motion. Each run_code is one step of undo for the user.")
             }
             "ping" -> buildJsonObject {}
             "tools/list" -> buildJsonObject { put("tools", tools) }
@@ -124,11 +125,13 @@ object Mcp {
         add(tool("get_design", "The layers of the open design as a tree: ids, names, types, places, sizes, texts, colours, auto layout. Without an id: the pages, what is selected and the current page.", false,
             Arg("id", "string", "Only this layer and what is inside it"), Arg("depth", "number", "How many levels deep to go (4 if not said)")))
         add(tool("get_screenshot", "A picture (PNG) of a layer, or of the whole current page.", false,
-            Arg("id", "string", "The layer; the whole page if not said"), Arg("scale", "number", "Pixels per point (1 if not said); large pictures are made smaller")))
+            Arg("id", "string", "The layer; the whole page if not said"), Arg("scale", "number", "Pixels per point (1 if not said); large pictures are made smaller"), Arg("time", "number", "For what is animated: the moment of its frame's timeline, ms. Without it: the design itself")))
         add(tool("get_code", "A layer as code.", false,
             Arg("id", "string", "The layer; the selected one if not said"), Arg("format", "string", "What to write it in", true, listOf("html", "css", "svg", "compose", "android_xml"))))
         add(tool("run_code", "Runs JavaScript with the Figma Plugin API (`figma.…`) in the open design: creates, changes, finds and deletes layers, components, styles and variables. It is the body of an async function: use `await` freely and `return` what you want to know (layers come back as id, name and type). Load a font before changing a text: await figma.loadFontAsync({family:'Inter',style:'Regular'}). Colours are {r,g,b} from 0 to 1. Put new layers into free space, beside what is there. No windows (figma.showUI) and no closePlugin.", true,
             Arg("code", "string", "The JavaScript", true)))
+        add(tool("get_motion", McpMotion.SEE, false, Arg("id", "string", "A frame or a layer", true)))
+        add(tool("set_motion", McpMotion.CHANGE, true, Arg("id", "string", "The layer, or the frame for its timeline alone", true), Arg("timeline", "object", "The frame's: length, loop, start"), Arg("keys", "object", "By property: lists of {t, value, ease}"), Arg("animations", "array", "Ready-made animations")))
     }
 
     // ---------------------------------------------------------------- the tools
@@ -146,7 +149,11 @@ object Mcp {
                 "run_code" -> run(s, text("code") ?: return words("There is no code", true))
                 "get_screenshot" -> {
                     val (doc, page) = withContext(Dispatchers.Main) { s.finishTextEditing(); s.document to s.page }
-                    val nodes = page.nodes.apart(); val id = text("id")
+                    val id = text("id"); val time = number("time")
+                    val nodes = page.nodes.apart().let { l ->
+                        if (time == null) l
+                        else { val m = measurerApart(); val at = l.associateBy { it.id }.let { b -> id?.let { b.timeOf(it) } } ?: return words("Say the id of a frame or of a layer in one", true); app.maket.motion.MotionScene(l) { app.maket.editor.fitTextNodes(it, m) }.at(at, time.toFloat()).nodes.apart() }
+                    }
                     val of = if (id == null) nodes.filter { it.parentId == null && it.visible } else listOf(nodes.firstOrNull { it.id == id } ?: return words("There is no layer $id on the current page", true))
                     val b = exportBounds(of, nodes) ?: return words("The page is empty", true)
                     val k = (number("scale") ?: 1.0).toFloat().coerceIn(0.05f, 4f).coerceAtMost(1600f / maxOf(b.width, b.height, 1f))
@@ -166,6 +173,8 @@ object Mcp {
                         else -> withContext(Dispatchers.Main) { s.htmlFor(id, adaptive = false, inlineImages = false) }
                     })
                 }
+                "get_motion" -> withContext(Dispatchers.Main) { McpMotion.look(s, text("id") ?: s.selection.firstOrNull().orEmpty()) }?.let { words(it.toString()) } ?: words("There is no such layer on the current page", true)
+                "set_motion" -> words(withContext(Dispatchers.Main) { McpMotion.change(s, a) })
                 else -> words("There is no tool $name", true)
             }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { words(e.message ?: e.toString(), true) }

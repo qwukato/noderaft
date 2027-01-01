@@ -63,6 +63,28 @@ private fun rotateCursor(): Cursor? {
     return kit.createCustomCursor(img, java.awt.Point(size.width / 2, size.height / 2), "rotate")
 }
 
+private val robot by lazy { runCatching { java.awt.Robot() }.getOrNull() }
+private var wrapFails = false
+
+// (X11 windows on a Wayland desktop can't move the real pointer either)
+actual val canWrapMouse: Boolean get() = !wrapFails && !LinuxScreen.wayland && !(Os.linux && !System.getenv("WAYLAND_DISPLAY").isNullOrEmpty())
+
+actual fun wrapMouse(): Float = runCatching {
+    if (!canWrapMouse) return 0f
+    val info = java.awt.MouseInfo.getPointerInfo() ?: return 0f
+    val p = info.location; val conf = info.device.defaultConfiguration; val b = conf.bounds
+    val right = p.x >= b.x + b.width - 2; val left = p.x <= b.x + 1
+    if (!right && !left) return 0f
+    // Another screen begins there: the mouse just goes on to it
+    val beyond = if (right) b.x + b.width + 2 else b.x - 3
+    if (java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.any { it.defaultConfiguration.bounds.contains(beyond, p.y) }) return 0f
+    val to = if (right) b.x + 4 else b.x + b.width - 5
+    (robot ?: return 0f).mouseMove(to, p.y)
+    val now = java.awt.MouseInfo.getPointerInfo()?.location ?: return 0f
+    if (kotlin.math.abs(now.x - to) > b.width / 4) { wrapFails = true; return 0f }
+    ((to - p.x) * conf.defaultTransform.scaleX).toFloat()
+}.getOrDefault(0f)
+
 private const val CYRILLIC = "йцукенгшщзхъфывапролджэячсмитьбюё"
 private const val LATIN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`"
 

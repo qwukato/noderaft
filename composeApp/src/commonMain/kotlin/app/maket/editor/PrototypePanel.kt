@@ -49,6 +49,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
@@ -67,6 +68,8 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Movie
 import app.maket.model.toVideo
+import app.maket.model.timeOf
+import app.maket.model.toMotion
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Schedule
@@ -175,7 +178,8 @@ fun ProtoTrigger.title(): String = when (this) {
     ProtoTrigger.TOUCH_UP -> if (isDesktopPlatform) tr("Mouse up", "Кнопка мыши отпущена") else tr("Touch up", "Отпускание")
     ProtoTrigger.AFTER_DELAY -> tr("After delay", "Через время")
     ProtoTrigger.KEY -> tr("Key / gamepad", "Клавиша / геймпад")
-    ProtoTrigger.VIDEO_END -> tr("When the video ends", "Когда видео закончилось")
+    ProtoTrigger.VIDEO_END -> tr("Video ends", "Конец видео")
+    ProtoTrigger.MOTION_END -> tr("Animation ends", "Конец анимации")
 }
 
 fun ProtoTrigger.icon(): ImageVector = when (this) {
@@ -189,6 +193,7 @@ fun ProtoTrigger.icon(): ImageVector = when (this) {
     ProtoTrigger.AFTER_DELAY -> Icons.Outlined.Schedule
     ProtoTrigger.KEY -> Icons.Outlined.Keyboard
     ProtoTrigger.VIDEO_END -> Icons.Outlined.Movie
+    ProtoTrigger.MOTION_END -> Icons.Outlined.Animation
 }
 
 fun ProtoAction.title(): String = when (this) {
@@ -206,6 +211,11 @@ fun ProtoAction.title(): String = when (this) {
     ProtoAction.VIDEO_PAUSE -> tr("Pause video", "Видео: остановить")
     ProtoAction.VIDEO_RESTART -> tr("Play video from the start", "Видео: с начала")
     ProtoAction.VIDEO_MUTE -> tr("Video sound on / off", "Видео: звук вкл / выкл")
+    ProtoAction.MOTION_TOGGLE -> tr("Play / pause animation", "Анимация: пуск / пауза")
+    ProtoAction.MOTION_PLAY -> tr("Play animation", "Анимация: запустить")
+    ProtoAction.MOTION_PAUSE -> tr("Pause animation", "Анимация: остановить")
+    ProtoAction.MOTION_RESTART -> tr("Play animation from the start", "Анимация: с начала")
+    ProtoAction.MOTION_BACK -> tr("Play animation backwards", "Анимация: в обратную сторону")
 }
 
 fun ProtoAction.icon(): ImageVector = when (this) {
@@ -222,6 +232,10 @@ fun ProtoAction.icon(): ImageVector = when (this) {
     ProtoAction.VIDEO_PAUSE -> Icons.Outlined.Pause
     ProtoAction.VIDEO_RESTART -> Icons.Outlined.Replay
     ProtoAction.VIDEO_MUTE -> Icons.Outlined.Movie
+    ProtoAction.MOTION_TOGGLE, ProtoAction.MOTION_PLAY -> Icons.Outlined.Animation
+    ProtoAction.MOTION_PAUSE -> Icons.Outlined.Pause
+    ProtoAction.MOTION_RESTART -> Icons.Outlined.Replay
+    ProtoAction.MOTION_BACK -> Icons.AutoMirrored.Outlined.ArrowBack
 }
 
 fun ProtoAnim.title(): String = when (this) {
@@ -284,6 +298,7 @@ fun EditorState.summaryOf(r: Reaction): String {
         ProtoAction.NAVIGATE, ProtoAction.OPEN_OVERLAY, ProtoAction.SWAP_OVERLAY, ProtoAction.SCROLL_TO, ProtoAction.TOGGLE_LAYER,
         ProtoAction.VIDEO_TOGGLE, ProtoAction.VIDEO_PLAY, ProtoAction.VIDEO_PAUSE, ProtoAction.VIDEO_RESTART, ProtoAction.VIDEO_MUTE ->
             r.action.title() + " " + (t?.name ?: tr("—", "—"))
+        ProtoAction.MOTION_TOGGLE, ProtoAction.MOTION_PLAY, ProtoAction.MOTION_PAUSE, ProtoAction.MOTION_RESTART, ProtoAction.MOTION_BACK -> r.action.title() + (t?.let { " · " + it.name } ?: "")
         ProtoAction.CHANGE_TO -> r.action.title() + " " + (r.target?.let { id -> document.allNodes().firstOrNull { it.id == id }?.name } ?: tr("—", "—"))
         ProtoAction.OPEN_URL -> r.action.title() + (if (r.url.isNotBlank()) " " + r.url else "")
         else -> r.action.title()
@@ -303,6 +318,15 @@ private val ActionGroups = listOf(
 )
 
 private val VideoActions = listOf(ProtoAction.VIDEO_TOGGLE, ProtoAction.VIDEO_PLAY, ProtoAction.VIDEO_PAUSE, ProtoAction.VIDEO_RESTART, ProtoAction.VIDEO_MUTE)
+
+private val MotionActions = listOf(ProtoAction.MOTION_TOGGLE, ProtoAction.MOTION_PLAY, ProtoAction.MOTION_PAUSE, ProtoAction.MOTION_RESTART, ProtoAction.MOTION_BACK)
+
+/** What on the screen around [id] has a timeline that moves something: the screen itself, and components on it. */
+internal fun EditorState.timelinesAround(id: String): List<Node> {
+    val top = topFrameOf(id) ?: return emptyList()
+    val s = app.maket.motion.MotionScene(nodes)
+    return nodes.filter { it.id in s.times && s.screenOf(it.id) == top.id }.sortedBy { it.id != top.id }
+}
 
 private val AnimOptions = listOf(
     ProtoAnim.INSTANT, ProtoAnim.DISSOLVE, ProtoAnim.SMART, ProtoAnim.MOVE_IN, ProtoAnim.MOVE_OUT,
@@ -469,25 +493,24 @@ private fun <T> Connected(options: List<T>, value: T?, icon: (T) -> ImageVector,
 
 // ------------------------------------------------------------------ mode tabs (desktop panel)
 
-/** Design | Prototype at the top of the properties panel (Figma's tabs; Alt+8 / Alt+9). */
+/** Design | Prototype | Motion at the top of the properties panel (Figma's tabs; Alt+8 / Alt+9 / Alt+0). */
 @Composable
 fun ModeTabs(state: EditorState, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val at = if (state.prototypeMode) 1 else if (state.motion.on && state.motion.side) 2 else 0
+    fun go(i: Int) { when (i) { 1 -> state.setPrototypeMode(true); 2 -> if (state.motion.on) state.motion.side = true else state.motion.enter(); else -> { state.setPrototypeMode(false); state.motion.side = false } } }
+    val names = listOf(tr("Design", "Дизайн"), tr("Prototype", "Прототип"), tr("Motion", "Моушен"))
     if (!app.maket.ui.theme.isExpressive) {
-        // Material 3: primary tabs with icon and label inline, the indicator under the open one
+        // Material 3: primary tabs, the indicator under the open one
         androidx.compose.material3.PrimaryTabRow(
-            selectedTabIndex = if (state.prototypeMode) 1 else 0,
+            selectedTabIndex = at,
             modifier = modifier.fillMaxWidth(),
             containerColor = Color.Transparent,
             divider = { androidx.compose.material3.HorizontalDivider(color = colors.outlineVariant) },
         ) {
-            listOf(false to (tr("Design", "Дизайн") to Icons.Outlined.Tune), true to (tr("Prototype", "Прототип") to Icons.Outlined.TouchApp)).forEach { (proto, p) ->
-                val on = state.prototypeMode == proto
-                androidx.compose.material3.LeadingIconTab(
-                    selected = on,
-                    onClick = { if (!on) { Haptics.play(Haptic.TICK); state.setPrototypeMode(proto) } },
-                    text = { Text(p.first, maxLines = 1) },
-                    icon = { Icon(p.second, null, Modifier.size(20.dp)) },
+            names.forEachIndexed { i, name ->
+                androidx.compose.material3.Tab(
+                    selected = i == at, onClick = { if (i != at) { Haptics.play(Haptic.TICK); go(i) } }, text = { Text(name, maxLines = 1, softWrap = false) },
                     selectedContentColor = colors.primary, unselectedContentColor = colors.onSurfaceVariant,
                 )
             }
@@ -495,16 +518,12 @@ fun ModeTabs(state: EditorState, modifier: Modifier = Modifier) {
         return
     }
     // Material 3 Expressive: a connected button group (no sliding track)
-    // Prototype is a mode of its own: when it's on, the group shows it in the tertiary accent
-    androidx.compose.runtime.CompositionLocalProvider(app.maket.ui.components.LocalSegmentAccent provides state.prototypeMode) {
-    app.maket.ui.components.ConnectedToggle(
-        listOf(tr("Design", "Дизайн"), tr("Prototype", "Прототип")),
-        if (state.prototypeMode) 1 else 0,
-        { state.setPrototypeMode(it == 1) },
-        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
-        icons = listOf(Icons.Outlined.Tune, Icons.Outlined.TouchApp),
-        height = 40.dp,
-    )
+    // Prototype and Motion are modes of their own: when one is on, the group shows it in the tertiary accent
+    androidx.compose.runtime.CompositionLocalProvider(app.maket.ui.components.LocalSegmentAccent provides (at > 0)) {
+        app.maket.ui.components.ConnectedToggle(
+            names, at, ::go, modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
+            icons = listOf(Icons.Outlined.Tune, Icons.Outlined.TouchApp, Icons.Outlined.Animation), height = 40.dp,
+        )
     }
 }
 
@@ -512,6 +531,7 @@ fun ModeTabs(state: EditorState, modifier: Modifier = Modifier) {
 fun EditorState.setPrototypeMode(on: Boolean) {
     if (prototypeMode == on) return
     finishTextEditing()
+    if (on) motion.leave()
     prototypeMode = on
     protoOpen = null
     protoDrag = null
@@ -886,9 +906,10 @@ private fun InteractionDetails(state: EditorState, n: Node, i: Int, r0: Reaction
     fun set(key: String? = null, f: (Reaction) -> Reaction) = state.updateInteraction(n.id, i, key) { f(it.canonical()) }
     val top = state.topFrameOf(n.id)
     Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val moving = remember(state.nodes, n.id) { state.timelinesAround(n.id) }
         // Trigger
         SelectField(
-            tr("Trigger", "Триггер"), r.trigger, (if (n.video != null || r.trigger == ProtoTrigger.VIDEO_END) TriggerGroups + listOf(listOf(ProtoTrigger.VIDEO_END)) else TriggerGroups).map { g -> g.filter { it != ProtoTrigger.AFTER_DELAY || n.parentId == null || it == r.trigger } },
+            tr("Trigger", "Триггер"), r.trigger, (TriggerGroups + listOf(listOfNotNull(ProtoTrigger.VIDEO_END.takeIf { n.video != null || it == r.trigger }, ProtoTrigger.MOTION_END.takeIf { moving.any { m -> m.id == n.id } || it == r.trigger })).filter { it.isNotEmpty() }).map { g -> g.filter { it != ProtoTrigger.AFTER_DELAY || n.parentId == null || it == r.trigger } },
             { it.title() }, icon = { it.icon() },
         ) { t -> set { it.copy(trigger = t) } }
         when (r.trigger) {
@@ -904,7 +925,7 @@ private fun InteractionDetails(state: EditorState, n: Node, i: Int, r0: Reaction
         val screenIds = top?.let { state.nodes.descendantIds(it.id) } ?: emptySet()
         val screenVideos = state.nodes.filter { it.video != null && it.id in screenIds }
         val actions = (if (variantSet != null || r.action == ProtoAction.CHANGE_TO) ActionGroups + listOf(listOf(ProtoAction.CHANGE_TO)) else ActionGroups) +
-            (if (screenVideos.isNotEmpty() || r.action.toVideo) listOf(VideoActions) else emptyList())
+            (if (screenVideos.isNotEmpty() || r.action.toVideo) listOf(VideoActions) else emptyList()) + (if (moving.isNotEmpty() || r.action.toMotion) listOf(MotionActions) else emptyList())
         SelectField(tr("Action", "Действие"), r.action, actions, { it.title() }, icon = { it.icon() }) { a ->
             set { old ->
                 old.copy(
@@ -914,6 +935,7 @@ private fun InteractionDetails(state: EditorState, n: Node, i: Int, r0: Reaction
                         // The video itself, or the only one on the screen, needs no picking
                         a.toVideo -> old.target?.takeIf { t -> screenVideos.any { it.id == t } } ?: n.id.takeIf { n.video != null } ?: screenVideos.singleOrNull()?.id
                         a.toLayer && old.action.toLayer && !old.action.toVideo -> old.target
+                        a.toMotion -> if (old.action.toMotion) old.target else moving.singleOrNull()?.id?.takeIf { it != state.restMap.timeOf(n.id) }
                         else -> null
                     },
                     anim = if ((a.toLayer || a == ProtoAction.CHANGE_TO) && old.anim !in listOf(ProtoAnim.INSTANT, ProtoAnim.SMART, ProtoAnim.DISSOLVE)) ProtoAnim.SMART else old.anim,
@@ -964,6 +986,17 @@ private fun InteractionDetails(state: EditorState, n: Node, i: Int, r0: Reaction
                     leadingIcon = { Icon(Icons.Outlined.Link, null) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 )
+            }
+            r.action.toMotion -> {
+                if (moving.isEmpty()) ProtoHint(tr("Nothing moves on this screen yet: open Motion and animate a layer.", "На этом экране пока ничего не движется: откройте «Моушен» и анимируйте слой."))
+                else {
+                    // Nothing said: the one this layer is on, whatever screen it is copied to
+                    val mine = state.restMap.timeOf(n.id)?.let { o -> if (moving.any { it.id == o }) o else top?.id }
+                    SelectField<String?>(
+                        tr("Whose animation", "Чья анимация"), r.target?.takeIf { t -> t != mine && moving.any { it.id == t } }, listOf(listOf<String?>(null) + moving.map { it.id }.filter { it != mine }),
+                        { id -> state.restMap[id ?: mine]?.name ?: tr("None", "Не выбрано") }, icon = { id -> state.restMap[id ?: mine]?.icon() ?: Icons.Outlined.Animation },
+                    ) { t -> set { it.copy(target = t) } }
+                }
             }
             r.action == ProtoAction.BACK -> ProtoHint(tr("Goes to the previous screen, playing the way there backwards.", "Возвращает на предыдущий экран, проигрывая анимацию перехода в обратную сторону."))
             r.action == ProtoAction.CLOSE_OVERLAY -> ProtoHint(tr("Closes the overlay this layer is on (or the top one).", "Закрывает оверлей, на котором лежит этот слой (или верхний)."))
@@ -1238,7 +1271,7 @@ fun EasingGlyph(e: ProtoEasing, bezier: List<Float>, spring: List<Float>, modifi
 
 /** Figma's custom bezier: drag the two handles; the curve and its numbers follow. */
 @Composable
-private fun BezierEditor(b: FloatArray, onChange: (FloatArray) -> Unit) {
+internal fun BezierEditor(b: FloatArray, shape: Modifier = Modifier.fillMaxWidth().aspectRatio(1.4f), live: Boolean = false, onChange: (FloatArray) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val change by androidx.compose.runtime.rememberUpdatedState(onChange)
     var cur by remember { mutableStateOf(b) }
@@ -1259,7 +1292,7 @@ private fun BezierEditor(b: FloatArray, onChange: (FloatArray) -> Unit) {
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(1.4f).clip(app.maket.ui.theme.rounded(16.dp)).background(colors.surfaceContainerHighest)
+            shape.clip(app.maket.ui.theme.rounded(16.dp)).background(colors.surfaceContainerHighest)
                 .onSizeChanged { sz = Size(it.width.toFloat(), it.height.toFloat()) }
                 .pointerInput(Unit) {
                     var which = 0
@@ -1276,6 +1309,7 @@ private fun BezierEditor(b: FloatArray, onChange: (FloatArray) -> Unit) {
                         if (which == 0) { n[0] = (x * 100).roundToInt() / 100f; n[1] = (y * 100).roundToInt() / 100f }
                         else { n[2] = (x * 100).roundToInt() / 100f; n[3] = (y * 100).roundToInt() / 100f }
                         cur = n
+                        if (live) change(n)
                         ch.consume()
                     }
                 },
@@ -1315,7 +1349,7 @@ private fun BezierEditor(b: FloatArray, onChange: (FloatArray) -> Unit) {
 }
 
 @Composable
-private fun SpringEditor(sp: FloatArray, onChange: (FloatArray) -> Unit) {
+internal fun SpringEditor(sp: FloatArray, onChange: (FloatArray) -> Unit) {
     val names = listOf(tr("Stiffness", "Жёсткость"), tr("Damping", "Затухание"), tr("Mass", "Масса"))
     val ranges = listOf(1f..1000f, 0f..100f, 0.1f..10f)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {

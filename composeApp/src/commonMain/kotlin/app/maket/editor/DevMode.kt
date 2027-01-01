@@ -217,7 +217,7 @@ fun Node.cssSnippet(): String {
  * A frame as a standalone responsive page. Auto layout → flexbox; other children are placed by their
  * constraints; with [adaptive], layers pinned to the left (the default) stretch and move with the width instead.
  */
-fun EditorState.htmlFor(rootId: String, adaptive: Boolean, viewportWidth: Int? = null, inlineImages: Boolean = true): String {
+fun EditorState.htmlFor(rootId: String, adaptive: Boolean, viewportWidth: Int? = null, inlineImages: Boolean = true): String = atRest {
     // (code has no word for a live copy: what it shows is written out)
     val nodes = this.nodes.withLiveUnrolled(document.pages)
     val map = if (nodes === this.nodes) nodeMap else nodes.associateBy { it.id }

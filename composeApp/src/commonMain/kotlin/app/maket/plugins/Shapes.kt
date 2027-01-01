@@ -492,7 +492,7 @@ internal class Shapes(doc: Document) {
             val r = r0.canonical()
             val event = when (r.trigger) {
                 ProtoTrigger.TAP -> "ON_CLICK"; ProtoTrigger.LONG_PRESS, ProtoTrigger.PRESS -> "ON_PRESS"; ProtoTrigger.DRAG -> "ON_DRAG"; ProtoTrigger.HOVER -> "ON_HOVER"; ProtoTrigger.MOUSE_ENTER -> "MOUSE_ENTER"; ProtoTrigger.MOUSE_LEAVE -> "MOUSE_LEAVE"
-                ProtoTrigger.TOUCH_DOWN -> "MOUSE_DOWN"; ProtoTrigger.TOUCH_UP -> "MOUSE_UP"; ProtoTrigger.AFTER_DELAY -> "AFTER_TIMEOUT"; ProtoTrigger.VIDEO_END -> "ON_MEDIA_END"; ProtoTrigger.KEY -> "ON_KEY_DOWN"
+                ProtoTrigger.TOUCH_DOWN -> "MOUSE_DOWN"; ProtoTrigger.TOUCH_UP -> "MOUSE_UP"; ProtoTrigger.AFTER_DELAY -> "AFTER_TIMEOUT"; ProtoTrigger.VIDEO_END -> "ON_MEDIA_END"; ProtoTrigger.MOTION_END -> "MOTION_END"; ProtoTrigger.KEY -> "ON_KEY_DOWN"
             }
             fun Say.action() {
                 fun Say.node(nav: String) { put("type", "NODE"); put("destinationId", r.target); put("navigation", nav) }
@@ -524,7 +524,7 @@ internal class Shapes(doc: Document) {
         val t = o?.get("trigger").obj() ?: return emptyList()
         val trigger = when (t.s("type")) {
             "ON_CLICK" -> ProtoTrigger.TAP; "ON_PRESS" -> ProtoTrigger.PRESS; "ON_DRAG" -> ProtoTrigger.DRAG; "ON_HOVER" -> ProtoTrigger.HOVER; "MOUSE_ENTER" -> ProtoTrigger.MOUSE_ENTER; "MOUSE_LEAVE" -> ProtoTrigger.MOUSE_LEAVE
-            "MOUSE_DOWN" -> ProtoTrigger.TOUCH_DOWN; "MOUSE_UP" -> ProtoTrigger.TOUCH_UP; "AFTER_TIMEOUT" -> ProtoTrigger.AFTER_DELAY; "ON_MEDIA_END" -> ProtoTrigger.VIDEO_END; else -> return emptyList()
+            "MOUSE_DOWN" -> ProtoTrigger.TOUCH_DOWN; "MOUSE_UP" -> ProtoTrigger.TOUCH_UP; "AFTER_TIMEOUT" -> ProtoTrigger.AFTER_DELAY; "ON_MEDIA_END" -> ProtoTrigger.VIDEO_END; "MOTION_END" -> ProtoTrigger.MOTION_END; else -> return emptyList()
         }
         val list = o!!["actions"].arr().ifEmpty { listOfNotNull(o["action"]) }
         return list.mapNotNull { it.obj() }.mapNotNull { a ->

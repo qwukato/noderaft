@@ -76,6 +76,16 @@ expect fun shareFile(fileName: String, bytes: ByteArray, mime: String): Boolean
 /** Opens the file saved by the last [exportFile] (its folder on desktop). False if there's nothing to open. */
 expect fun openLastExport(): Boolean
 
+/** Gives what was saved last to another app, where the system has a way to ([canShare]). */
+expect fun shareLastExport(): Boolean
+expect val canShare: Boolean
+
+/** A finished file goes to where the person looks for such things (films and pictures to the gallery); says where, or null. */
+expect fun keepFile(path: String, fileName: String, mime: String): String?
+
+/** How many things this computer or phone does at once. */
+expect fun cores(): Int
+
 /** Adds a gaussian blur to the paint (used for drop shadows). Returns false if the platform canvas can't blur. */
 expect fun applyBlur(paint: Paint, radius: Float): Boolean
 
@@ -250,6 +260,15 @@ object WindowKeys {
 
 /** The ↔ cursor for dragging panel edges (desktop). */
 expect val resizeHorizontalPointer: androidx.compose.ui.input.pointer.PointerIcon
+expect val resizeVerticalPointer: androidx.compose.ui.input.pointer.PointerIcon
+
+/**
+ * The mouse is pressed against the left or the right edge of the screens with nowhere further to go: it is put to the other side, as in
+ * Figma. How far that was, px (0: it isn't at an edge, or can't be moved here).
+ */
+expect fun wrapMouse(): Float
+/** Whether the system lets an app put the mouse somewhere else (Wayland doesn't). */
+expect val canWrapMouse: Boolean
 
 /** Mouse pointers beyond Compose's own four (a computer has them; elsewhere the ordinary one). */
 enum class MousePointer { EW, NS, NWSE, NESW, MOVE, ROTATE }

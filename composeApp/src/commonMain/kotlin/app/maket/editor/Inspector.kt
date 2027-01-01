@@ -109,6 +109,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.AutoFixHigh
@@ -682,6 +683,8 @@ fun DesignPanel(state: EditorState, compact: Boolean, modifier: Modifier = Modif
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp)) {
             PrototypePanel(state, compact = false)
         }
+    } else if (state.motion.on && state.motion.side) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp)) { MotionSide(state) }
     } else {
     val scrolled = rememberScrollState()
     val panelHeight = remember { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -2402,7 +2405,7 @@ private fun LayoutBody(state: EditorState, n: Node, count: Int) {
         }, Modifier.weight(1f), min = 0f, enabled = !textBox)
     }
     FieldRow {
-        NumberField("°", n.rotation, { state.setRotation(it) }, Modifier.weight(1f), min = -360f, max = 360f, enabled = single)
+        NumberField("°", n.rotation, { state.setRotation(it) }, Modifier.weight(1f), min = -36000f, max = 36000f, enabled = single)
         app.maket.ui.components.ConnectedIcons(listOf(
             app.maket.ui.components.ConnectedIcon(Icons.Outlined.RotateRight, tr("Rotate 90°", "Повернуть на 90°"), enabled = single, onClick = { state.setRotation(n.rotation + 90f) }),
             app.maket.ui.components.ConnectedIcon(Icons.Outlined.Flip, tr("Flip horizontal", "Отразить по горизонтали"), onClick = { state.flip(true) }),
@@ -3601,6 +3604,16 @@ private fun ExportBody(state: EditorState) {
             else Icon(Icons.Outlined.FileDownload, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(if (exporting) tr("Exporting…", "Экспортирую…") else tr("Export ", "Экспорт: ") + what, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    // What moves is saved as a film
+    val film = sel.singleOrNull()?.id ?: targets.singleOrNull()?.id
+    val moves = remember(state.page.nodes, film) { film != null && app.maket.motion.MotionScene(state.page.nodes).let { m -> m.times.any { it == film || m.isIn(it, film) } } }
+    if (moves) {
+        GroupLabel(tr("Animation", "Анимация"))
+        FilledTonalButton(onClick = { Haptics.play(Haptic.CLICK); if (state.motion.on || state.motion.enter()) state.motion.film.open = true }, modifier = Modifier.padding(horizontal = H).fillMaxWidth()) {
+            Icon(Icons.Outlined.Movie, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+            Text(if (app.maket.platform.canFilm) tr("Video or GIF", "Видео или GIF") else "GIF", maxLines = 1)
         }
     }
     // Figma: through the clipboard into an open design, or as a file for its home page

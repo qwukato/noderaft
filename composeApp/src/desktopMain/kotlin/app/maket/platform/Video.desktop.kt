@@ -31,7 +31,7 @@ actual suspend fun pickVideo(to: (extension: String) -> String): PickedVideo? = 
     }.getOrNull()
 }
 
-private fun grabber(path: String): FFmpegFrameGrabber {
+internal fun grabber(path: String): FFmpegFrameGrabber {
     avutil.av_log_set_level(avutil.AV_LOG_ERROR)
     return FFmpegFrameGrabber(path).apply {
         pixelFormat = avutil.AV_PIX_FMT_BGRA
@@ -40,7 +40,7 @@ private fun grabber(path: String): FFmpegFrameGrabber {
 }
 
 /** Quarter turns clockwise the picture needs (a phone held upright films lying down). */
-private fun FFmpegFrameGrabber.quarters(): Int = ((-displayRotation / 90.0).roundToInt() % 4 + 4) % 4
+internal fun FFmpegFrameGrabber.quarters(): Int = ((-displayRotation / 90.0).roundToInt() % 4 + 4) % 4
 
 actual suspend fun videoInfo(path: String): VideoInfo? = withContext(Dispatchers.IO) {
     val g = grabber(path)
@@ -58,12 +58,12 @@ actual suspend fun videoInfo(path: String): VideoInfo? = withContext(Dispatchers
     } catch (e: Throwable) { println("video: $e"); null } finally { runCatching { g.release() } }
 }
 
-private class Pixels(val w: Int, val h: Int, val bytes: ByteArray) {
+internal class Pixels(val w: Int, val h: Int, val bytes: ByteArray) {
     fun info() = org.jetbrains.skia.ImageInfo(w, h, org.jetbrains.skia.ColorType.BGRA_8888, org.jetbrains.skia.ColorAlphaType.OPAQUE)
 }
 
 /** The frame's pixels, row by row without gaps, turned by [quarters]. */
-private fun Frame.pixels(quarters: Int): Pixels {
+internal fun Frame.pixels(quarters: Int): Pixels {
     val w = imageWidth; val h = imageHeight
     val src = (image[0] as ByteBuffer).duplicate()
     val out = ByteArray(w * h * 4)

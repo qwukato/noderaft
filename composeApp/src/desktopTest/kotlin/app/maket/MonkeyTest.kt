@@ -20,6 +20,10 @@ class MonkeyTest {
     @Test
     fun anythingInAnyOrder() { for (seed in 1..14) run(seed, 130)?.let { kotlin.test.fail("seed ${it.seed}, step ${it.step}: ${it.what} after ${it.trail} ${it.why?.stackTraceToString().orEmpty().take(900)}") } }
 
+    /** The same with a timeline open: what is seen is a moment of it, and what is done goes to the keys or to the design. */
+    @Test
+    fun anythingInMotion() { for (seed in 1..14) run(seed + 400, 130, motion = true)?.let { kotlin.test.fail("seed ${it.seed}, step ${it.step}: ${it.what} after ${it.trail} ${it.why?.stackTraceToString().orEmpty().take(1800)}") }; kotlin.test.assertTrue(inMotion > 400 && withKeys > 200, "$inMotion, $withKeys") }
+
     /** Pages whose layers count from one each: every layer gets a number of its own, and what points at them follows. */
     @Test
     fun everyLayerHasItsNumber() {
@@ -42,6 +46,8 @@ class MonkeyTest {
 
     companion object {
         private fun Document.plain() = copy(updatedAt = 0)
+        /** Steps made with a timeline open, and with something moving on the page. */
+        var inMotion = 0; var withKeys = 0
         /** What is wrong with a design, or null. */
         fun ill(d: Document): String? {
             if (d.pages.isEmpty()) return "no pages"
@@ -59,7 +65,7 @@ class MonkeyTest {
             return null
         }
 
-        fun run(seed: Int, steps: Int, heavy: Boolean = true): Found? {
+        fun run(seed: Int, steps: Int, heavy: Boolean = true, motion: Boolean = false): Found? {
             val r = Random(seed); val trail = ArrayList<String>()
             val start = if (seed % 3 == 0) Samples.doc() else if (seed % 3 == 1) Example.document(1L) else Document("m", "M", listOf(Page("p1", "One")))
             val s = EditorState(start); s.measurer = measurerApart(); s.canvasSize = Size(1000f, 800f); s.quiet = true
@@ -67,7 +73,7 @@ class MonkeyTest {
             fun any() = s.nodes.randomOrNull(r)
             fun f(a: Int, b: Int) = r.nextInt(a, b).toFloat()
             val all = M3Library + IosLibrary + OneUiLibrary
-            val ops: List<Pair<String, () -> Unit>> = listOf(
+            val plain: List<Pair<String, () -> Unit>> = listOf(
                 "pick" to { any()?.let { s.selection = setOf(it.id) } }, "pick more" to { s.selection = List(r.nextInt(1, 6)) { any()?.id }.filterNotNull().toSet() }, "pick more2" to { s.selection = s.nodes.filter { it.parentId == null }.shuffled(r).take(3).map { it.id }.toSet() },
                 "all" to { s.selectAll() }, "none" to { s.clearSelection() }, "children" to { s.selectChildren() }, "parent" to { s.selectParent() }, "inverse" to { s.selectInverse() },
                 "create" to { val t = Tool.entries.random(r); val p = pt(); s.beginCreate(p, t); s.updateCreate(p + Offset(f(-300, 300), f(-300, 300)), r.nextBoolean(), r.nextBoolean()); s.endCreate(); s.finishTextEditing() },
@@ -97,6 +103,22 @@ class MonkeyTest {
                 "repeat" to { if (s.canRepeat() && s.nodes.size < 700) s.repeatLast() }, "undo" to { repeat(r.nextInt(1, 4)) { s.undo() } }, "redo" to { repeat(r.nextInt(1, 4)) { s.redo() } }, "step" to { val (l, _) = s.historyDocs(); s.goToStep(r.nextInt(l.size)) },
                 "live props" to { s.setInteractions(s.nodes.randomOrNull(r)?.id ?: return@to, emptyList()) }, "out of frame" to { s.moveOutOfParent() }, "fit" to { s.fitToContent() }, "colors" to { s.selectionColors().randomOrNull(r)?.let { s.replaceSelectionColor(it.first, 0xFF00AA00) } },
             )
+            val m = s.motion
+            val moving: List<Pair<String, () -> Unit>> = listOf(
+                "m enter" to { if (!m.on) m.enter() }, "m enter2" to { if (!m.on) m.enter() }, "m leave" to { if (r.nextInt(3) == 0) m.leave() }, "m seek" to { m.seek(f(0, 2500)) }, "m seek2" to { m.seek(f(0, 2500)) }, "m seek3" to { m.seek(f(0, 2500)) },
+                "m record" to { m.recording = r.nextInt(4) != 0 }, "m follow" to { m.follow() }, "m pick" to { m.rows().randomOrNull(r)?.let { s.selection = setOf(it.id); m.follow() } },
+                "m clip" to { val k = app.maket.motion.Looks.all.random(r); if (m.on) m.addClip(k, k.phases.random(r)) }, "m clip2" to { val k = app.maket.motion.Looks.all.random(r); if (m.on) m.addClip(k, k.phases.random(r)) },
+                "m clip edit" to { m.clip?.let { c -> m.editClip(c) { it.copy(start = f(0, 1500), length = f(50, 2000), by = ClipBy.entries.random(r), order = ClipOrder.entries.random(r), overlap = r.nextFloat(), dir = r.nextInt(4), times = r.nextInt(1, 5)) } } },
+                "m key" to { m.targets().randomOrNull(r)?.let { n -> m.toggleKey(listOf(n.id), app.maket.motion.MProps.idsFor(n).random(r)) } }, "m key2" to { m.targets().randomOrNull(r)?.let { n -> m.toggleKey(listOf(n.id), app.maket.motion.MProps.idsFor(n).random(r)) } },
+                "m set" to { m.targets().randomOrNull(r)?.let { n -> val id = app.maket.motion.MProps.idsFor(n).random(r); m.set(listOf(n.id), id, "m-$id") { v -> v.copy(v = v.v.map { it * (0.5f + r.nextFloat()) + r.nextFloat() }) } } },
+                "m keys" to { s.selectedNodes.randomOrNull(r)?.let { n -> s.restMap[n.id]?.motion?.tracks?.randomOrNull(r)?.let { t -> t.keys.randomOrNull(r)?.let { m.keys = setOf(KeyRef(n.id, t.prop, it.t)) } } } },
+                "m move" to { if (m.keys.isNotEmpty()) { m.hold(m.keys.map { it.node }); m.moveKeys(f(-900, 900), r.nextInt(4) == 0) } }, "m layer" to { m.hold(s.selection); m.moveLayer(s.selection, f(-500, 500)) }, "m stretch" to { s.selection.firstOrNull()?.let { m.hold(listOf(it)); m.stretchLayer(it, f(0, 500), f(600, 2000)) } },
+                "m ease" to { m.setEase(Ease(ProtoEasing.entries.filter { it != ProtoEasing.CUSTOM_BEZIER && it != ProtoEasing.CUSTOM_SPRING }.random(r), hold = r.nextInt(6) == 0)) }, "m delete" to { m.deleteKeys() }, "m copy" to { m.copy() }, "m paste" to { m.paste() },
+                "m clear" to { if (r.nextInt(3) == 0 && m.targets().isNotEmpty()) m.clear(m.targets().map { it.id }) }, "m line" to { m.setLine { it.copy(length = f(200, 4000), loop = MotionLoop.entries.random(r), start = MotionStart.entries.random(r)) } },
+                "m jump" to { m.jump(if (r.nextBoolean()) 1 else -1) }, "m step" to { m.step(if (r.nextBoolean()) 1 else -1, r.nextBoolean()) }, "m own" to { s.restMap[m.outer ?: return@to]?.let { m.openTimeline(it.id) } },
+                "m play" to { if (m.on) { m.play(); repeat(r.nextInt(1, 30)) { m.tick(40f); m.playingNodes?.size }; m.stop() } },
+            )
+            val ops = if (motion) plain.filter { it.first !in setOf("page", "copy page", "delete page", "add page") || r.nextInt(3) == 0 } + moving + moving else plain
             for (i in 0 until steps) {
                 val (name, op) = ops.random(r); trail += name
                 val before = s.document
@@ -117,6 +139,8 @@ class MonkeyTest {
                             if (n > 1 && name !in setOf("variable", "points")) return Found(seed, i, "takes $n undos", trail.takeLast(8))
                         }
                     }
+                    if (motion && m.on) { inMotion++; withKeys += if (s.page.nodes.any { it.moves }) 1 else 0 }
+                    if (motion && m.on) { ill(s.document.copy(pages = listOf(s.page.copy(nodes = s.nodes))))?.let { return Found(seed, i, "at ${m.time} ms: $it", trail.takeLast(8)) }; if (s.nodes.size != s.page.nodes.size) return Found(seed, i, "other layers are seen than there are", trail.takeLast(8)) }
                     if (heavy && i % 60 == 59) {
                         val d = s.document
                         if (app.maket.data.Repository.json.decodeFromString(Document.serializer(), app.maket.data.Repository.json.encodeToString(Document.serializer(), d)) != d) return Found(seed, i, "isn't the same after saving", trail.takeLast(8))

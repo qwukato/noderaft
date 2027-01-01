@@ -3,6 +3,7 @@
 package app.maket.editor
 
 import app.maket.model.has3d
+import app.maket.model.onlyScaled
 import app.maket.model.unproject3d
 import app.maket.model.viewOutline
 import app.maket.model.viewBounds
@@ -47,6 +48,8 @@ import app.maket.model.applyConstraints
 import app.maket.model.scaledContent
 import app.maket.model.scaleKeepingFixed
 import app.maket.model.resizeComponent
+import app.maket.model.housed
+import app.maket.model.normalizeGroups
 import app.maket.model.normalized
 import app.maket.model.normalizedSince
 import app.maket.model.withVariables
@@ -188,6 +191,8 @@ class EditorState(initial: Document) {
     var pencilPoints by mutableStateOf<List<Offset>>(emptyList())
     var presenting by mutableStateOf(false)
     var spaceDown by mutableStateOf(false)
+    /** The held space bar has moved the canvas: let go, it does nothing else. */
+    var spaceUsed = false
     /** Z is held: a click zooms in (with Alt out), a drag zooms to what it frames, as in Figma. */
     var zoomKeyDown by mutableStateOf(false)
     /** Esc in the middle of a drag: everything goes back and the rest of the drag does nothing. */
@@ -333,10 +338,28 @@ class EditorState(initial: Document) {
     private var coalescePress = -1
 
     val page: Page get() = document.pages.firstOrNull { it.id == pageId } ?: document.pages.first()
-    val nodes: List<Node> get() = page.nodes
-    val nodeMap: Map<String, Node> by derivedStateOf { page.nodes.byId() }
-    val tree: Map<String?, List<Node>> by derivedStateOf { buildTree(page.nodes) }
-    val selectedNodes: List<Node> by derivedStateOf { page.nodes.filter { it.id in selection } }
+    /** The layers as they are seen: in Motion mode, at the moment its timeline stands at. The design itself: [Page.nodes] of [page]. */
+    val nodes: List<Node> get() = if (resting.intValue > 0) page.nodes else motion.moment?.nodes ?: page.nodes
+    val nodeMap: Map<String, Node> by derivedStateOf { if (nodes === page.nodes) restMap else nodes.byId() }
+    val tree: Map<String?, List<Node>> by derivedStateOf { if (nodes === page.nodes) restTree else buildTree(nodes) }
+    val selectedNodes: List<Node> by derivedStateOf { nodes.filter { it.id in selection } }
+
+    /** The Motion mode: a timeline, its keys, and the page at a moment of it. */
+    val motion = MotionDesk(this)
+    /** The design, whatever moment is seen. */
+    val restMap: Map<String, Node> by derivedStateOf { page.nodes.byId() }
+    val restTree: Map<String?, List<Node>> by derivedStateOf { buildTree(page.nodes) }
+    /** What the canvas paints: the same, or the next frame of a timeline that plays. */
+    val drawnTree: Map<String?, List<Node>> by derivedStateOf { motion.playingNodes?.let { buildTree(it) } ?: tree }
+    val drawnMap: Map<String, Node> by derivedStateOf { motion.playingNodes?.byId() ?: nodeMap }
+
+    @PublishedApi internal val resting = androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** For what goes by the design and not by the moment seen (copies, components, the order of layers): [nodes] is the design meanwhile. */
+    inline fun <T> atRest(f: () -> T): T { resting.intValue++; try { return f() } finally { resting.intValue-- } }
+
+    /** A list made from [nodes], as the design and its keys. */
+    private fun own(list: List<Node>): List<Node> = if (resting.intValue > 0 || motion.moment == null) list else motion.unpose(list)
     val selectionBounds: Rect? by derivedStateOf { unionBounds(selectedNodes) }
     /** The selection's box as it shows on the canvas (3D layers: what they look like, not their flat size). */
     val selectionViewBounds: Rect? by derivedStateOf {
@@ -472,7 +495,7 @@ class EditorState(initial: Document) {
     }
 
     /** Measures every text layer of every page (needed after opening files made without a text measurer). */
-    fun refitTexts() {
+    fun refitTexts() = atRest {
         if (measurer == null) return
         document = document.copy(pages = document.pages.map { p -> p.copy(nodes = fitTexts(p.nodes).normalized()) })
     }
@@ -633,7 +656,9 @@ class EditorState(initial: Document) {
     }
 
     /** Replaces nodes of the current page without touching history. */
-    fun setNodes(list: List<Node>) {
+    fun setNodes(list: List<Node>) = store(own(list))
+
+    private fun store(list: List<Node>) {
         val pid = pageId
         // Instances follow their main component (Figma), here and on the other pages
         val lookup = subLookup(list)
@@ -650,18 +675,19 @@ class EditorState(initial: Document) {
         }
         // Variations of this page (or the page it is a variation of) take the same layout
         document = document.copy(
-            pages = pages.withVariationsSynced(pid, before, document.varModes, document.colorVars),
+            pages = pages.withVariationsSynced(pid, before, document.varModes, document.colorVars).let { l ->
+                // (what was taken out of a component or a variation may have held layers put there by hand)
+                if (l.size != before.size) l else l.mapIndexed { i, p -> if (p.id == pid || p.nodes === before[i].nodes) p else p.nodes.housed().normalizeGroups().let { if (it === p.nodes) p else p.copy(nodes = it) } }
+            },
             updatedAt = nowMillis(),
         )
     }
 
     fun commit(list: List<Node>, record: Boolean = true) {
         if (record) checkpoint()
-        val whole = list.withoutLoops(document.pages.flatMap { if (it.id == pageId) emptyList() else it.nodes })
-        val laid = fitTexts(whole).normalizedSince(nodes)
-        // No layer is ever left in a frame that is no more, where nobody would see it again
-        val ids = HashSet<String>(laid.size * 2); for (n in laid) ids += n.id
-        setNodes(if (laid.any { it.parentId != null && it.parentId !in ids }) laid.map { if (it.parentId != null && it.parentId !in ids) it.copy(parentId = null) else it } else laid)
+        val whole = own(list).withoutLoops(document.pages.flatMap { if (it.id == pageId) emptyList() else it.nodes })
+        val laid = fitTexts(whole).normalizedSince(page.nodes)
+        store(laid.housed())
         rememberTextStyle()
     }
 
@@ -702,7 +728,7 @@ class EditorState(initial: Document) {
         if (record) checkpoint()
         coalesceKey = key
         coalesceTime = now
-        setNodes(fitTexts(list).normalizedSince(nodes))
+        store(fitTexts(own(list)).normalizedSince(page.nodes))
         rememberTextStyle()
     }
 
@@ -1004,7 +1030,7 @@ class EditorState(initial: Document) {
      * Takes the selected layers out of the frame or group they are in, one level up (Figma: drag out, or ⇧⌘↑ out of
      * a component's copy); they stay where they are on the canvas.
      */
-    fun moveOutOfParent() {
+    fun moveOutOfParent() = atRest {
         val map = nodeMap
         val sel = selectedNodes.filter { it.parentId != null }
         if (sel.isEmpty()) return
@@ -1078,7 +1104,7 @@ class EditorState(initial: Document) {
     /** Where the 3D knob sits (screen): beside the face's right edge, when one turned layer is selected. */
     fun orbitHandle(): Offset? {
         val n = selectedNodes.singleOrNull() ?: return null
-        if (!n.has3d() || editingTextId != null || editingPathId != null || nodeMap.isEffectivelyLocked(n)) return null
+        if (!n.has3d() || n.onlyScaled() || motion.playing || editingTextId != null || editingPathId != null || nodeMap.isEffectivelyLocked(n)) return null
         val f = nodeMap.viewOutline(n).first.map { toScreen(it) }
         val mid = (f[1] + f[2]) / 2f
         val c = (f[0] + f[1] + f[2] + f[3]) / 4f
@@ -1501,7 +1527,7 @@ class EditorState(initial: Document) {
             val f0 = startSel.first()
             d = Offset(pixel(f0.x + d.x) - f0.x, pixel(f0.y + d.y) - f0.y)
         } else if (settings.snapToPixels) d = Offset(pixel(b.left + d.x) - b.left, pixel(b.top + d.y) - b.top)
-        setNodes(dragStartNodes.translateSubtrees(dragIds, d.x, d.y).liveLayoutDrag(dragIds).normalizeGroups())
+        setNodes(dragStartNodes.translateSubtrees(dragIds, d.x, d.y).let { if (motion.on) it else it.liveLayoutDrag(dragIds) }.normalizeGroups())
         activeOverlay = null
     }
 
@@ -1538,6 +1564,8 @@ class EditorState(initial: Document) {
         if (!gestureActive) return
         gestureActive = false
         guides = emptyList()
+        // (on a timeline a layer only passes over others)
+        if (motion.on) { commit(nodes, record = false); return }
         var list = nodes
         val map = list.byId()
         // Nothing that moves can become a drop target for the rest — otherwise, with several layers selected,
@@ -1585,11 +1613,13 @@ class EditorState(initial: Document) {
     private var resizeHandle = Handle(false, 1, 1)
     private var resizeBox = Rect.Zero
     private var resizeSingle: Node? = null
+    private var growing: Growing? = null
 
     fun beginResize(handle: Handle, world: Offset) {
         val map = nodeMap
         dragIds = map.topLevelOf(selection)
         if (dragIds.isEmpty()) return
+        growing = growing(handle, dragIds, world)
         checkpoint()
         gestureActive = true
         dragStartNodes = nodes
@@ -1602,6 +1632,7 @@ class EditorState(initial: Document) {
 
     fun updateResize(world: Offset, shift: Boolean, alt: Boolean) {
         if (!gestureActive) return
+        growing?.let { g -> activeOverlay = grow(g, resizeHandle, world, free = shift); return }
         val d = world - dragStartWorld
         val hx = resizeHandle.hx
         val hy = resizeHandle.hy
@@ -1768,7 +1799,7 @@ class EditorState(initial: Document) {
             } else setGuidesWithFeedback(emptyList())
         }
         // Turned layers keep whole-pixel sizes too (Figma rounds W and H)
-        if (rot != 0f && settings.snapToPixels) {
+        if ((rot != 0f || motion.on) && settings.snapToPixels) {
             if (hx == 1 && !edgeSnapX) r = l + (r - l).roundToInt()
             if (hx == -1 && !edgeSnapX) l = r - (r - l).roundToInt()
             if (hy == 1 && !edgeSnapY) b = t + (b - t).roundToInt()
@@ -1855,10 +1886,13 @@ class EditorState(initial: Document) {
         gestureActive = true
         dragStartNodes = nodes
         val sel = dragIds.mapNotNull { map[it] }
-        rotatePivot = sel.singleOrNull()?.takeIf { it.type != NodeType.GROUP }?.center() ?: (unionBounds(sel)?.center ?: Offset.Zero)
+        rotatePivot = sel.singleOrNull()?.takeIf { it.type != NodeType.GROUP }?.let { if (motion.on) it.turnsAround() else it.center() } ?: (unionBounds(sel)?.center ?: Offset.Zero)
         rotateStartAngle = angleOf(world - rotatePivot)
         rotateSnapped = false
     }
+
+    /** The point a layer turns around by its timeline, where it is now. */
+    private fun Node.turnsAround(): Offset = motion?.let { m -> center() + rotateVector(Offset((m.ox - 0.5f) * w, (m.oy - 0.5f) * h), rotation) } ?: center()
 
     private fun angleOf(v: Offset) = (atan2(v.y, v.x) * 180f / PI.toFloat())
 
@@ -2248,7 +2282,7 @@ class EditorState(initial: Document) {
 
     // ------------------------------------------------------------------ commands
 
-    fun deleteSelection() {
+    fun deleteSelection() = atRest {
         if (selection.isEmpty()) return
         val n = selection.size
         commit(nodes.removeWithDescendants(selection))
@@ -2260,7 +2294,7 @@ class EditorState(initial: Document) {
         app.maket.ui.Haptics.play(app.maket.ui.Haptic.CONFIRM)
     }
 
-    fun duplicate() {
+    fun duplicate() = atRest {
         val roots = nodeMap.topLevelOf(selection)
         if (roots.isEmpty()) return
         // Each copy right after its original (in auto layout it lands next to it, like Figma)
@@ -2270,7 +2304,7 @@ class EditorState(initial: Document) {
     }
 
     /** Copies in the same spot (Alt-drag and Ctrl+Shift+D start from here). */
-    fun duplicateInPlace() {
+    fun duplicateInPlace() = atRest {
         val roots = nodeMap.topLevelOf(selection)
         if (roots.isEmpty()) return
         val (list, newRoots) = nodes.duplicatedAfter(roots, 0f, 0f).withCopiedMockups(roots)
@@ -2336,7 +2370,7 @@ class EditorState(initial: Document) {
     }
 
     /** Ctrl+Shift+V: pastes exactly where the copied layers were. */
-    fun pasteInPlace() {
+    fun pasteInPlace() = atRest {
         if (Clipboard.nodes.isEmpty()) { paste(); return }
         val src = Clipboard.nodes
         val srcIds = src.map { it.id }.toSet()
@@ -2363,7 +2397,7 @@ class EditorState(initial: Document) {
         return t.takeIf { Clipboard.nodes.isEmpty() || it != systemClipAtCopy }
     }
 
-    fun copy() {
+    fun copy() = atRest {
         val roots = nodeMap.topLevelOf(selection)
         if (roots.isEmpty()) return
         val take = systemClipTake
@@ -2392,7 +2426,7 @@ class EditorState(initial: Document) {
     internal var work: (suspend kotlinx.coroutines.CoroutineScope.() -> Unit) -> Unit = { kotlinx.coroutines.MainScope().launch(block = it) }
 
     /** Puts the selection (or every screen) into the clipboard so that it pastes into Figma as layers. */
-    fun copyForFigma() {
+    fun copyForFigma() = atRest {
         val roots = nodeMap.topLevelOf(selection).ifEmpty { nodes.filter { it.parentId == null && it.visible }.map { it.id }.toSet() }
         if (roots.isEmpty()) { toast(tr("Nothing to copy", "Нечего копировать")); return }
         val page = nodes; val doc = document
@@ -2550,14 +2584,14 @@ class EditorState(initial: Document) {
         toast(tr("Selected ${found.size}", "Выделено: ${found.size}"))
     }
 
-    fun cut() {
+    fun cut() = atRest {
         copy()
         if (selection.isEmpty()) return
         commit(nodes.removeWithDescendants(selection))
         selection = emptySet()
     }
 
-    fun paste() {
+    fun paste() = atRest {
         // SVG copied elsewhere (Figma "Copy as SVG", a browser, an icon site) pastes as editable layers
         clipboardSvg()?.let { importSvgText(it, "SVG"); return }
         // Layers copied in Figma
@@ -2609,7 +2643,7 @@ class EditorState(initial: Document) {
         selection = newRoots.toSet()
     }
 
-    fun group() {
+    fun group() = atRest {
         val map = nodeMap
         val roots = map.topLevelOf(selection)
         if (roots.isEmpty()) return
@@ -2629,7 +2663,7 @@ class EditorState(initial: Document) {
      * Figma "Use as mask": one layer toggles being a mask; several layers are grouped and the
      * bottom one masks the rest.
      */
-    fun useAsMask() {
+    fun useAsMask() = atRest {
         val map = nodeMap
         val roots = map.topLevelOf(selection).mapNotNull { map[it] }
         if (roots.isEmpty()) return
@@ -2654,7 +2688,7 @@ class EditorState(initial: Document) {
         tip(tr("“${bottom.name}” masks the group", "«${bottom.name}» маскирует группу"))
     }
 
-    fun ungroup() {
+    fun ungroup() = atRest {
         val groups = selectedNodes.filter { it.type == NodeType.GROUP || it.type == NodeType.FRAME }
         if (groups.isEmpty()) return
         val newSel = mutableSetOf<String>()
@@ -2678,7 +2712,7 @@ class EditorState(initial: Document) {
         selection = newSel
     }
 
-    fun wrapInFrame() {
+    fun wrapInFrame() = atRest {
         val map = nodeMap
         val roots = map.topLevelOf(selection)
         val sel = roots.mapNotNull { map[it] }
@@ -2696,7 +2730,7 @@ class EditorState(initial: Document) {
      * Makes layer [id] scroll in Play mode ([v]: see [Node.overflow]). A group has no window of its own, it is as large as
      * what is in it: it becomes a frame, cut to the screen around it. An auto layout frame stops hugging that way.
      */
-    fun setScrolling(id: String, v: Int) {
+    fun setScrolling(id: String, v: Int) = atRest {
         val n = nodeMap[id] ?: return
         if (v == 0) { updateProto(id) { it.copy(overflow = 0) }; return }
         val p = n.parentId?.let { nodeMap[it] }?.let { var q: Node = it; while (q.type == NodeType.GROUP) q = nodeMap[q.parentId ?: break] ?: break; q }?.takeIf { it.type == NodeType.FRAME }
@@ -2734,7 +2768,7 @@ class EditorState(initial: Document) {
         toast(if (scrollRange(nodes, now).getDistance() > 0.5f) tr("Scrolls in Play mode", "Прокручивается в запуске") else tr("Now make the frame smaller than what's in it", "Теперь сделайте фрейм меньше содержимого"))
     }
 
-    fun reorder(op: ZOrder) {
+    fun reorder(op: ZOrder) = atRest {
         if (selection.isEmpty()) return
         commit(nodes.reorder(selection, op))
     }
@@ -2898,7 +2932,7 @@ class EditorState(initial: Document) {
     }
 
     /** Turns "fixed size inside groups and frames" on or off for the selection. */
-    fun toggleFixedSize() {
+    fun toggleFixedSize() = atRest {
         val on = selectedNodes.any { !it.fixedSize }
         updateSelected { it.copy(fixedSize = on) }
         toast(if (on) tr("Size locked: resizing the group only moves it", "Размер закреплён: при растягивании группы слой только двигается")
@@ -2938,7 +2972,7 @@ class EditorState(initial: Document) {
         toast(tr("Unlocked: $locked", "Разблокировано: $locked"))
     }
 
-    fun setAutoLayout(enabled: Boolean) {
+    fun setAutoLayout(enabled: Boolean) = atRest {
         updateSelected { n ->
             if (n.type != NodeType.FRAME) n
             else n.copy(layout = if (enabled) (n.layout ?: AutoLayout()).copy(direction = (n.layout?.direction?.takeIf { it != LayoutDirection.NONE } ?: LayoutDirection.VERTICAL)) else null)
@@ -2967,7 +3001,7 @@ class EditorState(initial: Document) {
     }
 
     /** Figma-style boolean operation. The bottom-most layer keeps its style; for Subtract it is the one cut. */
-    fun booleanOp(op: app.maket.model.BoolOp) {
+    fun booleanOp(op: app.maket.model.BoolOp) = atRest {
         val map = nodeMap
         val roots = map.topLevelOf(selection).mapNotNull { map[it] }
             .filter { it.type != NodeType.LINE && !(it.type == NodeType.PATH && !it.closed && it.segs.isEmpty()) && it.type != NodeType.GROUP }
@@ -3194,6 +3228,13 @@ class EditorState(initial: Document) {
     /** Opens what should play on this page and closes the rest (each goes on later from where it was). */
     fun syncVideos() {
         val v = videos ?: return
+        if (motion.on && !presenting) {
+            // In Motion they are all open, and started and stopped by its time
+            val l = motion.films()
+            v.show(l.map { n -> n.copy(video = n.video?.copy(start = app.maket.model.VideoStart.TAP, resume = false)) }, { max(it.w, it.h) * scale })
+            if (l.isNotEmpty()) VideoStage.playing = v
+            return
+        }
         val on = if (presenting) emptyList() else nodes.filter { it.video != null && it.id in playingVideos }
         v.show(on.map { n -> n.copy(visible = true, video = n.video?.copy(on = true, start = app.maket.model.VideoStart.SCREEN, end = app.maket.model.VideoEnd.LOOP, resume = true)) }, { max(it.w, it.h) * scale })
         if (on.isNotEmpty()) VideoStage.playing = v else if (VideoStage.playing === v) VideoStage.playing = null
@@ -3267,7 +3308,7 @@ class EditorState(initial: Document) {
     }
 
     /** The picture in image layer [id] becomes [bytes]: the layer keeps its size, place, crop mode and adjustments. */
-    fun replaceImage(id: String, bytes: ByteArray) {
+    fun replaceImage(id: String, bytes: ByteArray) = atRest {
         val n = nodeMap[id] ?: return
         val bmp = decodeImage(bytes)
         if (bmp == null) {
@@ -3296,7 +3337,7 @@ class EditorState(initial: Document) {
     }
 
     /** Figma's image fill: the photo becomes the layer's paint (its top fill), covering it and cut to its shape. */
-    fun fillWithImage(targetId: String, bytes: ByteArray): Boolean {
+    fun fillWithImage(targetId: String, bytes: ByteArray): Boolean = atRest {
         val t = nodeMap[targetId] ?: return false
         if (decodeImage(bytes) == null) {
             toast(tr("Couldn’t open this image", "Не удалось открыть изображение"))
@@ -3472,7 +3513,7 @@ class EditorState(initial: Document) {
         val sel = roots.mapNotNull { map[it] }
         val single = sel.singleOrNull()?.takeIf { it.type != NodeType.GROUP } ?: return
         val delta = normalizeAngle(deg) - single.rotation
-        val pivot = single.center()
+        val pivot = if (motion.on) single.turnsAround() else single.center()
         val all = nodes.descendantIds(single.id) + single.id
         commitCoalesced("rotation", nodes.map { n ->
             if (n.id !in all || n.type == NodeType.GROUP) n
@@ -3484,7 +3525,7 @@ class EditorState(initial: Document) {
     }
 
     /** Layers panel drag & drop: puts [id] directly above/below [targetId] (z-order), in the target's parent. */
-    fun moveLayer(id: String, targetId: String, above: Boolean) {
+    fun moveLayer(id: String, targetId: String, above: Boolean) = atRest {
         if (id == targetId) return
         val target = nodeMap[targetId] ?: return
         if (targetId in nodes.descendantIds(id)) return
@@ -3509,7 +3550,7 @@ class EditorState(initial: Document) {
     }
 
     /** Moves layers next to [targetId] (above = in front of it), keeping their order (one undo step). */
-    fun moveLayers(ids: List<String>, targetId: String, above: Boolean) {
+    fun moveLayers(ids: List<String>, targetId: String, above: Boolean) = atRest {
         val target = nodeMap[targetId] ?: return
         val ok = ids.filter { it != targetId && targetId !in nodes.descendantIds(it) && nodeMap[it] != null }
         if (ok.isEmpty()) return
@@ -3545,7 +3586,7 @@ class EditorState(initial: Document) {
     }
 
     /** Figma's "Move to page": the picked layers go to page [id], keeping their place on the canvas. */
-    fun moveToPage(id: String) {
+    fun moveToPage(id: String) = atRest {
         val target = document.pages.firstOrNull { it.id == id } ?: return
         if (id == pageId) return
         val roots = nodeMap.topLevelOf(selection).toSet()
@@ -3563,7 +3604,7 @@ class EditorState(initial: Document) {
         document = document.copy(
             pages = document.pages.map { p ->
                 when (p.id) {
-                    from -> p.copy(nodes = p.nodes.filter { it.id !in gone })
+                    from -> p.copy(nodes = p.nodes.filter { it.id !in gone }.normalizeGroups())
                     id -> p.copy(nodes = p.nodes + coming)
                     else -> p
                 }

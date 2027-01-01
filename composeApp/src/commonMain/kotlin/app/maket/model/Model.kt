@@ -502,6 +502,13 @@ data class Node(
     val overlay: OverlaySettings? = null,
     /** On a variation page: the layer of the main page this one mirrors (same place, its own look). */
     val twin: String? = null,
+    /** Path trim: how much of its lines is drawn. */
+    val trim: Trim? = null,
+    /** Motion: how it moves on the timeline around it; and, for a frame or a component, the time of what is inside. */
+    val motion: NodeMotion? = null,
+    val timeline: Timeline? = null,
+    /** At this very moment of its timeline (drawing only; a design has none). */
+    @kotlinx.serialization.Transient val pose: Pose? = null,
 ) {
     val isContainer: Boolean get() = type == NodeType.FRAME || type == NodeType.GROUP
 
@@ -520,10 +527,10 @@ data class Node(
 
 /** Prototype (Play mode) — Figma's interactions. New values go at the end (files store names). */
 @Serializable
-enum class ProtoTrigger { TAP, LONG_PRESS, DRAG, HOVER, PRESS, MOUSE_ENTER, MOUSE_LEAVE, TOUCH_DOWN, TOUCH_UP, AFTER_DELAY, KEY, VIDEO_END }
+enum class ProtoTrigger { TAP, LONG_PRESS, DRAG, HOVER, PRESS, MOUSE_ENTER, MOUSE_LEAVE, TOUCH_DOWN, TOUCH_UP, AFTER_DELAY, KEY, VIDEO_END, MOTION_END }
 
 @Serializable
-enum class ProtoAction { NAVIGATE, BACK, TOGGLE_LAYER, OPEN_URL, OPEN_OVERLAY, SWAP_OVERLAY, CLOSE_OVERLAY, SCROLL_TO, CHANGE_TO, VIDEO_TOGGLE, VIDEO_PLAY, VIDEO_PAUSE, VIDEO_RESTART, VIDEO_MUTE }
+enum class ProtoAction { NAVIGATE, BACK, TOGGLE_LAYER, OPEN_URL, OPEN_OVERLAY, SWAP_OVERLAY, CLOSE_OVERLAY, SCROLL_TO, CHANGE_TO, VIDEO_TOGGLE, VIDEO_PLAY, VIDEO_PAUSE, VIDEO_RESTART, VIDEO_MUTE, MOTION_TOGGLE, MOTION_PLAY, MOTION_PAUSE, MOTION_RESTART, MOTION_BACK }
 
 /** Transitions. SLIDE_LEFT, SLIDE_UP and SCALE come from older files (Slide in ← / ↑ and a zoom). */
 @Serializable
@@ -797,5 +804,7 @@ fun createDocument(name: String, template: DocTemplate?, now: Long): Document {
 /** The effect stack, including a shadow saved by older versions. */
 fun Node.allEffects(): List<Effect> {
     val s = shadow
-    return if (s != null && effects.isEmpty()) listOf(Effect(EffectType.DROP_SHADOW, s.visible, s.color, s.x, s.y, s.blur)) else effects
+    val own = if (s != null && effects.isEmpty()) listOf(Effect(EffectType.DROP_SHADOW, s.visible, s.color, s.x, s.y, s.blur)) else effects
+    val soft = pose?.blur ?: return own
+    return if (soft > 0.05f) own.filter { it.type != EffectType.LAYER_BLUR || !it.visible } + Effect(EffectType.LAYER_BLUR, blur = soft + (own.firstOrNull { it.visible && it.type == EffectType.LAYER_BLUR }?.blur ?: 0f)) else own
 }

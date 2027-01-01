@@ -15,6 +15,7 @@ import app.maket.editor.EditorScreen
 import app.maket.editor.EditorState
 import app.maket.editor.PlayScreen
 import app.maket.editor.VideoStage
+import app.maket.editor.size
 import app.maket.platform.openVideo
 import app.maket.platform.videoInfo
 import app.maket.ui.theme.MaketTheme
@@ -454,5 +455,83 @@ class PhoneTest {
             swipe(m.width / 2f, m.height * 0.85f, m.height * 0.25f, 300); Thread.sleep(1500); swipe(m.width / 2f, m.height * 0.85f, m.height * 0.45f, 300); Thread.sleep(1500); shot(name + "2")
             assertNotNull("further down", seen("Многоугольник") ?: seen("Рамки устройств", 2)); goBack()
         }
+    }
+
+    private fun moving(line: app.maket.model.Timeline): app.maket.model.Document {
+        fun f(c: Long) = listOf(app.maket.model.Fill(c))
+        fun k(t: Float, vararg v: Float) = app.maket.model.Key(t, app.maket.model.Val(v.toList()), app.maket.model.Ease(app.maket.model.ProtoEasing.LINEAR))
+        fun clip(look: String, n: app.maket.model.Node, at: Float = 0f) = app.maket.motion.Looks.of(look)!!.clip(app.maket.model.ClipPhase.IN, at, n)
+        val t = app.maket.model.Node("t", app.maket.model.NodeType.TEXT, "Заголовок", parentId = "s", x = 30f, y = 420f, w = 300f, h = 40f, text = "Привет, motion! 👋", fontSize = 30f, fills = f(0xFF1D1B20))
+        return app.maket.model.Document("motion${++opened}", "Моушен", listOf(app.maket.model.Page("p", "P", nodes = listOf(
+            app.maket.model.Node("s", app.maket.model.NodeType.FRAME, "Экран", w = 360f, h = 640f, fills = f(0xFFFFFFFF), timeline = line),
+            app.maket.model.Node("r", app.maket.model.NodeType.RECT, "Квадрат", parentId = "s", x = 20f, y = 60f, w = 80f, h = 80f, fills = f(0xFFFF0000), motion = app.maket.model.NodeMotion(listOf(app.maket.model.Track("move", listOf(k(0f, 0f, 0f), k(1000f, 240f, 0f)))))),
+            app.maket.model.Node("g", app.maket.model.NodeType.RECT, "Стекло", parentId = "s", x = 90f, y = 200f, w = 180f, h = 90f, cornerRadius = 45f, fills = f(0xFF6750A4), effects = listOf(app.maket.model.Effect(app.maket.model.EffectType.DROP_SHADOW, color = 0x66000000, y = 8f, blur = 16f)), motion = app.maket.model.NodeMotion(listOf(app.maket.model.Track("rotate", listOf(k(0f, 0f), k(1000f, 180f)))))),
+            t.copy(motion = app.maket.model.NodeMotion(clips = listOf(clip("letters", t)))),
+        ))))
+    }
+
+    /** A film made by the phone's own encoder, with sound, and read back; how long it takes. */
+    @Test
+    fun motionBecomesAFilm() {
+        val beep = "motionbeep.wav"
+        File(VideoStore.path(beep)).apply { parentFile?.mkdirs() }.outputStream().use { o ->
+            val n = 48000; val b = java.nio.ByteBuffer.allocate(44 + n * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            b.put("RIFF".toByteArray()).putInt(36 + n * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(48000).putInt(96000).putShort(2).putShort(16).put("data".toByteArray()).putInt(n * 2)
+            for (i in 0 until n) b.putShort(if (i in 14400 until 19200) (kotlin.math.sin(i * 0.115) * 20000).toInt().toShort() else 0)
+            o.write(b.array())
+        }
+        val line = app.maket.model.Timeline(1000f, sounds = listOf(app.maket.model.SoundClip("s", beep, "Beep", 1000f, at = 200f)))
+        val doc = moving(line); val page = doc.pages[0].nodes
+        val dir = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        for ((short, fps) in listOf(360 to 30, 1080 to 30)) {
+            val wish = app.maket.editor.FilmWish(app.maket.editor.FilmKind.MP4, short, fps); val (w, h) = wish.size(360f, 640f)
+            val path = File(dir, "film$short.mp4").absolutePath; val t0 = System.nanoTime()
+            val ok = runBlocking { app.maket.editor.makeFilm(wish, doc, page, "s", path, androidx.compose.ui.graphics.Color.White, app.maket.editor.filmSound(wish, page, "s")) {} }
+            out.append("film $w x $h: ${(System.nanoTime() - t0) / 1_000_000} ms, ${File(path).length() / 1000} KB\n")
+            assertTrue("made $short", ok)
+            val info = runBlocking { videoInfo(path) }!!; assertEquals(w to h, info.width to info.height); assertTrue("has sound", info.sound); assertTrue("${info.length}", abs(info.length - 1.03f) < 0.15f)
+            val s = app.maket.platform.openStills(path, 360, 640)!!
+            for ((t, x) in listOf(0f to 60f, 0.5f to 180f, 0.95f to 288f)) {
+                val b = s.at(t + 0.005f)!!.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false); var n = 0; var sum = 0L; val y = b.height * 100 / 640
+                for (i in 0 until b.width) { val c = b.getPixel(i, y); if ((c shr 16 and 255) > 180 && (c shr 8 and 255) < 90 && (c and 255) < 90) { n++; sum += i } }
+                assertTrue("red is there at $t", n > 20); assertEquals("at $t", x, sum.toFloat() / n * 360f / b.width, 6f)
+                File(dir, "film_${short}_${(t * 100).toInt()}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            s.close()
+            var a = -1; var z = -1; var at = 0
+            assertTrue(app.maket.platform.readSound(path, 0f) { p, size -> for (i in 0 until size / 2) if (abs(p[i * 2].toInt()) > 3000) { if (a < 0) a = at + i; z = at + i }; at += size / 2; true })
+            assertEquals("the beep begins", 500f, a / 48f, 60f); assertEquals("and ends", 600f, z / 48f, 60f)
+        }
+        val g = File(dir, "film.gif").absolutePath; val t0 = System.nanoTime()
+        assertTrue(runBlocking { app.maket.editor.makeFilm(app.maket.editor.FilmWish(app.maket.editor.FilmKind.GIF, 360, 25), doc, page, "s", g, androidx.compose.ui.graphics.Color.White) {} })
+        out.append("gif: ${(System.nanoTime() - t0) / 1_000_000} ms, ${File(g).length() / 1000} KB\n")
+        assertNotNull("kept in the gallery", app.maket.platform.keepFile(File(dir, "film360.mp4").absolutePath, "noderaft test.mp4", "video/mp4"))
+        // What plays is heard, and says how far it is
+        var asked = 0; val l = app.maket.platform.openSound { asked++; it.fill(0) }!!; Thread.sleep(1500); val heard = l.heard; l.close()
+        out.append("sound: $heard ms of 1500\n"); assertTrue("$heard, $asked", asked > 5 && heard > 300f)
+        android.util.Log.i("Noderaft", out.toString()); File(dir, "notes.txt").appendText(out.toString()); out.clear()
+    }
+
+    /** The Motion mode: its panel, a layer picked, ready-made animations, properties, what is moved becomes a key; then in Play mode. */
+    @Test
+    fun motionPanel() = inRussian {
+        val doc = moving(app.maket.model.Timeline(1000f))
+        for (e in listOf(true, false)) {
+            repeat(2) {
+                scene.onActivity { a -> a.setContent { MaketTheme(mode = if (e) ThemeMode.LIGHT else ThemeMode.DARK, expressive = e) { app.maket.ui.components.SheetHost { EditorScreen(doc, AppSettings(showHints = false), {}, {}, {}, initialSelection = setOf("r"), onState = { ed = it }) } } } }
+                Thread.sleep(6000)
+            }
+            val st = ed!!; val x = if (e) "e" else "m"
+            scene.onActivity { st.motion.enter() }; Thread.sleep(2500); shot("motion_${x}_time")
+            press("Анимации"); shot("motion_${x}_looks")
+            press("Свойства"); shot("motion_${x}_props")
+            press("Таймлайн")
+            scene.onActivity { st.motion.seek(600f) }; Thread.sleep(800); shot("motion_${x}_mid")
+            val was = st.motion.time; press("Воспроизвести"); assertTrue("it played: $was, ${st.motion.time}, ${st.motion.playing}", st.motion.playing || st.motion.time != was)
+            scene.onActivity { st.motion.stop(); st.motion.film.open = true }; Thread.sleep(2500); shot("motion_${x}_save")
+            scene.onActivity { st.motion.film.open = false; st.motion.leave() }; Thread.sleep(1500)
+        }
+        scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { PlayScreen(remember { EditorState(doc) }) {} } } }
+        Thread.sleep(5000); shot("motion_play")
     }
 }

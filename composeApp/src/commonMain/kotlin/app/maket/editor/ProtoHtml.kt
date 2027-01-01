@@ -17,6 +17,7 @@ import app.maket.model.descendantIds
 import app.maket.model.hasInteractions
 import app.maket.model.isEffectivelyVisible
 import app.maket.ui.tr
+import kotlinx.coroutines.launch
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -63,14 +64,34 @@ private fun interactionJson(r0: Reaction, top: Node, map: Map<String, Node>): St
     ).joinToString(",") { (k, v) -> "\"$k\":$v" } + "}"
 }
 
-/** Builds the page; the pictures are rendered here (on the caller's thread). */
+/** Screens that move, each as a short film. */
+internal suspend fun EditorState.screenFilms(): Map<String, ByteArray> {
+    if (!app.maket.platform.canFilm) return emptyMap()
+    val list = page.nodes; val scene = app.maket.motion.MotionScene(list); val out = LinkedHashMap<String, ByteArray>(); val doc = document
+    if (scene.isStill) return out
+    val at = app.maket.platform.appDataDir() + "/film/page.mp4"
+    for (f in list) {
+        if (f.parentId != null || f.type != NodeType.FRAME || f.rotation != 0f || !f.visible || scene.times.none { scene.screenOf(it) == f.id }) continue
+        val wish = FilmWish(FilmKind.MP4, short = minOf(f.w, f.h).times(2f).coerceIn(360f, 1080f).toInt(), fps = 60)
+        val sound = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { filmSound(wish, list, f.id) }
+        val ground = f.fills.firstOrNull { it.visible && it.type == app.maket.model.FillType.SOLID }?.color ?: 0xFFFFFFFF
+        if (makeFilm(wish, doc, list, f.id, at, androidx.compose.ui.graphics.Color(ground or 0xFF000000), sound) {}) app.maket.platform.readBinaryFile(at)?.let { out[f.id] = it }
+        app.maket.platform.deleteFile(at)
+    }
+    return out
+}
+
+/** Builds the page; the pictures are rendered here (on the caller's thread). [films]: what was made by [screenFilms]. */
 @OptIn(ExperimentalEncodingApi::class)
-fun EditorState.prototypeHtml(measurer: TextMeasurer): String? {
+fun EditorState.prototypeHtml(measurer: TextMeasurer, films: Map<String, ByteArray> = emptyMap()): String? = atRest {
     val frames = topFrames().filter { it.rotation == 0f }.sortedWith(compareBy({ it.y }, { it.x }))
     if (frames.isEmpty()) return null
-    val all = nodes
-    val map = nodeMap
+    val design = nodes
+    val scene = app.maket.motion.MotionScene(design, ::fitTexts)
     val framesJson = frames.mapNotNull { f ->
+        // (until its film comes up, a screen that moves stands as it is at the start)
+        val all = if (f.id in films) scene.at(f.id, 0f).nodes else design
+        val map = if (all === design) nodeMap else all.associateBy { it.id }
         val s = minOf(2f, 2400f / maxOf(f.w, f.h).coerceAtLeast(1f))
         // The frame alone, cut exactly to its edges (its own shadow and outline left out)
         val bare = f.copy(effects = emptyList(), shadow = null, strokes = emptyList(), clip = true)
@@ -114,7 +135,7 @@ fun EditorState.prototypeHtml(measurer: TextMeasurer): String? {
         val above = HashMap<Int, ArrayList<String>>()
         // The frame's own taps cover all of it, under everything else
         val own = f.allInteractions
-        if (own.any { it.trigger != app.maket.model.ProtoTrigger.AFTER_DELAY && it.trigger != app.maket.model.ProtoTrigger.KEY }) {
+        if (own.any { it.trigger != app.maket.model.ProtoTrigger.AFTER_DELAY && it.trigger != app.maket.model.ProtoTrigger.KEY && it.trigger != app.maket.model.ProtoTrigger.MOTION_END }) {
             spots += "{\"x\":0,\"y\":0,\"w\":${num(f.w)},\"h\":${num(f.h)},\"i\":[${own.joinToString(",") { interactionJson(it, f, map) }}]}"
         }
         hot.forEach { n ->
@@ -143,7 +164,9 @@ fun EditorState.prototypeHtml(measurer: TextMeasurer): String? {
         }
         val o = f.overlay ?: OverlaySettings()
         val bg = f.fills.firstOrNull { it.visible && it.type == app.maket.model.FillType.SOLID }?.color ?: 0xFFFFFFFF
-        "{\"id\":${js(f.id)},\"name\":${js(f.name)},\"w\":${num(f.w)},\"h\":${num(f.h)},\"bg\":${js(rgba(bg))}," +
+        val line = f.timeline ?: app.maket.model.Timeline()
+        val film = films[f.id]?.let { "\"mov\":\"data:video/mp4;base64,${Base64.Default.encode(it)}\",\"loop\":${line.loop != app.maket.model.MotionLoop.ONCE},\"st\":${js(line.start.name)}," } ?: ""
+        "{\"id\":${js(f.id)},$film\"name\":${js(f.name)},\"w\":${num(f.w)},\"h\":${num(f.h)},\"bg\":${js(rgba(bg))}," +
             "\"img\":\"data:image/png;base64,${Base64.Default.encode(png)}\",\"hs\":[${spots.joinToString(",")}],\"sc\":[${lists.joinToString(",")}]," +
             "\"own\":[${own.joinToString(",") { interactionJson(it, f, map) }}],\"keys\":[${keys.joinToString(",")}]," +
             "\"ov\":{\"pos\":${js(o.position.name)},\"x\":${num(o.x)},\"y\":${num(o.y)},\"close\":${o.closeOutside},\"bg\":${js(if (o.background == 0L) "transparent" else rgba(o.background))}}}"
@@ -162,7 +185,14 @@ fun EditorState.prototypeHtml(measurer: TextMeasurer): String? {
 /** Saves the prototype as an HTML page and says where it went. */
 fun EditorState.saveHtmlPrototype() {
     val m = measurer ?: return
-    val html = prototypeHtml(m)
+    if (app.maket.platform.canFilm && !app.maket.motion.MotionScene(page.nodes).isStill) {
+        toast(tr("Making the page: the screens that move become films…", "Готовлю страницу: анимированные экраны снимаются на видео…"))
+        kotlinx.coroutines.MainScope().launch { saveHtml(m, screenFilms()) }
+    } else saveHtml(m, emptyMap())
+}
+
+private fun EditorState.saveHtml(m: TextMeasurer, films: Map<String, ByteArray>) {
+    val html = prototypeHtml(m, films)
     if (html == null) { toast(tr("Add a frame first", "Сначала добавьте фрейм")); return }
     val base = document.name.filter { it.isLetterOrDigit() || it == ' ' || it == '_' || it == '-' }.trim().ifEmpty { "Noderaft" }
     val name = "$base prototype.html"
@@ -185,7 +215,7 @@ html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-syst
 .sr{position:absolute;overflow:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .sr::-webkit-scrollbar{display:none}
 .over{position:absolute;left:0;top:0;pointer-events:none}
-.wrap img{display:block;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}
+.wrap img,.wrap video{display:block;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}
 .hs{position:absolute;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:6px;transition:background .3s,outline-color .3s;outline:2px solid transparent;outline-offset:-1px}
 .hint .hs{outline-color:#8b6cf0;background:rgba(103,80,164,.16)}
 .scrim{position:absolute;left:0;top:0;width:100%;height:100%}
@@ -224,7 +254,11 @@ function rev(a,d){const o={LEFT:'RIGHT',RIGHT:'LEFT',UP:'DOWN',DOWN:'UP'}[d]||d;
  switch(a){case'MOVE_IN':return['MOVE_OUT',o];case'MOVE_OUT':return['MOVE_IN',o];case'PUSH':return['PUSH',o];case'SLIDE_IN':return['SLIDE_OUT',o];case'SLIDE_OUT':return['SLIDE_IN',o];}return[a,d];}
 function screenEl(f){const d=document.createElement('div');d.className='scr';d.style.background=f.bg;
  const w=document.createElement('div');w.className='wrap';w.style.width=(f.w*scale)+'px';w.style.height=(f.h*scale)+'px';
- const im=new Image();im.src=f.img;im.alt=f.name;w.appendChild(im);
+ if(f.mov){const m=document.createElement('video');m.playsInline=true;m.setAttribute('playsinline','');m.preload='auto';m.muted=!(navigator.userActivation&&navigator.userActivation.hasBeenActive);m.poster=f.img;m.src=f.mov;m.loop=f.loop;m.style.objectFit='fill';w.appendChild(m);d.mv=m;
+  if(f.st==='SCREEN')film(m);
+  if(f.st==='TAP')d.addEventListener('click',e=>{if(!(e.target.classList.contains('hs')&&e.target.style.cursor!=='default'))motion('MOTION_TOGGLE',d)});
+  m.onended=()=>{const r=f.own.find(x=>x.t==='MOTION_END');if(r&&d.isConnected)run(r,f,d)};
+ }else{const im=new Image();im.src=f.img;im.alt=f.name;w.appendChild(im);}
  const spot=(to,h,x,y)=>{const e=document.createElement('div');e.className='hs';
   e.style.left=((h.x-x)*scale)+'px';e.style.top=((h.y-y)*scale)+'px';e.style.width=(h.w*scale)+'px';e.style.height=(h.h*scale)+'px';bind(e,h,f,d);to.appendChild(e);};
  f.hs.forEach(h=>spot(w,h,0,0));
@@ -234,6 +268,11 @@ function screenEl(f){const d=document.createElement('div');d.className='scr';d.s
   if(c.over){const v=new Image();v.src=c.over;v.alt='';v.className='over';w.appendChild(v);}
   c.ohs.forEach(h=>spot(w,h,0,0));});
  d.appendChild(w);return d;}
+function film(m){const p=m.play();if(p)p.catch(()=>{m.muted=true;const q=m.play();if(q)q.catch(()=>{})});}
+function motion(a,scr){const m=scr&&scr.mv;if(!m)return;switch(a){
+ case'MOTION_PAUSE':m.pause();break;case'MOTION_BACK':m.pause();m.currentTime=0;break;
+ case'MOTION_RESTART':m.currentTime=0;film(m);break;case'MOTION_PLAY':if(m.ended)m.currentTime=0;film(m);break;
+ default:if(m.paused||m.ended){if(m.ended)m.currentTime=0;film(m);}else m.pause();}}
 function bind(e,h,f,scr){const by=t=>h.i.find(x=>x.t===t);
  const tap=by('TAP'),lp=by('LONG_PRESS'),pr=by('PRESS'),hov=by('HOVER'),me=by('MOUSE_ENTER'),ml=by('MOUSE_LEAVE'),td=by('TOUCH_DOWN'),tu=by('TOUCH_UP'),dr=by('DRAG');
  if(!(tap||lp||pr||td||tu||dr))e.style.cursor='default';
@@ -249,6 +288,7 @@ function bind(e,h,f,scr){const by=t=>h.i.find(x=>x.t===t);
 function run(r,f,scr){switch(r.a){
  case'NAVIGATE':if(F[r.to])return{went:go(r.to,r)};break;
  case'BACK':back();break;
+ case'MOTION_TOGGLE':case'MOTION_PLAY':case'MOTION_PAUSE':case'MOTION_RESTART':case'MOTION_BACK':motion(r.a,scr);break;
  case'OPEN_URL':if(r.url)window.open(/:\/\//.test(r.url)?r.url:'https://'+r.url,'_blank');break;
  case'OPEN_OVERLAY':if(F[r.to]&&!overlays.some(o=>o.f.id===r.to))return{ov:openOv(r.to,r)};break;
  case'SWAP_OVERLAY':if(F[r.to]){const t=overlays[overlays.length-1];if(t)closeOv(t,r.anim==='INSTANT');return{ov:openOv(r.to,r)}}break;

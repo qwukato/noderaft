@@ -529,25 +529,26 @@ internal fun ComponentTile(
                 }
             }
             // The star stays out of the way: a faint outline until it is given
-            if (onStar != null) {
-                val tint by androidx.compose.animation.animateColorAsState(if (star) Color(0xFF6750A4) else Color(0x5949454F), Motion.effects(), label = "star")
-                val grow by androidx.compose.animation.core.animateFloatAsState(if (star) 1f else 0.86f, Motion.fastSpatial(), label = "starSize")
-                Box(
-                    Modifier.align(Alignment.TopEnd).size(40.dp).clip(CircleShape).combinedClickable(onClick = onStar, onLongClick = null),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        if (star) Icons.Filled.Star else Icons.Outlined.StarBorder, if (star) tr("Remove from favourites", "Убрать из избранного") else tr("Add to favourites", "В избранное"),
-                        Modifier.size(20.dp).graphicsLayer { scaleX = grow; scaleY = grow }, tint = tint,
-                    )
-                }
-            }
+            if (onStar != null) StarMark(star, onStar, Modifier.align(Alignment.TopEnd), Color(0xFF6750A4), Color(0x5949454F))
         }
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 6.dp)) {
             // Two lines each: long (Russian) names wrap instead of being cut
             Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(note, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/** The star in the corner of a tile: a faint outline until it is given. */
+@Composable
+internal fun StarMark(star: Boolean, onStar: () -> Unit, modifier: Modifier = Modifier, on: Color, off: Color, room: androidx.compose.ui.unit.Dp = 40.dp, size: androidx.compose.ui.unit.Dp = 20.dp) {
+    val tint by androidx.compose.animation.animateColorAsState(if (star) on else off, Motion.effects(), label = "star")
+    val grow by androidx.compose.animation.core.animateFloatAsState(if (star) 1f else 0.86f, Motion.fastSpatial(), label = "starSize")
+    Box(modifier.size(room).clip(CircleShape).combinedClickable(onClick = onStar, onLongClick = null), contentAlignment = Alignment.Center) {
+        Icon(
+            if (star) Icons.Filled.Star else Icons.Outlined.StarBorder, if (star) tr("Remove from favourites", "Убрать из избранного") else tr("Add to favourites", "В избранное"),
+            Modifier.size(size).graphicsLayer { scaleX = grow; scaleY = grow }, tint = tint,
+        )
     }
 }
 

@@ -262,6 +262,38 @@ private fun shareFrom(f: File, mime: String) {
     ctx.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
 }
 
+actual val canShare: Boolean get() = true
+actual fun shareLastExport(): Boolean = runCatching {
+    val (uri, mime) = lastExport ?: return false
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = mime; putExtra(android.content.Intent.EXTRA_STREAM, uri); addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+    AndroidBridge.appContext.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    true
+}.getOrDefault(false)
+
+actual fun cores(): Int = Runtime.getRuntime().availableProcessors()
+
+actual fun keepFile(path: String, fileName: String, mime: String): String? = runCatching {
+    val ctx = AndroidBridge.appContext; val from = File(path)
+    val film = mime.startsWith("video/"); val picture = mime.startsWith("image/")
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val into = if (film) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else if (picture) MediaStore.Images.Media.EXTERNAL_CONTENT_URI else MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val folder = if (film) Environment.DIRECTORY_MOVIES else if (picture) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName); put(MediaStore.MediaColumns.MIME_TYPE, mime); put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/noderaft"); put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val r = ctx.contentResolver; val uri = r.insert(into, values) ?: return null
+        try { r.openOutputStream(uri)!!.use { o -> from.inputStream().use { it.copyTo(o, 1 shl 18) } } } catch (e: Throwable) { r.delete(uri, null, null); throw e }
+        r.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        lastExport = uri to mime
+        if (film || picture) app.maket.ui.tr("Gallery › $folder/noderaft", "Галерея › $folder/noderaft") else app.maket.ui.tr("Downloads › noderaft", "Загрузки › noderaft")
+    } else {
+        val to = File(File(ctx.getExternalFilesDir(null), "noderaft").apply { mkdirs() }, fileName)
+        from.copyTo(to, overwrite = true)
+        lastExport = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", to) to mime
+        to.absolutePath
+    }
+}.getOrNull()
+
 actual fun openLastExport(): Boolean {
     val (uri, mime) = lastExport ?: return false
     return runCatching {
@@ -296,6 +328,7 @@ actual fun exportFile(fileName: String, bytes: ByteArray, mime: String): String?
             val dir = File(ctx.getExternalFilesDir(null), "noderaft").apply { mkdirs() }
             val f = File(dir, fileName)
             FileOutputStream(f).use { it.write(bytes) }
+            lastExport = runCatching { androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f) to mime }.getOrNull()
             f.absolutePath
         }
     } catch (e: Throwable) {
@@ -794,6 +827,7 @@ actual fun wifiLink(on: Boolean) {
 }
 
 actual val resizeHorizontalPointer: androidx.compose.ui.input.pointer.PointerIcon = androidx.compose.ui.input.pointer.PointerIcon.Default
+actual val resizeVerticalPointer: androidx.compose.ui.input.pointer.PointerIcon = androidx.compose.ui.input.pointer.PointerIcon.Default
 
 actual fun imageFromArgb(width: Int, height: Int, pixels: IntArray): ImageBitmap? = runCatching {
     Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
@@ -1099,3 +1133,6 @@ actual fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFadingBlur(
     }
     return ok
 }
+
+actual fun wrapMouse(): Float = 0f
+actual val canWrapMouse: Boolean = false

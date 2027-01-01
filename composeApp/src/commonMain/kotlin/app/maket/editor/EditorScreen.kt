@@ -142,6 +142,7 @@ import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Lightbulb
@@ -410,6 +411,7 @@ fun EditorScreen(
             state.tool != Tool.SELECT -> state.tool = Tool.SELECT
             state.dockOpen -> state.dockOpen = false
             state.selection.isNotEmpty() -> state.clearSelection()
+            state.motion.on -> state.motion.leave()
             // Back from prototyping returns to designing before it leaves the file
             state.prototypeMode -> state.setPrototypeMode(false)
             else -> exit()
@@ -467,13 +469,32 @@ fun EditorScreen(
         val showDock = !expanded && hasSelection && state.dockOpen && !state.prototypeMode && state.editingTextId == null
         val showDockNow = androidx.compose.runtime.rememberUpdatedState(showDock)
         val showProtoDock = !expanded && state.prototypeMode && state.dockOpen
+        val motionPhone = !expanded && state.motion.on
+        MotionClock(state)
+        // The screen being animated comes into view above the panel
+        LaunchedEffect(motionPhone, expanded && state.motion.on, state.motion.rootId) {
+            if (!motionPhone) {
+                // On a computer, when the strip under the canvas has come up and some of the screen is out of sight
+                val r = state.motion.root.takeIf { state.motion.on } ?: return@LaunchedEffect
+                kotlinx.coroutines.delay(450)
+                val a = state.toScreen(Offset(r.x, r.y)); val b = state.toScreen(Offset(r.x + r.w, r.y + r.h))
+                if (a.x < 0f || a.y < 0f || b.x > state.canvasSize.width || b.y > state.canvasSize.height) state.zoomToRect(androidx.compose.ui.geometry.Rect(r.x, r.y, r.x + r.w, r.y + r.h), 2f)
+                return@LaunchedEffect
+            }
+            repeat(30) { if (state.motion.height <= 0f) androidx.compose.runtime.withFrameNanos { } }
+            // (until the editor knows how much of the canvas is left)
+            repeat(3) { androidx.compose.runtime.withFrameNanos { } }
+            state.motion.root?.let { state.zoomToRect(androidx.compose.ui.geometry.Rect(it.x, it.y, it.x + it.w, it.y + it.h), 4f) }
+        }
         val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         // Tell the viewport how much of the canvas is covered by floating chrome
         state.insetTop = with(density) { (statusTop + 64.dp + 52.dp).toPx() }
-        state.insetBottom = with(density) { 104.dp.toPx() }
+        state.insetBottom = if (motionPhone) state.motion.height + with(density) { 12.dp.toPx() } else with(density) { 104.dp.toPx() }
 
         val content: @Composable () -> Unit = {
             Row(Modifier.fillMaxSize().imePadding()) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                Row(Modifier.fillMaxWidth().weight(1f)) {
                 if (expanded && showLayersPanel) {
                     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.width(layersW.dp).fillMaxHeight()) {
                         Column(Modifier.statusBarsPadding()) {
@@ -594,7 +615,7 @@ fun EditorScreen(
                             modifier = Modifier.align(Alignment.CenterHorizontally).then(if (expressiveUi) Modifier else Modifier.padding(horizontal = 16.dp)),
                         ) { PointEditBar(state) }
                         // Fixed-height slot: layers + zoom, or shape variants — swapping never moves the bar below
-                        Box(Modifier.fillMaxWidth().then(if (expressiveUi) Modifier else Modifier.padding(horizontal = 16.dp)).height(52.dp)) {
+                        if (!motionPhone) Box(Modifier.fillMaxWidth().then(if (expressiveUi) Modifier else Modifier.padding(horizontal = 16.dp)).height(52.dp)) {
                             val variants = !(hasSelection && !expanded) && (state.tool in ShapeTools || state.tool in DrawTools || (state.tool == Tool.SELECT && state.cursorVariants))
                             // Swapping controls ↔ tool variants: a quick cross-fade in place (no scaling, so nothing jumps),
                             // with room around them so their shadows aren't cut while they fade
@@ -632,7 +653,7 @@ fun EditorScreen(
                             }
                         }
                         // Prototyping on a phone: its own bar (leave · interactions · play) instead of the tools
-                        androidx.compose.animation.AnimatedContent(
+                        if (!motionPhone) androidx.compose.animation.AnimatedContent(
                             targetState = state.prototypeMode && !expanded,
                             transitionSpec = {
                                 (fadeIn(Motion.effects()) + scaleIn(Motion.smooth(), initialScale = 0.94f))
@@ -657,6 +678,12 @@ fun EditorScreen(
                         }
                     }
 
+                    // The timeline with its keys (phone: a panel at the bottom; on a computer it is under the canvas)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = motionPhone,
+                        enter = slideInVertically(Motion.intOffsetSmooth) { it }, exit = slideOutVertically(Motion.intOffsetSmooth) { it },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    ) { MotionDock(state) }
                     // Property dock floats over everything at the bottom and opens only on request
                     androidx.compose.animation.AnimatedVisibility(
                         visible = showDock,
@@ -677,6 +704,7 @@ fun EditorScreen(
                         PrototypeDock(state)
                     }
 
+                    FilmCard(state, compact = !expanded)
                     // Component library
                     androidx.compose.animation.AnimatedVisibility(
                         visible = state.libraryOpen,
@@ -692,6 +720,12 @@ fun EditorScreen(
                             else Modifier.fillMaxWidth()),
                         )
                     }
+                }
+                }
+                // The timeline, under the layers and the canvas
+                androidx.compose.animation.AnimatedVisibility(expanded && state.motion.on, enter = expandVertically(Motion.intSizeSmooth), exit = shrinkVertically(Motion.intSizeSmooth)) {
+                    MotionStrip(state, names = if (showLayersPanel) layersW.coerceIn(200f, 300f).dp else 208.dp, most = this@BoxWithConstraints.maxHeight)
+                }
                 }
                 if (expanded) {
                     PanelSplitter(
@@ -980,6 +1014,7 @@ private fun EditorOverflowPages(
             }
             part(first = false, last = true) {
                 val c = MaterialTheme.colorScheme
+                ShapedMenuRow(Icons.Outlined.Animation, tr("Motion", "Моушен"), tr("Timeline, keys, animations", "Таймлайн, ключи, анимации"), app.maket.ui.components.UiShapes.Flower, c.tertiaryContainer, c.onTertiaryContainer) { close(); state.motion.toggle() }
                 ShapedMenuRow(Icons.Outlined.Extension, tr("Plugins", "Плагины"), tr("Run, add, make your own", "Запустить, добавить, создать"), app.maket.ui.components.UiShapes.Cookie4, c.primaryContainer, c.onPrimaryContainer) { close(); state.plugins.show() }
                 ShapedMenuRow(Icons.Outlined.Description, tr("File", "Файл"), tr("Name, versions, variations", "Имя, версии, вариации"), app.maket.ui.components.UiShapes.Cookie9, c.secondaryContainer, c.onSecondaryContainer) { page = 2 }
                 ShapedMenuRow(Icons.Outlined.Settings, tr("Canvas settings", "Настройки холста"), tr("Snapping, bottom bar, tips", "Магнит, нижняя панель"), app.maket.ui.components.UiShapes.Flower, c.tertiaryContainer, c.onTertiaryContainer) { page = 3 }
@@ -997,6 +1032,7 @@ private fun EditorOverflowPages(
                         if (state.prototypeMode) tr("Back to design", "Вернуться к дизайну") else tr("Prototype", "Прототип"),
                         onClick = act { state.setPrototypeMode(!state.prototypeMode) },
                     ) { Shortcut(if (state.prototypeMode) "Alt+8" else "Alt+9") }
+                    MenuRow(Icons.Outlined.Animation, if (state.motion.on) tr("Close the timeline", "Закрыть таймлайн") else tr("Motion", "Моушен"), onClick = act { state.motion.toggle() }) { Shortcut("Alt+0") }
                 }
                 // Layers, components and zoom have their own buttons over the canvas in the Expressive design
                 if (!e) part(first = false, last = false) {
@@ -1708,9 +1744,30 @@ private fun ShortcutsDialog(onDismiss: () -> Unit) {
 private fun setTextAlign(state: EditorState, a: TextAlignment) =
     state.updateSelected("textAlign") { n -> if (n.type == NodeType.TEXT) n.copy(textAlign = a) else n }
 
+/** The keys of the Motion mode, before those of the editor. */
+private fun motionShortcut(state: EditorState, e: KeyEvent, key: Key): Boolean {
+    if (e.type != KeyEventType.KeyDown) return false
+    val desk = state.motion
+    val ctrl = e.isCtrlPressed || e.isMetaPressed; val some = desk.keys.isNotEmpty() || desk.clip != null || desk.sound != null
+    when {
+        (key == Key.Delete || key == Key.Backspace) && some && !ctrl -> desk.deleteKeys()
+        key == Key.Escape && some -> { desk.keys = emptySet(); desk.clip = null }
+        key == Key.Escape && desk.playing -> desk.stop()
+        ctrl && key == Key.C && some && !e.shiftHeld && !e.altHeld -> desk.copy()
+        ctrl && key == Key.V && desk.canPaste && desk.targets().isNotEmpty() && !e.shiftHeld && !e.altHeld -> desk.paste()
+        !ctrl && !e.altHeld && (key == Key.Comma || key == Key.Period) -> desk.step(if (key == Key.Period) 1 else -1, e.shiftHeld)
+        !ctrl && !e.altHeld && key == Key.MoveHome -> desk.seek(0f)
+        !ctrl && !e.altHeld && key == Key.MoveEnd -> desk.seek(desk.line.length)
+        !ctrl && !e.altHeld && key == Key.K -> desk.jump(if (e.shiftHeld) -1 else 1)
+        else -> return false
+    }
+    return true
+}
+
 private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> Unit): Boolean {
     val key = app.maket.platform.latinKey(e)
     // A key let go is let go, wherever its press went
+    val wasSpace = state.spaceDown
     if (e.type != KeyEventType.KeyDown) when (key) {
         Key.Spacebar -> state.spaceDown = false
         Key.AltLeft, Key.AltRight -> state.altDown = false
@@ -1726,9 +1783,13 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
         return EditorUndo.take(e)
     }
     if (key == Key.Spacebar) {
-        state.spaceDown = e.type == KeyEventType.KeyDown
+        val down = e.type == KeyEventType.KeyDown
+        // On a timeline a short press plays and stops; held, it still moves the canvas
+        if (state.motion.on) { if (down && !wasSpace) state.spaceUsed = false; if (!down && !state.spaceUsed) state.motion.playOrStop() }
+        state.spaceDown = down
         return true
     }
+    if (state.motion.on && motionShortcut(state, e, key)) return true
     if (key == Key.AltLeft || key == Key.AltRight) {
         state.altDown = e.type == KeyEventType.KeyDown
         return true
@@ -1771,7 +1832,8 @@ private fun handleShortcut(state: EditorState, e: KeyEvent, insertImage: () -> U
         }
     }
     // Figma's Alt+8 / Alt+9: the Design and Prototype tabs
-    if (alt && !ctrl && (key == Key.Eight || key == Key.NumPad8)) { state.setPrototypeMode(false); return true }
+    if (alt && !ctrl && (key == Key.Eight || key == Key.NumPad8)) { state.setPrototypeMode(false); state.motion.side = false; return true }
+    if (alt && !ctrl && (key == Key.Zero || key == Key.NumPad0)) { state.motion.toggle(); return true }
     if (alt && !ctrl && (key == Key.Nine || key == Key.NumPad9)) { state.setPrototypeMode(true); return true }
     // Figma's Alt+Shift: even gaps across and down (H / V), the lines of a text closer or wider (< / >)
     if (alt && shift && !ctrl) {

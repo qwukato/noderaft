@@ -32,7 +32,7 @@ fun List<Node>.withFreshIds(newParent: String?): List<Node> {
 }
 
 /** Places ready-made nodes (top-left at 0,0) at the centre of the view, inside the frame under it if any. */
-fun EditorState.insertNodes(raw: List<Node>, name: String? = null, libKey: String? = null, libProps: Map<String, String> = emptyMap()) {
+fun EditorState.insertNodes(raw: List<Node>, name: String? = null, libKey: String? = null, libProps: Map<String, String> = emptyMap()) = atRest {
     if (raw.isEmpty()) return
     val prepared = fitTexts(raw.themed()).normalized()
     val roots = prepared.filter { r -> prepared.none { it.id == r.parentId } }
@@ -68,7 +68,7 @@ fun EditorState.insertLibraryItem(item: LibItem) {
 }
 
 /** Saves the selection to this file's component library. */
-fun EditorState.saveSelectionAsComponent() {
+fun EditorState.saveSelectionAsComponent() = atRest {
     val map = nodeMap
     val tops = map.topLevelOf(selection).mapNotNull { map[it] }
     if (tops.isEmpty()) {
@@ -107,7 +107,7 @@ fun EditorState.renameSavedComponent(id: String, name: String) {
 
 
 /** Swaps a library component for another variant, keeping its place and the texts typed into it. */
-fun EditorState.switchVariant(rootId: String, item: LibItem) {
+fun EditorState.switchVariant(rootId: String, item: LibItem) = atRest {
     val root = nodeMap[rootId] ?: return
     val ids = setOf(rootId) + nodes.descendantIds(rootId)
     val oldTexts = nodes.filter { it.id in ids && it.type == NodeType.TEXT }.map { it.text }
@@ -129,14 +129,14 @@ fun EditorState.switchVariant(rootId: String, item: LibItem) {
 }
 
 /** Selects an icon inside a component and opens the icon library to swap it. */
-fun EditorState.swapIcon(iconId: String) {
+fun EditorState.swapIcon(iconId: String) = atRest {
     // A sheet with the icon libraries right over the properties (the layer stays as it is selected)
     iconSwapTarget = iconId
     iconSheetFor = iconId
 }
 
 /** Rebuilds a configurable component with new settings, in place. */
-fun EditorState.setComponentProps(rootId: String, comp: ParamComponent, props0: Map<String, String>, coalesceKey: String?) {
+fun EditorState.setComponentProps(rootId: String, comp: ParamComponent, props0: Map<String, String>, coalesceKey: String?) = atRest {
     val root = nodeMap[rootId] ?: return
     // A width / height typed in the settings replaces the size it was stretched to
     var props = props0

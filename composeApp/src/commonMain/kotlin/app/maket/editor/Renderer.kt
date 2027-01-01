@@ -63,6 +63,9 @@ import app.maket.platform.drawFadingBlur
 import app.maket.platform.drawGlassLayer
 import app.maket.model.bounds
 import app.maket.model.has3d
+import app.maket.model.plane
+import app.maket.model.pivot
+import app.maket.model.onlyScaled
 import app.maket.model.allEffects
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -399,7 +402,7 @@ class RenderEnv(
     /** The view is being zoomed right now (see [app.maket.platform.BackdropSlot.loose]). */
     val zooming: Boolean = false,
     /** Videos that play on this canvas (null = every video shows its first picture). */
-    val videos: VideoStage? = null,
+    val videos: VideoPictures? = null,
     /** Frames whose content is pulled past its end and stretches (Play mode, Android's way), by id. */
     val stretches: Map<String, Stretch> = emptyMap(),
     /** Things move by themselves here (Play mode): a 3D body is kept or stretched while its layers animate, not made anew each frame. */
@@ -1288,7 +1291,8 @@ fun DrawScope.drawStrokeStyled(path: Path, s: app.maket.model.StrokeStyle, alpha
     val join = when (s.effectiveJoin(open)) { 1 -> StrokeJoin.Round; 2 -> StrokeJoin.Bevel; else -> StrokeJoin.Miter }
     val style = Stroke(width = w, cap = cap, join = join, pathEffect = effect)
     val brush = s.brush(node)
-    fun draw() = if (brush != null) drawPath(path, brush, alpha = alpha, style = style) else drawPath(path, s.color.toColor(), alpha = alpha, style = style)
+    val line = node?.drawnTrim()?.let { path.trimmed(it).path } ?: path
+    fun draw() = if (brush != null) drawPath(line, brush, alpha = alpha, style = style) else drawPath(line, s.color.toColor(), alpha = alpha, style = style)
     when {
         inside -> clipPath(path) { draw() }
         outside -> clipPath(path, androidx.compose.ui.graphics.ClipOp.Difference) { draw() }
@@ -1297,6 +1301,8 @@ fun DrawScope.drawStrokeStyled(path: Path, s: app.maket.model.StrokeStyle, alpha
 }
 
 /** Figma-style arrow head: an open chevron at [tip], pointing from [from]. */
+internal fun Node.curves(): Boolean = smooth || points.any { it.hasHandles }
+
 private fun DrawScope.drawArrowHead(from: Offset, tip: Offset, s: app.maket.model.StrokeStyle, node: Node, alpha: Float) {
     val ang = atan2(tip.y - from.y, tip.x - from.x)
     val len = max(8f, s.width * 4f)
@@ -1319,6 +1325,13 @@ private fun DrawScope.drawFillsAndStrokes(node: Node, path: Path, alpha: Float, 
     node.strokes.forEach { s -> drawStrokeStyled(path, s, alpha, isOpenPath, node) }
     if ((node.type == NodeType.LINE || (node.type == NodeType.PATH && !node.closed)) && (node.arrowEnd || node.arrowStart) && node.points.size >= 2) {
         val stroke = node.strokes.firstOrNull { it.visible } ?: return
+        // The head looks the way the line comes to its end, wherever that is now
+        (node.drawnTrim() ?: if (node.curves()) app.maket.model.Trim() else null)?.let { t ->
+            val p = path.trimmed(t)
+            if (node.arrowEnd) p.head?.let { (a, b) -> drawArrowHead(a, b, stroke, node, alpha) }
+            if (node.arrowStart) p.tail?.let { (a, b) -> drawArrowHead(a, b, stroke, node, alpha) }
+            return
+        }
         fun at(i: Int) = node.points[i].let { Offset(node.x + it.x, node.y + it.y) }
         if (node.arrowEnd) drawArrowHead(at(node.points.size - 2), at(node.points.lastIndex), stroke, node, alpha)
         if (node.arrowStart) drawArrowHead(at(1), at(0), stroke, node, alpha)
@@ -1395,9 +1408,11 @@ fun DrawScope.drawNodes(list: List<Node>, tree: Map<String?, List<Node>>, env: R
             val c = n.center()
             val clip = if (n.type == NodeType.TEXT || n.type == NodeType.GROUP || n.type == NodeType.FRAME && tree[n.id].orEmpty().isNotEmpty())
                 Path().apply { addRect(subtreeBounds(n, tree)) } else n.outlineCached()
+            val grown = n.pose?.takeIf { it.scales }; val pivot = n.pivot()
+            if (grown != null && (abs(grown.sx) < 0.0005f || abs(grown.sy) < 0.0005f)) return
             withTransform({
                 rotate(n.rotation, c)
-                clipPath(clip)
+                if (grown != null) { val q = app.maket.model.rotatePoint(pivot, c, -n.rotation); scale(grown.sx, grown.sy, q); clipPath(clip); scale(1f / grown.sx, 1f / grown.sy, q) } else clipPath(clip)
                 rotate(-n.rotation, c)
             }) {
                 drawNodes(rest, tree, env, parentAlpha)
@@ -1411,12 +1426,13 @@ fun DrawScope.drawNodes(list: List<Node>, tree: Map<String?, List<Node>>, env: R
 
 /** A mask that isn't one plain opaque shape. (One with no paint at all masks by its outline.) */
 internal fun Node.masksSoftly(tree: Map<String?, List<Node>>): Boolean {
-    if (has3d()) return false
+    if (pose?.let { it.alpha < 0.999f || it.blur > 0.3f || it.seen != null || it.text.isNotEmpty() } == true) return true
+    if (has3d() && !onlyScaled()) return false
     val paints = fills.filter { it.visible }; val lines = strokes.filter { it.visible && it.width > 0f }
     if (isContainer) return tree[id].orEmpty().any { it.visible }
     if (type == NodeType.TEXT || type == NodeType.IMAGE && imageId != null) return true
     if (paints.isEmpty() && lines.isEmpty()) return false
-    return opacity < 0.999f || lines.isNotEmpty() || effects.any { it.visible } ||
+    return shown < 0.999f || lines.isNotEmpty() || effects.any { it.visible } ||
         paints.none { f -> f.opacity > 0.999f && if (f.type == app.maket.model.FillType.SOLID) f.color ushr 24 == 0xFFL else f.stops.isNotEmpty() && f.stops.all { it.color ushr 24 == 0xFFL } }
 }
 
@@ -1631,7 +1647,7 @@ private fun DrawScope.drawSilhouetteStrokes(area: Rect, strokes: List<app.maket.
     }
 }
 
-fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEnv, parentAlpha: Float = 1f, scaled: Boolean = false, faded: Boolean = false) {
+fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEnv, parentAlpha: Float = 1f, scaled: Boolean = false, faded: Boolean = false, cut: Boolean = false) {
     if (!node.visible) return
     if (!scaled) env.scales[node.id]?.takeIf { it != 1f }?.let { k ->
         withTransform({ scale(k, k, node.center()) }) { drawNode(node, tree, env, parentAlpha, scaled = true) }
@@ -1645,19 +1661,43 @@ fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEn
         val open = node.type == NodeType.GROUP || (node.type == NodeType.FRAME && !node.clip)
         if (!(if (open) env.subtreePaint(node, tree) else node.paintBounds()).overlaps(view)) return
     }
+    if (node.onlyScaled()) {
+        // Larger or smaller by its timeline: a canvas of that size, a plane of its own for what looks through
+        val p = node.pose!!
+        if (parentAlpha * node.shown <= 0.001f || abs(p.sx) < 0.0005f || abs(p.sy) < 0.0005f) return
+        val at = node.pivot(); val flat = node.unscaled()
+        withTransform({
+            if (node.rotation != 0f) rotate(node.rotation, at)
+            scale(p.sx, p.sy, at)
+            if (node.rotation != 0f) rotate(-node.rotation, at)
+        }) { drawNode(flat, tree, env.forFace(tree, node.plane(0f)), parentAlpha, scaled = true) }
+        if (env.trackBackdrop && !env.inBackdrop) env.remember(node, node.backdropFrost(), inside = if (node.isContainer) descendants(node.id, tree) else emptyList())
+        return
+    }
+    if (!cut) node.pose?.seen?.let { part ->
+        if (node.depth > 0f || node.tiltX != 0f || node.tiltY != 0f) {
+            // (of something turned, a part of what it covers on screen)
+            val b = node.solidBounds(subtreeBounds(node.flatFace(), tree))
+            val m = node.effectReach()
+            fun side(k: Int, v: Float, whole: Float, out: Float) = if (v == whole) out else if (k % 2 == 0) b.left + b.width * v else b.top + b.height * v
+            val l = side(0, part[0], 0f, b.left - m); val t = side(1, part[1], 0f, b.top - m); val r = side(2, part[2], 1f, b.right + m); val z = side(3, part[3], 1f, b.bottom + m)
+            if (r > l && z > t) clipRect(l, t, r, z) { drawNode(node, tree, env, parentAlpha, scaled = true, faded = faded, cut = true) }
+        } else seenPart(node, part) { drawNode(node, tree, env, parentAlpha, scaled = true, faded = faded, cut = true) }
+        return
+    }
     if (node.has3d()) {
         drawNode3d(node, tree, env, parentAlpha)
         // What looks through later layers sees the finished object
         if (env.trackBackdrop && !env.inBackdrop) env.remember(node, node.backdropFrost(), inside = if (node.isContainer) descendants(node.id, tree) else emptyList())
         return
     }
-    val alpha = (if (faded) parentAlpha else parentAlpha * node.opacity).coerceIn(0f, 1f)
+    val alpha = (if (faded) parentAlpha else parentAlpha * node.shown).coerceIn(0f, 1f)
     if (alpha <= 0.001f) return
     // A see-through group or frame fades as a whole: its layers don't show through one another
-    if (!faded && node.opacity < 0.999f && node.isContainer && tree[node.id].orEmpty().let { k -> k.size > 1 || k.size == 1 && (k[0].isContainer || node.fills.any { it.visible }) }) {
+    if (!faded && node.shown < 0.999f && node.isContainer && tree[node.id].orEmpty().let { k -> k.size > 1 || k.size == 1 && (k[0].isContainer || node.fills.any { it.visible }) }) {
         drawIntoCanvas { cv ->
-            cv.saveLayer(env.subtreePaint(node, tree).inflate(2f), Paint().apply { this.alpha = node.opacity.coerceIn(0f, 1f) })
-            drawNode(node, tree, env, parentAlpha, scaled = true, faded = true)
+            cv.saveLayer(env.subtreePaint(node, tree).inflate(2f), Paint().apply { this.alpha = node.shown.coerceIn(0f, 1f) })
+            drawNode(node, tree, env, parentAlpha, scaled = true, faded = true, cut = true)
             cv.restore()
         }
         return
@@ -1708,7 +1748,50 @@ fun DrawScope.drawNode(node: Node, tree: Map<String?, List<Node>>, env: RenderEn
 /** Paints [node] where it was designed, moved to where scrolling has carried it: its outline and all that is made from it stay the same. */
 private inline fun DrawScope.fromHome(node: Node, block: DrawScope.(Node) -> Unit) {
     val h = node.home
-    if (h == null) block(node) else withTransform({ translate(node.x - h.x, node.y - h.y) }) { block(h) }
+    if (h == null) block(node) else withTransform({
+        // (turned by its timeline as well)
+        if (node.rotation != h.rotation) rotate(node.rotation - h.rotation, node.center())
+        translate(node.x - h.x, node.y - h.y)
+    }) { block(h) }
+}
+
+/** Paints a text laid out as [layout] at [tl]: its fills, then its strokes. [node] stands where the layout's own numbers count from. */
+private fun DrawScope.drawTextPaint(layout: TextLayoutResult, tl: Offset, node: Node, fx: List<app.maket.model.Effect>, alpha: Float) {
+    val sh = fx.firstOrNull { it.visible && it.type == app.maket.model.EffectType.DROP_SHADOW }?.let {
+        // The mirror would flip the shadow too; keep it falling the same way as everywhere else
+        androidx.compose.ui.graphics.Shadow(it.color.toColor(), Offset(if (node.flipX) -it.x else it.x, if (node.flipY) -it.y else it.y), it.blur)
+    }
+    val fills = node.fills.filter { it.visible }
+    fills.forEachIndexed { i, f ->
+        val b = if (f.type == app.maket.model.FillType.SOLID) null else f.brush(node)
+        // Paragraph paint is sticky on Android: unset style/shadow keep the previous draw's values,
+        // so every call states them explicitly (otherwise text stays outlined after a stroke draw)
+        val shadow = (if (i == 0) sh else null) ?: androidx.compose.ui.graphics.Shadow.None
+        if (b != null) drawText(layout, brush = b, topLeft = tl, alpha = alpha, shadow = shadow, drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
+        else drawText(layout, color = f.color.toColor(), topLeft = tl, alpha = alpha, shadow = shadow, drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
+    }
+    val strokes = node.strokes.filter { it.visible && it.width > 0f }
+    if (strokes.isNotEmpty()) {
+        // Glyph outlines (especially of variable fonts) overlap; stroking them raw shows seams inside letters.
+        // Stroke in a separate layer, then cut the letters' insides out of it: a clean outside stroke, like Figma.
+        val maxW = strokes.maxOf { it.width }
+        val bounds = androidx.compose.ui.geometry.Rect(
+            tl.x - maxW * 2f, tl.y - maxW * 2f,
+            tl.x + layout.size.width + maxW * 2f, tl.y + layout.size.height + maxW * 2f,
+        )
+        drawContext.canvas.saveLayer(bounds, androidx.compose.ui.graphics.Paint())
+        strokes.forEach { s ->
+            val st = Stroke(width = s.width * 2f, join = StrokeJoin.Round, cap = StrokeCap.Round)
+            val sb = if (s.paint == null || s.paint.type == app.maket.model.FillType.SOLID) null else s.brush(node)
+            if (sb != null) drawText(layout, brush = sb, topLeft = tl, alpha = alpha, shadow = androidx.compose.ui.graphics.Shadow.None, drawStyle = st)
+            else drawText(layout, color = s.color.toColor(), topLeft = tl, alpha = alpha, shadow = androidx.compose.ui.graphics.Shadow.None, drawStyle = st)
+        }
+        // The letters, composited with DstOut, erase the stroke inside them
+        drawContext.canvas.saveLayer(bounds, androidx.compose.ui.graphics.Paint().apply { blendMode = androidx.compose.ui.graphics.BlendMode.DstOut })
+        drawText(layout, color = Color.Black, topLeft = tl, shadow = androidx.compose.ui.graphics.Shadow.None, drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
+        drawContext.canvas.restore()
+        drawContext.canvas.restore()
+    }
 }
 
 private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>, tree: Map<String?, List<Node>>, env: RenderEnv, alpha: Float) {
@@ -1773,41 +1856,9 @@ private fun DrawScope.drawNodeBody(node: Node, fx: List<app.maket.model.Effect>,
             rot(node.rotation, c) { flipped(node.flipX, node.flipY, c) {
                 val layout = env.measurer.layoutNodeCached(node)
                 val tl = Offset(node.x, node.y - layout.slack(node))
-                val sh = fx.firstOrNull { it.visible && it.type == app.maket.model.EffectType.DROP_SHADOW }?.let {
-                    // The mirror would flip the shadow too; keep it falling the same way as everywhere else
-                    androidx.compose.ui.graphics.Shadow(it.color.toColor(), Offset(if (node.flipX) -it.x else it.x, if (node.flipY) -it.y else it.y), it.blur)
-                }
-                val fills = node.fills.filter { it.visible }
-                fills.forEachIndexed { i, f ->
-                    val b = if (f.type == app.maket.model.FillType.SOLID) null else f.brush(node.copy(x = 0f, y = 0f)) // text brushes live in the layout's own coordinates
-                    // Paragraph paint is sticky on Android: unset style/shadow keep the previous draw's values,
-                    // so every call states them explicitly (otherwise text stays outlined after a stroke draw)
-                    val shadow = (if (i == 0) sh else null) ?: androidx.compose.ui.graphics.Shadow.None
-                    if (b != null) drawText(layout, brush = b, topLeft = tl, alpha = alpha, shadow = shadow, drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
-                    else drawText(layout, color = f.color.toColor(), topLeft = tl, alpha = alpha, shadow = shadow, drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
-                }
-                val strokes = node.strokes.filter { it.visible && it.width > 0f }
-                if (strokes.isNotEmpty()) {
-                    // Glyph outlines (especially of variable fonts) overlap; stroking them raw shows seams inside letters.
-                    // Stroke in a separate layer, then cut the letters' insides out of it: a clean outside stroke, like Figma.
-                    val maxW = strokes.maxOf { it.width }
-                    val bounds = androidx.compose.ui.geometry.Rect(
-                        tl.x - maxW * 2f, tl.y - maxW * 2f,
-                        tl.x + layout.size.width + maxW * 2f, tl.y + layout.size.height + maxW * 2f,
-                    )
-                    drawContext.canvas.saveLayer(bounds, androidx.compose.ui.graphics.Paint())
-                    strokes.forEach { s ->
-                        val st = Stroke(width = s.width * 2f, join = StrokeJoin.Round, cap = StrokeCap.Round)
-                        val sb = if (s.paint == null || s.paint.type == app.maket.model.FillType.SOLID) null else s.brush(node.copy(x = 0f, y = 0f))
-                        if (sb != null) drawText(layout, brush = sb, topLeft = tl, alpha = alpha, shadow = androidx.compose.ui.graphics.Shadow.None, drawStyle = st)
-                        else drawText(layout, color = s.color.toColor(), topLeft = tl, alpha = alpha, shadow = androidx.compose.ui.graphics.Shadow.None, drawStyle = st)
-                    }
-                    // The letters, composited with DstOut, erase the stroke inside them
-                    drawContext.canvas.saveLayer(bounds, androidx.compose.ui.graphics.Paint().apply { blendMode = androidx.compose.ui.graphics.BlendMode.DstOut })
-                    drawText(layout, color = Color.Black, topLeft = tl, shadow = androidx.compose.ui.graphics.Shadow.None, drawStyle = androidx.compose.ui.graphics.drawscope.Fill)
-                    drawContext.canvas.restore()
-                    drawContext.canvas.restore()
-                }
+                val parts = node.pose?.text
+                // (text brushes live in the layout's own coordinates)
+                if (parts.isNullOrEmpty() || !drawTextParts(node, parts, layout, tl, fx, env, alpha) { l, at, own, a -> drawTextPaint(l, at, own, fx, a) }) drawTextPaint(layout, tl, node.copy(x = 0f, y = 0f), fx, alpha)
             } }
         }
         NodeType.IMAGE -> {

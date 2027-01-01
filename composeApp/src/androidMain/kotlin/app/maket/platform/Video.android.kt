@@ -32,17 +32,20 @@ import java.nio.ByteOrder
 
 actual fun fileSize(path: String): Long = File(path).length()
 
-actual suspend fun pickVideo(to: (extension: String) -> String): PickedVideo? {
+actual suspend fun pickVideo(to: (extension: String) -> String): PickedVideo? = pickTo(listOf("video/*"), "video", "mp4", to)
+
+/** A file of these kinds, copied to where [to] says. */
+internal suspend fun pickTo(types: List<String>, called: String, usual: String, to: (extension: String) -> String): PickedVideo? {
     val launcher = AndroidBridge.launchDocPicker ?: return null
     val got = CompletableDeferred<android.net.Uri?>()
-    withContext(Dispatchers.Main) { launcher(listOf("video/*"), got) }
+    withContext(Dispatchers.Main) { launcher(types, got) }
     val uri = got.await() ?: return null
     return withContext(Dispatchers.IO) {
         runCatching {
             val resolver = AndroidBridge.appContext.contentResolver
-            var name = "video"
+            var name = called
             resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0)?.let { name = it } }
-            val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(resolver.getType(uri)) ?: name.substringAfterLast('.', "mp4")
+            val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(resolver.getType(uri)) ?: name.substringAfterLast('.', usual)
             val out = File(to(ext))
             out.parentFile?.mkdirs()
             resolver.openInputStream(uri)!!.use { i -> out.outputStream().use { i.copyTo(it, 1 shl 18) } }

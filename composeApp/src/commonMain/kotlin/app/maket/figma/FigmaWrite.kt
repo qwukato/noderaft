@@ -712,7 +712,7 @@ class FigmaWrite(design: Document, private val picture: ((Node, List<Node>) -> B
         val r = r0.canonical()
         val event = when (r.trigger) {
             ProtoTrigger.TAP -> "ON_CLICK"; ProtoTrigger.LONG_PRESS, ProtoTrigger.PRESS -> "ON_PRESS"; ProtoTrigger.DRAG -> "DRAG"; ProtoTrigger.HOVER -> "ON_HOVER"; ProtoTrigger.MOUSE_ENTER -> "MOUSE_ENTER"; ProtoTrigger.MOUSE_LEAVE -> "MOUSE_LEAVE"
-            ProtoTrigger.TOUCH_DOWN -> "MOUSE_DOWN"; ProtoTrigger.TOUCH_UP -> "MOUSE_UP"; ProtoTrigger.AFTER_DELAY -> "AFTER_TIMEOUT"; ProtoTrigger.VIDEO_END -> "ON_MEDIA_END"; ProtoTrigger.KEY -> return@mapNotNull null
+            ProtoTrigger.TOUCH_DOWN -> "MOUSE_DOWN"; ProtoTrigger.TOUCH_UP -> "MOUSE_UP"; ProtoTrigger.AFTER_DELAY -> "AFTER_TIMEOUT"; ProtoTrigger.VIDEO_END -> "ON_MEDIA_END"; ProtoTrigger.KEY, ProtoTrigger.MOTION_END -> return@mapNotNull null
         }
         val a = action(r) ?: return@mapNotNull null
         mapOf("id" to guid(next++), "event" to rec("interactionType" to event, "transitionTimeout" to (if (r.trigger == ProtoTrigger.AFTER_DELAY) r.delay / 1000f else null)), "actions" to listOf(a), "isDeleted" to false)

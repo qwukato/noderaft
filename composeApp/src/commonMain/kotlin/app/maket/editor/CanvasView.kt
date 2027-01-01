@@ -276,7 +276,7 @@ fun EditorCanvas(
                 .pointerInput(state) { gestures(state, tapTracker, onCanvasFocus) }
         ) {
             val f = selFade.value
-            drawOverlays(state, measurer, colors.primary.copy(alpha = f), colors.onPrimary.copy(alpha = f), colors.tertiary, colors.onSurfaceVariant, colors.surface, labelStyle)
+            drawOverlays(state, measurer, colors.primary.copy(alpha = f), colors.onPrimary.copy(alpha = f), colors.tertiary, colors.onSurfaceVariant, colors.surface, labelStyle, colors.error)
             drawPrototype(state, measurer, colors.primary, colors.onPrimary, colors.surface, labelStyle)
         }
 
@@ -397,10 +397,10 @@ private fun DocumentLayers(state: EditorState, measurer: androidx.compose.ui.tex
     LaunchedEffect(state) {
         androidx.compose.runtime.snapshotFlow { state.scale }.drop(1).collectLatest { kotlinx.coroutines.delay(140); rest.intValue++ }
     }
-    val tree = state.tree
+    val tree = state.drawnTree
     val held = remember { arrayOf(emptyList<Sheaf>()) }
     // Live copies of screens on other pages (rare: only then do those pages count)
-    val away = remember(tree) { tree.values.any { l -> l.any { n -> !n.liveOf.isNullOrEmpty() && state.nodeMap[n.liveOf] == null } } }
+    val away = remember(tree) { tree.values.any { l -> l.any { n -> !n.liveOf.isNullOrEmpty() && state.drawnMap[n.liveOf] == null } } }
     val others = if (away) state.document.pages else emptyList()
     val sheaves = remember(tree, others) {
         fun gather(some: List<Node>): Sheaf {
@@ -409,7 +409,7 @@ private fun DocumentLayers(state: EditorState, measurer: androidx.compose.ui.tex
             some.forEach(::add)
             // A live copy is painted anew with what it shows
             val shown = all.mapNotNull { it.liveOf?.ifEmpty { null } }
-            shown.distinct().forEach { id -> (state.nodeMap[id] ?: others.firstNotNullOfOrNull { p -> p.nodes.firstOrNull { it.id == id } })?.let { src -> if (state.nodeMap[id] != null) add(src) else others.firstOrNull { p -> src in p.nodes }?.let { p -> all += src; val inside = p.nodes.descendantIds(id); p.nodes.filterTo(all) { it.id in inside } } } }
+            shown.distinct().forEach { id -> (state.drawnMap[id] ?: others.firstNotNullOfOrNull { p -> p.nodes.firstOrNull { it.id == id } })?.let { src -> if (state.drawnMap[id] != null) add(src) else others.firstOrNull { p -> src in p.nodes }?.let { p -> all += src; val inside = p.nodes.descendantIds(id); p.nodes.filterTo(all) { it.id in inside } } } }
             return Sheaf(some, all, tree, if (shown.isEmpty()) emptyList() else others, all.any { n -> n.effects.any { it.seesBackdrop() } })
         }
         val made = sheavesOf(tree, ::gather)
@@ -469,7 +469,7 @@ private const val MARGIN = 0.4f
 @Composable
 private fun SheafLayer(
     sheaf: Sheaf, pictures: Pictures, cache: ImageCache, measurer: androidx.compose.ui.text.TextMeasurer, bg: Color, hiddenText: String?,
-    rawPhotos: Boolean, videos: VideoStage?, from: androidx.compose.runtime.State<PaintedFrom>,
+    rawPhotos: Boolean, videos: VideoPictures?, from: androidx.compose.runtime.State<PaintedFrom>,
 ) {
     // A small one is painted whole, of a large one only what is near the view. Either way it stays as it is while the view moves over what was painted
     val whole = sheaf.all.size <= MANY / 4 || !sheaf.glass && sheaf.all.size <= MANY
@@ -984,6 +984,12 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
             }
         }
 
+        // ---- Motion: what plays is stopped by a touch, the way a layer goes and the point it turns around are taken first
+        if (state.motion.on && state.tool == Tool.SELECT && !state.spaceDown && !ev0.buttons.isTertiaryPressed) {
+            state.motion.stop()
+            if (motionGesture(state, down, touch)) return@awaitEachGesture
+        }
+
         // ---- Prototype mode: connections, the ⊕ handle, flow badges
         if (state.prototypeMode && state.tool == Tool.SELECT && !state.spaceDown && !ev0.buttons.isTertiaryPressed) {
             val ph = state.protoHitAt(startPos, touch)
@@ -1007,6 +1013,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.gestures
         val tool = state.tool
         val viewOnly = tool == Tool.SELECT && state.selectMode == SelectMode.VIEW
         if (ev0.buttons.isTertiaryPressed || tool == Tool.HAND || state.spaceDown || viewOnly) {
+            state.spaceUsed = true
             intent = Intent.PAN
         } else when (tool) {
             Tool.SELECT -> {
@@ -1541,9 +1548,11 @@ private fun DrawScope.drawOverlays(
     labelColor: Color,
     surface: Color,
     labelStyle: TextStyle,
+    red: Color,
 ) {
     val d = state.density
     val map = state.nodeMap
+    if (state.motion.on) drawMotion(state, primary, onPrimary, red, surface)
 
     // Frame names
     if (state.settings.showFrameNames) {
@@ -1564,6 +1573,9 @@ private fun DrawScope.drawOverlays(
             drawText(layout, topLeft = Offset(p.x, p.y - layout.size.height - 4f * d))
         }
     }
+
+    // While a timeline plays nothing lies over it
+    if (state.motion.playing) return
 
     // Hover outline
     val hover = state.hoverId?.let { map[it] }

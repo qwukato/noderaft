@@ -162,6 +162,7 @@ private fun CanvasMenu(state: EditorState, at: Offset?, act: (() -> Unit) -> () 
     MenuGroup(first = false, last = true) {
         PluginsSide(state, act)
         Item(if (state.prototypeMode) tr("Design", "Дизайн") else tr("Prototype", "Прототип"), if (state.prototypeMode) "Alt+8" else "Alt+9", onClick = act { state.setPrototypeMode(!state.prototypeMode) })
+        Item(if (state.motion.on) tr("Close the timeline", "Закрыть таймлайн") else tr("Motion", "Моушен"), "Alt+0", onClick = act { state.motion.toggle() })
         Item(tr("Play", "Запустить"), "Ctrl+Alt+Enter", onClick = act { state.play() })
         Item(tr("Quick actions…", "Быстрые действия…"), "Ctrl+/", onClick = act { state.quickActionsOpen = true })
         Item(tr("Shortcuts", "Горячие клавиши"), "F1", onClick = act { state.shortcutsOpen = true })

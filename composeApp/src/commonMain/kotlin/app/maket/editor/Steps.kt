@@ -71,6 +71,7 @@ internal enum class Did(val en: String, val ru: String, val icon: ImageVector) {
     SOLID("3D and tilt", "3D и наклон", Icons.Outlined.Transform),
     IMAGE("Picture", "Картинка", MaketIcons.Image),
     LAYOUT("Auto layout", "Автолэйаут", MaketIcons.AutoLayout),
+    MOTION("Animation", "Анимация", Icons.Outlined.Animation),
     PROTOTYPE("Interaction", "Взаимодействие", Icons.Outlined.TouchApp),
     VISIBLE("Shown or hidden", "Показано или скрыто", Icons.Outlined.Visibility),
     LOCK("Locked or unlocked", "Закреплено или откреплено", Icons.Outlined.Lock),
@@ -102,6 +103,7 @@ private fun didTo(a: Node, b: Node): Did? = when {
     a.opacity != b.opacity -> Did.OPACITY
     a.tiltX != b.tiltX || a.tiltY != b.tiltY || a.camera != b.camera || a.depth != b.depth || a.bevel != b.bevel || a.gloss != b.gloss || a.depthShade != b.depthShade || a.depthColor != b.depthColor || a.lightDir != b.lightDir -> Did.SOLID
     a.imageId != b.imageId || a.video != b.video || a.imageScale != b.imageScale || a.exposure != b.exposure || a.contrast != b.contrast || a.saturation != b.saturation || a.temperature != b.temperature || a.adjust != b.adjust || a.chromaKey != b.chromaKey -> Did.IMAGE
+    a.motion != b.motion || a.timeline != b.timeline || a.trim != b.trim -> Did.MOTION
     a.interactions != b.interactions || a.reaction != b.reaction || a.overflow != b.overflow || a.scrollFixed != b.scrollFixed || a.scrollSticky != b.scrollSticky || a.overlay != b.overlay -> Did.PROTOTYPE
     a.visible != b.visible -> Did.VISIBLE
     a.locked != b.locked -> Did.LOCK
@@ -175,7 +177,7 @@ internal fun stepBetween(a: Document, b: Document): Step {
 
 /** What the last step did can be done to other layers. */
 private val again = setOf(
-    Did.PARTS, Did.TEXT, Did.FILL, Did.STROKE, Did.EFFECTS, Did.FONT, Did.CORNERS, Did.OPACITY, Did.SOLID, Did.LAYOUT, Did.PROTOTYPE, Did.VISIBLE, Did.LOCK, Did.ROTATE, Did.SIZE, Did.MOVE, Did.SHAPE, Did.DELETE,
+    Did.PARTS, Did.TEXT, Did.FILL, Did.STROKE, Did.EFFECTS, Did.FONT, Did.CORNERS, Did.OPACITY, Did.SOLID, Did.LAYOUT, Did.MOTION, Did.PROTOTYPE, Did.VISIBLE, Did.LOCK, Did.ROTATE, Did.SIZE, Did.MOVE, Did.SHAPE, Did.DELETE,
 )
 
 internal fun EditorState.lastStep(): Step? = historyDocs().let { (all, at) -> if (at > 0) stepBetween(all[at - 1], all[at]) else null }
@@ -218,6 +220,7 @@ fun EditorState.repeatLast() {
             Did.OPACITY -> put { it.copy(opacity = b.opacity) }
             Did.SOLID -> put { it.copy(tiltX = b.tiltX, tiltY = b.tiltY, camera = b.camera, depth = b.depth, bevel = b.bevel, gloss = b.gloss, depthShade = b.depthShade, depthColor = b.depthColor, lightDir = b.lightDir) }
             Did.LAYOUT -> if (n.type == NodeType.FRAME) put { it.copy(layout = b.layout) }
+            Did.MOTION -> if (n.parentId != null && b.parentId != null) put { it.copy(motion = b.motion, trim = b.trim) }
             Did.PROTOTYPE -> put { it.copy(interactions = b.interactions, reaction = b.reaction, scrollFixed = b.scrollFixed, scrollSticky = b.scrollSticky, overflow = if (it.type == NodeType.FRAME) b.overflow else it.overflow) }
             Did.VISIBLE -> put { it.copy(visible = b.visible) }
             Did.LOCK -> put { it.copy(locked = b.locked) }

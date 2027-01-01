@@ -58,7 +58,7 @@ internal fun DrawScope.drawLive(node: Node, path: Path, tree: Map<String?, List<
     val r = src.bounds()
     if (r.width < 0.5f || r.height < 0.5f || node.w < 0.5f || node.h < 0.5f) return
     val to = node.livePlace(r)
-    val k = to.width / r.width
+    val k = if (r.width > 0.001f) to.width / r.width else if (r.height > 0.001f) to.height / r.height else return
     clipPath(path) {
         withTransform({
             translate(to.left, to.top)
@@ -79,7 +79,8 @@ internal fun RenderEnv.liveParts(node: Node, tree: Map<String?, List<Node>>): Li
 
 /** [node] as ordinary layers: what it shows, copied at its size, in a frame of its outline (or under a mask, for a drawn one). */
 internal fun Node.unrolled(src: Node, among: List<Node>): List<Node> {
-    val r = src.bounds()
+    // (a line has no height: nothing is divided by nothing)
+    val r = src.bounds().let { androidx.compose.ui.geometry.Rect(it.left, it.top, maxOf(it.right, it.left + 0.01f), maxOf(it.bottom, it.top + 0.01f)) }
     val to = livePlace(r)
     val (copies, roots) = among.copySubtrees(listOf(src.id))
     val placed = copies.map { c -> c.scaledContent(r, to).let { if (it.id == roots.first()) it.copy(parentId = id, visible = true) else it } }
@@ -118,7 +119,7 @@ internal fun Document.withLiveUnrolled(): Document =
 fun EditorState.liveSourceOf(n: Node): Node? = n.liveOf?.takeIf { it.isNotEmpty() }?.let { id -> nodeMap[id] ?: document.pages.firstNotNullOfOrNull { p -> p.nodes.firstOrNull { it.id == id } } }
 
 /** Puts a live copy of each picked layer beside it. */
-fun EditorState.addLiveCopy() {
+fun EditorState.addLiveCopy() = atRest {
     val roots = nodes.filter { it.id in selection && nodeMap.let { m -> it.parentId == null || it.parentId !in selection } }
     if (roots.isEmpty()) return
     val fresh = roots.map { n ->
@@ -139,7 +140,7 @@ fun EditorState.addLiveCopy() {
 }
 
 /** Turns the picked live copies into ordinary layers of their own. */
-fun EditorState.unrollLive() {
+fun EditorState.unrollLive() = atRest {
     val ids = selection.filter { nodeMap[it]?.liveOf != null }.toSet()
     if (ids.isEmpty()) return
     val out = ArrayList<Node>()

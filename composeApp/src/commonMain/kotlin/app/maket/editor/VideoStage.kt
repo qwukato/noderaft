@@ -22,11 +22,17 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+/** What videos show at this moment, for drawing. */
+interface VideoPictures {
+    fun picture(id: String): ImageBitmap?
+    fun version(id: String): Int
+}
+
 /**
  * The videos of one screen: which are open, what they show now, and when each starts and stops. Only what is on screen is
  * open; one loop asks all of them for a new picture once per frame, and the canvas is drawn again only when one came.
  */
-class VideoStage(private val scope: CoroutineScope, private val onEnd: (String) -> Unit = {}) {
+class VideoStage(private val scope: CoroutineScope, private val onEnd: (String) -> Unit = {}) : VideoPictures {
     class Live internal constructor(internal var node: Node, internal val player: VideoPlayer, internal val size: Int) {
         internal var picture: ImageBitmap? = null
         /** Grows with every new picture: read while drawing, so that a new one is drawn. */
@@ -50,10 +56,10 @@ class VideoStage(private val scope: CoroutineScope, private val onEnd: (String) 
     private var loop: Job? = null
 
     /** What layer [id] shows now; null = its own first picture. */
-    fun picture(id: String): ImageBitmap? = live[id]?.let { it.tick; it.picture }
+    override fun picture(id: String): ImageBitmap? = live[id]?.let { it.tick; it.picture }
 
     /** Changes whenever [picture] does: glass over a video sees that it moved. */
-    fun version(id: String): Int = live[id]?.tick ?: 0
+    override fun version(id: String): Int = live[id]?.tick ?: 0
 
     fun isPlaying(id: String): Boolean = live[id]?.playing == true
     fun isOpen(id: String): Boolean = live[id] != null

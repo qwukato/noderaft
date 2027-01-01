@@ -218,7 +218,8 @@ class TurnedPlane(private val turned: List<Node>, private val around: Set<String
         val inside = nodes.descendantIds(outer) + outer
         made = nodes.map { n ->
             when {
-                n.id in ids -> n.copy(tiltX = 0f, tiltY = 0f, depth = 0f)
+                // (and as large as designed, if a timeline has made it larger)
+                n.id in ids -> n.copy(tiltX = 0f, tiltY = 0f, depth = 0f, pose = n.pose?.copy(sx = 1f, sy = 1f))
                 n.id in inside -> n
                 n.id in around -> if (n.clip) n.copy(clip = false) else n
                 n.parentId in around && n.visible -> n.copy(visible = false)
@@ -240,7 +241,7 @@ class TurnedPlane(private val turned: List<Node>, private val around: Set<String
             val o = nodes[i]
             when {
                 n === mine[i] -> o
-                n.id in ids -> n.copy(tiltX = o.tiltX, tiltY = o.tiltY, depth = o.depth)
+                n.id in ids -> n.copy(tiltX = o.tiltX, tiltY = o.tiltY, depth = o.depth, pose = o.pose)
                 mine[i] === o -> n
                 else -> n.copy(clip = o.clip, visible = if (n.visible == mine[i].visible) o.visible else n.visible)
             }
@@ -1188,6 +1189,9 @@ private fun Node.overriddenBy(o: Node, c: Node): Node {
     if (c.interactions != o.interactions) m = m.copy(interactions = c.interactions)
     if (c.reaction != o.reaction) m = m.copy(reaction = c.reaction)
     if (c.isMask != o.isMask) m = m.copy(isMask = c.isMask)
+    if (c.motion != o.motion) m = m.copy(motion = c.motion)
+    if (c.timeline != o.timeline) m = m.copy(timeline = c.timeline)
+    if (c.trim != o.trim) m = m.copy(trim = c.trim)
     if (c.flipX != o.flipX || c.flipY != o.flipY) m = m.copy(flipX = c.flipX, flipY = c.flipY)
     if (!near(c.rotation, o.rotation)) m = m.copy(rotation = c.rotation)
     // Text

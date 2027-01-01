@@ -98,6 +98,9 @@ object Hand {
     var held = false; private set
     var press = 0; private set
     internal fun set(down: Boolean) { if (down && !held) press++; held = down }
+    /** Where it is, and how wide the window is, px. */
+    internal var x = 0f
+    internal var width = 0f
 }
 
 /**
@@ -110,7 +113,9 @@ val androidx.compose.ui.input.pointer.PointerInputChange.taken: Boolean get() = 
 fun Modifier.followHand(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
-            Hand.set(awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed })
+            val e = awaitPointerEvent(PointerEventPass.Initial)
+            Hand.set(e.changes.any { it.pressed })
+            e.changes.firstOrNull()?.let { Hand.x = it.position.x; Hand.width = size.width.toFloat() }
             app.maket.data.TimeSpent.touch()
         }
     }

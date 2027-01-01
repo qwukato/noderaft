@@ -161,6 +161,11 @@ actual fun exportFile(fileName: String, bytes: ByteArray, mime: String): String?
     return if (photos) tr("Photos and Files › Noderaft", "Фото и Файлы › Noderaft") else tr("Files › Noderaft", "Файлы › Noderaft")
 }
 
+actual val canShare: Boolean get() = false
+actual fun shareLastExport(): Boolean = false
+actual fun cores(): Int = 2
+actual fun keepFile(path: String, fileName: String, mime: String): String? = readBinaryFile(path)?.let { exportFile(fileName, it, mime) }
+
 private var preview: UIDocumentInteractionController? = null
 private val previewDelegate = object : NSObject(), UIDocumentInteractionControllerDelegateProtocol {
     override fun documentInteractionControllerViewControllerForPreview(controller: UIDocumentInteractionController): UIViewController = topController() ?: UIViewController()
@@ -334,6 +339,7 @@ actual fun onWindowColors(background: Long, foreground: Long, dark: Boolean) {
 }
 
 actual val resizeHorizontalPointer: androidx.compose.ui.input.pointer.PointerIcon = androidx.compose.ui.input.pointer.PointerIcon.Default
+actual val resizeVerticalPointer: androidx.compose.ui.input.pointer.PointerIcon = androidx.compose.ui.input.pointer.PointerIcon.Default
 
 /** The user's own page in a web view: scripts on, links stay where they are, an edit keeps the place it was scrolled to. */
 private class PageDelegate : NSObject(), WKNavigationDelegateProtocol {
@@ -417,3 +423,6 @@ actual fun systemTimeInApp(): Long? = null
 actual fun askSystemTime(): Boolean = false
 
 actual val countsTime: Boolean = false
+
+actual fun wrapMouse(): Float = 0f
+actual val canWrapMouse: Boolean = false

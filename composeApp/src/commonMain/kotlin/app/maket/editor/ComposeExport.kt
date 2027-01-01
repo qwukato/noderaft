@@ -18,7 +18,7 @@ import app.maket.model.descendantIds
  * (Button, Switch, Slider, Checkbox, TextField, chips…), Row / Column for auto layout, and Boxes with
  * offsets for free placement. Prototype "open frame" taps become an onNavigate callback.
  */
-fun EditorState.composeFor(rootId: String): String {
+fun EditorState.composeFor(rootId: String): String = atRest {
     // (code has no word for a live copy: what it shows is written out)
     val nodes = this.nodes.withLiveUnrolled(document.pages).placedByHand(shared = false)
     val map = if (nodes === this.nodes) nodeMap else nodes.associateBy { it.id }
