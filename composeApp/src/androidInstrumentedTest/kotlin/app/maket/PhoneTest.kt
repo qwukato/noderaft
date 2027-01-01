@@ -371,6 +371,8 @@ class PhoneTest {
         // (not thrown: what a slow emulator sees of a finger that brakes is now and then a throw the other way)
         repeat(2) { swipe(m.first * 0.7f, bar.exactCenterY(), bar.exactCenterY(), 400, side = -m.first * 0.6f, rest = true); Thread.sleep(1200) }
         shot("bar_end")
+        // (once before: the very first opening is slow on an emulator just started, and it is the touch after that counts)
+        press("Все действия"); goBack()
         press("Все действия"); shot("bar_all")
         // A tap beside the sheet closes it, and the canvas goes with the very next touch
         val was = ed!!.offset
