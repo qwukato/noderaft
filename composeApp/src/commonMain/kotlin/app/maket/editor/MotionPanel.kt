@@ -243,7 +243,7 @@ fun MotionDock(state: EditorState, modifier: Modifier = Modifier) {
     fun settle(to: Float) { own = to; scope.launch { tall.animateTo(to, Motion.smooth()) } }
     fun land(v: Float) { settle(listOf(0f, usual, most.value).let { l -> val x = tall.value - v / density.density * 0.12f; l.minBy { abs(it - x) } }); Haptics.play(Haptic.TICK) }
     fun show() { if (own < usual / 2f) settle(usual) }
-    val need = when (desk.pane) { MotionPane.ADD -> 372f; MotionPane.ACTION -> min(276f, room); MotionPane.EASE -> 340f; MotionPane.LOOKS -> if (desk.clip != null) min(276f, room) else 0f; MotionPane.SETUP -> 276f; else -> 0f }
+    val need = when (desk.pane) { MotionPane.ADD -> 398f; MotionPane.ACTION -> min(276f, room); MotionPane.EASE -> 340f; MotionPane.LOOKS -> if (desk.clip != null) min(276f, room) else 0f; MotionPane.SETUP -> 276f; else -> 0f }
     LaunchedEffect(need, most) {
         if (own < usual / 2f) return@LaunchedEffect
         tall.animateTo(max(own, need).coerceAtMost(most.value), Motion.smooth())
