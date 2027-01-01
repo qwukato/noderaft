@@ -1,0 +1,6 @@
+[SKIKO] warn: Fallback to next API
+org.jetbrains.skiko.RenderException: Cannot create Linux GL context
+start: editor plugin; files: xtulhsemwoh9 First steps 1798810586402
+Graphics: SOFTWARE_FAST
+Jan 01, 2027 1:36:58 PM com.sun.javafx.application.PlatformImpl startup
+WARNING: Unsupported JavaFX configuration: classes were loaded from 'unnamed module @7151b25c'
