@@ -1,0 +1,290 @@
+01-01 17:26:40.062  4502  4502 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libs
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: Exception in upload method
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: com.google.android.apps.gsa.shared.r.d: Error code: 262182
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.shared.ab.bk.d(PG:5)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.libraries.gsa.c.a.ar.d(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.libraries.gsa.c.a.bo.b(PG:5)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.libraries.gsa.c.a.e.a(PG:2)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.libraries.gsa.c.a.a.run(PG:2)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.bf.execute(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.i(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:12)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.m(PG:2)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.j.a(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.m(PG:2)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.j.a(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.m(PG:2)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.j.a(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.m(PG:2)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.j.a(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.m(PG:2)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.c.a(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.bu.cancel(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:17)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.staticplugins.bk.b.h.run(PG:2)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.bf.execute(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.i(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:12)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.m(PG:2)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.j.a(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.shared.util.c.aj.a(PG:2)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.m(PG:2)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.c.a(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.s3.o.c(PG:2)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.s3.r.a(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.staticplugins.dc.a.c.e(PG:2)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.staticplugins.dc.a.c.c(PG:3)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.staticplugins.dc.a.e.a(PG:5)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.s3.n.hh(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.cd.g.a.f.e(PG:2)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.speech.k.a.g.d(PG:22)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.speech.k.a.g.ks(PG:6)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.s3.o.e(PG:14)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.s3.p.run(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.shared.util.c.a.e.run(PG:2)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.shared.util.c.a.bi.run(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.shared.util.c.a.bi.run(PG:1)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at java.lang.Thread.run(Thread.java:1012)
+01-01 17:26:50.750  1754  2433 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.shared.util.c.a.l.run(PG:5)
+01-01 17:26:55.226  4330  4786 I cr_CronetLibraryLoader: Cronet version: 113.0.5672.51, arch: x86_64
+01-01 17:26:55.503  4330  4859 I cr_CronetUrlRequestContext: destroyNativeStreamLocked org.chromium.net.impl.CronetBidirectionalStream@9ba8c84
+01-01 17:27:07.345  5059  5059 I cr_WebViewApkApp: Launched version=113.0.5672.136 minSdkVersion=29 isBundle=false processName=com.google.android.webview
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: Exception in upload method
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: com.google.android.apps.gsa.shared.r.d: Error code: 262182
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.shared.ab.bk.d(PG:5)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.libraries.gsa.c.a.ar.d(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.libraries.gsa.c.a.bo.b(PG:5)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.libraries.gsa.c.a.e.a(PG:2)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.libraries.gsa.c.a.a.run(PG:2)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.bf.execute(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.i(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:12)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.m(PG:2)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.j.a(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.m(PG:2)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.j.a(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.m(PG:2)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.j.a(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.m(PG:2)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.j.a(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.m(PG:2)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.c.a(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.bu.cancel(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:17)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.staticplugins.bk.b.h.run(PG:2)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.bf.execute(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.i(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:12)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.m(PG:2)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.j.a(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.shared.util.c.aj.a(PG:2)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.m(PG:2)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.c.a(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.s3.o.c(PG:2)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.s3.r.a(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.staticplugins.dc.a.c.e(PG:2)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.staticplugins.dc.a.c.c(PG:3)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.staticplugins.dc.a.e.a(PG:5)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.s3.n.hh(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.cd.g.a.f.e(PG:2)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.speech.k.a.g.d(PG:22)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.speech.k.a.g.ks(PG:6)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.s3.o.e(PG:14)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.s3.p.run(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.shared.util.c.a.e.run(PG:2)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.shared.util.c.a.bi.run(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.shared.util.c.a.bi.run(PG:1)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at java.lang.Thread.run(Thread.java:1012)
+01-01 17:27:22.314  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.shared.util.c.a.l.run(PG:5)
+01-01 17:27:30.350  4528  4622 I Noderaft: film 360 x 640: 3486 ms, 118 KB
+01-01 17:27:30.350  4528  4622 I Noderaft: film 1080 x 1920: 4164 ms, 387 KB
+01-01 17:27:30.350  4528  4622 I Noderaft: gif: 2906 ms, 139 KB
+01-01 17:27:30.350  4528  4622 I Noderaft: sound: 1541.3334 ms of 1500
+01-01 17:27:33.550  5583  5612 I cr_CronetLibraryLoader: Cronet version: 113.0.5672.51, arch: x86_64
+01-01 17:27:33.819  5583  5612 W .gms.persistent: Long monitor contention with owner CronetInit (5883) at void il.run()(:com.google.android.gms.dynamite_cronetdynamite@231818047@23.18.18 (190800-0):3) waiters=0 in iu org.chromium.net.impl.CronetUrlRequestContext.b(java.lang.String, org.chromium.net.UrlRequest$Callback, java.util.concurrent.Executor, int, java.util.Collection, boolean, boolean, boo
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: Exception in upload method
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: com.google.android.apps.gsa.shared.r.d: Error code: 262182
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.shared.ab.bk.d(PG:5)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.libraries.gsa.c.a.ar.d(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.libraries.gsa.c.a.bo.b(PG:5)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.libraries.gsa.c.a.e.a(PG:2)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.libraries.gsa.c.a.a.run(PG:2)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.bf.execute(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.i(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:12)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.m(PG:2)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.j.a(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:3)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.cancel(PG:8)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.p(PG:11)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.h.f(PG:2)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.j.run(PG:12)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.bf.execute(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.i(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:12)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.p(PG:4)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.ch.run(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.bf.execute(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.i(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:12)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.n(PG:2)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.i.f(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.j.run(PG:12)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.bf.execute(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.i(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:12)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.p(PG:4)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.ch.run(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.bf.execute(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.i(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:12)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.n(PG:2)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.c.run(PG:10)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.bf.execute(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.i(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.l(PG:12)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.d.p(PG:4)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.apps.gsa.shared.util.c.x.run(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.bf.execute(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.bi.c(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.bi.b(PG:3)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.common.util.concurrent.cx.done(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at java.util.concurrent.FutureTask.finishCompletion(FutureTask.java:381)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at java.util.concurrent.FutureTask.set(FutureTask.java:232)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at java.util.concurrent.FutureTask.run(FutureTask.java:272)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.libraries.i.ae.run(PG:1)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.libraries.i.k.run(PG:2)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at com.google.android.libraries.i.p.run(PG:4)
+01-01 17:28:24.965  1754  2437 E cr_CronetUrlRequestContext: 	at java.lang.Thread.run(Thread.java:1012)
+01-01 17:31:45.671  4528  4622 I Noderaft: feed: 35 frames, half 29.762901 ms, slow 97.70544 ms
+01-01 17:31:48.346  4528  4622 I Noderaft: feed: a curved swipe moves it: true
+01-01 17:32:18.650  4528  4622 I Noderaft: video: 55 pictures, last 238, 2.245443257 s
+01-01 17:34:30.240  4528  4622 I Noderaft: up close: near at 2.0: 285 dark
+01-01 17:34:31.967  4528  4622 I Noderaft: up close: near at 6.0: 2866 dark
+01-01 17:34:33.631  4528  4622 I Noderaft: up close: near at 24.0: 10898 dark
+01-01 17:34:35.219  4528  4622 I Noderaft: up close: far at 2.0: 285 dark
+01-01 17:34:36.950  4528  4622 I Noderaft: up close: far at 6.0: 2866 dark
+01-01 17:34:38.674  4528  4622 I Noderaft: up close: far at 24.0: 10898 dark
+01-01 17:34:40.397  4528  4622 I Noderaft: up close: round at 2.0: 285 dark
+01-01 17:34:41.965  4528  4622 I Noderaft: up close: round at 6.0: 2866 dark
+01-01 17:34:43.533  4528  4622 I Noderaft: up close: round at 24.0: 10898 dark
+01-01 17:34:45.103  4528  4622 I Noderaft: up close: open at 2.0: 285 dark
+01-01 17:34:46.674  4528  4622 I Noderaft: up close: open at 6.0: 2866 dark
+01-01 17:34:48.240  4528  4622 I Noderaft: up close: open at 24.0: 10898 dark
+01-01 17:34:49.809  4528  4622 I Noderaft: up close: loose at 2.0: 285 dark
+01-01 17:34:51.378  4528  4622 I Noderaft: up close: loose at 6.0: 2866 dark
+01-01 17:34:52.949  4528  4622 I Noderaft: up close: loose at 24.0: 10962 dark
+01-01 17:34:54.516  4528  4622 I Noderaft: up close: before at 2.0: 285 dark
+01-01 17:34:56.081  4528  4622 I Noderaft: up close: before at 6.0: 2866 dark
+01-01 17:34:57.649  4528  4622 I Noderaft: up close: before at 24.0: 10898 dark
+01-01 17:36:19.494   524  2582 W ActivityManager: Exception when unbinding service com.android.chrome/org.chromium.chrome.browser.customtabs.CustomTabsConnectionService
+01-01 17:40:39.829  4528  4622 I Noderaft: plugin code: over true in 502 ms,  100
+01-01 17:40:41.331  4528  4622 I Noderaft: plugin code: over false in 1501 ms,  
+01-01 17:42:06.524  4528  4528 I cr_WVCFactoryProvider: Loaded version=113.0.5672.136 minSdkVersion=29 isBundle=false multiprocess=true packageId=2
+01-01 17:42:06.533  4528  7008 I cr_VariationsUtils: Failed reading seed file "/data/user/0/app.maket/app_webview/variations_seed_new"
+01-01 17:42:06.533  4528  7008 I cr_VariationsUtils: Failed reading seed file "/data/user/0/app.maket/app_webview/variations_seed"
+01-01 17:42:06.534  4528  7008 I cr_VariationsUtils: Requesting new seed from IVariationsSeedServer
+01-01 17:42:06.542   524   558 I ActivityManager: Start proc 7009:com.google.android.webview:webview_service/u0a134 for service {com.google.android.webview/org.chromium.android_webview.services.VariationsSeedServer}
+01-01 17:42:06.544  4528  4528 I cr_LibraryLoader: Successfully loaded native library
+01-01 17:42:06.545  4528  4528 I cr_CachingUmaRecorder: Flushed 8 samples from 8 histograms.
+01-01 17:42:06.578   524   558 I ActivityManager: Start proc 7016:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {app.maket/org.chromium.content.app.SandboxedProcessService0:0}
+01-01 17:42:06.618  7009  7009 I cr_WebViewApkApp: Launched version=113.0.5672.136 minSdkVersion=29 isBundle=false processName=com.google.android.webview:webview_service
+01-01 17:42:06.628  4528  7031 W chromium: [WARNING:dns_config_service_android.cc(115)] Failed to read DnsConfig.
+01-01 17:42:06.634  7016  7016 I cr_WebViewApkApp: Launched version=113.0.5672.136 minSdkVersion=29 isBundle=false processName=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+01-01 17:42:06.638  7016  7016 I cr_ChildProcessService: Creating new ChildProcessService pid=7016
+01-01 17:42:06.664   524   558 I ActivityManager: Start proc 7064:com.google.android.webview:webview_apk/u0a134 for service {com.google.android.webview/org.chromium.android_webview.nonembedded.AwComponentUpdateService}
+01-01 17:42:06.713  4528  7048 W cr_media: BLUETOOTH_CONNECT permission is missing.
+01-01 17:42:06.714  4528  7048 W cr_media: registerBluetoothIntentsIfNeeded: Requires BLUETOOTH permission
+01-01 17:42:06.724  7016  7053 I cr_LibraryLoader: Successfully loaded native library
+01-01 17:42:06.726  7016  7053 I cr_CachingUmaRecorder: Flushed 2 samples from 2 histograms.
+01-01 17:42:06.742  7064  7064 I cr_WebViewApkApp: Launched version=113.0.5672.136 minSdkVersion=29 isBundle=false processName=com.google.android.webview:webview_apk
+01-01 17:42:06.775  7064  7064 I cr_LibraryLoader: Successfully loaded native library
+01-01 17:42:06.891  7009  7110 I cr_VariationsUtils: Throttling seed download job
+01-01 17:42:06.893  7009  7110 I cr_VariationsUtils: Writing new seed to app's data directory
+01-01 17:42:07.175  7064  7094 W cr_AWNetworkFetcherTask: IOException during downloadToFile.
+01-01 17:42:07.175  7064  7094 W cr_AWNetworkFetcherTask: java.io.IOException: Cleartext HTTP traffic to edgedl.me.gvt1.com not permitted
+01-01 17:42:07.175  7064  7094 W cr_AWNetworkFetcherTask: 	at com.android.okhttp.HttpHandler$CleartextURLFilter.checkURLPermitted(HttpHandler.java:127)
+01-01 17:42:07.175  7064  7094 W cr_AWNetworkFetcherTask: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.execute(HttpURLConnectionImpl.java:462)
+01-01 17:42:07.175  7064  7094 W cr_AWNetworkFetcherTask: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.getResponse(HttpURLConnectionImpl.java:411)
+01-01 17:42:07.175  7064  7094 W cr_AWNetworkFetcherTask: 	at com.android.okhttp.internal.huc.HttpURLConnectionImpl.getResponseCode(HttpURLConnectionImpl.java:542)
+01-01 17:42:07.175  7064  7094 W cr_AWNetworkFetcherTask: 	at org.chromium.android_webview.nonembedded.NetworkFetcherTask.download(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:48)
+01-01 17:42:20.277  4528  4622 I Noderaft: window: 146 → 677 → 146
+01-01 17:42:21.766  4528  4622 I Noderaft: plugin: pressed true, folded true, layers 32, [Box, Primary, Primary/50, 50, #EEF5F0, Primary/100, 100, #D9E8DE, Primary/200, 200, #B4D0BC, Primary/300]
+01-01 17:42:22.360   524  2482 I ActivityManager: Process com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 (pid 7016) has died: cch+5 CEM 
+01-01 17:42:22.361   524  2482 W ActivityManager: Scheduling restart of crashed service app.maket/org.chromium.content.app.SandboxedProcessService0:0 in 1000ms for connection
+01-01 17:43:14.296  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.getEnabledCronetProviders(PG:5)
+01-01 17:43:14.296  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.createBuilderDelegate(PG:2)
+01-01 17:43:14.296  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.<init>(PG:1)
+01-01 17:43:14.296  7191  7234 D StrictMode: 	at org.chromium.net.ExperimentalCronetEngine$Builder.<init>(PG:1)
+01-01 17:43:14.296  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.getEnabledCronetProviders(PG:5)
+01-01 17:43:14.296  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.createBuilderDelegate(PG:2)
+01-01 17:43:14.296  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.<init>(PG:1)
+01-01 17:43:14.296  7191  7234 D StrictMode: 	at org.chromium.net.ExperimentalCronetEngine$Builder.<init>(PG:1)
+01-01 17:43:14.297  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.getEnabledCronetProviders(PG:5)
+01-01 17:43:14.297  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.createBuilderDelegate(PG:2)
+01-01 17:43:14.297  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.<init>(PG:1)
+01-01 17:43:14.297  7191  7234 D StrictMode: 	at org.chromium.net.ExperimentalCronetEngine$Builder.<init>(PG:1)
+01-01 17:43:14.298  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.getEnabledCronetProviders(PG:5)
+01-01 17:43:14.298  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.createBuilderDelegate(PG:2)
+01-01 17:43:14.298  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.<init>(PG:1)
+01-01 17:43:14.298  7191  7234 D StrictMode: 	at org.chromium.net.ExperimentalCronetEngine$Builder.<init>(PG:1)
+01-01 17:43:14.298  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.getEnabledCronetProviders(PG:5)
+01-01 17:43:14.298  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.createBuilderDelegate(PG:2)
+01-01 17:43:14.298  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.<init>(PG:1)
+01-01 17:43:14.298  7191  7234 D StrictMode: 	at org.chromium.net.ExperimentalCronetEngine$Builder.<init>(PG:1)
+01-01 17:43:14.299  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.getEnabledCronetProviders(PG:5)
+01-01 17:43:14.299  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.createBuilderDelegate(PG:2)
+01-01 17:43:14.299  7191  7234 D StrictMode: 	at org.chromium.net.CronetEngine$Builder.<init>(PG:1)
+01-01 17:43:14.299  7191  7234 D StrictMode: 	at org.chromium.net.ExperimentalCronetEngine$Builder.<init>(PG:1)
+01-01 17:43:14.385  7191  7234 I cr_CronetLibraryLoader: Cronet version: 113.0.5672.51, arch: x86_64
+01-01 17:43:14.688  7191  7292 I cr_CronetUrlRequestContext: destroyNativeStreamLocked org.chromium.net.impl.CronetBidirectionalStream@b11faee
+01-01 17:43:20.783  7191  7276 D cevx    : Starting download: https://c.tenor.com/L-cr_zEMUKIAAAAk/tenor.gif
+01-01 17:43:20.783  7191  7276 V cevx    : Is http uri, downloading (uri: https://c.tenor.com/L-cr_zEMUKIAAAAk/tenor.gif)
+01-01 17:43:35.516  4528  4622 E THREAD_STATE:     Yj.run(chromium-TrichromeWebViewGoogle6432.apk-stable-567263637:3)
