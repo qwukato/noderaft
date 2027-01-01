@@ -101,12 +101,12 @@ class PhoneTest {
     private val out = StringBuilder()
 
     /** A finger from [y0] to [y1] within [ms], as a real one: an event every 8 ms. */
-    private fun swipe(x: Float, y0: Float, y1: Float, ms: Int, side: Float = 0f) {
+    private fun swipe(x: Float, y0: Float, y1: Float, ms: Int, side: Float = 0f, /** Evenly, and at rest before it is lifted: nothing is thrown. */ rest: Boolean = false) {
         val t0 = android.os.SystemClock.uptimeMillis(); val n = ms / 8
         fun send(a: Int, k: Float) {
             // (a finger, not "something": what is held is told from what a mouse presses)
             val who = arrayOf(android.view.MotionEvent.PointerProperties().apply { id = 0; toolType = android.view.MotionEvent.TOOL_TYPE_FINGER })
-            val at = arrayOf(android.view.MotionEvent.PointerCoords().apply { this.x = x + side * (1f - (1f - k) * (1f - k) * (1f - k)); this.y = y0 + (y1 - y0) * k; pressure = 1f; size = 1f })
+            val at = arrayOf(android.view.MotionEvent.PointerCoords().apply { this.x = x + side * (if (rest) (k * 1.6f).coerceAtMost(1f) else 1f - (1f - k) * (1f - k) * (1f - k)); this.y = y0 + (y1 - y0) * k; pressure = 1f; size = 1f })
             val e = android.view.MotionEvent.obtain(t0, android.os.SystemClock.uptimeMillis(), a, 1, who, at, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
             auto.injectInputEvent(e, a != android.view.MotionEvent.ACTION_MOVE); e.recycle()
         }
@@ -368,11 +368,8 @@ class PhoneTest {
         hold(m.first / 2f, m.second * 0.34f); shot("bar_held"); assertNotNull("the menu for a held layer", seen("Сгруппировать")); goBack()
         assertTrue("\"back\" closes it, and only it", seen("Сгруппировать", 1) == null && ed!!.selection == setOf("c"))
         val bar = seen("Дублировать")!!
-        // (the finger stays on the screen: past its edge a slow emulator loses it)
-        repeat(3) { i ->
-            swipe(m.first * 0.7f, bar.exactCenterY(), bar.exactCenterY(), 320, side = -m.first * 0.6f); Thread.sleep(1500)
-            android.util.Log.i("Noderaft", "bar: after swipe ${i + 1} «Удалить» is at ${seen("Удалить", 1)?.exactCenterX()}, «Все действия» at ${seen("Все действия", 1)?.exactCenterX()}")
-        }
+        // (not thrown: what a slow emulator sees of a finger that brakes is now and then a throw the other way)
+        repeat(2) { swipe(m.first * 0.7f, bar.exactCenterY(), bar.exactCenterY(), 400, side = -m.first * 0.6f, rest = true); Thread.sleep(1200) }
         shot("bar_end")
         press("Все действия"); shot("bar_all")
         // A tap beside the sheet closes it, and the canvas goes with the very next touch
