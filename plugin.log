@@ -1,0 +1,8 @@
+[SKIKO] warn: Fallback to next API
+org.jetbrains.skiko.RenderException: Cannot create Linux GL context
+start: editor plugin; files: y1acxwyu9go1 First steps 1798810697319
+Graphics: SOFTWARE_FAST
+Jan 01, 2027 1:38:51 PM com.sun.javafx.application.PlatformImpl startup
+WARNING: Unsupported JavaFX configuration: classes were loaded from 'unnamed module @73027f6c'
+
+(noderaft:4781): dbind-WARNING **: 13:38:51.749: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files

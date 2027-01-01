@@ -1,0 +1,3 @@
+              "app_id": "app.maket.MainKt",
+              "name": "Noderaft",
+              "shell": "xdg_shell",
