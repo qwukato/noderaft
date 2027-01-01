@@ -1,0 +1,1 @@
+16 shapes built and drawn: 1463.6056 ms

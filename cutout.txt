@@ -1,0 +1,3 @@
+first 40 frames (with 400 ms of waiting): 2065 ms
+turning, median / slowest: 45.934187 / 51.319782 ms
+thickness: 143.995587 / 178.117633 ms

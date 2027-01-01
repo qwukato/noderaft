@@ -1,0 +1,56 @@
+ios-btn-glass            ios=GLASS/Button unit=Button items=0 changed=false back=false edit=false consumed=false props={style=glass, size=medium, iconOnly=false, label=Done, showIcon=false, icon=plus, tint=blue, appearance=light}
+ios-btn-prominent        ios=GLASS/Button unit=Button items=0 changed=false back=false edit=false consumed=false props={style=prominent, size=large, iconOnly=false, label=Continue, showIcon=false, icon=plus, tint=blue, appearance=light}
+ios-btn-filled           ios=DIM/Button unit=Button items=0 changed=false back=false edit=false consumed=false props={style=filled, size=large, iconOnly=false, label=Continue, showIcon=false, icon=plus, tint=blue, appearance=light}
+ios-btn-tinted           ios=DIM/Button unit=Button items=0 changed=false back=false edit=false consumed=false props={style=tinted, size=medium, iconOnly=false, label=Add, showIcon=false, icon=plus, tint=blue, appearance=light}
+ios-btn-gray             ios=DIM/Button unit=Button items=0 changed=false back=false edit=false consumed=false props={style=gray, size=medium, iconOnly=false, label=Edit, showIcon=false, icon=plus, tint=blue, appearance=light}
+ios-btn-plain            ios=DIM/Button unit=Button items=0 changed=false back=false edit=false consumed=false props={style=plain, size=medium, iconOnly=false, label=Learn more, showIcon=false, icon=plus, tint=blue, appearance=light}
+ios-btn-circle           ios=GLASS/Button unit=Button items=0 changed=false back=false edit=false consumed=false props={style=glass, size=medium, iconOnly=true, label=Done, showIcon=false, icon=plus, tint=blue, appearance=light}
+ios-toggle               ios=SWITCH/Knob unit=Switch items=0 changed=true back=false edit=false consumed=true props={on=false, tint=green, disabled=false}
+ios-slider               ios=SLIDER/Handle unit=Slider items=0 changed=true back=false edit=false consumed=true props={value=85, width=300, tint=blue}
+ios-segmented            ios=LENS/Selection unit=Segment items=4 changed=true back=false edit=false consumed=true props={items=Day,Week,Month,Year, selected=3, width=360}
+ios-stepper              ios=STEPPER/Plus unit=Stepper items=2 changed=true back=false edit=false consumed=true props={label=Guests, value=3, min=0, max=10}
+ios-page-control         ios=PAGES/Page control unit=Page items=5 changed=true back=false edit=false consumed=true props={count=5, selected=2, glass=true, appearance=light}
+ios-progress             ios=null/null unit=- items=0 changed=false back=null edit=false consumed=null props={value=60, width=300, tint=blue}
+ios-activity             ios=null/null unit=- items=0 changed=false back=null edit=false consumed=null props={size=medium}
+ios-tabbar               ios=LENS/Selection unit=Bar items=2 changed=true back=false edit=false consumed=true props={count=4, selected=3, search=true, tint=blue, appearance=light, width=402, badges=,3}
+ios-navbar               ios=GLASS/Back unit=Back items=3 changed=false back=true edit=false consumed=true props={title=Library, style=large, back=true, actions=2, appearance=light, width=402}
+ios-navbar-inline        ios=GLASS/Back unit=Back items=3 changed=false back=true edit=false consumed=true props={title=Details, style=inline, back=true, actions=1, appearance=light, width=402}
+ios-toolbar              ios=GLASS/Group unit=Group items=3 changed=false back=false edit=false consumed=false props={count=3, compose=true, appearance=light, width=402}
+ios-search               ios=GLASS/Search field unit=Search field items=0 changed=false back=false edit=true consumed=true props={style=glass, value=, placeholder=Search, mic=true, appearance=light, width=370}
+ios-search-inline        ios=NONE/null unit=Search field items=0 changed=false back=false edit=true consumed=true props={style=inline, value=, placeholder=Search, mic=true, appearance=light, width=370}
+ios-status-bar           ios=null/null unit=- items=0 changed=false back=null edit=false consumed=null props={appearance=light, width=402}
+ios-status-bar-light     ios=null/null unit=- items=0 changed=false back=null edit=false consumed=null props={appearance=dark, width=402}
+ios-home-indicator       ios=null/null unit=- items=0 changed=false back=null edit=false consumed=null props={appearance=light, width=402}
+ios-home-indicator-light ios=null/null unit=- items=0 changed=false back=null edit=false consumed=null props={appearance=dark, width=402}
+ios-keyboard             ios=KEY/null unit=Key items=26 changed=false back=false edit=false consumed=false props={width=402}
+ios-list                 ios=HIGHLIGHT/Row unit=Row items=4 changed=false back=false edit=false consumed=false props={rows=4, accessory=detail, icons=true, header=, footer=, selected=1, on=1,0,1,0,1,0,1,0, width=402}
+ios-list-toggles         ios=NONE/null unit=Row items=3 changed=true back=false edit=false consumed=true props={rows=3, accessory=toggle, icons=true, header=Connections, footer=, selected=1, on=1,1,1,0,1,0,1,0, width=402}
+ios-list-check           ios=HIGHLIGHT/Row unit=Row items=3 changed=true back=false edit=false consumed=true props={rows=3, accessory=check, icons=false, header=, footer=Choose how often to sync., selected=3, on=1,0,1,0,1,0,1,0, width=402}
+ios-textfield            ios=NONE/null unit=Text field items=0 changed=false back=false edit=true consumed=true props={value=, placeholder=Name, width=370}
+ios-picker               ios=PICKER/Picker unit=Option items=6 changed=true back=false edit=false consumed=true props={items=Small,Medium,Large,Extra Large,Huge,Gigantic, selected=5, width=320}
+ios-datepicker           ios=NONE/null unit=Date items=31 changed=true back=false edit=false consumed=true props={year=2026, month=12, day=16, tint=blue, width=360}
+ios-alert                ios=SCRUB/null unit=Button items=2 changed=true back=false edit=false consumed=true props={title=Allow notifications?, message=Get alerts about new messages and updates., buttons=2, destructive=false, action=Allow, width=300}
+ios-action-sheet         ios=SCRUB/null unit=Action items=3 changed=true back=false edit=false consumed=true props={title=Share this photo, items=Copy Link,Save to Files,Delete, destructive=true, width=370}
+ios-menu                 ios=SCRUB/null unit=Item items=4 changed=true back=false edit=false consumed=true props={items=Copy,Share,Favorite,Delete, destructive=true, appearance=light, width=250}
+ios-sheet                ios=GLASS/Close unit=Close items=3 changed=true back=false edit=false consumed=true props={title=New Event, height=420, width=402}
+ios-notification         ios=BANNER/Notification unit=Notification items=0 changed=true back=false edit=false consumed=true props={app=Messages, title=Anna, body=See you at 7 by the river 🙂, tint=green, appearance=light, width=370}
+ios-typography           ios=NONE/null unit=Headline items=11 changed=false back=false edit=false consumed=false props={}
+ios-date-compact         ios=DIM/Date unit=Date items=2 changed=false back=false edit=false consumed=false props={}
+ios-pulldown             ios=DIM/Pull-down button unit=Pull-down button items=0 changed=false back=false edit=false consumed=false props={}
+ios-edit-menu            ios=SCRUB/null unit=Action items=3 changed=true back=false edit=false consumed=true props={}
+ios-dynamic-island       ios=null/null unit=- items=0 changed=false back=null edit=false consumed=null props={}
+ios-screen               ios=NONE/null unit=iPhone 17 Pro items=0 changed=false back=false edit=false consumed=false props={}
+ios-glass-regular        ios=NONE/null unit=Liquid Glass · Regular items=0 changed=false back=false edit=false consumed=false props={}
+ios-glass-clear          ios=NONE/null unit=Liquid Glass · Clear items=0 changed=false back=false edit=false consumed=false props={}
+ios-glass-capsule        ios=NONE/null unit=Glass capsule items=0 changed=false back=false edit=false consumed=false props={}
+ios-glass-circle         ios=NONE/null unit=Glass circle items=0 changed=false back=false edit=false consumed=false props={}
+ios-glass-bar            ios=NONE/null unit=Glass bar items=0 changed=false back=false edit=false consumed=false props={}
+ios-glass-card           ios=NONE/null unit=Glass card items=0 changed=false back=false edit=false consumed=false props={}
+ios-mat-ultrathin        ios=NONE/null unit=Ultra thin material items=0 changed=false back=false edit=false consumed=false props={}
+ios-mat-thin             ios=NONE/null unit=Thin material items=0 changed=false back=false edit=false consumed=false props={}
+ios-mat-regular          ios=NONE/null unit=Regular material items=0 changed=false back=false edit=false consumed=false props={}
+ios-mat-thick            ios=NONE/null unit=Thick material items=0 changed=false back=false edit=false consumed=false props={}
+ios-mat-chrome           ios=NONE/null unit=Chrome material items=0 changed=false back=false edit=false consumed=false props={}
+ios-edge-top             ios=NONE/null unit=Scroll edge · top items=0 changed=false back=false edit=false consumed=false props={}
+ios-edge-bottom          ios=NONE/null unit=Scroll edge · bottom items=0 changed=false back=false edit=false consumed=false props={}
+ios-progressive          ios=NONE/null unit=Progressive blur items=0 changed=false back=false edit=false consumed=false props={}
