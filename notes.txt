@@ -1,0 +1,70 @@
+01-01 17:27:11.438  2775  3046 I cr_CronetLibraryLoader: Cronet version: 67.0.3396.11, arch: i686
+01-01 17:27:33.484  4195  4233 I cr_CronetLibraryLoader: Cronet version: 83.0.4103.60, arch: x86_64
+01-01 17:27:33.870  2012  2029 I ActivityManager: Start proc 4440:com.android.chrome/u0a78 for service com.android.chrome/org.chromium.chrome.browser.customtabs.CustomTabsConnectionService
+01-01 17:27:41.926  2174  3076 I aopq    : Scheduling Phenotype for a PhenotypeSyncImmediately(6, org.chromium.net.cronet) one off with window [1, 2] in seconds [CONTEXT service_id=51 ]
+01-01 17:27:49.444  5011  5043 I cr_CronetLibraryLoader: Cronet version: 83.0.4103.60, arch: x86_64
+01-01 17:27:56.166  3227  3631 I Noderaft: film 360 x 640: 2131 ms, 122 KB
+01-01 17:27:56.166  3227  3631 I Noderaft: film 608 x 1084: 1130 ms, 208 KB
+01-01 17:27:56.166  3227  3631 I Noderaft: gif: 754 ms, 132 KB
+01-01 17:27:56.166  3227  3631 I Noderaft: sound: 1464.0 ms of 1500
+01-01 17:32:05.946  3227  3631 I Noderaft: feed: 47 frames, half 5.43697 ms, slow 68.07144 ms
+01-01 17:32:08.155  3227  3631 I Noderaft: feed: a curved swipe moves it: true
+01-01 17:32:36.432  3227  3631 I Noderaft: video: 28 pictures, last 238, 1.19046986 s
+01-01 17:34:46.919  3227  3631 I Noderaft: up close: near at 2.0: 285 dark
+01-01 17:34:48.512  3227  3631 I Noderaft: up close: near at 6.0: 2866 dark
+01-01 17:34:50.094  3227  3631 I Noderaft: up close: near at 24.0: 10900 dark
+01-01 17:34:51.680  3227  3631 I Noderaft: up close: far at 2.0: 285 dark
+01-01 17:34:53.425  3227  3631 I Noderaft: up close: far at 6.0: 2866 dark
+01-01 17:34:55.170  3227  3631 I Noderaft: up close: far at 24.0: 10900 dark
+01-01 17:34:56.913  3227  3631 I Noderaft: up close: round at 2.0: 285 dark
+01-01 17:34:58.492  3227  3631 I Noderaft: up close: round at 6.0: 2866 dark
+01-01 17:35:00.090  3227  3631 I Noderaft: up close: round at 24.0: 10900 dark
+01-01 17:35:01.674  3227  3631 I Noderaft: up close: open at 2.0: 285 dark
+01-01 17:35:03.258  3227  3631 I Noderaft: up close: open at 6.0: 2866 dark
+01-01 17:35:04.839  3227  3631 I Noderaft: up close: open at 24.0: 10900 dark
+01-01 17:35:06.422  3227  3631 I Noderaft: up close: loose at 2.0: 285 dark
+01-01 17:35:08.004  3227  3631 I Noderaft: up close: loose at 6.0: 2866 dark
+01-01 17:35:09.583  3227  3631 I Noderaft: up close: loose at 24.0: 10900 dark
+01-01 17:35:11.160  3227  3631 I Noderaft: up close: before at 2.0: 285 dark
+01-01 17:35:12.745  3227  3631 I Noderaft: up close: before at 6.0: 2866 dark
+01-01 17:35:14.322  3227  3631 I Noderaft: up close: before at 24.0: 10900 dark
+01-01 17:40:39.692  3227  3631 I Noderaft: plugin code: over true in 308 ms,  100
+01-01 17:40:41.197  3227  3631 I Noderaft: plugin code: over false in 1503 ms,  
+01-01 17:42:06.535  3227  3227 I cr_LibraryLoader: Time to load native libraries: 3 ms (timestamps 1074-1077)
+01-01 17:42:06.553  3227  6382 E cr_VariationsUtils: Failed reading seed file "/data/user/0/app.maket/app_webview/variations_seed_new": /data/user/0/app.maket/app_webview/variations_seed_new (No such file or directory)
+01-01 17:42:06.553  3227  6382 E cr_VariationsUtils: Failed reading seed file "/data/user/0/app.maket/app_webview/variations_seed": /data/user/0/app.maket/app_webview/variations_seed (No such file or directory)
+01-01 17:42:06.566  2012  2029 I ActivityManager: Start proc 6383:com.android.chrome:webview_service/u0a78 for service com.android.chrome/org.chromium.android_webview.services.VariationsSeedServer
+01-01 17:42:06.573  3227  3227 I chromium: [INFO:library_loader_hooks.cc(36)] Chromium logging enabled: level = 0, default verbosity = 0
+01-01 17:42:06.573  3227  3227 I cr_LibraryLoader: Expected native library version number "69.0.3497.100", actual native library version number "69.0.3497.100"
+01-01 17:42:06.582  3227  6397 W cr_ChildProcLH: Create a new ChildConnectionAllocator with package name = com.android.chrome, sandboxed = true
+01-01 17:42:06.590  3227  3227 I cr_BrowserStartup: Initializing chromium process, singleProcess=false
+01-01 17:42:06.619  2012  2029 I ActivityManager: Start proc 6401:com.android.chrome:sandboxed_process0/u0i0 for webview_service app.maket/org.chromium.content.app.SandboxedProcessService0
+01-01 17:42:06.666  6401  6401 I cr_ChildProcessService: Creating new ChildProcessService pid=6401
+01-01 17:42:06.767  3227  6424 W cr_media: Requires BLUETOOTH permission
+01-01 17:42:06.863  3227  6433 W cr_MediaCodecUtil: HW encoder for video/avc is not available on this device.
+01-01 17:42:06.890  6383  6419 E cr_VariationsUtils: Failed reading seed file "/data/user/0/com.android.chrome/app_webview/variations_seed": /data/user/0/com.android.chrome/app_webview/variations_seed (No such file or directory)
+01-01 17:42:06.891  6401  6417 I cr_LibraryLoader: Time to load native libraries: 2 ms (timestamps 1431-1433)
+01-01 17:42:07.076  3227  6380 W cr_CrashFileManager: /data/user/0/app.maket/cache/WebView/Crash Reports does not exist or is not a directory
+01-01 17:42:07.105  6401  6417 I chromium: [INFO:library_loader_hooks.cc(36)] Chromium logging enabled: level = 0, default verbosity = 0
+01-01 17:42:07.112  6401  6417 I cr_LibraryLoader: Expected native library version number "69.0.3497.100", actual native library version number "69.0.3497.100"
+01-01 17:42:07.374  6383  6437 I cr_VariationsSeedFetch: Fetched first run seed in 475 ms
+01-01 17:42:09.130  3227  3227 I chromium: [INFO:CONSOLE(63)] "Error while parsing the 'sandbox' attribute: 'allow-downloads' is an invalid sandbox flag.", source: https://www.figma.com/ (63)
+01-01 17:42:09.130  3227  3227 I chromium: [INFO:CONSOLE(64)] "Unrecognized feature: 'clipboard-write'.", source: https://www.figma.com/ (64)
+01-01 17:42:09.130  3227  3227 I chromium: [INFO:CONSOLE(64)] "Unrecognized feature: 'clipboard-read'.", source: https://www.figma.com/ (64)
+01-01 17:42:20.373  3227  3631 I Noderaft: window: 146 → 677 → 146
+01-01 17:42:21.823  3227  3631 I Noderaft: plugin: pressed true, folded true, layers 32, [Box, Primary, Primary/50, 50, #EEF5F0, Primary/100, 100, #D9E8DE, Primary/200, 200, #B4D0BC, Primary/300]
+01-01 17:42:23.122  3227  3227 W cr_AwContents: Application attempted to call on a destroyed WebView
+01-01 17:42:23.122  3227  3227 W cr_AwContents: java.lang.Throwable
+01-01 17:42:23.122  3227  3227 W cr_AwContents: 	at org.chromium.android_webview.AwContents.f(PG:314)
+01-01 17:42:23.122  3227  3227 W cr_AwContents: 	at org.chromium.android_webview.AwContents.a(PG:288)
+01-01 17:42:23.122  3227  3227 W cr_AwContents: 	at org.chromium.android_webview.AwContents.q(PG:544)
+01-01 17:42:23.122  3227  3227 W cr_AwContents: 	at agE.loadingStateChanged(PG:159)
+01-01 17:42:23.122  3227  3227 W cr_AwContents: 	at android.os.MessageQueue.nativePollOnce(Native Method)
+01-01 17:42:23.122  3227  3227 W cr_AwContents: 	at android.os.MessageQueue.next(MessageQueue.java:326)
+01-01 17:42:23.122  3227  3227 W cr_AwContents: 	at android.os.Looper.loop(Looper.java:160)
+01-01 17:42:23.122  3227  3227 W cr_AwContents: 	at android.app.ActivityThread.main(ActivityThread.java:6669)
+01-01 17:42:23.122  3227  3227 W cr_AwContents: 	at java.lang.reflect.Method.invoke(Native Method)
+01-01 17:42:23.122  3227  3227 W cr_AwContents: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:493)
+01-01 17:42:23.122  3227  3227 W cr_AwContents: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:858)
+01-01 17:42:23.311  2012  5050 W ActivityManager: Scheduling restart of crashed service app.maket/org.chromium.content.app.SandboxedProcessService0 in 1000ms
+01-01 17:42:23.550  3227  6397 W cr_ChildProcessConn: onServiceDisconnected (crash or killed by oom): pid=6401
