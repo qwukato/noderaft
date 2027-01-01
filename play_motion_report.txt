@@ -1,0 +1,6 @@
+fab close: hit=Close FAB before=(242.0,300.0) after=(242.0,300.0) items visible after=0
+fab close after a later relayout: FAB=(242.0,300.0)
+fab open: hit=Close FAB before=(242.0,300.0) after=(242.0,300.0) items visible after=3
+fab open after a later relayout: FAB=(242.0,300.0)
+loading t0 pts=180 first=Pt(x=75.98216, y=38.0, ix=0.0, iy=0.0, ox=0.0, oy=0.0, m=0, r=-1.0); t0.5 first=Pt(x=14.56259, y=67.89329, ix=0.0, iy=0.0, ox=0.0, oy=0.0, m=0, r=-1.0)
+wave moves: true
