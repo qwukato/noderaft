@@ -380,7 +380,6 @@ private fun MineItem(o: MyIcons.One, measurer: androidx.compose.ui.text.TextMeas
     if (fresh) LaunchedEffect(o.id) { kotlinx.coroutines.delay(4000); MyIcons.fresh -= o.id }
     Box(modifier) {
         MineTile(o, art, measurer, fresh, onHold = onHold ?: { menu = true; Haptics.play(Haptic.LONG_PRESS) }) { MyIcons.fresh = emptySet(); onUse(o, art) }
-        if (tops != null) StarMark(o.id in tops, { tops.star(o.id) }, Modifier.align(Alignment.TopEnd), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f), room = 26.dp, size = 15.dp)
         DropdownMenu(menu, { menu = false }) {
             if (tops != null) StarItem(tops, o.id) { menu = false }
             DropdownMenuItem(text = { Text(tr("Rename", "Переименовать")) }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; renaming = true })

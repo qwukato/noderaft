@@ -38,7 +38,9 @@ import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.DonutLarge
 import androidx.compose.material.icons.outlined.HorizontalDistribute
+import androidx.compose.material.icons.outlined.LineWeight
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material.icons.outlined.Padding
 import androidx.compose.material.icons.outlined.RotateRight
 import androidx.compose.material.icons.outlined.RoundedCorner
@@ -162,10 +164,26 @@ fun MotionProps(state: EditorState, onMore: (() -> Unit)? = null) {
     ColorPickerFor(state, color, state.canvasSize.width < 840f * state.density) { color = null }
 }
 
-private fun Float.neat(d: Int = 1): Float { val k = if (d == 0) 1f else if (d == 1) 10f else 100f; return (this * k).roundToInt() / k }
+internal fun Float.neat(d: Int = 1): Float { val k = if (d == 0) 1f else if (d == 1) 10f else 100f; return (this * k).roundToInt() / k }
 
 @Composable
 private fun PropRow(state: EditorState, to: List<Node>, n: Node, id: String, pick: (ColorTarget) -> Unit) {
+    val desk = state.motion; val colors = MaterialTheme.colorScheme
+    if (n.valueAt(id, desk.time) == null) return
+    val has = n.track(id)?.keys?.isNotEmpty() == true
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            propTitle(id, n), Modifier.width(100.dp).padding(end = 4.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 2,
+            color = if (has) colors.primary else colors.onSurface, fontWeight = if (has) FontWeight.Medium else null,
+        )
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { PropFields(state, to, n, id, pick = pick) }
+        KeyMark(state, to, id)
+    }
+}
+
+/** What a property is at the playhead, in fields: a change makes a key there. [wide]: the page is about this one alone. */
+@Composable
+internal fun RowScope.PropFields(state: EditorState, to: List<Node>, n: Node, id: String, wide: Boolean = false, pick: (ColorTarget) -> Unit) {
     val desk = state.motion; val colors = MaterialTheme.colorScheme
     val ids = to.map { it.id }
     // (what it says while it plays is what it said when play was pressed: numbers don't flicker)
@@ -173,73 +191,63 @@ private fun PropRow(state: EditorState, to: List<Node>, n: Node, id: String, pic
     val seen = state.nodeMap[n.id] ?: n
     fun set(key: String, f: (Val) -> Val) = desk.set(ids, id, "motion-$id-$key", f)
     fun at(i: Int, x: Float) = set("$i") { o -> o.copy(v = o.v.mapIndexed { k, a -> if (k == i) x else a }) }
-    val has = n.track(id)?.keys?.isNotEmpty() == true
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            propTitle(id, n), Modifier.width(100.dp).padding(end = 4.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 2,
-            color = if (has) colors.primary else colors.onSurface, fontWeight = if (has) FontWeight.Medium else null,
-        )
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            when (id.substringBefore('/')) {
-                MProps.MOVE -> {
-                    Field("X", (n.x + v.v[0]).neat()) { x -> val d = x - n.x - v.v[0]; set("x") { it.copy(v = listOf(it.v[0] + d, it.v[1])) } }
-                    Field("Y", (n.y + v.v[1]).neat()) { y -> val d = y - n.y - v.v[1]; set("y") { it.copy(v = listOf(it.v[0], it.v[1] + d)) } }
+    when (id.substringBefore('/')) {
+        MProps.MOVE -> {
+            Field("X", (n.x + v.v[0]).neat()) { x -> val d = x - n.x - v.v[0]; set("x") { it.copy(v = listOf(it.v[0] + d, it.v[1])) } }
+            Field("Y", (n.y + v.v[1]).neat()) { y -> val d = y - n.y - v.v[1]; set("y") { it.copy(v = listOf(it.v[0], it.v[1] + d)) } }
+        }
+        MProps.SCALE -> {
+            var apart by remember(n.id) { mutableStateOf(abs(v.v[0] - v.v[1]) > 0.001f) }
+            if (!apart) Field("", (v.v[0] * 100f).neat(), "%") { x -> set("both") { it.copy(v = listOf(x / 100f, x / 100f)) } }
+            else {
+                Field(tr("W", "Ш"), (v.v[0] * 100f).neat(), "%") { x -> at(0, x / 100f) }
+                Field(tr("H", "В"), (v.v[1] * 100f).neat(), "%") { x -> at(1, x / 100f) }
+            }
+            Tip(tr("Width and height together", "Ширина и высота вместе")) {
+                Box(Modifier.size(36.dp).clip(CircleShape).clickable { Haptics.play(Haptic.TICK); apart = !apart }, contentAlignment = Alignment.Center) {
+                    Icon(if (apart) Icons.Outlined.LinkOff else Icons.Outlined.Link, tr("Width and height together", "Ширина и высота вместе"), Modifier.size(18.dp), tint = if (apart) colors.onSurfaceVariant else colors.primary)
                 }
-                MProps.SCALE -> {
-                    var apart by remember(n.id) { mutableStateOf(abs(v.v[0] - v.v[1]) > 0.001f) }
-                    if (!apart) Field("", (v.v[0] * 100f).neat(), "%") { x -> set("both") { it.copy(v = listOf(x / 100f, x / 100f)) } }
-                    else {
-                        Field(tr("W", "Ш"), (v.v[0] * 100f).neat(), "%") { x -> at(0, x / 100f) }
-                        Field(tr("H", "В"), (v.v[1] * 100f).neat(), "%") { x -> at(1, x / 100f) }
-                    }
-                    Tip(tr("Width and height together", "Ширина и высота вместе")) {
-                        Box(Modifier.size(36.dp).clip(CircleShape).clickable { Haptics.play(Haptic.TICK); apart = !apart }, contentAlignment = Alignment.Center) {
-                            Icon(if (apart) Icons.Outlined.LinkOff else Icons.Outlined.Link, tr("Width and height together", "Ширина и высота вместе"), Modifier.size(18.dp), tint = if (apart) colors.onSurfaceVariant else colors.primary)
-                        }
-                    }
-                }
-                MProps.ROTATE -> Field("", (n.rotation + v.v[0]).neat(), "°") { x -> val d = x - n.rotation - v.v[0]; set("r") { it.copy(v = listOf(it.v[0] + d)) } }
-                MProps.TILT -> { Field("X", v.v[0].neat()) { at(0, it) }; Field("Y", v.v[1].neat()) { at(1, it) } }
-                MProps.OPACITY -> Field("", (v.v[0] * 100f).neat(0), "%", 0f, 100f) { at(0, it / 100f) }
-                "visible" -> { Spacer(Modifier.weight(1f)); AppSwitch(v.v[0] > 0.5f, { on -> at(0, if (on) 1f else 0f) }) }
-                MProps.SIZE -> { Field(tr("W", "Ш"), v.v[0].neat(), min = 0f) { at(0, it) }; if (n.type != NodeType.TEXT) Field(tr("H", "В"), v.v[1].neat(), min = 0f) { at(1, it) } }
-                MProps.RADIUS -> Field("", v.v.average().toFloat().neat(), min = 0f) { x -> set("r") { o -> o.copy(v = o.v.map { x }) } }
-                MProps.TRIM -> { Field(tr("from", "от"), (v.v[0] * 100f).neat(0), min = 0f, max = 100f) { at(0, it / 100f) }; Field(tr("to", "до"), (v.v[1] * 100f).neat(0), min = 0f, max = 100f) { at(1, it / 100f) } }
-                "arc" -> { Field("", v.v[0].neat(0), icon = Icons.Outlined.RotateRight) { at(0, it) }; Field("", v.v[1].neat(0), min = 0f, max = 360f, icon = Icons.Outlined.DonutLarge) { at(1, it) } }
-                "star" -> Field("", (v.v[0] * 100f).neat(0), "%", 1f, 100f) { at(0, it / 100f) }
-                "font" -> { Field("", v.v[0].neat(), min = 1f) { at(0, it) }; Field("", v.v[1].neat(), icon = Icons.Outlined.SettingsEthernet) { at(1, it) } }
-                "layout" -> { Field("", v.v[0].neat(0), icon = Icons.Outlined.HorizontalDistribute) { x -> set("gap") { o -> o.copy(v = o.v.mapIndexed { k, a -> if (k == 0 || k == 5 && a == o.v[0]) x else a }) } }; Field("", v.v[1].neat(0), min = 0f, icon = Icons.Outlined.Padding) { x -> set("pad") { o -> o.copy(v = o.v.mapIndexed { k, a -> if (k in 1..4) x else a }) } } }
-                "solid" -> { Field("", v.v[0].neat(0), min = 0f) { at(0, it) }; Field("", v.v[1].neat(0), min = 0f, icon = Icons.Outlined.RoundedCorner) { at(1, it) } }
-                "text" -> MotionText(v.s.orEmpty()) { s -> set("text") { it.copy(s = s) } }
-                "fill" -> {
-                    val i = id.substringAfter('/').toInt(); val f = seen.fills.getOrNull(i)
-                    if (f != null) {
-                        PaintDot(f.type, if (f.type == FillType.SOLID) listOf(f.color) else f.stops.map { it.color }) { pick(if (f.type == FillType.SOLID) ColorTarget.FillAt(i) else ColorTarget.StopAt(i, 0)) }
-                        if (f.type != FillType.SOLID && f.type != FillType.IMAGE && f.stops.size > 1) PaintDot(FillType.SOLID, listOf(f.stops.last().color)) { pick(ColorTarget.StopAt(i, f.stops.lastIndex)) }
-                    }
-                    Field("", (v.v[0] * 100f).neat(0), "%", 0f, 100f) { at(0, it / 100f) }
-                }
-                "stroke" -> {
-                    val i = id.substringAfter('/').toInt()
-                    seen.strokes.getOrNull(i)?.let { s -> PaintDot(FillType.SOLID, listOf(s.color)) { pick(ColorTarget.StrokeAt(i)) } }
-                    Field("", v.v[0].neat(), min = 0f) { at(0, it) }
-                }
-                "effect" -> {
-                    val i = id.substringAfter('/').toInt()
-                    seen.effects.getOrNull(i)?.let { e -> if (e.color ushr 24 != 0L && (e.type == app.maket.model.EffectType.DROP_SHADOW || e.type == app.maket.model.EffectType.INNER_SHADOW)) PaintDot(FillType.SOLID, listOf(e.color)) { pick(ColorTarget.EffectColor(i)) } }
-                    Field("", v.v[2].neat(), min = 0f, icon = Icons.Outlined.BlurOn) { at(2, it) }
-                }
-                "shape" -> {
-                    Spacer(Modifier.weight(1f))
-                    Row(Modifier.height(40.dp).clip(CircleShape).background(colors.surfaceContainerHighest).clickable { Haptics.play(Haptic.CLICK); state.startPointEditing(n.id) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Gesture, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant); Spacer(Modifier.width(8.dp))
-                        Text(tr("Edit points", "Править точки"), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
-                    }
-                }
-                else -> Spacer(Modifier.weight(1f))
             }
         }
-        KeyMark(state, to, id)
+        MProps.ROTATE -> Field("", (n.rotation + v.v[0]).neat(), "°") { x -> val d = x - n.rotation - v.v[0]; set("r") { it.copy(v = listOf(it.v[0] + d)) } }
+        MProps.TILT -> { Field("X", v.v[0].neat()) { at(0, it) }; Field("Y", v.v[1].neat()) { at(1, it) } }
+        MProps.OPACITY -> Field("", (v.v[0] * 100f).neat(0), "%", 0f, 100f) { at(0, it / 100f) }
+        "visible" -> { if (wide) Text(if (v.v[0] > 0.5f) tr("Seen", "Виден") else tr("Hidden", "Скрыт"), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyLarge); Spacer(Modifier.weight(1f)); AppSwitch(v.v[0] > 0.5f, { on -> at(0, if (on) 1f else 0f) }) }
+        MProps.SIZE -> { Field(tr("W", "Ш"), v.v[0].neat(), min = 0f) { at(0, it) }; if (n.type != NodeType.TEXT) Field(tr("H", "В"), v.v[1].neat(), min = 0f) { at(1, it) } }
+        MProps.RADIUS -> Field("", v.v.average().toFloat().neat(), min = 0f) { x -> set("r") { o -> o.copy(v = o.v.map { x }) } }
+        MProps.TRIM -> { Field(tr("from", "от"), (v.v[0] * 100f).neat(0), min = 0f, max = 100f) { at(0, it / 100f) }; Field(tr("to", "до"), (v.v[1] * 100f).neat(0), min = 0f, max = 100f) { at(1, it / 100f) } }
+        "arc" -> { Field("", v.v[0].neat(0), icon = Icons.Outlined.RotateRight) { at(0, it) }; Field("", v.v[1].neat(0), min = 0f, max = 360f, icon = Icons.Outlined.DonutLarge) { at(1, it) } }
+        "star" -> Field("", (v.v[0] * 100f).neat(0), "%", 1f, 100f) { at(0, it / 100f) }
+        "font" -> { Field("", v.v[0].neat(), min = 1f) { at(0, it) }; Field("", v.v[1].neat(), icon = Icons.Outlined.SettingsEthernet) { at(1, it) } }
+        "layout" -> { Field("", v.v[0].neat(0), icon = Icons.Outlined.HorizontalDistribute) { x -> set("gap") { o -> o.copy(v = o.v.mapIndexed { k, a -> if (k == 0 || k == 5 && a == o.v[0]) x else a }) } }; Field("", v.v[1].neat(0), min = 0f, icon = Icons.Outlined.Padding) { x -> set("pad") { o -> o.copy(v = o.v.mapIndexed { k, a -> if (k in 1..4) x else a }) } } }
+        "solid" -> { Field("", v.v[0].neat(0), min = 0f) { at(0, it) }; Field("", v.v[1].neat(0), min = 0f, icon = Icons.Outlined.RoundedCorner) { at(1, it) } }
+        "text" -> MotionText(v.s.orEmpty()) { s -> set("text") { it.copy(s = s) } }
+        "fill" -> {
+            val i = id.substringAfter('/').toInt(); val f = seen.fills.getOrNull(i)
+            if (f != null) {
+                PaintDot(f.type, if (f.type == FillType.SOLID) listOf(f.color) else f.stops.map { it.color }, wide) { pick(if (f.type == FillType.SOLID) ColorTarget.FillAt(i) else ColorTarget.StopAt(i, 0)) }
+                if (f.type != FillType.SOLID && f.type != FillType.IMAGE && f.stops.size > 1) PaintDot(FillType.SOLID, listOf(f.stops.last().color), wide) { pick(ColorTarget.StopAt(i, f.stops.lastIndex)) }
+            }
+            Field("", (v.v[0] * 100f).neat(0), "%", 0f, 100f, if (wide) Icons.Outlined.Opacity else null) { at(0, it / 100f) }
+        }
+        "stroke" -> {
+            val i = id.substringAfter('/').toInt()
+            seen.strokes.getOrNull(i)?.let { s -> PaintDot(FillType.SOLID, listOf(s.color), wide) { pick(ColorTarget.StrokeAt(i)) } }
+            Field("", v.v[0].neat(), min = 0f, icon = if (wide) Icons.Outlined.LineWeight else null) { at(0, it) }
+        }
+        "effect" -> {
+            val i = id.substringAfter('/').toInt()
+            seen.effects.getOrNull(i)?.let { e -> if (e.color ushr 24 != 0L && (e.type == app.maket.model.EffectType.DROP_SHADOW || e.type == app.maket.model.EffectType.INNER_SHADOW)) PaintDot(FillType.SOLID, listOf(e.color), wide) { pick(ColorTarget.EffectColor(i)) } }
+            Field("", v.v[2].neat(), min = 0f, icon = Icons.Outlined.BlurOn) { at(2, it) }
+        }
+        "shape" -> {
+            Spacer(Modifier.weight(1f))
+            Row(Modifier.height(40.dp).clip(CircleShape).background(colors.surfaceContainerHighest).clickable { Haptics.play(Haptic.CLICK); state.startPointEditing(n.id) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Gesture, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant); Spacer(Modifier.width(8.dp))
+                Text(tr("Edit points", "Править точки"), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+            }
+        }
+        else -> Spacer(Modifier.weight(1f))
     }
 }
 
@@ -261,23 +269,35 @@ private fun RowScope.MotionText(text: String, set: (String) -> Unit) {
 }
 
 @Composable
-private fun PaintDot(type: FillType, c: List<Long>, onClick: () -> Unit) {
+private fun PaintDot(type: FillType, c: List<Long>, named: Boolean = false, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    if (named) {
+        Row(
+            Modifier.height(44.dp).clip(CircleShape).background(colors.surfaceContainerHighest).clickable { Haptics.play(Haptic.CLICK); onClick() }.padding(start = 8.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) { Dot(type, c); Text(tr("Color", "Цвет"), style = MaterialTheme.typography.labelLarge, color = colors.onSurface) }
+        return
+    }
     Box(
         Modifier.size(40.dp).clip(CircleShape).clickable { Haptics.play(Haptic.CLICK); onClick() }.semantics { contentDescription = tr("Color", "Цвет") },
         contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.size(28.dp).clip(CircleShape).border(1.dp, colors.outlineVariant, CircleShape)) {
-            drawRect(Color.White); val q = size.width / 4f
-            for (i in 0..3) for (j in 0..3) if ((i + j) % 2 == 1) drawRect(Color(0xFFD9D9D9), Offset(i * q, j * q), Size(q, q))
-            if (type == FillType.SOLID || c.size < 2) drawRect(c.firstOrNull()?.toColor() ?: Color.Gray) else drawRect(androidx.compose.ui.graphics.Brush.linearGradient(c.map { it.toColor() }))
-        }
+    ) { Dot(type, c) }
+}
+
+/** A paint in a circle. */
+@Composable
+internal fun Dot(type: FillType, c: List<Long>, size: Dp = 28.dp) {
+    val colors = MaterialTheme.colorScheme
+    Canvas(Modifier.size(size).clip(CircleShape).border(1.dp, colors.outlineVariant, CircleShape)) {
+        drawRect(Color.White); val q = this.size.width / 4f
+        for (i in 0..3) for (j in 0..3) if ((i + j) % 2 == 1) drawRect(Color(0xFFD9D9D9), Offset(i * q, j * q), Size(q, q))
+        if (type == FillType.SOLID || c.size < 2) drawRect(c.firstOrNull()?.toColor() ?: Color.Gray) else drawRect(androidx.compose.ui.graphics.Brush.linearGradient(c.map { it.toColor() }))
     }
 }
 
 /** Where the layer turns and grows from, and whether it faces the way it goes. */
 @Composable
-private fun OriginRow(state: EditorState, n: Node) {
+internal fun OriginRow(state: EditorState, n: Node) {
     val desk = state.motion; val colors = MaterialTheme.colorScheme
     val m = n.motion ?: NodeMotion()
     fun set(f: (NodeMotion) -> NodeMotion) = desk.edit(listOf(n.id)) { x -> f(x.motion ?: NodeMotion()).let { o -> x.copy(motion = o.takeIf { !it.isPlain }) } }
@@ -306,13 +326,18 @@ fun MotionLooks(state: EditorState, compact: Boolean) {
     val desk = state.motion
     val to = desk.targets()
     val picked = desk.clipOf(desk.clip)
-    var phase by remember { mutableStateOf(picked?.phase ?: ClipPhase.IN) }
-    LaunchedEffect(desk.clip) { desk.clipOf(desk.clip)?.let { phase = it.phase } }
+    val phase = desk.lookPhase
+    LaunchedEffect(Unit) { picked?.let { desk.lookPhase = it.phase } }
+    LaunchedEffect(desk.clip) { desk.clipOf(desk.clip)?.let { desk.lookPhase = it.phase } }
     val n = to.firstOrNull()
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
-        ConnectedToggle(ClipPhase.entries.map { it.title() }, phase.ordinal, { phase = ClipPhase.entries[it]; if (desk.clipOf(desk.clip)?.phase != phase) desk.clip = null }, Modifier.padding(horizontal = 16.dp), height = 40.dp)
+        ConnectedToggle(ClipPhase.entries.map { it.title() }, phase.ordinal, { desk.lookPhase = ClipPhase.entries[it]; if (desk.clipOf(desk.clip)?.phase != desk.lookPhase) desk.clip = null }, Modifier.padding(horizontal = 16.dp), height = 40.dp)
         Spacer(Modifier.height(10.dp))
-        if (n == null) { MotionHint(tr("Pick a layer in the frame to give it a ready-made animation", "Выберите слой во фрейме, чтобы дать ему готовую анимацию")); return@Column }
+        if (n == null) {
+            MotionHint(tr("Pick a layer in the frame to give it a ready-made animation", "Выберите слой во фрейме, чтобы дать ему готовую анимацию"))
+            if (compact) LayerChips(state)
+            return@Column
+        }
         val looks = Looks.forLayer(n, phase).sortedByDescending { it.words && n.type == NodeType.TEXT || it.lines }
         val m = rememberTextMeasurer(8)
         var clock by remember { mutableFloatStateOf(0f) }
@@ -322,7 +347,11 @@ fun MotionLooks(state: EditorState, compact: Boolean) {
             val list = rememberLazyListState()
             LaunchedEffect(phase, n.id) { val i = looks.indexOfFirst { it.id == now }; list.scrollToItem(max(0, i - 1)) }
             LazyRow(state = list, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(looks, key = { it.id }) { k -> LookTile(k, phase, k.id == now, { clock }, m, Modifier.width(92.dp)) { desk.addClip(k, phase) } }
+                items(looks, key = { it.id }) { k -> LookTile(k, phase, k.id == now, { clock }, m, Modifier.width(92.dp)) { 
+                    desk.addClip(k, phase)
+                    // A look at it at once; then the time stands where the layer is whole and in its place
+                    desk.clipOf(desk.clip)?.let { desk.preview(it.start, it.start + minOf(it.length, 2000f) + 250f, if (phase == ClipPhase.IN) it.start + it.length else it.start) }
+                } }
             }
         } else BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             val cols = (maxWidth / 92.dp).toInt().coerceIn(2, 6)
@@ -418,9 +447,9 @@ private fun ClipSettings(state: EditorState, c: MotionClip) {
     val n = state.restMap[r.node] ?: return
     fun set(key: String, f: (MotionClip) -> MotionClip) = desk.editClip(r, "motion-clip-$key", f)
     Column(Modifier.fillMaxWidth()) {
-        SetRow(tr("Starts · lasts", "Начало · длится")) {
-            NumberField("", (c.start / 1000f).neat(2), { v -> set("start") { it.copy(start = max(0f, v * 1000f)) } }, Modifier.weight(1f), min = 0f, step = 0.05f, suffix = tr("s", "с"))
-            NumberField("", (c.length / 1000f).neat(2), { v -> set("length") { it.copy(length = max(50f, v * 1000f)) } }, Modifier.weight(1f), min = 0.05f, step = 0.05f, suffix = tr("s", "с"))
+        SetRow(tr("Time", "Время")) {
+            NumberField(tr("from", "от"), (c.start / 1000f).neat(2), { v -> set("start") { it.copy(start = max(0f, v * 1000f)) } }, Modifier.weight(1f), min = 0f, step = 0.05f, suffix = tr("s", "с"))
+            NumberField(tr("to", "до"), ((c.start + c.length) / 1000f).neat(2), { v -> set("length") { it.copy(length = max(50f, v * 1000f - it.start)) } }, Modifier.weight(1f), min = (c.start / 1000f).neat(2) + 0.05f, step = 0.05f, suffix = tr("s", "с"))
         }
         if (c.phase == ClipPhase.LOOP) SetRow(tr("Times", "Повторов")) { NumberField("×", c.times.toFloat(), { v -> set("times") { it.copy(times = v.roundToInt().coerceIn(1, 200)) } }, Modifier.weight(1f), min = 1f, max = 200f) }
         if (look.sided) SetRow(if (c.phase == ClipPhase.OUT) tr("Goes", "Уходит") else tr("Comes from", "Откуда")) {
@@ -444,7 +473,7 @@ private fun ClipSettings(state: EditorState, c: MotionClip) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            EaseChip(c.ease, Modifier.weight(1f, fill = false)) { desk.pane = MotionPane.EASE }
+            EaseChip(c.ease, Modifier.weight(1f, fill = false)) { desk.goInto(MotionPane.EASE) }
             Spacer(Modifier.weight(0.01f))
             TipIconButton(Icons.Outlined.ContentCopy, tr("Copy", "Копировать"), { desk.copy() }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             TipIconButton(Icons.Outlined.Delete, tr("Delete", "Удалить"), { desk.removeClip(r) }, tint = MaterialTheme.colorScheme.error)

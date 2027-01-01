@@ -6,12 +6,13 @@ A short list of what changed in each version. The newest version is at the top.
 
 - **Motion:** a timeline for every frame and component, next to Design and Prototype: move a layer at another moment and the keys appear by themselves
 - **Everything can move:** position, size, scale, turns in 2D and 3D, colours, gradients, effects, glass, text and numbers, the points and the length of a line
+- **On a phone:** "+" shows everything a layer can do; choose one, then set its start and its end. Hold a layer on the timeline to copy, reverse or move its animation
 - **Ready-made animations** for coming in, emphasis and going out; text by letters, words or lines
 - **Curves, springs and hold**, a bent path on the canvas, loops there and back
 - **With prototypes:** plays when a screen opens, by a tap or by an action, its end can open another screen; works with Smart animate, components and the web page
 - **Save as MP4, GIF or a frame**, up to 4K and 60 frames a second
 - **Sounds** on the timeline: trim, volume, fades
-- **Recent and favourite icons**, just like components
+- **Recent and favourite icons**, just like components; hold a card to add it
 - **Computer:** dragging a number no longer stops at the edge of the screen
 - **AI helpers (MCP)** can see and make animations
 

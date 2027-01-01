@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -74,6 +75,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -188,7 +190,7 @@ private fun TimeSay(desk: MotionDesk, modifier: Modifier = Modifier, onClick: ()
 
 /** Puts a picked key's or animation's actions where the pages are chosen. */
 @Composable
-private fun PickedBar(state: EditorState, modifier: Modifier = Modifier, tight: Boolean = false) {
+private fun PickedBar(state: EditorState, modifier: Modifier = Modifier, tight: Boolean = false, phone: Boolean = false, onPage: () -> Unit = {}) {
     val desk = state.motion; val colors = MaterialTheme.colorScheme
     val n = desk.keys.size; val c = desk.clipOf(desk.clip); val heard = desk.soundClip
     // (while it fades away it says what it said)
@@ -198,8 +200,14 @@ private fun PickedBar(state: EditorState, modifier: Modifier = Modifier, tight: 
         if (!tight) Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (heard != null) TipIconButton(Icons.Outlined.Tune, tr("Sound settings", "Настройки звука"), { desk.pane = MotionPane.LAYER }, tint = if (desk.pane == MotionPane.LAYER) colors.primary else colors.onSurfaceVariant)
         else {
-            desk.pickedEase?.let { EaseChip(it) { desk.pane = MotionPane.EASE } }
+            // (on the phone one key or one animation is opened whole: its curve is there with the rest)
+            val whole = phone && (n == 1 || c != null)
+            if (!whole) desk.pickedEase?.let { EaseChip(it) { desk.goInto(MotionPane.EASE); onPage() } }
             TipIconButton(Icons.Outlined.ContentCopy, tr("Copy", "Копировать"), { desk.copy() }, tint = colors.onSurfaceVariant)
+            if (whole) androidx.compose.material3.FilledTonalButton(
+                { if (c != null) { Haptics.play(Haptic.CLICK); desk.goTo(MotionPane.LOOKS) } else desk.keys.singleOrNull()?.let { desk.openAct(it.prop, it.t) }; onPage() },
+                Modifier.height(40.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+            ) { Text(tr("Set up", "Настроить")) }
         }
         TipIconButton(Icons.Outlined.Delete, tr("Delete", "Удалить"), { desk.deleteKeys() }, tint = colors.error)
     }
@@ -222,13 +230,28 @@ fun MotionDock(state: EditorState, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val most = (with(density) { state.canvasSize.height.toDp() } * 0.5f).coerceIn(160.dp, 420.dp)
-    val usual = min(196f, most.value)
+    // (on a short screen the pages give way: some of the frame has to be seen over them)
+    val room = (with(density) { state.canvasSize.height.toDp() }.value - 440f).coerceIn(140f, most.value)
+    val usual = min(208f, room)
     // How tall what is under the ruler is: pulled by the handle, from nothing to half of the screen
     val tall = remember { Animatable(usual) }
+    // (what it was left at by hand; a page that needs more room takes it while it is open)
+    var own by remember { mutableFloatStateOf(usual) }
+    var fitted by remember { mutableStateOf(false) }
     val pull = rememberDraggableState { d -> scope.launch { tall.snapTo((tall.value - d / density.density).coerceIn(0f, most.value)) } }
-    fun land(v: Float) = scope.launch {
-        val to = listOf(0f, usual, most.value).let { l -> val x = tall.value - v / density.density * 0.12f; l.minBy { abs(it - x) } }
-        tall.animateTo(to, Motion.smooth()); Haptics.play(Haptic.TICK)
+    fun settle(to: Float) { own = to; scope.launch { tall.animateTo(to, Motion.smooth()) } }
+    fun land(v: Float) { settle(listOf(0f, usual, most.value).let { l -> val x = tall.value - v / density.density * 0.12f; l.minBy { abs(it - x) } }); Haptics.play(Haptic.TICK) }
+    fun show() { if (own < usual / 2f) settle(usual) }
+    val need = when (desk.pane) { MotionPane.ADD -> 340f; MotionPane.ACTION -> min(276f, room); MotionPane.EASE -> 340f; MotionPane.LOOKS -> if (desk.clip != null) min(276f, room) else 0f; MotionPane.SETUP -> 276f; else -> 0f }
+    LaunchedEffect(need, most) {
+        if (own < usual / 2f) return@LaunchedEffect
+        tall.animateTo(max(own, need).coerceAtMost(most.value), Motion.smooth())
+        // The frame stays in sight over a taller panel, and is as large as before over a lower one
+        val r = desk.root ?: return@LaunchedEffect
+        withFrameNanos { }; withFrameNanos { }
+        val top = state.toScreen(androidx.compose.ui.geometry.Offset(r.x, r.y)).y; val end = state.toScreen(androidx.compose.ui.geometry.Offset(r.x, r.y + r.h)).y
+        val hid = desk.pane == MotionPane.ACTION && top > 0f && end > state.canvasSize.height - desk.height
+        if (hid || fitted && need == 0f) { fitted = hid; state.zoomToRect(androidx.compose.ui.geometry.Rect(r.x, r.y, r.x + r.w, r.y + r.h), 4f) }
     }
     DisposableEffect(Unit) { onDispose { desk.height = 0f } }
     Surface(
@@ -236,12 +259,12 @@ fun MotionDock(state: EditorState, modifier: Modifier = Modifier) {
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = app.maket.ui.theme.sheetColor(), shadowElevation = 3.dp,
     ) { app.maket.ui.theme.SheetTheme {
         Column(Modifier.navigationBarsPadding()) {
-            app.maket.ui.components.SheetHandle(Modifier.draggable(pull, Orientation.Vertical, onDragStopped = { land(it) }), strip = 24.dp) { scope.launch { tall.animateTo(if (tall.value < usual / 2f) usual else 0f, Motion.smooth()) } }
+            app.maket.ui.components.SheetHandle(Modifier.draggable(pull, Orientation.Vertical, onDragStopped = { land(it) }), strip = 24.dp) { settle(if (tall.value < usual / 2f) usual else 0f) }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val small = maxWidth < 372.dp
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     TipIconButton(Icons.Outlined.Close, tr("Leave Motion", "Выйти из моушена"), { Haptics.play(Haptic.CLICK); desk.leave() }, tint = colors.onSurfaceVariant)
-                    TimeSay(desk) { desk.pane = MotionPane.SETUP; if (tall.value < usual / 2f) scope.launch { tall.animateTo(usual, Motion.smooth()) } }
+                    TimeSay(desk) { desk.goInto(MotionPane.SETUP); show() }
                     Spacer(Modifier.weight(1f))
                     if (!small) TipIconButton(Icons.Outlined.SkipPrevious, tr("Previous key", "Предыдущий ключ"), { desk.jump(-1) }, Modifier.size(44.dp), tint = colors.onSurfaceVariant)
                     PlayButton(desk, if (e) 64.dp else 44.dp, 44.dp)
@@ -249,27 +272,30 @@ fun MotionDock(state: EditorState, modifier: Modifier = Modifier) {
                     Spacer(Modifier.weight(1f))
                     RecordButton(desk, label = false)
                     val set = desk.pane == MotionPane.SETUP
-                    TipIconButton(Icons.Outlined.Settings, tr("Timeline settings", "Настройки таймлайна"), { Haptics.play(Haptic.CLICK); desk.pane = if (set) MotionPane.TIME else MotionPane.SETUP }, tint = if (set) colors.primary else colors.onSurfaceVariant)
+                    TipIconButton(Icons.Outlined.Settings, tr("Timeline settings", "Настройки таймлайна"), { Haptics.play(Haptic.CLICK); if (set) desk.goBack() else { desk.goInto(MotionPane.SETUP); show() } }, tint = if (set) colors.primary else colors.onSurfaceVariant)
                 }
             }
-            val open = tall.value > 1f
-            val time = desk.pane == MotionPane.TIME
-            // The ruler stays whatever page is under it
-            if (!time || !open) MotionTimeline(state, compact = true, Modifier.height(36.dp), body = false)
-            Box(Modifier.fillMaxWidth().height((tall.value + if (time && open) 36f else 0f).coerceAtLeast(0f).dp)) {
-                if (open) AnimatedContent(
-                    desk.pane, Modifier.fillMaxSize(),
-                    transitionSpec = { fadeIn(Motion.effects()).togetherWith(fadeOut(Motion.fastEffects())).using(SizeTransform(clip = false) { _, _ -> Motion.intSizeSmooth }) }, label = "pane",
+            // The ruler stays where it is whatever page is under it
+            MotionTimeline(state, compact = true, Modifier.height(36.dp), body = false)
+            Box(Modifier.fillMaxWidth().height(tall.value.coerceAtLeast(0f).dp).clipToBounds()) {
+                if (tall.value > 1f) AnimatedContent(
+                    desk.pane, Modifier.fillMaxSize(), transitionSpec = { paneMove(if (targetState >= initialState) 1 else -1, density) }, label = "pane",
                 ) { p ->
-                    if (p == MotionPane.TIME) MotionTimeline(state, compact = true, Modifier.fillMaxSize())
+                    if (p == MotionPane.TIME) MotionTimeline(state, compact = true, Modifier.fillMaxSize(), ruler = false)
+                    else if (p == MotionPane.ADD) AddPane(state)
+                    else if (p == MotionPane.ACTION) ActionPane(state)
                     else {
                         val scroll = rememberScrollState()
-                        Column(Modifier.fillMaxSize().padding(top = if (time) 36.dp else 0.dp).sheetWindow(scroll).verticalScroll(scroll)) {
-                            when (p) {
-                                MotionPane.LAYER -> desk.soundClip?.let { SoundSettings(state, it, title = false) } ?: MotionProps(state) { state.openDock() }
-                                MotionPane.LOOKS -> MotionLooks(state, compact = true)
-                                MotionPane.EASE -> MotionEase(state, compact = true)
-                                else -> { MotionSave(state); MotionSetup(state, compact = true) }
+                        Column(Modifier.fillMaxSize()) {
+                            if (p == MotionPane.EASE) PaneHead(tr("How smoothly", "Плавность"), onBack = { desk.goBack() })
+                            if (p == MotionPane.SETUP) PaneHead(tr("The whole timeline", "Весь таймлайн"), onBack = { desk.goBack() })
+                            Column(Modifier.weight(1f).sheetWindow(scroll).verticalScroll(scroll)) {
+                                when (p) {
+                                    MotionPane.LAYER -> desk.soundClip?.let { SoundSettings(state, it, title = false) } ?: PhoneProps(state) { state.openDock() }
+                                    MotionPane.LOOKS -> MotionLooks(state, compact = true)
+                                    MotionPane.EASE -> MotionEase(state, compact = true)
+                                    else -> { MotionSave(state); MotionSetup(state, compact = true) }
+                                }
                             }
                         }
                     }
@@ -277,27 +303,24 @@ fun MotionDock(state: EditorState, modifier: Modifier = Modifier) {
             }
             HorizontalDivider(color = colors.outlineVariant.copy(alpha = if (e) 0f else 1f))
             // Below: the pages, or what can be done with what is picked
-            val picked = desk.sound != null || desk.keys.isNotEmpty() || desk.clip != null && desk.pane != MotionPane.LOOKS
+            val picked = desk.sound != null || desk.pane == MotionPane.TIME && (desk.keys.isNotEmpty() || desk.clip != null)
             AnimatedContent(picked, Modifier.fillMaxWidth().height(64.dp), transitionSpec = { fadeIn(Motion.effects()).togetherWith(fadeOut(Motion.fastEffects())) }, label = "low", contentAlignment = Alignment.Center) { on ->
-                if (on) PickedBar(state, Modifier.fillMaxSize().padding(horizontal = 4.dp))
-                else PageBar(desk) { if (tall.value < usual / 2f) scope.launch { tall.animateTo(usual, Motion.smooth()) } }
+                if (on) PickedBar(state, Modifier.fillMaxSize().padding(horizontal = 4.dp), phone = true, onPage = ::show)
+                else PageBar(desk, ::show)
             }
         }
     } }
 }
 
-/** The pages of the panel. Expressive: a connected group; Material 3: a navigation bar's items. */
+/** The pages of the panel, and beside them what one is here for: adding something a layer does. Expressive: a connected group; Material 3: a navigation bar's items. */
 @Composable
 private fun PageBar(desk: MotionDesk, onPick: () -> Unit) {
-    val list = pages(); val colors = MaterialTheme.colorScheme
+    val list = pages(); val colors = MaterialTheme.colorScheme; val e = app.maket.ui.theme.isExpressive
     val at = list.indexOfFirst { it.pane == desk.pane }
-    fun go(i: Int) { desk.pane = list[i].pane; onPick() }
-    if (app.maket.ui.theme.isExpressive) {
-        Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { ConnectedToggle(list.map { it.title }, at, ::go, icons = list.map { it.icon }, height = 44.dp) }
-        return
-    }
-    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-        list.forEachIndexed { i, p ->
+    fun go(i: Int) { desk.goTo(list[i].pane); onPick() }
+    Row(Modifier.fillMaxSize().padding(start = if (e) 16.dp else 0.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (e) Box(Modifier.weight(1f)) { ConnectedToggle(list.map { it.title }, at, ::go, icons = list.map { it.icon }, height = 44.dp) }
+        else list.forEachIndexed { i, p ->
             val on = i == at
             val k by animateFloatAsState(if (on) 1f else 0f, Motion.fastSpatial(), label = "nav")
             val fg by animateColorAsState(if (on) colors.onSecondaryContainer else colors.onSurfaceVariant, Motion.effects(), label = "navf")
@@ -313,6 +336,25 @@ private fun PageBar(desk: MotionDesk, onPick: () -> Unit) {
                 Text(p.title, style = MaterialTheme.typography.labelMedium, color = if (on) colors.secondary else colors.onSurfaceVariant, maxLines = 1, softWrap = false)
             }
         }
+        Spacer(Modifier.width(if (e) 12.dp else 4.dp))
+        AddButton(desk) { onPick() }
+    }
+}
+
+/** What the phone's panel is for. It is a cross once its page is open. */
+@Composable
+private fun AddButton(desk: MotionDesk, onPick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme; val e = app.maket.ui.theme.isExpressive
+    val on = desk.pane == MotionPane.ADD
+    val interaction = remember { MutableInteractionSource() }; val pressed by interaction.collectIsPressedAsState()
+    val r by animateDpAsState(if (!e) 16.dp else if (pressed) 10.dp else if (on) 22.dp else 16.dp, Motion.fastSpatial(), label = "ar")
+    val turn by animateFloatAsState(if (on) 45f else 0f, Motion.fastSpatial(), label = "at")
+    val name = if (on) tr("Close", "Закрыть") else tr("Add an action", "Добавить действие")
+    Tip(name) {
+        Box(
+            Modifier.size(48.dp).clip(RoundedCornerShape(r)).background(colors.primaryContainer).clickable(interactionSource = interaction, indication = ripple()) { Haptics.play(Haptic.CLICK); if (on) desk.goBack() else { if (desk.act != null) desk.goTo(MotionPane.LAYER); desk.goInto(MotionPane.ADD); onPick() } }.semantics { contentDescription = name },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Outlined.Add, null, Modifier.size(24.dp).graphicsLayer { rotationZ = turn }, tint = colors.onPrimaryContainer) }
     }
 }
 

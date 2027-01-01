@@ -5,6 +5,7 @@ package app.maket.editor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -166,7 +168,7 @@ internal fun MotionDesk.timeRows(): List<TimeRow> {
 private class Sizes(val gutter: Dp, val ruler: Dp, val layer: Dp, val prop: Dp, val key: Dp, val reach: Dp)
 
 @Composable
-fun MotionTimeline(state: EditorState, compact: Boolean, modifier: Modifier = Modifier, body: Boolean = true, names: Dp = 208.dp) {
+fun MotionTimeline(state: EditorState, compact: Boolean, modifier: Modifier = Modifier, ruler: Boolean = true, body: Boolean = true, names: Dp = 208.dp) {
     val desk = state.motion
     val colors = MaterialTheme.colorScheme
     val e = app.maket.ui.theme.isExpressive
@@ -176,7 +178,8 @@ fun MotionTimeline(state: EditorState, compact: Boolean, modifier: Modifier = Mo
     val s = if (compact) Sizes(104.dp, 36.dp, whole(44.dp), whole(36.dp), 13.dp, 22.dp) else Sizes(names, 32.dp, whole(36.dp), whole(30.dp), 11.dp, 11.dp)
     val line = desk.line
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val gutter = if (body) s.gutter else 0.dp
+        // (on the phone the ruler stands still while the pages change under it, and the rows keep to it)
+        val gutter = s.gutter
         val wide = with(density) { (maxWidth - gutter).toPx() }
         val pad = with(density) { 14.dp.toPx() }
         val fit = (wide - pad * 2f).coerceAtLeast(10f) / line.length.coerceAtLeast(1f)
@@ -186,7 +189,7 @@ fun MotionTimeline(state: EditorState, compact: Boolean, modifier: Modifier = Mo
         val axis = Axis(left, k, pad)
         val axisNow by rememberUpdatedState(axis)
         // Plays on beyond the edge: the view goes along, a page at a time
-        LaunchedEffect(desk, visible) {
+        if (ruler) LaunchedEffect(desk, visible) {
             snapshotFlow { if (desk.playing) desk.playTime else -1f }.collect { t ->
                 if (t < 0f) return@collect
                 val a = axisNow; val end = a.left + visible
@@ -202,6 +205,8 @@ fun MotionTimeline(state: EditorState, compact: Boolean, modifier: Modifier = Mo
         }
         val zoomNow by rememberUpdatedState<(Float, Float) -> Unit>(::zoomBy)
         val rows = desk.timeRows()
+        // Nothing to show on it (on the phone: nothing that moves, whatever is picked)
+        val still = line.sounds.isEmpty() && (if (compact) rows.none { it.many || !it.node.motion?.clips.isNullOrEmpty() || it.node.timeline != null && it.node.id != desk.rootId } else rows.isEmpty())
         val scroll = rememberScrollState()
         val gutterPx = with(density) { gutter.toPx() }
         // A layer picked on the canvas is brought into sight here
@@ -230,12 +235,12 @@ fun MotionTimeline(state: EditorState, compact: Boolean, modifier: Modifier = Mo
                 }
             },
         ) {
-            Row(Modifier.fillMaxWidth().height(s.ruler)) {
+            if (ruler) Row(Modifier.fillMaxWidth().height(s.ruler)) {
                 if (gutter > 0.dp) TimeCorner(state, Modifier.width(gutter).fillMaxSize(), compact)
                 Ruler(state, axis, { axisNow }, Modifier.weight(1f).fillMaxSize(), compact, zoomNow)
             }
             if (body) Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
-                if (rows.isEmpty() && line.sounds.isEmpty()) TimeEmpty(state, compact)
+                if (still) { if (compact) PhoneEmpty(state) else TimeEmpty(state) }
                 else Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                     Row(Modifier.fillMaxWidth()) {
                         Column(Modifier.width(gutter)) {
@@ -243,7 +248,12 @@ fun MotionTimeline(state: EditorState, compact: Boolean, modifier: Modifier = Mo
                                 androidx.compose.runtime.key(r.node.id, r.track?.prop) { RowHead(state, r, Modifier.fillMaxWidth().height(if (r.track == null) s.layer else s.prop), compact) }
                             }
                         }
-                        Tracks(state, rows, axis, { axisNow }, s, compact, Modifier.weight(1f).height((rows.sumOf { (if (it.track == null) s.layer else s.prop).value.toDouble() }).dp), zoomNow)
+                        Box(Modifier.weight(1f)) {
+                            // A layer held: what can be done with all it does
+                            var held by remember { mutableStateOf<Pair<String, Offset>?>(null) }
+                            Tracks(state, rows, axis, { axisNow }, s, compact, Modifier.fillMaxWidth().height((rows.sumOf { (if (it.track == null) s.layer else s.prop).value.toDouble() }).dp), zoomNow) { id, at -> held = id to at }
+                            if (compact) app.maket.ui.components.lingering(held)?.let { (id, at) -> Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(at.x.roundToInt(), at.y.roundToInt()) }) { LayerMenu(state, id, held != null, atPoint = true) { held = null } } }
+                        }
                     }
                     SoundRows(state, axis, { axisNow }, gutter, s.layer, compact)
                     Spacer(Modifier.height(16.dp))
@@ -256,9 +266,10 @@ fun MotionTimeline(state: EditorState, compact: Boolean, modifier: Modifier = Mo
         Canvas(Modifier.fillMaxSize().padding(start = gutter).clipToBounds()) {
             val x = axis.x(desk.head)
             if (x < -2f || x > size.width + 2f) return@Canvas
-            val top = s.ruler.toPx()
+            val top = if (ruler) s.ruler.toPx() else 0f
             // (nothing to cross while there is nothing but words)
-            if (body && (rows.isNotEmpty() || line.sounds.isNotEmpty())) drawLine(head, Offset(x, top - 2.dp.toPx()), Offset(x, size.height), 2.dp.toPx())
+            if (body && !still) drawLine(head, Offset(x, top - 2.dp.toPx()), Offset(x, size.height), 2.dp.toPx())
+            if (!ruler) return@Canvas
             val w = 12.dp.toPx(); val h = 14.dp.toPx(); val y = top - h - 1.dp.toPx()
             val p = Path().apply { moveTo(x - w / 2f, y + 3f); quadraticTo(x - w / 2f, y, x - w / 2f + 3f, y); lineTo(x + w / 2f - 3f, y); quadraticTo(x + w / 2f, y, x + w / 2f, y + 3f); lineTo(x + w / 2f, y + h * 0.55f); lineTo(x, y + h); lineTo(x - w / 2f, y + h * 0.55f); close() }
             drawPath(p, head)
@@ -278,7 +289,7 @@ private fun TimeCorner(state: EditorState, modifier: Modifier, compact: Boolean)
 }
 
 @Composable
-private fun TimeEmpty(state: EditorState, compact: Boolean) {
+private fun TimeEmpty(state: EditorState) {
     val colors = MaterialTheme.colorScheme
     val some = state.motion.targets().isNotEmpty()
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -288,8 +299,7 @@ private fun TimeEmpty(state: EditorState, compact: Boolean) {
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            if (compact) tr("Move the time on and change the layer, or open Animations", "Передвиньте время и измените слой — или откройте «Анимации»")
-            else tr("Move the playhead on and change the layer: keys appear by themselves. Or pick a ready-made animation on the right", "Передвиньте ползунок и измените слой — ключи появятся сами. Или выберите готовую анимацию справа"),
+            tr("Move the playhead on and change the layer: keys appear by themselves. Or pick a ready-made animation on the right", "Передвиньте ползунок и измените слой — ключи появятся сами. Или выберите готовую анимацию справа"),
             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
@@ -389,14 +399,17 @@ private fun RowHead(state: EditorState, r: TimeRow, modifier: Modifier, compact:
     val n = r.node; val on = n.id in state.selection
     val e = app.maket.ui.theme.isExpressive
     if (r.track == null) {
+        var held by remember { mutableStateOf(false) }
+        if (compact) Box { LayerMenu(state, n.id, held, atPoint = false) { held = false } }
+        fun press() {
+            Haptics.play(Haptic.TICK)
+            if (on && r.many) desk.open = if (r.open) desk.open - n.id else desk.open + n.id
+            else { state.select(n.id, false); if (r.many) desk.open = desk.open + n.id }
+        }
         val turn by androidx.compose.animation.core.animateFloatAsState(if (r.open) 0f else -90f, Motion.fastSpatial(), label = "open")
         Row(
             modifier.then(if (on) Modifier.background(colors.secondaryContainer.copy(alpha = if (e) 0.7f else 0.5f), RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 0.dp, bottomEnd = 0.dp)) else Modifier)
-                .clickable {
-                    Haptics.play(Haptic.TICK)
-                    if (on && r.many) desk.open = if (r.open) desk.open - n.id else desk.open + n.id
-                    else { state.select(n.id, false); if (r.many) desk.open = desk.open + n.id }
-                }
+                .then(if (compact) Modifier.combinedClickable(onLongClickLabel = tr("Actions", "Действия"), onLongClick = { Haptics.play(Haptic.LONG_PRESS); if (!on) state.select(n.id, false); held = true }, onClick = ::press) else Modifier.clickable(onClick = ::press))
                 .padding(start = if (compact) 4.dp else 8.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -416,7 +429,11 @@ private fun RowHead(state: EditorState, r: TimeRow, modifier: Modifier, compact:
         }
     } else {
         val t = r.track
-        Row(modifier.padding(start = if (compact) 12.dp else 32.dp, end = if (compact) 2.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            // (on the phone a property's name opens it: its beginning, its end, its time)
+            modifier.then(if (compact) Modifier.clickable(onClickLabel = tr("Set up", "Настроить")) { if (!on) state.select(n.id, false); desk.openAct(t.prop, desk.time) } else Modifier)
+                .padding(start = if (compact) 12.dp else 32.dp, end = if (compact) 2.dp else 4.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(propTitle(t.prop, n), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = if (t.off) colors.onSurface.copy(alpha = 0.38f) else colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (t.off) Icon(Icons.Outlined.VisibilityOff, null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
             if (!compact) KeyMark(state, listOf(n), t.prop, 28.dp)
@@ -458,7 +475,7 @@ fun KeyMark(state: EditorState, nodes: List<Node>, prop: String, size: Dp = 40.d
 private fun Node.keyTimes(): List<Float> = tracks.filter { !it.off }.flatMap { t -> t.keys.map { it.t } }.distinctBy { (it / SAME).roundToInt() }
 
 @Composable
-private fun Tracks(state: EditorState, rows: List<TimeRow>, axis: Axis, axisNow: () -> Axis, s: Sizes, compact: Boolean, modifier: Modifier, zoom: (Float, Float) -> Unit) {
+private fun Tracks(state: EditorState, rows: List<TimeRow>, axis: Axis, axisNow: () -> Axis, s: Sizes, compact: Boolean, modifier: Modifier, zoom: (Float, Float) -> Unit, onHold: (String, Offset) -> Unit) {
     val desk = state.motion; val colors = MaterialTheme.colorScheme
     val e = app.maket.ui.theme.isExpressive
     val m = rememberTextMeasurer(64)
@@ -526,6 +543,8 @@ private fun Tracks(state: EditorState, rows: List<TimeRow>, axis: Axis, axisNow:
                 var going = false; var gone = false; var last = Float.NaN
                 var boxFrom: Offset? = null; val had = desk.keys
                 val t0 = d.uptimeMillis
+                // The layer's own row, held by a finger: its menu
+                val layer = if (touch && compact) { var y = 0f; rowsNow.firstOrNull { y += height(it); d.position.y < y }?.takeIf { it.track == null }?.node } else null
                 fun take() {
                     going = true
                     when (h) {
@@ -538,7 +557,8 @@ private fun Tracks(state: EditorState, rows: List<TimeRow>, axis: Axis, axisNow:
                 }
                 while (true) {
                     // Held still on an empty place, a finger draws a box as the mouse does at once
-                    val ev = if (touch && !going && !gone && (h is Hit.Nothing || h is Hit.Between)) withTimeoutOrNull(max(1L, viewConfiguration.longPressTimeoutMillis - (currentEvent.changes.first().uptimeMillis - t0))) { awaitPointerEvent() } else awaitPointerEvent()
+                    val ev = if (touch && !going && !gone && (h is Hit.Nothing || h is Hit.Between || layer != null)) withTimeoutOrNull(max(1L, viewConfiguration.longPressTimeoutMillis - (currentEvent.changes.first().uptimeMillis - t0))) { awaitPointerEvent() } else awaitPointerEvent()
+                    if (ev == null && layer != null) { gone = true; Haptics.play(Haptic.LONG_PRESS); if (layer.id !in state.selection) state.select(layer.id, false); onHold(layer.id, d.position); continue }
                     if (ev == null) { going = true; boxFrom = d.position; Haptics.play(Haptic.CONFIRM); continue }
                     val down = ev.changes.filter { it.pressed }
                     if (down.isEmpty()) {
@@ -546,7 +566,7 @@ private fun Tracks(state: EditorState, rows: List<TimeRow>, axis: Axis, axisNow:
                             val c = ev.changes.first(); c.consume()
                             val again = c.uptimeMillis - lastTap < 320 && hypot(c.position.x - lastAt.x, c.position.y - lastAt.y) < 24f * density.density
                             lastTap = c.uptimeMillis; lastAt = c.position
-                            tap(state, h, a0.t(c.position.x), add, again)
+                            tap(state, h, a0.t(c.position.x), add, again, compact)
                         } else if (going) ev.changes.forEach { it.consume() }
                         break
                     }
@@ -624,7 +644,7 @@ private fun tickAt(desk: MotionDesk, t: Float) { if (abs(t - desk.time) < SAME |
 
 private fun pick(state: EditorState, ids: Set<String>) { if (!state.selection.containsAll(ids)) state.selection = ids }
 
-private fun tap(state: EditorState, h: Hit, t: Float, add: Boolean, again: Boolean) {
+private fun tap(state: EditorState, h: Hit, t: Float, add: Boolean, again: Boolean, compact: Boolean) {
     val desk = state.motion
     when (h) {
         is Hit.AtKey -> {
@@ -632,10 +652,11 @@ private fun tap(state: EditorState, h: Hit, t: Float, add: Boolean, again: Boole
             desk.keys = if (add) { if (h.refs.all { it in desk.keys }) desk.keys - h.refs else desk.keys + h.refs } else h.refs
             desk.clip = null
             if (!add) desk.seek(h.t)
-            if (again) desk.pane = MotionPane.EASE
+            if (again && compact) { h.refs.singleOrNull()?.let { desk.openAct(it.prop, it.t); return } }
+            if (again) desk.goInto(MotionPane.EASE)
             Haptics.play(Haptic.TICK)
         }
-        is Hit.Between -> { pick(state, setOf(h.ref.node)); desk.keys = if (add) desk.keys + h.ref else setOf(h.ref); desk.clip = null; if (again) desk.pane = MotionPane.EASE; Haptics.play(Haptic.TICK) }
+        is Hit.Between -> { pick(state, setOf(h.ref.node)); desk.keys = if (add) desk.keys + h.ref else setOf(h.ref); desk.clip = null; if (again) desk.goInto(MotionPane.EASE); Haptics.play(Haptic.TICK) }
         is Hit.AtClip -> { pick(state, setOf(h.ref.node)); desk.clip = h.ref; desk.keys = emptySet(); if (again) desk.pane = MotionPane.LOOKS; Haptics.play(Haptic.TICK) }
         is Hit.AtSpan, is Hit.Nothing -> {
             val n = if (h is Hit.AtSpan) h.node else (h as Hit.Nothing).node

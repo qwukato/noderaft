@@ -58,8 +58,14 @@ data class KeyRef(val node: String, val prop: String, val t: Float)
 /** A ready-made animation on the timeline. */
 data class ClipRef(val node: String, val clip: String)
 
-/** What the motion panel shows: the layers over time, one layer's properties, ready-made animations, how a key is come to, the timeline itself. */
-enum class MotionPane { TIME, LAYER, LOOKS, EASE, SETUP }
+/**
+ * What the motion panel shows: the layers over time, one layer's properties, ready-made animations, how a key is come to, the
+ * timeline itself; on the phone also what can be added to a layer, and one thing it does from its beginning to its end.
+ */
+enum class MotionPane { TIME, LOOKS, LAYER, ADD, ACTION, EASE, SETUP }
+
+/** The pages one goes between; the others are gone into from them, and back out of. */
+internal val TABS = listOf(MotionPane.TIME, MotionPane.LOOKS, MotionPane.LAYER)
 
 /**
  * The Motion mode of the editor: which timeline is open, where it stands, and everything done to keys. What is on the canvas is
@@ -147,14 +153,14 @@ class MotionDesk(private val state: EditorState) {
         state.finishTextEditing(); state.setPrototypeMode(false)
         state.tool = Tool.SELECT; state.dockOpen = false; state.libraryOpen = false; side = true
         if (rootId != root) { rootId = root; time = 0f; zoom = 0f; left = 0f }
-        keys = emptySet(); clip = null; playing = false; pane = MotionPane.TIME
+        keys = emptySet(); clip = null; playing = false; back = null; until = -1f; act = null; pane = MotionPane.TIME
         on = true
         if (open.isEmpty()) open = state.selection
         Haptics.play(Haptic.CONFIRM)
         return true
     }
 
-    fun leave() { if (!on) return; playing = false; on = false; keys = emptySet(); clip = null }
+    fun leave() { if (!on) return; playing = false; back = null; until = -1f; on = false; keys = emptySet(); clip = null; act = null }
 
     fun toggle() { if (on) leave() else enter() }
 
@@ -176,10 +182,14 @@ class MotionDesk(private val state: EditorState) {
         val to = ids.firstNotNullOfOrNull { map.timeOf(it) } ?: return
         if (to != rootId) { stop(); rootId = to; time = time.coerceAtMost(line.length); left = 0f; zoom = 0f }
         if (ids.size == 1 && ids.first() != rootId) open = ids
+        // What was being set up of one layer goes on with the next, if that does the same
+        val p = act ?: return
+        if (actKeys.isEmpty()) { act = null; if (pane == MotionPane.ACTION || pane == MotionPane.EASE) pane = MotionPane.LAYER }
+        else if (pane == MotionPane.ACTION && keys.none { it.prop == p }) pickStep(actKeys.minBy { abs(it.t - time) }.t)
     }
 
     /** Goes into the timeline of a component inside, or back out. */
-    fun openTimeline(id: String) { stop(); rootId = id; time = 0f; zoom = 0f; left = 0f; keys = emptySet(); clip = null; if (state.selection.any { state.restMap.timeOf(it) != id }) state.clearSelection() }
+    fun openTimeline(id: String) { stop(); rootId = id; time = 0f; zoom = 0f; left = 0f; keys = emptySet(); clip = null; act = null; if (pane !in TABS) pane = MotionPane.TIME; if (state.selection.any { state.restMap.timeOf(it) != id }) state.clearSelection() }
 
     /** The timeline around the open one. */
     val outer: String? get() = rootId?.let { id -> state.restMap[id]?.parentId?.let { state.restMap.timeOf(id) }?.takeIf { it != id } }
@@ -200,14 +210,28 @@ class MotionDesk(private val state: EditorState) {
     fun play() {
         if (!on || rootId == null) return
         state.finishTextEditing()
-        playTime = if (time >= line.length - 1f) 0f else time
+        // (while one action is set up, it plays from where that begins, and the end being set is what stands there after)
+        val a = if (pane == MotionPane.ACTION) actKeys.firstOrNull()?.t else null
+        back = if (a != null) time else null; until = -1f
+        playTime = a ?: if (time >= line.length - 1f) 0f else time
         from = playTime; gone = 0f; playing = true
         Haptics.play(Haptic.CLICK)
     }
     private var from = 0f
     private var gone = 0f
 
-    fun stop() { if (!playing) return; playing = false; time = playTime.coerceIn(0f, line.length) }
+    /** Where the playhead goes back to when it stops, and where a short look at something ends. */
+    private var back: Float? = null
+    private var until = -1f
+
+    /** Shows what happens from [a] to [b] once, and is back where it was (or stands at [then]). */
+    fun preview(a: Float, b: Float, then: Float? = null) {
+        if (!on || rootId == null) return
+        val was = then ?: if (playing) back ?: time else time
+        stop(); back = was; until = b.coerceAtMost(line.length); playTime = a; from = a; gone = 0f; playing = true
+    }
+
+    fun stop() { if (!playing) return; playing = false; time = (back ?: playTime).coerceIn(0f, line.length); back = null; until = -1f }
     fun playOrStop() = if (playing) { stop(); Haptics.play(Haptic.CLICK) } else play()
 
     /** How long it has been playing, from the start of its time. */
@@ -218,6 +242,7 @@ class MotionDesk(private val state: EditorState) {
         if (!playing) return
         gone += if (ear == null) dt else (dt + (ear - sofar).coerceIn(-150f, 150f) * 0.1f).coerceAtLeast(0f)
         val l = line
+        if (until >= 0f && from + gone >= until) { stop(); return }
         if (l.loop == MotionLoop.ONCE && from + gone >= l.length) { playTime = l.length; stop(); return }
         playTime = l.place(from + gone)
     }
@@ -436,6 +461,9 @@ class MotionDesk(private val state: EditorState) {
 
     fun clipOf(r: ClipRef?): MotionClip? = r?.let { c -> state.restMap[c.node]?.motion?.clips?.firstOrNull { it.id == c.clip } }
 
+    /** Which of them are looked through: those that come in, that go on, or that go out. */
+    var lookPhase by mutableStateOf(ClipPhase.IN)
+
     /** The layers a ready-made animation can go to now: the picked ones on this timeline. */
     fun targets(): List<Node> { val map = state.restMap; return state.selection.mapNotNull { map[it] }.filter { it.parentId != null && map.timeOf(it.id) == rootId } }
 
@@ -497,11 +525,11 @@ class MotionDesk(private val state: EditorState) {
         if (m != null) edit(to.map { it.id }) { n ->
             val one = m.tracks.isEmpty()
             if (one) n.withClips(n.motion?.clips.orEmpty() + m.clips.map { it.copy(id = newId(), start = t, by = if (it.by.ofText() && n.type != NodeType.TEXT) ClipBy.LAYER else it.by) })
-            else n.copy(motion = m.copy(tracks = m.tracks.filter { MProps.of(it.prop)?.get?.invoke(n)?.let { v -> it.keys.all { k -> k.at.alike(v) } } == true }, clips = m.clips.map { it.copy(id = newId(), by = if (it.by.ofText() && n.type != NodeType.TEXT) ClipBy.LAYER else it.by) }))
+            else n.copy(motion = m.copy(tracks = m.tracks.filter { it.prop in MProps.idsFor(n) && MProps.of(it.prop)?.get?.invoke(n)?.let { v -> it.keys.all { k -> k.at.alike(v) } } == true }, clips = m.clips.map { it.copy(id = newId(), by = if (it.by.ofText() && n.type != NodeType.TEXT) ClipBy.LAYER else it.by) }))
         } else {
             edit(to.map { it.id }) { n ->
                 copiedKeys.groupBy { it.first }.entries.fold(n) { a, (prop, ks) ->
-                    if (MProps.of(prop)?.get?.invoke(a)?.alike(ks[0].second.at) != true) a
+                    if (prop !in MProps.idsFor(a) || MProps.of(prop)?.get?.invoke(a)?.alike(ks[0].second.at) != true) a
                     else a.withTracks((a.track(prop) ?: Track(prop, emptyList())).let { tr -> val put = ks.map { it.second.copy(t = it.second.t + t) }; a.tracks.filter { it.prop != prop } + tr.copy(keys = (tr.keys.filter { k -> put.none { abs(it.t - k.t) < SAME } } + put).sortedBy { it.t }) })
                 }
             }
@@ -520,13 +548,177 @@ class MotionDesk(private val state: EditorState) {
         val root = rootId ?: return list
         val base = state.page.nodes
         if (list === m.nodes) return base
-        return unposed(base, m, list, { it.clocks(root, time) }, recording && !playing, ease, state.selection) { MotionScene(it, state::fitTexts) }
+        val out = unposed(base, m, list, { it.clocks(root, time) }, recording && !playing, ease, state.selection) { MotionScene(it, state::fitTexts) }
+        return bothEnds(base, out)
     }
+
+    // ------------------------------------------------------------------ one action: a property from its beginning to its end
+
+    /** The action being set up (phone): a property of the picked layers. */
+    var act by mutableStateOf<String?>(null)
+        private set
+    private var cameFrom = MotionPane.TIME
+
+    /** Who an action goes to: the picked layers on this timeline, or the frame itself when it is the one picked. */
+    fun actors(): List<Node> {
+        val r = rootId?.takeIf { it in state.selection }?.let { state.restMap[it] }
+        return if (r != null && r.parentId == null) listOf(r) else targets()
+    }
+
+    /** What is being set up as the first of the picked layers has it: its steps. */
+    val actKeys: List<Key> get() = act?.let { p -> actors().firstOrNull()?.track(p)?.keys }.orEmpty()
+
+    /** Goes into a page that is come back from. */
+    fun goInto(p: MotionPane) { if (pane in TABS) cameFrom = pane; pane = p }
+
+    /** One step back out: true if there was something to leave. */
+    fun goBack(): Boolean {
+        when {
+            pane == MotionPane.EASE && act != null -> { pane = MotionPane.ACTION; actKeys.minByOrNull { abs(it.t - time) }?.let { pickStep(it.t) } }
+            pane == MotionPane.ACTION -> dropAct(cameFrom)
+            pane !in TABS -> pane = cameFrom
+            keys.isNotEmpty() || clip != null || sound != null -> { if (sound != null && pane == MotionPane.LAYER) pane = MotionPane.TIME; keys = emptySet(); clip = null; sound = null }
+            else -> return false
+        }
+        return true
+    }
+
+    /** No action is set up any more. */
+    fun dropAct(to: MotionPane = MotionPane.LAYER) { stop(); act = null; keys = emptySet(); if (pane == MotionPane.ACTION || pane == MotionPane.EASE) pane = to }
+
+    /** Another page chosen below. */
+    fun goTo(p: MotionPane) { if (act != null) { stop(); act = null; keys = emptySet() }; pane = p }
+
+    /**
+     * Opens [prop] of the picked layers to be set up, at the step nearest to [at]. What they don't do yet they begin to: from the
+     * playhead on, a second long, the same at both ends until one of them is changed.
+     */
+    fun openAct(prop: String, at: Float? = null) {
+        stop()
+        val to = actors().ifEmpty { return }
+        if (to.first().track(prop)?.keys.isNullOrEmpty()) {
+            val l = line
+            val a = if (time >= l.length - 200f) 0f else snapped(time); val b = min(a + 1000f, max(l.length, a + 200f))
+            edit(to.map { it.id }) { n -> if (n.track(prop)?.keys?.isNotEmpty() == true) n else n.valueAt(prop, a)?.let { v -> n.withTracks(n.tracks.filter { it.prop != prop } + Track(prop, listOf(Key(a, v, ease), Key(b, v, ease)))) } ?: n }
+            Haptics.play(Haptic.CONFIRM)
+        } else Haptics.play(Haptic.CLICK)
+        clip = null; sound = null
+        goInto(MotionPane.ACTION); act = prop
+        actKeys.let { ks -> (if (at == null) ks.firstOrNull() else ks.minByOrNull { abs(it.t - at) })?.let { pickStep(it.t) } }
+    }
+
+    /** One of the steps in hand: the playhead stands there, and what is changed is what the layer is at it. */
+    fun pickStep(t: Float) {
+        val p = act ?: return
+        seek(t); clip = null
+        keys = actors().mapNotNullTo(HashSet()) { n -> n.track(p)?.keyAt(t)?.let { KeyRef(n.id, p, it.t) } }
+    }
+
+    /** One more step: where the playhead is if that is apart from the others, or after the last of them (the time gets longer for it). */
+    fun addStep() {
+        val p = act ?: return; val ks = actKeys.ifEmpty { return }; val l = line
+        val gap = if (ks.size > 1) ks.last().t - ks[ks.size - 2].t else 1000f
+        val t = if (ks.none { abs(it.t - time) < 40f }) time else (ks.last().t + gap).coerceAtMost(MAX)
+        val ids = actors().mapTo(HashSet()) { it.id }
+        edit(ids + listOfNotNull(rootId)) { n ->
+            val m = if (n.id in ids) n.valueAt(p, t)?.let { v -> n.track(p)?.let { tr -> n.withTracks(n.tracks.map { if (it === tr) tr.with(t, v, ease) else it }) } } ?: n else n
+            if (m.id == rootId && t > l.length) m.copy(timeline = (m.timeline ?: Timeline()).copy(length = t)) else m
+        }
+        pickStep(t); Haptics.play(Haptic.CONFIRM)
+    }
+
+    /** The action takes the time from [a] to [b]; the time of the frame gets longer if it has to. */
+    fun placeAct(a: Float, b: Float) {
+        val p = act ?: return; val ks = actKeys.ifEmpty { return }
+        val x = ks.first().t; val y = ks.last().t; val one = ks.size == 1
+        val from = a.coerceIn(0f, MAX - 50f); val to = if (one) from else b.coerceIn(from + 10f, MAX)
+        val k = if (one || y - x < 1f) 1f else (to - from) / (y - x)
+        val at = ks.indexOfFirst { abs(it.t - time) < SAME }
+        val ids = actors().mapTo(HashSet()) { it.id }
+        edit(ids + listOfNotNull(rootId), "motion-place-$p") { n ->
+            val m = if (n.id in ids) n.withTracks(n.tracks.map { tr -> if (tr.prop == p) tr.copy(keys = tr.keys.map { it.copy(t = (from + (it.t - x) * k).coerceAtLeast(0f)) }) else tr }) else n
+            if (m.id == rootId && to > (m.timeline?.length ?: 2000f)) m.copy(timeline = (m.timeline ?: Timeline()).copy(length = to)) else m
+        }
+        actKeys.getOrNull(at)?.let { pickStep(it.t) }
+    }
+
+    /** The beginning and the end at once, and a look at how that goes. */
+    fun setEnds(f: (Node) -> Pair<Val, Val>?) {
+        val p = act ?: return
+        edit(actors().map { it.id }) { n ->
+            val tr = n.track(p) ?: return@edit n; val (a, b) = f(n) ?: return@edit n
+            if (tr.keys.size < 2) n else n.withTracks(n.tracks.map { if (it === tr) tr.copy(off = false, keys = listOf(tr.keys.first().copy(at = a, bend = emptyList()), tr.keys.last().copy(at = b, bend = emptyList()))) else it })
+        }
+        Haptics.play(Haptic.CONFIRM)
+        actKeys.takeIf { it.size > 1 }?.let { preview(it.first().t, it.last().t + 250f) }
+    }
+
+    fun removeAct() { val p = act ?: return; removeTrack(actors().map { it.id }, p); dropAct() }
+
+    /**
+     * While the beginning or the end of an action is set up, something else of a layer changed on the canvas becomes an action
+     * beside it: this way at the one end, and as designed at the other.
+     */
+    private fun bothEnds(base: List<Node>, out: List<Node>): List<Node> {
+        if (pane != MotionPane.ACTION || out === base) return out
+        val ks = actKeys; if (ks.size < 2) return out
+        val a = ks.first().t; val b = ks.last().t
+        val first = abs(time - a) < SAME; if (!first && abs(time - b) >= SAME) return out
+        val was = HashMap<String, Node>(base.size * 2); for (n in base) was[n.id] = n
+        return out.map { n ->
+            val o = was[n.id] ?: return@map n
+            if (o === n || n.tracks === o.tracks || n.tracks.all { o.track(it.prop) != null }) return@map n
+            n.withTracks(n.tracks.map { tr ->
+                if (o.track(tr.prop) != null) return@map tr
+                val now = tr.keyAt(time) ?: return@map tr; val rest = MProps.of(tr.prop)?.let { it.rest ?: it.get(o) } ?: return@map tr
+                tr.copy(keys = if (first) listOf(Key(a, now.at, ease), Key(b, rest, ease)) else listOf(Key(a, rest, ease), Key(b, now.at, ease)))
+            })
+        }
+    }
+
+    // ------------------------------------------------------------------ all a layer does at once
+
+    /** What the layers do, from the end to the beginning. */
+    fun reverse(ids: Collection<String>) {
+        edit(ids) { n ->
+            val (a, b) = n.span() ?: return@edit n
+            val m = n.withTracks(n.tracks.map { tr ->
+                val k = tr.keys
+                // (how a key is come to belongs to the key after: turned round, that is the other of the two)
+                tr.copy(keys = k.indices.reversed().map { i -> k[i].copy(t = a + b - k[i].t, ease = k.getOrNull(i + 1)?.ease?.reversed() ?: Ease(), bend = if (k[i].bend.size == 4) k[i].bend.drop(2) + k[i].bend.take(2) else emptyList()) })
+            })
+            val c = n.motion?.clips.orEmpty()
+            if (c.isEmpty()) m else m.withClips(c.map { x ->
+                val other = when (x.phase) { ClipPhase.IN -> ClipPhase.OUT; ClipPhase.OUT -> ClipPhase.IN; else -> x.phase }
+                x.copy(start = (a + b - x.start - x.length).coerceAtLeast(0f), phase = if (Looks.of(x.look)?.phases?.contains(other) == true) other else x.phase, ease = x.ease.reversed())
+            }.sortedBy { it.start })
+        }
+        keys = emptySet(); clip = null; Haptics.play(Haptic.CONFIRM)
+    }
+
+    /** What the layers do, as a whole, begins at the playhead. */
+    fun startHere(ids: Collection<String>) {
+        val map = state.restMap; val first = ids.mapNotNull { map[it]?.span()?.first }.minOrNull() ?: return
+        val d = time - first; if (abs(d) < SAME) return
+        edit(ids) { n -> n.withTimes(n) { (it + d).coerceAtLeast(0f) } }
+        keys = emptySet(); clip = null; Haptics.play(Haptic.CONFIRM)
+    }
+
+    /** All of a layer's motion, whatever is picked in it. */
+    fun copyAll() { keys = emptySet(); clip = null; sound = null; copy() }
 
     companion object {
         /** The longest a timeline can be. */
         const val MAX = 600_000f
     }
+}
+
+/** The same curve, gone the other way. */
+internal fun Ease.reversed(): Ease = when (kind) {
+    app.maket.model.ProtoEasing.EASE_IN -> copy(kind = app.maket.model.ProtoEasing.EASE_OUT); app.maket.model.ProtoEasing.EASE_OUT -> copy(kind = app.maket.model.ProtoEasing.EASE_IN)
+    app.maket.model.ProtoEasing.EASE_IN_BACK -> copy(kind = app.maket.model.ProtoEasing.EASE_OUT_BACK); app.maket.model.ProtoEasing.EASE_OUT_BACK -> copy(kind = app.maket.model.ProtoEasing.EASE_IN_BACK)
+    app.maket.model.ProtoEasing.CUSTOM_BEZIER -> if (bezier.size == 4) copy(bezier = listOf(1f - bezier[2], 1f - bezier[3], 1f - bezier[0], 1f - bezier[1])) else this
+    else -> this
 }
 
 /** The start and the end of everything a layer does on its timeline. */

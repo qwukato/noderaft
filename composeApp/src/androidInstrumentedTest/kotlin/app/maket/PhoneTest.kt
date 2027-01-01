@@ -5,6 +5,9 @@ package app.maket
 import android.graphics.Bitmap
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -533,5 +536,39 @@ class PhoneTest {
         }
         scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { PlayScreen(remember { EditorState(doc) }) {} } } }
         Thread.sleep(5000); shot("motion_play")
+    }
+
+    /** Motion by hand, as it is met for the first time: a layer, what it does, its beginning and its end, and the layer held on the timeline. */
+    @Test
+    fun motionByHand() = inRussian {
+        fun f(c: Long) = listOf(app.maket.model.Fill(c))
+        val doc = app.maket.model.Document("hand${++opened}", "Моушен", listOf(app.maket.model.Page("p", "P", nodes = listOf(
+            app.maket.model.Node("s", app.maket.model.NodeType.FRAME, "Экран", w = 360f, h = 480f, fills = f(0xFFF7F2FA), timeline = app.maket.model.Timeline(2000f)),
+            app.maket.model.Node("b", app.maket.model.NodeType.RECT, "Кнопка", parentId = "s", x = 80f, y = 380f, w = 200f, h = 56f, cornerRadius = 28f, fills = f(0xFF6750A4)),
+            app.maket.model.Node("z", app.maket.model.NodeType.STAR, "Звёздочка", parentId = "s", x = 100f, y = 120f, w = 160f, h = 160f, innerRatio = 0.5f, fills = f(0xFFFFB300)),
+        ))))
+        repeat(2) {
+            scene.onActivity { a -> a.setContent { MaketTheme(mode = ThemeMode.LIGHT, expressive = true) { app.maket.ui.components.SheetHost { var set by remember { mutableStateOf(AppSettings(showHints = true, lesson = 9)) }; EditorScreen(doc, set, { set = it }, {}, {}, onState = { ed = it }) } } } }
+            Thread.sleep(6000)
+        }
+        val st = ed!!; val desk = st.motion
+        scene.onActivity { desk.enter() }; Thread.sleep(2500); shot("hand_1")
+        press("Звёздочка"); assertEquals(setOf("z"), st.selection); shot("hand_2")
+        press("Добавить действие"); shot("hand_3")
+        press("Лучи"); assertEquals("star", desk.act); shot("hand_4")
+        press("Выпустить лучи"); shot("hand_5")
+        val ks = { st.restMap["z"]!!.motion!!.tracks.first { it.prop == "star" }.keys }
+        assertEquals(listOf(1f, 0.5f), ks().map { it.at.v[0] }); assertEquals(listOf(0f, 1000f), ks().map { it.t })
+        press("Конец"); assertEquals(1000f, desk.time); shot("hand_6")
+        press("Воспроизвести"); Thread.sleep(1500); assertTrue("the first steps are over", seen("Настройте", tries = 1) == null)
+        goBack(); assertEquals(app.maket.editor.MotionPane.TIME, desk.pane); assertTrue(desk.on); shot("hand_7")
+        // Held by its name, then by its row
+        val r = seen("Звёздочка")!!; hold(r.exactCenterX(), r.exactCenterY()); shot("hand_8"); assertNotNull("the layer's menu", seen("Развернуть наоборот"))
+        press("Развернуть наоборот"); assertEquals(listOf(0.5f, 1f), ks().map { it.at.v[0] })
+        hold(r.exactCenterX() + 560f, r.exactCenterY()); shot("hand_9"); assertNotNull("the same by its row", seen("Копировать анимацию"))
+        press("Копировать анимацию"); assertTrue(desk.canPaste)
+        press("Свойства"); shot("hand_10"); press("Добавить действие"); press("Поворот"); press("Полный оборот"); shot("hand_11")
+        assertEquals(360f, st.restMap["z"]!!.motion!!.tracks.first { it.prop == "rotate" }.keys.last().at.v[0])
+        goBack(); goBack(); Thread.sleep(500)
     }
 }

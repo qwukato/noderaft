@@ -208,7 +208,7 @@ fun SettingsScreen(
                             tr("First steps", "Первые шаги"),
                             supporting = if (again) tr("Go through the five steps on the canvas again", "Пройти пять шагов на холсте ещё раз") else tr("They are waiting on the canvas", "Ждут вас на холсте"),
                             leading = { Icon(Icons.Outlined.School, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                            onClick = { onChange(settings.copy(lesson = 0, showHints = true)) },
+                            onClick = { onChange(settings.copy(lesson = 0, showHints = true, motionCoachDone = false)) },
                         )
                     }
                     // A computer doesn't vibrate

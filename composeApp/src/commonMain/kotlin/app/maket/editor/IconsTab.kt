@@ -324,7 +324,7 @@ private fun IosIconsTab(state: EditorState, query: String, compact: Boolean, onC
     }
 }
 
-/** One icon in a list: the picture, its name, and (in the library) its star. Holding it does [onHold]; without one, it offers the star. */
+/** One icon in a list: the picture and its name. Holding it does [onHold]; without one, (in the library) it offers to keep it among the favourites. */
 @Composable
 private fun IconCell(name: String, tops: IconTops?, key: String, onHold: (() -> Unit)?, enabled: Boolean = true, onClick: () -> Unit, picture: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme; val e = app.maket.ui.theme.isExpressive
@@ -341,7 +341,6 @@ private fun IconCell(name: String, tops: IconTops?, key: String, onHold: (() -> 
             Spacer(Modifier.height(4.dp))
             TileLabel(name)
         }
-        if (tops != null) StarMark(key in tops, { tops.star(key) }, Modifier.align(Alignment.TopEnd), colors.primary, colors.onSurfaceVariant.copy(alpha = 0.35f), room = 26.dp, size = 15.dp)
         if (menu && tops != null) app.maket.ui.components.DropdownMenu(true, { menu = false }, shape = MaterialTheme.shapes.large) { StarItem(tops, key) { menu = false } }
     }
 }

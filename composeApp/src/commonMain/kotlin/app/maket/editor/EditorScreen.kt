@@ -410,6 +410,8 @@ fun EditorScreen(
             state.editingPathId != null -> state.finishPen()
             state.tool != Tool.SELECT -> state.tool = Tool.SELECT
             state.dockOpen -> state.dockOpen = false
+            // (in the phone's motion panel: first out of the page one has gone into)
+            state.motion.on && state.motion.height > 0f && state.motion.goBack() -> {}
             state.selection.isNotEmpty() -> state.clearSelection()
             state.motion.on -> state.motion.leave()
             // Back from prototyping returns to designing before it leaves the file
@@ -541,7 +543,7 @@ fun EditorScreen(
                             VariationSwitcher(state)
                             PluginRunning(state)
                             AnimatedVisibility(
-                                settings.showHints && !state.prototypeMode,
+                                settings.showHints && !state.prototypeMode && !motionPhone,
                                 enter = fadeIn(Motion.effects()) + expandVertically(Motion.intSizeSmooth, clip = false),
                                 exit = fadeOut(Motion.effects()) + shrinkVertically(Motion.intSizeSmooth, clip = false),
                             ) {
@@ -557,6 +559,12 @@ fun EditorScreen(
                             ) {
                                 ProtoCoach(state, onDone = { onSettingsChange(settings.copy(protoCoachDone = true)) })
                             }
+                            // The timeline's, on the phone: one short step at a time
+                            AnimatedVisibility(
+                                settings.showHints && motionPhone && !settings.motionCoachDone,
+                                enter = fadeIn(Motion.effects()) + expandVertically(Motion.intSizeSmooth, clip = false),
+                                exit = fadeOut(Motion.effects()) + shrinkVertically(Motion.intSizeSmooth, clip = false),
+                            ) { MotionCoach(state, onDone = { onSettingsChange(settings.copy(motionCoachDone = true)) }) }
                             AnimatedVisibility(
                                 state.tool != Tool.SELECT && settings.showHints,
                                 enter = fadeIn(Motion.effects()),

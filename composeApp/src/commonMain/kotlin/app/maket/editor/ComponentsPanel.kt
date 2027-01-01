@@ -332,7 +332,7 @@ private fun LibraryGrid(
                     var menu by remember { mutableStateOf(false) }
                     Box(Modifier.animateItem()) {
                         ComponentTile(
-                            entry.title(), entry.note(), nodes, measurer, star = entry.key in fav, onStar = { star(entry.key) },
+                            entry.title(), entry.note(), nodes, measurer,
                             onClick = { state.insertLibraryItem(entry); if (compact) onClose() },
                             onLongClick = { menu = true; Haptics.play(Haptic.LONG_PRESS) },
                         )
@@ -355,10 +355,22 @@ private fun LibraryGrid(
                 items(list.size, key = { list[it].key }) { i ->
                     val entry = list[i]
                     val nodes = remember(entry.key, DesignColors.roles) { prepare(entry.build(Offset.Zero).themed(), measurer) }
-                    ComponentTile(entry.title(), entry.note(), nodes, measurer, star = entry.key in fav, onStar = { star(entry.key) }, onClick = {
-                        state.insertLibraryItem(entry)
-                        if (compact) onClose()
-                    })
+                    var menu by remember { mutableStateOf(false) }
+                    // Held, it can be kept among the favourites or taken out of them
+                    Box {
+                        ComponentTile(
+                            entry.title(), entry.note(), nodes, measurer,
+                            onClick = { state.insertLibraryItem(entry); if (compact) onClose() },
+                            onLongClick = { menu = true; Haptics.play(Haptic.LONG_PRESS) },
+                        )
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.large) {
+                            val on = app.maket.ui.components.lingering(if (menu) entry.key in fav else null) ?: false
+                            DropdownMenuItem(
+                                text = { Text(if (on) tr("Remove from favourites", "Убрать из избранного") else tr("Add to favourites", "В избранное")) },
+                                leadingIcon = { Icon(if (on) Icons.Filled.Star else Icons.Outlined.StarBorder, null) }, onClick = { menu = false; star(entry.key) },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -490,8 +502,6 @@ internal fun ComponentTile(
     note: String,
     nodes: List<Node>,
     measurer: androidx.compose.ui.text.TextMeasurer,
-    star: Boolean = false,
-    onStar: (() -> Unit)? = null,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -528,27 +538,12 @@ internal fun ComponentTile(
                     }
                 }
             }
-            // The star stays out of the way: a faint outline until it is given
-            if (onStar != null) StarMark(star, onStar, Modifier.align(Alignment.TopEnd), Color(0xFF6750A4), Color(0x5949454F))
         }
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 6.dp)) {
             // Two lines each: long (Russian) names wrap instead of being cut
             Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(note, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-    }
-}
-
-/** The star in the corner of a tile: a faint outline until it is given. */
-@Composable
-internal fun StarMark(star: Boolean, onStar: () -> Unit, modifier: Modifier = Modifier, on: Color, off: Color, room: androidx.compose.ui.unit.Dp = 40.dp, size: androidx.compose.ui.unit.Dp = 20.dp) {
-    val tint by androidx.compose.animation.animateColorAsState(if (star) on else off, Motion.effects(), label = "star")
-    val grow by androidx.compose.animation.core.animateFloatAsState(if (star) 1f else 0.86f, Motion.fastSpatial(), label = "starSize")
-    Box(modifier.size(room).clip(CircleShape).combinedClickable(onClick = onStar, onLongClick = null), contentAlignment = Alignment.Center) {
-        Icon(
-            if (star) Icons.Filled.Star else Icons.Outlined.StarBorder, if (star) tr("Remove from favourites", "Убрать из избранного") else tr("Add to favourites", "В избранное"),
-            Modifier.size(size).graphicsLayer { scaleX = grow; scaleY = grow }, tint = tint,
-        )
     }
 }
 
