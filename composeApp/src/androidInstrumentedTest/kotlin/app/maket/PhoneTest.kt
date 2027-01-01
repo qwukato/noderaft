@@ -368,7 +368,8 @@ class PhoneTest {
         hold(m.first / 2f, m.second * 0.34f); shot("bar_held"); assertNotNull("the menu for a held layer", seen("Сгруппировать")); goBack()
         assertTrue("\"back\" closes it, and only it", seen("Сгруппировать", 1) == null && ed!!.selection == setOf("c"))
         val bar = seen("Дублировать")!!
-        swipe(bar.exactCenterX(), bar.exactCenterY(), bar.exactCenterY(), 240, side = -700f); Thread.sleep(1500)
+        // (twice: on a slow emulator one swipe doesn't always reach the end)
+        repeat(2) { swipe(bar.exactCenterX(), bar.exactCenterY(), bar.exactCenterY(), 240, side = -700f); Thread.sleep(1500) }
         shot("bar_end")
         press("Все действия"); shot("bar_all")
         // A tap beside the sheet closes it, and the canvas goes with the very next touch

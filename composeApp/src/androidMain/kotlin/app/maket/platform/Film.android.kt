@@ -224,9 +224,11 @@ private class AndroidStills(path: String, private val w: Int, private val h: Int
         val us = (seconds * 1_000_000f).toLong().coerceAtLeast(0L)
         if (us == last) return had
         last = us
-        val b = runCatching {
+        fun one() = runCatching {
             if (Build.VERSION.SDK_INT >= 27) r.getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, w, h) else r.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST)
         }.getOrNull()
+        // (a busy phone may not give a picture the first time; the one before it would stand in the film instead)
+        val b = one() ?: one()
         if (b != null) had = b.asImageBitmap()
         return had
     }
